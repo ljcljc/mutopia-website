@@ -1038,6 +1038,9 @@ export interface MembershipInfoOut {
   plan_id?: number | null;
   plan_name?: string | null;
   gift_coupons_remaining?: number; // default: 0
+  last_payment_fee?: number | string | null;
+  last_payment_gst?: number | string | null;
+  last_payment_total?: number | string | null;
 }
 
 // 已废弃：redeemCouponCode 和 claimBirthdayCoupon 端点已从 API 中移除

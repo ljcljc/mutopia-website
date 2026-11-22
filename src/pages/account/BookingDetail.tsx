@@ -803,12 +803,11 @@ export default function BookingDetail() {
       ...(addOnItems.length > 0 ? addOnItems.map((item) => ({ label: item.label, amount: item.amount })) : []),
     ];
 
-    if (membershipFee !== "$0.00") lines.push({ label: "Membership discount", amount: `-${membershipFee}` });
     if (couponAmount !== "$0.00") lines.push({ label: "Coupon discount", amount: `-${couponAmount}` });
     if (discountAmount !== "$0.00") lines.push({ label: "Discount", amount: `-${discountAmount}` });
 
     return lines;
-  }, [addOnItems, couponAmount, discountAmount, membershipFee, packageSubtotal, serviceName]);
+  }, [addOnItems, couponAmount, discountAmount, packageSubtotal, serviceName]);
 
   const paidReceiptPayments = useMemo(() => {
     return detail?.payments?.filter((payment) => isPaidPaymentStatus(payment.status)) ?? [];
@@ -1873,6 +1872,22 @@ export default function BookingDetail() {
                         </div>
                       ) : null}
 
+                      {parseAmount(detail?.membership_fee) > 0 && (
+                        <div className="flex items-center justify-between text-[12px] text-[#4A3C2A]">
+                          <span>Membership fee</span><span>{membershipFee}</span>
+                        </div>
+                      )}
+                      {detail?.pricing_snapshot?.membership_gst !== undefined && (
+                        <div className="flex items-center justify-between text-[12px] text-[#4A3C2A]">
+                          <span>Membership GST (5%)</span><span>{formatAmount(Number(detail.pricing_snapshot.membership_gst), "$0.00")}</span>
+                        </div>
+                      )}
+                      {parseAmount(detail?.gst_amount) > 0 && (
+                        <div className="flex items-center justify-between text-[12px] text-[#4A3C2A]">
+                          <span>{detail?.pricing_snapshot?.service_gst !== undefined ? "Service GST (5%)" : "GST (5%)"}</span>
+                          <span>{formatAmount(Number(detail?.pricing_snapshot?.service_gst ?? detail?.gst_amount), "$0.00")}</span>
+                        </div>
+                      )}
                       {parseAmount(detail?.refunded_amount) > 0 && (
                         <div className="flex items-center justify-between">
                           <span className="font-comfortaa text-[12px] text-[#4A3C2A]">Refunded</span>

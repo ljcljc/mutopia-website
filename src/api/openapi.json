@@ -5756,6 +5756,18 @@
             "default": 0,
             "title": "Gift Coupons Remaining",
             "type": "integer"
+          },
+          "last_payment_fee": {
+            "anyOf": [{ "type": "number" }, { "type": "string" }, { "type": "null" }],
+            "title": "Last Payment Fee"
+          },
+          "last_payment_gst": {
+            "anyOf": [{ "type": "number" }, { "type": "string" }, { "type": "null" }],
+            "title": "Last Payment Gst"
+          },
+          "last_payment_total": {
+            "anyOf": [{ "type": "number" }, { "type": "string" }, { "type": "null" }],
+            "title": "Last Payment Total"
           }
         },
         "required": ["is_member"],
