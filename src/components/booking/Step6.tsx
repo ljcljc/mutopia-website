@@ -1583,7 +1583,7 @@ export function Step6() {
 
       {/* Bottom buttons */}
       <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-[calc(12*var(--px393))] sm:gap-[20px] relative shrink-0 w-full">
-        <OrangeButton size="medium" onClick={handleProceedToPayment} disabled={isSubmitting || !hasAgreedToTerms} loading={isSubmitting} className="w-[240px]">
+        <OrangeButton size="medium" onClick={handleProceedToPayment} disabled={isSubmitting || !hasAgreedToTerms} loading={isSubmitting} className="w-full sm:w-[240px]">
           <div className="flex gap-[calc(4*var(--px393))] sm:gap-[4px] items-center">
             <p className="font-comfortaa font-medium leading-[calc(17.5*var(--px393))] sm:leading-[17.5px] text-[calc(14*var(--px393))] sm:text-[14px] text-white whitespace-nowrap">
               Proceed to payment
@@ -1600,7 +1600,7 @@ export function Step6() {
           variant="outline"
           onClick={() => setCurrentStep(5)}
           disabled={isSubmitting}
-          className="w-[240px]"
+          className="w-full sm:w-[240px]"
         >
           Back
         </OrangeButton>
