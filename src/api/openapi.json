@@ -2738,6 +2738,42 @@
         "security": [{ "JWTAuth": [] }]
       }
     },
+    "/api/groomers/history/{booking_id}": {
+      "get": {
+        "operationId": "api_groomer_portal_groomer_history_detail",
+        "summary": "Groomer History Detail",
+        "parameters": [{ "in": "path", "name": "booking_id", "schema": { "type": "integer" }, "required": true }],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "transactions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "kind": { "type": "string", "enum": ["service", "refund", "tip"] },
+                          "amount": { "type": "string" },
+                          "items": { "type": "array", "items": { "type": "object", "properties": { "label": { "type": "string" }, "amount": { "type": "string" } } } },
+                          "subtotal": { "type": ["string", "null"] },
+                          "gst": { "type": ["string", "null"] }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": ["groomer-portal"],
+        "security": [{ "JWTAuth": [] }]
+      }
+    },
     "/api/groomers/history": {
       "get": {
         "operationId": "api_groomer_portal_groomer_history",

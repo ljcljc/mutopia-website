@@ -1,6 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Icon } from "@/components/common/Icon";
-import { AccordionChevron, AccordionPanel } from "@/components/common";
 import { Spinner } from "@/components/common/Spinner";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { useIsMobile } from "@/components/ui/use-mobile";
@@ -17,19 +16,10 @@ interface HistoryDetailsTimelineItem {
   value: string;
 }
 
-interface HistoryDetailsBreakdown {
-  packageLabel: string;
-  packageItems: HistoryDetailsLineItem[];
-  packageSubtotal: string;
-  addOnItems: HistoryDetailsLineItem[];
-  addOnSubtotal: string;
-  total: string;
-}
-
 interface HistoryDetailsContent {
   dateLabel: string;
   timeline: HistoryDetailsTimelineItem[];
-  breakdown: HistoryDetailsBreakdown;
+  transactions: Array<{ kind: "service" | "refund" | "tip"; amount: string; items: HistoryDetailsLineItem[]; subtotal?: string; gst?: string }>;
   cancellation?: {
     reason: string;
     canceledAt: string;
@@ -68,35 +58,16 @@ const detailsByAppointmentId: Record<string, HistoryDetailsContent> = {
       { label: "Start service", value: "1:55 PM" },
       { label: "Complete service", value: "3:28 PM" },
     ],
-    breakdown: {
-      packageLabel: "Full rooming package",
-      packageItems: [
-        { label: "Full grooming", amount: "$58.50" },
-        { label: "Mobile van service", amount: "$27.00" },
-        { label: "Safety insurance", amount: "$11.00" },
-      ],
-      packageSubtotal: "$96.50",
-      addOnItems: [
-        { label: "Teeth brushing", amount: "$13.50" },
-        { label: "Ear cleaning", amount: "$11.70" },
-      ],
-      addOnSubtotal: "$25.20",
-      total: "$121.70",
-    },
+    transactions: [],
+
   },
 };
 
 const emptyDetails: HistoryDetailsContent = {
   dateLabel: "",
   timeline: [],
-  breakdown: {
-    packageLabel: "Package",
-    packageItems: [],
-    packageSubtotal: "$0",
-    addOnItems: [],
-    addOnSubtotal: "$0",
-    total: "$0",
-  },
+  transactions: [],
+
 };
 
 function asRecord(value: unknown): Record<string, unknown> {
@@ -220,28 +191,19 @@ function buildDetailsFromApi(detail: Record<string, unknown> | null | undefined)
     timeline.push(cancellationTimelineItem);
   }
 
-  const packageSnapshot = asRecord(detail.package_snapshot);
-  const addonSnapshot = detail.addons_snapshot;
-  const price = asRecord(detail.price);
-  const packageItems = mapSnapshotItems(getArray(packageSnapshot, "items"));
-  const addOnItems = Array.isArray(addonSnapshot) ? mapSnapshotItems(addonSnapshot.map(asRecord)) : [];
-  const packageAmount = getString(price, ["package_amount", "payable_amount", "final_amount"], "0");
-  const addOnsAmount = getString(price, ["addons_amount"], "0");
-  const totalAmount = getString(price, ["final_amount", "paid_total", "payable_amount"], "0");
   const termination = asRecord(detail.termination);
   const cancellation = getCancellationDetails(detail, timelineRecord);
 
   return {
     dateLabel: formatShortDate(getString(detail, ["date", "scheduled_time", "created_at"])),
     timeline,
-    breakdown: {
-      packageLabel: getString(packageSnapshot, ["name", "label"], getString(detail, ["service_name"], "Package")),
-      packageItems: packageItems.length > 0 ? packageItems : [{ label: getString(detail, ["service_name"], "Service"), amount: formatAmount(packageAmount) }],
-      packageSubtotal: formatAmount(packageAmount),
-      addOnItems,
-      addOnSubtotal: formatAmount(addOnsAmount),
-      total: formatAmount(totalAmount),
-    },
+    transactions: getArray(detail, "transactions").map((transaction) => ({
+      kind: (["service", "refund", "tip"].includes(getString(transaction, ["kind"])) ? getString(transaction, ["kind"]) : "service") as "service" | "refund" | "tip",
+      amount: formatAmount(transaction.amount),
+      items: mapSnapshotItems(getArray(transaction, "items")),
+      subtotal: transaction.subtotal == null ? undefined : formatAmount(transaction.subtotal),
+      gst: transaction.gst == null ? undefined : formatAmount(transaction.gst),
+    })),
     cancellation,
     termination: Object.keys(termination).length
       ? {
@@ -262,7 +224,6 @@ export function HistoryDetailsModal({
   open,
 }: HistoryDetailsModalProps) {
   const isMobile = useIsMobile();
-  const [isBreakdownExpanded, setIsBreakdownExpanded] = useState(true);
   const [localReply, setLocalReply] = useState<{ reviewId: number; reply: string } | null>(null);
 
   const review = useMemo<ClientReviewCardData | null>(() => {
@@ -299,9 +260,7 @@ export function HistoryDetailsModal({
     };
   }, [appointment, detail]);
 
-  useEffect(() => {
-    setIsBreakdownExpanded(!details.termination && !details.cancellation);
-  }, [details.cancellation, details.termination]);
+  let serviceNumber = 0;
 
   return (
     <Dialog open={open} onOpenChange={(nextOpen) => !nextOpen && onClose()}>
@@ -384,71 +343,26 @@ export function HistoryDetailsModal({
                       </div>
                     </section>
                   ) : null}
-                  <section className="rounded-[12px] bg-white px-6 py-6 shadow-[0px_8px_12px_-5px_rgba(0,0,0,0.10)]">
-                    <button
-                      type="button"
-                      onClick={() => setIsBreakdownExpanded((current) => !current)}
-                      className="flex w-full items-start justify-between gap-3 text-left"
-                    >
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-start justify-between gap-3">
-                          <h4 className="font-comfortaa text-[16px] font-semibold leading-7 text-[#4A3C2A]">Package and add-on</h4>
-                          <AccordionChevron
-                            open={isBreakdownExpanded}
-                            collapsedRotation={90}
-                            className="mt-[5px] size-[18px] shrink-0 text-[#8B6357]"
-                          />
-                        </div>
-                        <div className="mt-[2px] flex items-center justify-between gap-4">
-                          <p className="font-comfortaa text-[12.25px] leading-[17.5px] text-[#6B7280]">Total estimation for the service</p>
-                          <span className="shrink-0 font-comfortaa text-[16px] font-bold leading-6 text-[#DE6A07]">{details.breakdown.total}</span>
-                        </div>
-                      </div>
-                    </button>
-
-                    <AccordionPanel open={isBreakdownExpanded}>
-                      <div className="mt-3">
-                        <p className="mb-[2px] font-comfortaa text-[10px] leading-[18px] text-[#8B6357]">{details.breakdown.packageLabel}</p>
-                        <div className="space-y-px">
-                          {details.breakdown.packageItems.length > 0 ? details.breakdown.packageItems.map((item) => (
-                            <div key={item.label} className="flex items-end justify-between gap-4">
-                              <p className="font-comfortaa text-[12px] leading-5 text-[#4A3C2A]">{item.label}</p>
-                              <p className="shrink-0 font-comfortaa text-[12px] leading-5 text-[#4A3C2A]">{item.amount}</p>
-                            </div>
-                          )) : (
-                            <p className="font-comfortaa text-[13px] leading-5 text-[#6B7280]">No package details</p>
-                          )}
-                        </div>
-
-                        <div className="mt-2 border-t border-[#2F2A26] pt-[7px]">
-                          <div className="flex items-end justify-between gap-4">
-                            <p className="font-comfortaa text-[13px] font-semibold leading-5 text-[#4A3C2A]">Subtotal</p>
-                            <p className="shrink-0 font-comfortaa text-[13px] font-semibold leading-5 text-[#4A3C2A]">{details.breakdown.packageSubtotal}</p>
+                  <section className="rounded-[12px] bg-white px-6 py-6 shadow-[0px_8px_12px_-5px_rgba(0,0,0,0.10)] font-comfortaa text-[#4A3C2A]">
+                    <h4 className="text-[16px] font-semibold leading-7">Services provided</h4>
+                    {details.transactions.length === 0 ? (
+                      <p className="mt-3 text-[13px] text-[#6B7280]">Payment details unavailable</p>
+                    ) : details.transactions.map((transaction, index) => {
+                      if (transaction.kind === "service") serviceNumber += 1;
+                      return <div key={index} className="mt-4">
+                        {transaction.items.length > 0 ? transaction.items.map((item, itemIndex) => (
+                          <div key={itemIndex} className="flex justify-between gap-4 border-b border-[#2F2A26] py-2 text-[13px]">
+                            <span>{item.label}</span><span className="shrink-0">{item.amount}</span>
                           </div>
+                        )) : transaction.kind === "service" ? <p className="text-[12px] text-[#6B7280]">Details unavailable</p> : null}
+                        {transaction.subtotal && <div className="flex justify-between gap-4 border-t border-[#2F2A26] pt-2 text-[13px]"><span>Subtotal</span><span>{transaction.subtotal}</span></div>}
+                        {transaction.gst && <div className="flex justify-between gap-4 py-1 text-[13px]"><span>GST (5%)</span><span>{transaction.kind === "refund" ? `-${transaction.gst}` : transaction.gst}</span></div>}
+                        <div className="flex justify-between gap-4 border-t border-[#2F2A26] pt-2 text-[16px] font-semibold">
+                          <span>{transaction.kind === "tip" ? "Tips" : transaction.kind === "refund" ? "Refund total" : `Service paid ${serviceNumber}`}</span>
+                          <span>{transaction.kind === "refund" ? `-${transaction.amount}` : transaction.amount}</span>
                         </div>
-
-                        <div className="mt-[2px]">
-                          <p className="font-comfortaa text-[12px] leading-[18px] text-[#8B6357]">Add-on</p>
-                          <div className="mt-[2px] space-y-px">
-                            {details.breakdown.addOnItems.length > 0 ? details.breakdown.addOnItems.map((item) => (
-                              <div key={item.label} className="flex items-end justify-between gap-4">
-                                <p className="font-comfortaa text-[13px] leading-5 text-[#4A3C2A]">{item.label}</p>
-                                <p className="shrink-0 font-comfortaa text-[13px] leading-5 text-[#4A3C2A]">{item.amount}</p>
-                              </div>
-                            )) : (
-                              <p className="font-comfortaa text-[13px] leading-5 text-[#6B7280]">No add-ons</p>
-                            )}
-                          </div>
-                        </div>
-
-                        <div className="mt-[3px] border-t border-[#2F2A26] pt-[7px]">
-                          <div className="flex items-end justify-between gap-4">
-                            <p className="font-comfortaa text-[13px] font-semibold leading-5 text-[#4A3C2A]">Subtotal</p>
-                            <p className="shrink-0 font-comfortaa text-[13px] font-semibold leading-5 text-[#4A3C2A]">{details.breakdown.addOnSubtotal}</p>
-                          </div>
-                        </div>
-                      </div>
-                    </AccordionPanel>
+                      </div>;
+                    })}
                   </section>
                   {review && <ClientReviewCard review={review} onReply={(reviewId, reply) => setLocalReply({ reviewId, reply })} className="rounded-[12px] bg-white px-5 py-5 shadow-[0px_8px_12px_-5px_rgba(0,0,0,0.10)]" />}
                 </>

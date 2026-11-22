@@ -12,6 +12,24 @@ vi.mock("@/lib/api", async (importOriginal) => ({
 describe("HistoryDetailsModal review", () => {
   beforeEach(() => vi.clearAllMocks());
 
+  it("shows successful transactions in payment order without inventing missing details", () => {
+    render(<HistoryDetailsModal open onClose={vi.fn()} appointment={{ id: "42", petName: "Max", breed: "Poodle" }} detail={{
+      id: 42, transactions: [
+        { kind: "service", amount: "95.00", items: [{ label: "Full grooming", amount: "95.00" }] },
+        { kind: "refund", amount: "10.00" },
+        { kind: "service", amount: "15.00" },
+        { kind: "tip", amount: "5.00" },
+      ],
+    }} />);
+    expect(screen.getByText("Services provided")).toBeInTheDocument();
+    expect(screen.getByText("Full grooming")).toBeInTheDocument();
+    expect(screen.getByText("Service paid 1")).toBeInTheDocument();
+    expect(screen.getByText("Refund total")).toBeInTheDocument();
+    expect(screen.getByText("Service paid 2")).toBeInTheDocument();
+    expect(screen.getByText("Tips")).toBeInTheDocument();
+    expect(screen.getByText("Details unavailable")).toBeInTheDocument();
+  });
+
   it("hides the review card when this booking has no review", () => {
     render(<HistoryDetailsModal open onClose={vi.fn()} appointment={{ id: "42", petName: "Max", breed: "Poodle" }} detail={{ id: 42, review: null }} />);
     expect(screen.queryByRole("button", { name: "Report review" })).not.toBeInTheDocument();
