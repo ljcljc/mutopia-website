@@ -493,7 +493,7 @@ export interface BookingPriceBreakdown {
   service_settlement_basis?: number | string;
   payable_amount: number | string;
   used_coupon_ids?: number[]; // default: []
-  currency?: string; // default: "usd"
+  currency?: string; // default: "cad"
 }
 
 export interface BookingListOut {

@@ -4576,7 +4576,7 @@
             "type": "array"
           },
           "currency": {
-            "default": "usd",
+            "default": "cad",
             "title": "Currency",
             "type": "string"
           }
