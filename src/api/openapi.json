@@ -1143,6 +1143,16 @@
         "security": [{ "JWTAuth": [] }]
       }
     },
+    "/api/bookings/{booking_id}/receipt.pdf": {
+      "get": {
+        "operationId": "api_bookings_booking_receipt_pdf",
+        "summary": "Booking Receipt Pdf",
+        "parameters": [{ "in": "path", "name": "booking_id", "schema": { "title": "Booking Id", "type": "integer" }, "required": true }],
+        "responses": { "200": { "description": "OK" } },
+        "tags": ["bookings"],
+        "security": [{ "JWTAuth": [] }]
+      }
+    },
     "/api/bookings/{booking_id}": {
       "get": {
         "operationId": "api_bookings_booking_detail",
@@ -5058,6 +5068,9 @@
       },
       "BookingDetailOut": {
         "properties": {
+          "created_at": { "anyOf": [{ "format": "date-time", "type": "string" }, { "type": "null" }], "title": "Created At" },
+          "groomer_name": { "anyOf": [{ "type": "string" }, { "type": "null" }], "title": "Groomer Name" },
+          "receipt": { "anyOf": [{ "additionalProperties": true, "type": "object" }, { "type": "null" }], "title": "Receipt" },
           "id": { "title": "Id", "type": "integer" },
           "pet_id": { "anyOf": [{ "type": "integer" }, { "type": "null" }], "title": "Pet Id" },
           "status": { "title": "Status", "type": "string" },
@@ -5266,6 +5279,9 @@
       },
       "BookingPaymentOut": {
         "properties": {
+          "created_at": { "anyOf": [{ "format": "date-time", "type": "string" }, { "type": "null" }], "title": "Created At" },
+          "refunded_payment_id": { "anyOf": [{ "type": "integer" }, { "type": "null" }], "title": "Refunded Payment Id" },
+          "refund_breakdown": { "anyOf": [{ "additionalProperties": true, "type": "object" }, { "type": "null" }], "title": "Refund Breakdown" },
           "id": { "title": "Id", "type": "integer" },
           "kind": { "title": "Kind", "type": "string" },
           "amount": {

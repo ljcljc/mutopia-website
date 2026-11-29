@@ -547,6 +547,31 @@ export interface BookingPaymentOut {
   status: string;
   retryable?: boolean;
   payment_method?: PaymentMethodOut | null;
+  created_at?: string | null;
+  refunded_payment_id?: number | null;
+  refund_breakdown?: Record<string, number | string> | null;
+}
+
+export interface BookingReceiptOut {
+  gst_label: string;
+  number: string;
+  pet_name: string;
+  groomer_name: string;
+  scheduled: string;
+  has_refund: boolean;
+  refund_reason: string;
+  gst_number: string;
+  groups: Array<{
+    id: number;
+    kind: string;
+    items: Array<{ label: string; amount: string }>;
+    subtotal: string;
+    gst: string;
+    total: string;
+    created_at: string;
+    refunds: Array<{ id: number; status: "paid" | "pending"; reason: string; subtotal: string; gst: string; total: string; created_at: string }>;
+  }>;
+  methods: Array<{ id: number; brand: string; last4: string }>;
 }
 
 export interface BookingAdjustmentOut {
@@ -588,6 +613,9 @@ export interface PetOwnerComplaintOut {
 
 export interface BookingDetailOut {
   id: number;
+  created_at?: string | null;
+  groomer_name?: string | null;
+  receipt?: BookingReceiptOut | null;
   pet_id?: number | null;
   order_code?: string | null;
   status: string;
@@ -1766,6 +1794,11 @@ export async function getBookingDetail(
   const response = await http.get<BookingDetailOut>(
     `/api/bookings/${bookingId}`
   );
+  return response.data;
+}
+
+export async function getBookingReceiptPdf(bookingId: number): Promise<Blob> {
+  const response = await http.get<Blob>(`/api/bookings/${bookingId}/receipt.pdf`);
   return response.data;
 }
 

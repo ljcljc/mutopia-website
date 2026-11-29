@@ -19,6 +19,7 @@ import {
   createTipSession,
   getCancelQuote,
   getBookingDetail,
+  getBookingReceiptPdf,
   getTipPaymentStatus,
   getPaymentSessionRedirectUrl,
   updateReview,
@@ -40,6 +41,8 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { useIsMobile } from "@/components/ui/use-mobile";
 import * as AlertDialogPrimitive from "@radix-ui/react-alert-dialog";
 import { CheckCircleIcon, StarIcon, XIcon } from "lucide-react";
 import {
@@ -73,14 +76,6 @@ function parseAmount(value: number | string | undefined): number {
     return Number.isFinite(parsed) ? parsed : 0;
   }
   return 0;
-}
-
-function formatPaymentKind(kind: string) {
-  return kind
-    .split("_")
-    .filter(Boolean)
-    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-    .join(" ");
 }
 
 function normalizeBookingStatus(status?: string | null) {
@@ -304,6 +299,7 @@ function RatingControl({
 }
 
 export default function BookingDetail() {
+  const isMobile = useIsMobile();
   const { bookingId } = useParams();
   const navigate = useNavigate();
   const [detail, setDetail] = useState<BookingDetailOut | null>(null);
@@ -327,6 +323,7 @@ export default function BookingDetail() {
   const [isConfirmingProposedTime, setIsConfirmingProposedTime] = useState(false);
   const [isRejectingProposedTime, setIsRejectingProposedTime] = useState(false);
   const [isReceiptOpen, setIsReceiptOpen] = useState(false);
+  const [isDownloadingReceipt, setIsDownloadingReceipt] = useState(false);
   const [isReviewOpen, setIsReviewOpen] = useState(false);
   const [rating, setRating] = useState(5);
   const [technicalRating, setTechnicalRating] = useState(5);
@@ -797,26 +794,37 @@ export default function BookingDetail() {
     "$0.00",
   );
 
-  const receiptLines = useMemo(() => {
-    const lines = [
-      { label: `${serviceName} package`, amount: packageSubtotal },
-      ...(addOnItems.length > 0 ? addOnItems.map((item) => ({ label: item.label, amount: item.amount })) : []),
-    ];
+  const receipt = detail?.receipt;
+  const receiptNumber = receipt?.number ?? "";
 
-    if (couponAmount !== "$0.00") lines.push({ label: "Coupon discount", amount: `-${couponAmount}` });
-    if (discountAmount !== "$0.00") lines.push({ label: "Discount", amount: `-${discountAmount}` });
+  useEffect(() => {
+    if (!isReceiptOpen || !detail?.id) return;
+    let active = true;
+    getBookingDetail(detail.id).then((latest) => {
+      if (active) setDetail(latest);
+    }).catch(() => toast.error("Could not refresh receipt."));
+    return () => { active = false; };
+  }, [isReceiptOpen, detail?.id]);
 
-    return lines;
-  }, [addOnItems, couponAmount, discountAmount, packageSubtotal, serviceName]);
-
-  const paidReceiptPayments = useMemo(() => {
-    return detail?.payments?.filter((payment) => isPaidPaymentStatus(payment.status)) ?? [];
-  }, [detail?.payments]);
-
-  const paidTotal = useMemo(() => {
-    const total = paidReceiptPayments.reduce((sum, payment) => sum + parseAmount(payment.amount), 0);
-    return formatAmount(total ?? 0, "$0.00");
-  }, [paidReceiptPayments]);
+  const downloadReceipt = async () => {
+    if (!detail || isDownloadingReceipt) return;
+    setIsDownloadingReceipt(true);
+    try {
+      const blob = await getBookingReceiptPdf(detail.id);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `${receiptNumber}.pdf`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch {
+      toast.error("Could not download receipt. Please try again.");
+    } finally {
+      setIsDownloadingReceipt(false);
+    }
+  };
 
   const tipOptions = useMemo(() => {
     const baseAmount = parseAmount(detail?.final_amount);
@@ -1467,15 +1475,6 @@ export default function BookingDetail() {
                               variant="secondary"
                               size="compact"
                               className="min-w-[136px] bg-white! hover:bg-[#F9F1E8]!"
-                              onClick={() => setIsReceiptOpen(true)}
-                            >
-                              Receipt
-                            </OrangeButton>
-                            <OrangeButton
-                              type="button"
-                              variant="secondary"
-                              size="compact"
-                              className="min-w-[136px] bg-white! hover:bg-[#F9F1E8]!"
                               onClick={() => handlePendingAction("Health report is not available yet")}
                             >
                               Health report
@@ -1484,15 +1483,6 @@ export default function BookingDetail() {
                         </div>
                       ) : isTipDecisionComplete ? (
                         <div className="flex w-full flex-wrap items-center justify-end gap-2">
-                            <OrangeButton
-                              type="button"
-                              variant="secondary"
-                              size="compact"
-                              className="min-w-[136px] bg-white! hover:bg-[#F9F1E8]!"
-                              onClick={() => setIsReceiptOpen(true)}
-                            >
-                              Receipt
-                            </OrangeButton>
                             {detail?.can_review !== false ? (
                               <OrangeButton
                                 type="button"
@@ -1583,6 +1573,12 @@ export default function BookingDetail() {
                       onClick={() => setIsComplaintOpen(true)}
                     >
                       {detail?.complaint ? "Complaint submitted" : "Submit a complaint"}
+                    </OrangeButton>
+                  ) : null}
+
+                  {(normalizedStatus === "completed" || detail?.payments?.some((payment) => payment.kind === "refund" && isPaidPaymentStatus(payment.status))) ? (
+                    <OrangeButton type="button" variant="secondary" size="compact" onClick={() => setIsReceiptOpen(true)}>
+                      Receipt
                     </OrangeButton>
                   ) : null}
 
@@ -2125,83 +2121,84 @@ export default function BookingDetail() {
         </AlertDialogContent>
       </AlertDialog>
 
-      <AlertDialog open={isReceiptOpen} onOpenChange={setIsReceiptOpen}>
-        <AlertDialogContent className="max-w-[calc(100%-32px)] rounded-[20px] border-[rgba(0,0,0,0.2)] px-0 py-0 shadow-[0px_4px_4px_0px_rgba(0,0,0,0.25)] sm:max-w-[560px]">
-          <div className="flex flex-col gap-4 pb-6 pt-3">
-            <AlertDialogHeader className="gap-2 px-3">
-              <div className="flex items-center justify-between w-full">
-                <AlertDialogPrimitive.Cancel asChild>
-                  <button
-                    type="button"
-                    className="flex size-4 items-center justify-center border-0 bg-transparent p-0 text-[#4A3C2A] opacity-70 hover:opacity-100"
-                    aria-label="Close receipt dialog"
-                  >
-                    <XIcon className="size-4 stroke-[1.5]" />
-                  </button>
-                </AlertDialogPrimitive.Cancel>
-                <AlertDialogTitle className="flex-1 text-center font-comfortaa font-normal text-[14px] leading-[22.75px] text-[#4C4C4C]">
-                  Receipt
-                </AlertDialogTitle>
-                <span className="size-4" />
+      <Dialog open={isReceiptOpen} onOpenChange={setIsReceiptOpen}>
+        <DialogContent
+          showCloseButton={false}
+          overlayClassName={isMobile ? "service-area-dialog-overlay" : undefined}
+          className={isMobile
+            ? "service-area-dialog inset-x-0! bottom-0! top-auto! left-0! max-h-[90vh]! w-full! max-w-none! translate-x-0! translate-y-0! overflow-y-auto rounded-b-none rounded-t-[24px] border-0 bg-white p-6 pb-[max(24px,env(safe-area-inset-bottom))]"
+            : "max-h-[90vh] max-w-[900px] overflow-y-auto rounded-[24px] bg-white p-10"}
+        >
+          <DialogClose asChild>
+            <button
+              type="button"
+              aria-label="Close receipt dialog"
+              className="absolute right-5 top-5 flex size-8 cursor-pointer items-center justify-center rounded-full text-[#4A3C2A] opacity-70 hover:opacity-100 focus-visible:outline-2 focus-visible:outline-[#633479]"
+            >
+              <XIcon className="size-5 stroke-[1.5]" />
+            </button>
+          </DialogClose>
+          <AlertDialogHeader>
+            <div className="mb-5 flex items-center justify-between gap-2 pr-7 sm:gap-4 sm:pr-10">
+              <div className="flex size-12 shrink-0 items-center justify-center rounded-full bg-[#E7F8E8] sm:size-16">
+                <CheckCircleIcon className="size-9 stroke-[1.7] text-[#5F9E50]" aria-hidden="true" />
               </div>
-            </AlertDialogHeader>
-            <div className="h-px bg-[rgba(0,0,0,0.1)]" />
-            <div className="flex flex-col gap-4 px-6">
-              <AlertDialogDescription className="sr-only">
-                Booking receipt for {petName}
-              </AlertDialogDescription>
-              <div>
-                <p className="font-comfortaa text-[16px] font-semibold leading-7 text-[#4A3C2A]">{petName}</p>
-                <p className="font-comfortaa text-[12.25px] leading-[17.5px] text-[#4A5565]">{serviceSummary}</p>
-                {bookingCode ? (
-                  <p className="mt-1 font-comfortaa text-[12px] leading-4 text-[#8B6357]">{bookingCode}</p>
-                ) : null}
+              <div className="flex items-center gap-2 font-comfortaa text-base font-bold leading-none text-[#816B60] sm:gap-2.5 sm:text-[28px]">
+                <Icon name="logo-mark" className="h-[29px] w-[32px] shrink-0 sm:h-[35px] sm:w-[39px]" aria-hidden="true" />
+                <span>Mutopia pet</span>
               </div>
-
-              <div className="flex flex-col gap-2 rounded-[12px] bg-[#FAF8F4] p-4">
-                {receiptLines.map((line) => (
-                  <div key={`${line.label}-${line.amount}`} className="flex items-center justify-between gap-4">
-                    <p className="font-comfortaa text-[12px] font-bold leading-4 text-[#4A3C2A]">{line.label}</p>
-                    <p className="font-comfortaa text-[12px] font-bold leading-4 text-[#4A3C2A]">{line.amount}</p>
-                  </div>
-                ))}
-                <div className="my-1 border-t border-[#E5E7EB]" />
-                <div className="flex items-center justify-between gap-4">
-                  <p className="font-comfortaa text-[14px] font-bold leading-5 text-[#4A3C2A]">Total</p>
-                  <p className="font-comfortaa text-[14px] font-bold leading-5 text-[#DE6A07]">{totalEstimation}</p>
+            </div>
+            <DialogTitle className="font-comfortaa text-3xl text-[#4A5565]">{receipt?.has_refund ? "Payment refunded" : "Payment received"}</DialogTitle>
+            <DialogDescription className="font-comfortaa text-sm text-[#6B7280]">
+              Thank you for choosing Mutopia!<br />Your payment has been successfully processed. Here&apos;s your receipt for {petName}&apos;s grooming service.
+            </DialogDescription>
+          </AlertDialogHeader>
+          <div className="grid gap-6 sm:grid-cols-2">
+            <div className="space-y-5">
+              <div className="rounded-[20px] bg-[#F3FCF3] p-6 font-comfortaa text-sm text-[#4A5565]">
+                <div className="flex justify-between gap-3 border-b py-3"><span>Invoice</span><span>#{receiptNumber}</span></div>
+                <div className="flex justify-between gap-3 border-b py-3"><span>Pet</span><span>{receipt?.pet_name}</span></div>
+                <div className="flex justify-between gap-3 border-b py-3"><span>Time</span><span>{receipt?.scheduled}</span></div>
+                <div className="flex justify-between gap-3 border-b py-3"><span>Groomer</span><span>{receipt?.groomer_name || "—"}</span></div>
+                {receipt?.has_refund ? <div className="flex justify-between gap-3 border-b py-3"><span>Refund reason</span><span className="text-[#CF4B16]">{receipt.refund_reason}</span></div> : null}
+                <div className="flex justify-between gap-3 py-3"><span>Mutopia GST No.:</span><span>{receipt?.gst_number}</span></div>
+              </div>
+              {receipt?.methods.map((method) => (
+                <div key={method.id} className="rounded-[20px] border-l-4 border-[#657BFF] bg-[#F0F3FF] p-6 font-comfortaa text-[#343C8C]">
+                  <div className="text-sm">Payment Method</div>
+                  <div>{method.brand}{method.last4 ? ` •••• ${method.last4}` : ""}</div>
                 </div>
-                <div className="flex items-center justify-between gap-4">
-                  <p className="font-comfortaa text-[12px] leading-4 text-[#4A5565]">Paid</p>
-                  <p className="font-comfortaa text-[12px] leading-4 text-[#4A5565]">{paidTotal}</p>
-                </div>
-              </div>
-
-              {paidReceiptPayments.length ? (
-                <div className="flex flex-col gap-2">
-                  <p className="font-comfortaa text-[12px] font-bold leading-4 text-[#4A3C2A]">Payments</p>
-                  {paidReceiptPayments.map((payment) => (
-                    <div key={payment.id} className="flex items-center justify-between gap-4">
-                      <p className="font-comfortaa text-[12px] leading-4 text-[#4A5565]">
-                        {formatPaymentKind(payment.kind)} · {payment.status}
-                      </p>
-                      <p className="font-comfortaa text-[12px] leading-4 text-[#4A5565]">
-                        {formatAmount(payment.amount, "$0.00")}
-                      </p>
+              ))}
+            </div>
+            <div className="rounded-[20px] bg-[#F8F9FA] p-6 font-comfortaa text-[#403052]">
+              <h3 className="mb-5 text-xl">Services provided</h3>
+              {receipt?.groups.map((group, groupIndex) => (
+                <div key={group.id} className={groupIndex ? "mt-6" : ""}>
+                  {receipt.groups.length > 1 ? <h4 className="mb-2 text-sm font-bold">{group.kind === "tip" ? "Tips" : `Service paid ${groupIndex + 1}`} · {group.created_at}</h4> : null}
+                  {group.items.map((line, index) => (
+                    <div key={index} className={`flex justify-between gap-3 py-3 text-sm ${index < group.items.length - 1 ? "border-b border-[#DFE2E5]" : ""}`}>
+                      <span>{line.label}</span><span>{formatAmount(line.amount, "$0.00")}</span>
+                    </div>
+                  ))}
+                  <div className="mt-1 flex justify-between gap-3 border-t-[3px] border-[#DFE2E5] pt-4 text-sm text-[#6B7280]"><span>Subtotal</span><span className="text-[#403052]">{formatAmount(group.subtotal, "$0.00")}</span></div>
+                  <div className="flex justify-between gap-3 py-2 text-sm text-[#6B7280]"><span>{receipt.gst_label}</span><span className="text-[#403052]">{formatAmount(group.gst, "$0.00")}</span></div>
+                  <div className="mt-1 flex justify-between gap-3 border-t-2 border-[#403052] pt-4 text-lg"><span>{receipt.has_refund ? "Service total (Paid)" : "Total"}</span><span>{formatAmount(group.total, "$0.00")}</span></div>
+                  {group.refunds.map((refund) => (
+                    <div key={refund.id} className="mt-4 text-sm">
+                      <div className="flex justify-between gap-3 py-2"><span>{refund.status === "pending" ? "Refund pending" : "Service refund"}</span><span>-{formatAmount(refund.subtotal, "$0.00")}</span></div>
+                      {parseAmount(refund.gst) > 0 ? <div className="flex justify-between gap-3 py-2 text-[#6B7280]"><span>{receipt.gst_label}</span><span>-{formatAmount(refund.gst, "$0.00")}</span></div> : null}
+                      <div className="mt-1 flex justify-between gap-3 border-t-2 border-[#403052] pt-4 text-lg"><span>Refund total</span><span>-{formatAmount(refund.total, "$0.00")}</span></div>
                     </div>
                   ))}
                 </div>
-              ) : null}
+              ))}
             </div>
-            <AlertDialogFooter className="px-6">
-              <AlertDialogPrimitive.Cancel asChild>
-                <OrangeButton variant="primary" size="medium" textSize={14} className="min-w-[136px]">
-                  Done
-                </OrangeButton>
-              </AlertDialogPrimitive.Cancel>
-            </AlertDialogFooter>
           </div>
-        </AlertDialogContent>
-      </AlertDialog>
+          <AlertDialogFooter>
+            <OrangeButton type="button" variant="primary" size="medium" loading={isDownloadingReceipt} onClick={downloadReceipt}>Download Receipt (PDF)</OrangeButton>
+          </AlertDialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <AlertDialog open={isReviewOpen} onOpenChange={(open) => !isSubmittingReview && setIsReviewOpen(open)}>
         <AlertDialogContent className="max-w-[calc(100%-32px)] rounded-[20px] border-[rgba(0,0,0,0.2)] px-0 py-0 shadow-[0px_4px_4px_0px_rgba(0,0,0,0.25)] sm:max-w-[560px]">
