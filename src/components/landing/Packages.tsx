@@ -1,6 +1,34 @@
+import { useState } from "react";
 import { MembershipCard, type FeatureItem } from "@/components/common/MembershipCard";
+import { LoginModal } from "@/components/auth/LoginModal";
+import { useAuthStore } from "@/components/auth/authStore";
+import { getMembershipPlans } from "@/lib/api";
+import { startMembershipCheckout } from "@/lib/membershipCheckout";
+import { toast } from "sonner";
 
 export default function Packages() {
+  const user = useAuthStore((state) => state.user);
+  const [loginOpen, setLoginOpen] = useState(false);
+  const [processing, setProcessing] = useState(false);
+
+  const startCheckout = async () => {
+    if (processing) return;
+    setProcessing(true);
+    try {
+      await startMembershipCheckout(await getMembershipPlans());
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Failed to start membership payment.");
+      setProcessing(false);
+    }
+  };
+
+  const handleGoPremium = () => {
+    if (!user) {
+      setLoginOpen(true);
+      return;
+    }
+    void startCheckout();
+  };
   const features: FeatureItem[] = [
     { text: "30$ instant cash coupons", isHighlight: true },
     { text: "10% off additional services" },
@@ -66,8 +94,15 @@ export default function Packages() {
             description="Our most popular package for complete pet care"
             features={features}
             buttonText="Go premium"
+            onButtonClick={handleGoPremium}
             showMostPopular={true}
           />
+          <LoginModal open={loginOpen} onOpenChange={setLoginOpen} onSuccess={() => {
+            setLoginOpen(false);
+            void startCheckout();
+          }}>
+            <div />
+          </LoginModal>
         </div>
       </div>
     </div>

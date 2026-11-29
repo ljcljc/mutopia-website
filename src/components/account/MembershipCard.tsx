@@ -10,7 +10,7 @@ import { useEffect, useRef, useState } from "react";
 import { useAccountStore } from "./accountStore";
 import { Icon } from "@/components/common/Icon";
 import { PurpleButton } from "@/components/common";
-import { createMembershipCheckout } from "@/lib/api";
+import { startMembershipCheckout } from "@/lib/membershipCheckout";
 import { toast } from "sonner";
 
 export default function MembershipCard() {
@@ -65,19 +65,7 @@ export default function MembershipCard() {
     try {
       setIsProcessingCheckout(true);
       
-      // 调用 API 创建会员套餐结账会话
-      const checkoutSession = await createMembershipCheckout({
-        plan_id: selectedPlan.id,
-      });
-
-      console.log("Membership checkout session created:", checkoutSession);
-
-      // 显示成功提示
-      toast.success("Redirecting to payment...");
-
-      // 跳转到 Stripe Checkout 页面
-      // Stripe 会处理支付并在完成后重定向回成功页面
-      window.location.href = checkoutSession.url;
+      await startMembershipCheckout(membershipPlans);
     } catch (error) {
       console.error("Failed to create membership checkout:", error);
       
