@@ -5,6 +5,7 @@ import Footer from "@/components/layout/Footer";
 import { ScrollToTop } from "@/components/common";
 import { Toaster } from "@/components/ui/sonner";
 import HealthReportDeepLinkHandler from "@/components/account/HealthReportDeepLinkHandler";
+import AutoLoginGate from "@/components/auth/AutoLoginGate";
 
 export default function Layout() {
   const location = useLocation();
@@ -13,6 +14,7 @@ export default function Layout() {
   return (
     <div className="min-h-screen flex flex-col">
       <HealthReportDeepLinkHandler />
+      <AutoLoginGate />
       {isHomePage ? <Header /> : <HeaderApp />}
       <main className="flex-1">
         <Outlet />

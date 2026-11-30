@@ -1,0 +1,41 @@
+import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { LoginModal } from "@/components/auth/LoginModal";
+
+/**
+ * Visitors arriving from mutopia.pet carry `?login=1`.
+ * Automatically open the log in / sign up dialog so the transition feels
+ * seamless (same page, only the domain changed), then strip the flag from
+ * the URL so a refresh does not re-trigger the dialog.
+ */
+export default function AutoLoginGate() {
+  const [open, setOpen] = useState(false);
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("login") !== "1") return;
+
+    url.searchParams.delete("login");
+    const query = url.searchParams.toString();
+    window.history.replaceState(
+      window.history.state,
+      "",
+      url.pathname + (query ? "?" + query : "") + url.hash
+    );
+    setOpen(true);
+  }, []);
+
+  return (
+    <LoginModal
+      open={open}
+      onOpenChange={setOpen}
+      onSuccess={() => {
+        setOpen(false);
+        navigate("/account/dashboard");
+      }}
+    >
+      <div />
+    </LoginModal>
+  );
+}
