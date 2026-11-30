@@ -43,57 +43,56 @@ export default function Hero() {
             {/* Title */}
             <div className="flex flex-col items-start w-full">
               <p className="font-comfortaa leading-[65.625px] text-[56px] text-[#8b6357] whitespace-pre">
-                Premium
+                Better Care.
                 <br />
-                Pet Grooming
+                Smarter Spending.
               </p>
-              <p className="font-comfortaa leading-[65.625px] text-[56px] text-[#de6a07] whitespace-pre">
-                Made Simple
+              <p className="font-comfortaa leading-[50px] text-[32px] text-[#de6a07] whitespace-pre">
+                Your pet's AI companion
               </p>
             </div>
 
             {/* Description */}
             <p className="font-comfortaa font-normal leading-[28px] text-[16px] text-[rgba(74,60,42,0.7)] w-[489px]">
-              Transform your furry friend with our professional grooming
-              services. Book online, relax at home, and let our certified
-              groomers come to you.
+              Mutopia turns your pet's everyday care records into personalized
+              guidance, health insights and local offers — all in one place.
             </p>
 
             {/* Features */}
             <div className="flex flex-wrap gap-[24px] items-start">
-              {/* Easy booking */}
+              {/* Care passport */}
               <div className="flex gap-[7px] items-center">
                 <Icon
                   name="easy-booking"
-                  aria-label="Easy booking"
+                  aria-label="Care passport"
                   className="size-[20px] text-[#de6a07]"
                 />
                 <p className="font-comfortaa leading-[20px] text-[14px] text-[rgba(74,60,42,0.8)]">
-                  Easy booking
+                  Care passport
                 </p>
               </div>
 
-              {/* Pet-friendly */}
+              {/* AI insights */}
               <div className="flex gap-[7px] items-center">
                 <Icon
                   name="pet-friendly"
-                  aria-label="Pet-friendly"
+                  aria-label="AI insights"
                   className="size-[20px] text-[#de6a07]"
                 />
                 <p className="font-comfortaa leading-[20px] text-[14px] text-[rgba(74,60,42,0.8)]">
-                  Pet-friendly
+                  AI insights
                 </p>
               </div>
 
-              {/* Professional service */}
+              {/* Local offers */}
               <div className="flex gap-[7px] items-center">
                 <Icon
                   name="professional-service"
-                  aria-label="Professional service"
+                  aria-label="Local offers"
                   className="size-[20px] text-[#de6a07]"
                 />
                 <p className="font-comfortaa leading-[20px] text-[14px] text-[rgba(74,60,42,0.8)]">
-                  Professional service
+                  Local offers
                 </p>
               </div>
             </div>
@@ -115,7 +114,7 @@ export default function Hero() {
           <div className="group relative shrink-0 w-[497px] h-[482.258px]">
             <div className="flex-none h-[499.182px] rotate-[4deg] w-[360.779px] group-hover:rotate-0 transition-transform duration-500 ease-out">
               <img
-                alt="Pet grooming service"
+                alt="Happy pet with its companion"
                 className="inset-0 max-w-none object-50%-50% object-contain pointer-events-none size-full"
                 src={imgImageWithFallback}
                 {...({ fetchpriority: "high" } as React.ImgHTMLAttributes<HTMLImageElement>)}
@@ -130,12 +129,12 @@ export default function Hero() {
           {/* Title */}
           <div className="flex flex-col items-start w-full">
             <p className="font-comfortaa leading-[1.17] text-[32px] text-[#8b6357]">
-              Premium
+              Better Care.
               <br />
-              Pet Grooming
+              Smarter Spending.
             </p>
-            <p className="font-comfortaa leading-[1.17] text-[32px] text-[#de6a07]">
-              Made Simple
+            <p className="font-comfortaa leading-[1.17] text-[20px] text-[#de6a07]">
+              Your pet's AI companion
             </p>
           </div>
 
@@ -152,48 +151,47 @@ export default function Hero() {
 
           {/* Description */}
           <p className="font-comfortaa font-normal leading-[28px] text-[16px] text-[rgba(74,60,42,0.7)]">
-            Transform your furry friend with our professional grooming services.
-            Book online, relax at home, and let our certified groomers come to
-            you.
+            Mutopia turns your pet's everyday care records into personalized
+            guidance, health insights and local offers — all in one place.
           </p>
 
           {/* Features */}
           <div className="flex flex-wrap gap-[16px] items-start">
-            {/* Easy booking */}
-            <div className="flex gap-[7px] items-center">
-              <Icon
-                name="easy-booking"
-                aria-label="Easy booking"
-                className="size-[20px] text-[#de6a07]"
-              />
-              <p className="font-comfortaa leading-[20px] text-[14px] text-[rgba(74,60,42,0.8)]">
-                Easy booking
-              </p>
-            </div>
+              {/* Care passport */}
+              <div className="flex gap-[7px] items-center">
+                <Icon
+                  name="easy-booking"
+                  aria-label="Care passport"
+                  className="size-[20px] text-[#de6a07]"
+                />
+                <p className="font-comfortaa leading-[20px] text-[14px] text-[rgba(74,60,42,0.8)]">
+                  Care passport
+                </p>
+              </div>
 
-            {/* Pet-friendly */}
-            <div className="flex gap-[7px] items-center">
-              <Icon
-                name="pet-friendly"
-                aria-label="Pet-friendly"
-                className="size-[20px] text-[#de6a07]"
-              />
-              <p className="font-comfortaa leading-[20px] text-[14px] text-[rgba(74,60,42,0.8)]">
-                Pet-friendly
-              </p>
-            </div>
+              {/* AI insights */}
+              <div className="flex gap-[7px] items-center">
+                <Icon
+                  name="pet-friendly"
+                  aria-label="AI insights"
+                  className="size-[20px] text-[#de6a07]"
+                />
+                <p className="font-comfortaa leading-[20px] text-[14px] text-[rgba(74,60,42,0.8)]">
+                  AI insights
+                </p>
+              </div>
 
-            {/* Professional service */}
-            <div className="flex gap-[7px] items-center">
-              <Icon
-                name="professional-service"
-                aria-label="Professional service"
-                className="size-[20px] text-[#de6a07]"
-              />
-              <p className="font-comfortaa leading-[20px] text-[14px] text-[rgba(74,60,42,0.8)]">
-                Professional service
-              </p>
-            </div>
+              {/* Local offers */}
+              <div className="flex gap-[7px] items-center">
+                <Icon
+                  name="professional-service"
+                  aria-label="Local offers"
+                  className="size-[20px] text-[#de6a07]"
+                />
+                <p className="font-comfortaa leading-[20px] text-[14px] text-[rgba(74,60,42,0.8)]">
+                  Local offers
+                </p>
+              </div>
           </div>
 
           {/* Buttons */}
