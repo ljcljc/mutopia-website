@@ -1,4 +1,4 @@
-# robots.txt for Mutopia Pet Grooming
+# robots.txt for Mutopia — AI Pet Companion
 User-agent: *
 Allow: /
 

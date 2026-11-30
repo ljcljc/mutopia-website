@@ -15,30 +15,30 @@
     />
 
     <!-- Primary Meta Tags -->
-    <title>Mutopia - Premium Pet Grooming Services | Greater Toronto Area</title>
-    <meta name="title" content="Mutopia - Premium Pet Grooming Services | Greater Toronto Area" />
-    <meta name="description" content="Professional mobile pet grooming services in the Greater Toronto Area. Book online, relax at home, and let our certified groomers come to you. Full grooming, bath & brush, and express services available." />
-    <meta name="keywords" content="pet grooming, mobile grooming, Toronto pet services, pet care, professional groomer, mobile pet grooming, Mutopia, dog grooming, cat grooming, GTA pet services" />
-    <meta name="author" content="Mutopia Team" />
+    <title>Mutopia — AI Pet Companion for Better Care &amp; Smarter Spending</title>
+    <meta name="title" content="Mutopia — AI Pet Companion for Better Care &amp; Smarter Spending" />
+    <meta name="description" content="Mutopia turns your pet's real-life care records into personalized guidance, health insights and relevant local offers. One living record, a smarter way to care." />
+    <meta name="keywords" content="AI pet companion, pet care records, personalized pet care, pet health insights, local pet offers, pet data platform, care passport, Vancouver pet care" />
+    <meta name="author" content="Mutopia" />
     <meta name="robots" content="index, follow" />
 
     <!-- Open Graph / Facebook -->
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://mutopia.ca/" />
-    <meta property="og:title" content="Mutopia - Premium Pet Grooming Services | Greater Toronto Area" />
-    <meta property="og:description" content="Professional mobile pet grooming services in the Greater Toronto Area. Book online and let our certified groomers come to you." />
-    <meta property="og:image" content="https://mutopia.ca/images/grooming-hero.png" />
-    <meta property="og:image:width" content="1190" />
-    <meta property="og:image:height" content="1708" />
+    <meta property="og:title" content="Mutopia — AI Pet Companion for Better Care &amp; Smarter Spending" />
+    <meta property="og:description" content="Mutopia turns your pet's real-life care records into personalized guidance, health insights and relevant local offers." />
+    <meta property="og:image" content="https://mutopia.ca/images/happy-dog-grooming.png" />
+    <meta property="og:image:width" content="1036" />
+    <meta property="og:image:height" content="835" />
     <meta property="og:locale" content="en_CA" />
-    <meta property="og:site_name" content="Mutopia Pet Grooming" />
+    <meta property="og:site_name" content="Mutopia" />
 
     <!-- Twitter -->
     <meta property="twitter:card" content="summary_large_image" />
     <meta property="twitter:url" content="https://mutopia.ca/" />
-    <meta property="twitter:title" content="Mutopia - Premium Pet Grooming Services | Greater Toronto Area" />
-    <meta property="twitter:description" content="Professional mobile pet grooming services in the Greater Toronto Area. Book online and let our certified groomers come to you." />
-    <meta property="twitter:image" content="https://mutopia.ca/images/grooming-hero.png" />
+    <meta property="twitter:title" content="Mutopia — AI Pet Companion for Better Care &amp; Smarter Spending" />
+    <meta property="twitter:description" content="Mutopia turns your pet's real-life care records into personalized guidance, health insights and relevant local offers." />
+    <meta property="twitter:image" content="https://mutopia.ca/images/happy-dog-grooming.png" />
 
     <!-- Additional SEO -->
     <meta name="theme-color" content="#DE6A07" />
@@ -57,61 +57,41 @@
     <script type="application/ld+json">
     {
       "@context": "https://schema.org",
-      "@type": "LocalBusiness",
-      "name": "Mutopia Pet Grooming",
-      "image": "https://mutopia.ca/images/logo.png",
-      "description": "Professional mobile pet grooming services serving the Greater Toronto Area. We offer full grooming, bath & brush, and express grooming services.",
-      "url": "https://mutopia.ca",
-      "telephone": "+1-XXX-XXX-XXXX",
-      "email": "hello@mutopia.ca",
-      "address": {
-        "@type": "PostalAddress",
-        "addressLocality": "Toronto",
-        "addressRegion": "ON",
-        "addressCountry": "CA"
-      },
-      "geo": {
-        "@type": "GeoCoordinates",
-        "latitude": "43.6532",
-        "longitude": "-79.3832"
-      },
-      "openingHoursSpecification": [
+      "@graph": [
         {
-          "@type": "OpeningHoursSpecification",
-          "dayOfWeek": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"],
-          "opens": "08:00",
-          "closes": "18:00"
+          "@type": "Organization",
+          "@id": "https://mutopia.ca/#organization",
+          "name": "Mutopia",
+          "url": "https://mutopia.ca",
+          "logo": "https://mutopia.ca/images/logo.png",
+          "description": "Mutopia is a data-driven pet care platform building a lifelong Care Passport for every pet.",
+          "email": "hello@mutopia.ca",
+          "address": {
+            "@type": "PostalAddress",
+            "addressLocality": "Vancouver",
+            "addressRegion": "BC",
+            "addressCountry": "CA"
+          }
         },
         {
-          "@type": "OpeningHoursSpecification",
-          "dayOfWeek": "Saturday",
-          "opens": "09:00",
-          "closes": "17:00"
+          "@type": "WebSite",
+          "@id": "https://mutopia.ca/#website",
+          "url": "https://mutopia.ca/",
+          "name": "Mutopia",
+          "publisher": { "@id": "https://mutopia.ca/#organization" },
+          "inLanguage": "en-CA"
         },
         {
-          "@type": "OpeningHoursSpecification",
-          "dayOfWeek": "Sunday",
-          "opens": "10:00",
-          "closes": "16:00"
+          "@type": "SoftwareApplication",
+          "@id": "https://mutopia.ca/#app",
+          "name": "Mutopia AI Pet Companion",
+          "applicationCategory": "LifestyleApplication",
+          "operatingSystem": "Web",
+          "url": "https://mutopia.ca/",
+          "description": "A data-driven AI pet companion that turns everyday care records into personalized guidance, health insights and relevant local offers.",
+          "publisher": { "@id": "https://mutopia.ca/#organization" }
         }
-      ],
-      "priceRange": "$$",
-      "areaServed": {
-        "@type": "GeoCircle",
-        "geoMidpoint": {
-          "@type": "GeoCoordinates",
-          "latitude": "43.6532",
-          "longitude": "-79.3832"
-        },
-        "geoRadius": "50000"
-      },
-      "currenciesAccepted": "CAD",
-      "paymentAccepted": "Cash, Credit Card, Debit Card",
-      "aggregateRating": {
-        "@type": "AggregateRating",
-        "ratingValue": "4.9",
-        "reviewCount": "127"
-      }
+      ]
     }
     </script>
 
