@@ -17,7 +17,9 @@ function Wave() {
   );
 }
 
-/** Faithful React reproduction of the mutopia.pet landing page. */
+/** Faithful React reproduction of the mutopia.pet landing page.
+ *  Styles are scoped under .pet-home (see PetHome.css) so they never leak
+ *  into the booking / account routes. */
 export default function PetHome() {
   const navigate = useNavigate();
   const [loginOpen, setLoginOpen] = useState(false);
