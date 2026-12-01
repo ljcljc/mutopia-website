@@ -48,7 +48,7 @@ export default function PetHome() {
             </button>
             <button
               className="btn btn-p btn-sm btn-stack"
-              onClick={() => navigate("/booking")}
+              onClick={() => navigate("/grooming")}
             >
               <span className="bt">Book At-Home Grooming</span>
               <i className="featcap">Featured Service · Beta</i>
@@ -69,7 +69,7 @@ export default function PetHome() {
             <p>A companion that learns from your pet's everyday life and professional care records — then helps you make better care choices, find what fits, and spend more wisely.</p>
             <div className="hctas">
               <button className="btn btn-p" onClick={() => navigate("/account/pets")}>Start Your Pet Record</button>
-              <button className="btn btn-o btn-stack" onClick={() => navigate("/booking")}>
+              <button className="btn btn-o btn-stack" onClick={() => navigate("/grooming")}>
                 <span className="bt">Book At-Home Grooming</span>
                 <i className="featcap">Featured Service · Beta</i>
               </button>
@@ -118,7 +118,7 @@ export default function PetHome() {
             </div>
             <div className="fd-actions">
               <span className="coupon"><Icon name="i-gift" /><span><b>Beta Test</b> · New-User Coupon</span></span>
-              <button className="btn btn-p" onClick={() => navigate("/booking")}>Book Now</button>
+              <button className="btn btn-p" onClick={() => navigate("/grooming")}>Book Now</button>
             </div>
           </div>
 
