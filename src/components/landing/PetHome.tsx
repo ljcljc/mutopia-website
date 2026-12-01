@@ -78,7 +78,7 @@ export default function PetHome() {
             </div>
           </div>
           <div className="hvis">
-            <div className="hcard"><img src="/images/puppy.webp" alt="A happy little dog looking up" /></div>
+            <div className="hcard"><img src="/images/pet-puppy-v2.webp" alt="A happy little dog looking up" /></div>
             <div className="pill p1">
               <div className="dot"><Icon name="i-chart" /></div>
               <div><div className="t">Care Summary</div><div className="s">Better care, at a glance</div></div>
