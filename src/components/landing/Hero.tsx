@@ -43,56 +43,57 @@ export default function Hero() {
             {/* Title */}
             <div className="flex flex-col items-start w-full">
               <p className="font-comfortaa leading-[65.625px] text-[56px] text-[#8b6357] whitespace-pre">
-                Better Care.
+                Premium
                 <br />
-                Smarter Spending.
+                Pet Grooming
               </p>
-              <p className="font-comfortaa leading-[50px] text-[32px] text-[#de6a07] whitespace-pre">
-                Your pet's AI companion
+              <p className="font-comfortaa leading-[65.625px] text-[56px] text-[#de6a07] whitespace-pre">
+                Made Simple
               </p>
             </div>
 
             {/* Description */}
             <p className="font-comfortaa font-normal leading-[28px] text-[16px] text-[rgba(74,60,42,0.7)] w-[489px]">
-              Mutopia turns your pet's everyday care records into personalized
-              guidance, health insights and local offers — all in one place.
+              Transform your furry friend with our professional grooming
+              services. Book online, relax at home, and let our certified
+              groomers come to you.
             </p>
 
             {/* Features */}
             <div className="flex flex-wrap gap-[24px] items-start">
-              {/* Care passport */}
+              {/* Easy booking */}
               <div className="flex gap-[7px] items-center">
                 <Icon
                   name="easy-booking"
-                  aria-label="Care passport"
+                  aria-label="Easy booking"
                   className="size-[20px] text-[#de6a07]"
                 />
                 <p className="font-comfortaa leading-[20px] text-[14px] text-[rgba(74,60,42,0.8)]">
-                  Care passport
+                  Easy booking
                 </p>
               </div>
 
-              {/* AI insights */}
+              {/* Pet-friendly */}
               <div className="flex gap-[7px] items-center">
                 <Icon
                   name="pet-friendly"
-                  aria-label="AI insights"
+                  aria-label="Pet-friendly"
                   className="size-[20px] text-[#de6a07]"
                 />
                 <p className="font-comfortaa leading-[20px] text-[14px] text-[rgba(74,60,42,0.8)]">
-                  AI insights
+                  Pet-friendly
                 </p>
               </div>
 
-              {/* Local offers */}
+              {/* Professional service */}
               <div className="flex gap-[7px] items-center">
                 <Icon
                   name="professional-service"
-                  aria-label="Local offers"
+                  aria-label="Professional service"
                   className="size-[20px] text-[#de6a07]"
                 />
                 <p className="font-comfortaa leading-[20px] text-[14px] text-[rgba(74,60,42,0.8)]">
-                  Local offers
+                  Professional service
                 </p>
               </div>
             </div>
@@ -129,12 +130,9 @@ export default function Hero() {
           {/* Title */}
           <div className="flex flex-col items-start w-full">
             <p className="font-comfortaa leading-[1.17] text-[32px] text-[#8b6357]">
-              Better Care.
+              Premium Pet
               <br />
-              Smarter Spending.
-            </p>
-            <p className="font-comfortaa leading-[1.17] text-[20px] text-[#de6a07]">
-              Your pet's AI companion
+              Grooming Made Simple
             </p>
           </div>
 
@@ -151,45 +149,45 @@ export default function Hero() {
 
           {/* Description */}
           <p className="font-comfortaa font-normal leading-[28px] text-[16px] text-[rgba(74,60,42,0.7)]">
-            Mutopia turns your pet's everyday care records into personalized
-            guidance, health insights and local offers — all in one place.
+            Transform your furry friend with our professional grooming services.
+            Book online, relax at home, and let our certified groomers come to you.
           </p>
 
           {/* Features */}
           <div className="flex flex-wrap gap-[16px] items-start">
-              {/* Care passport */}
+              {/* Easy booking */}
               <div className="flex gap-[7px] items-center">
                 <Icon
                   name="easy-booking"
-                  aria-label="Care passport"
+                  aria-label="Easy booking"
                   className="size-[20px] text-[#de6a07]"
                 />
                 <p className="font-comfortaa leading-[20px] text-[14px] text-[rgba(74,60,42,0.8)]">
-                  Care passport
+                  Easy booking
                 </p>
               </div>
 
-              {/* AI insights */}
+              {/* Pet-friendly */}
               <div className="flex gap-[7px] items-center">
                 <Icon
                   name="pet-friendly"
-                  aria-label="AI insights"
+                  aria-label="Pet-friendly"
                   className="size-[20px] text-[#de6a07]"
                 />
                 <p className="font-comfortaa leading-[20px] text-[14px] text-[rgba(74,60,42,0.8)]">
-                  AI insights
+                  Pet-friendly
                 </p>
               </div>
 
-              {/* Local offers */}
+              {/* Professional service */}
               <div className="flex gap-[7px] items-center">
                 <Icon
                   name="professional-service"
-                  aria-label="Local offers"
+                  aria-label="Professional service"
                   className="size-[20px] text-[#de6a07]"
                 />
                 <p className="font-comfortaa leading-[20px] text-[14px] text-[rgba(74,60,42,0.8)]">
-                  Local offers
+                  Professional service
                 </p>
               </div>
           </div>

@@ -1,6 +1,7 @@
 import { createBrowserRouter } from "react-router-dom";
 import Layout from "@/components/layout/Layout";
 import AccountLayout from "@/components/layout/AccountLayout";
+import PetHome from "@/components/landing/PetHome";
 import Home from "@/pages/Home";
 import Booking from "@/pages/Booking";
 import BookingHealthInfo from "@/pages/account/BookingHealthInfo";
@@ -17,6 +18,10 @@ export const router = createBrowserRouter([
     children: [
       {
         index: true,
+        element: <PetHome />,
+      },
+      {
+        path: "grooming",
         element: <Home />,
       },
       {
