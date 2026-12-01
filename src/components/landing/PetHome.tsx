@@ -25,7 +25,7 @@ export default function PetHome() {
   const [loginOpen, setLoginOpen] = useState(false);
 
   return (
-    <div className="pet-home">
+    <div className="pet-home" data-style-scope="20261130">
       {/* NAV */}
       <nav className="nav">
         <div className="wrap nav-in">
