@@ -9,17 +9,18 @@ import AutoLoginGate from "@/components/auth/AutoLoginGate";
 
 export default function Layout() {
   const location = useLocation();
-  const isHomePage = location.pathname === "/";
+  const isPetHome = location.pathname === "/";
 
   return (
     <div className="min-h-screen flex flex-col">
       <HealthReportDeepLinkHandler />
       <AutoLoginGate />
-      {isHomePage ? <Header /> : <HeaderApp />}
+      {/* The mirrored mutopia.pet homepage ships its own nav + footer. */}
+      {isPetHome ? null : location.pathname === "/grooming" ? <Header /> : <HeaderApp />}
       <main className="flex-1">
         <Outlet />
       </main>
-      <Footer />
+      {isPetHome ? null : <Footer />}
       <ScrollToTop />
       <Toaster />
     </div>
