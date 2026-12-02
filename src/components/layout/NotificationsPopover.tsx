@@ -115,10 +115,10 @@ export default function NotificationsPopover({
       </PopoverTrigger>
       <PopoverContent
         align="end"
-        className="bg-white border border-[rgba(0,0,0,0.2)] rounded-[20px] shadow-[0px_4px_4px_0px_rgba(0,0,0,0.25)] p-0 w-[320px]"
+        className="bg-white border border-[rgba(0,0,0,0.2)] rounded-[20px] shadow-[0px_4px_4px_0px_rgba(0,0,0,0.25)] p-0 w-[320px] max-w-[var(--radix-popover-content-available-width)]"
       >
-        <div className="flex flex-col items-start pt-[12px] w-full">
-          <div className="w-full px-[12px]">
+        <div className="flex max-h-[var(--radix-popover-content-available-height)] flex-col pt-[12px] w-full">
+          <div className="w-full shrink-0 px-[12px]">
             <div className="relative flex items-center mb-3">
               <button
                 type="button"
@@ -133,8 +133,8 @@ export default function NotificationsPopover({
               </h2>
             </div>
           </div>
-          <div className="bg-[rgba(0,0,0,0.1)] h-px w-full" />
-          <div className="flex flex-col pt-[8px] w-full">
+          <div className="bg-[rgba(0,0,0,0.1)] h-px w-full shrink-0" />
+          <div className="min-h-0 overflow-y-auto pt-[8px] w-full">
             {isLoading ? (
               <div className="px-[16px] py-[12px] text-[#64748B] text-[12px]">Loading...</div>
             ) : items.length === 0 ? (
@@ -144,24 +144,18 @@ export default function NotificationsPopover({
                 <button
                   key={item.id}
                   type="button"
-                  className="flex flex-col gap-[4px] h-[64px] pt-[12px] px-[16px] w-full text-left hover:bg-[rgba(0,0,0,0.03)] transition-colors"
+                  className="relative flex flex-col gap-[4px] min-h-[64px] py-[12px] pl-[30px] pr-[16px] w-full text-left hover:bg-[rgba(0,0,0,0.03)] transition-colors"
                   onClick={() => handleNotificationClick(item)}
                 >
-                  <div className="flex items-start w-full">
-                    <div className="flex flex-1 gap-[4px] items-center">
-                      {!item.is_read && (
-                        <span className="bg-[#EF4444] border-2 border-white rounded-full size-[10px]" />
-                      )}
-                      <p className="font-comfortaa font-bold text-[14px] leading-[20px] text-[#0F172B]">
-                        {item.title}
-                      </p>
-                    </div>
-                  </div>
-                  <div className="h-[16px] w-full">
-                    <p className="font-['Inter:Regular',sans-serif] font-normal text-[12px] leading-[16px] text-[#64748B]">
-                      {formatNotificationDateTime(item.sent_at)}
-                    </p>
-                  </div>
+                  {!item.is_read && (
+                    <span aria-hidden="true" className="absolute left-[16px] top-[17px] size-[10px] rounded-full border-2 border-white bg-[#EF4444]" />
+                  )}
+                  <p className="font-comfortaa font-bold text-[14px] leading-[20px] text-[#0F172B] [overflow-wrap:anywhere]">
+                    {item.title}
+                  </p>
+                  <p className="font-['Inter:Regular',sans-serif] font-normal text-[12px] leading-[16px] text-[#64748B]">
+                    {formatNotificationDateTime(item.sent_at)}
+                  </p>
                 </button>
               ))
             )}
