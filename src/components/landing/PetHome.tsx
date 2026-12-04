@@ -29,11 +29,10 @@ export default function PetHome() {
   const [loginOpen, setLoginOpen] = useState(false);
   const userInfo = useAuthStore((state) => state.userInfo);
   const setUserInfo = useAuthStore((state) => state.setUserInfo);
-  const [hydrated, setHydrated] = useState(false);
 
   // Rehydrate userInfo from localStorage on mount (same logic as HeaderApp)
   useEffect(() => {
-    if (userInfo) { setHydrated(true); return; }
+    if (userInfo) return;
     (async () => {
       try {
         const raw = await getEncryptedItem(STORAGE_KEYS.USER_INFO);
@@ -62,10 +61,10 @@ export default function PetHome() {
           }
         }
       } catch { /* ignore */ }
-      setHydrated(true);
     })();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // isLoggedIn tracks store userInfo (reactive — no hydration delay)
   const isLoggedIn = !!(userInfo && userInfo.email);
 
   return (
