@@ -61,11 +61,16 @@ function Mutopia() {
   );
 }
 
-function Logo() {
+function Logo({ onClick }: { onClick?: () => void }) {
   return (
     <div
       className="h-[35px] relative shrink-0"
       data-name="Logo"
+      onClick={onClick}
+      role={onClick ? "button" : undefined}
+      tabIndex={onClick ? 0 : undefined}
+      onKeyDown={onClick ? (e) => { if (e.key === "Enter" || e.key === " ") onClick(); } : undefined}
+      style={onClick ? { cursor: "pointer" } : undefined}
     >
       <div className="bg-clip-padding border-0 border-transparent border-solid flex gap-[10.5px] h-[35px] items-center relative w-full">
             <LogoIcon />
@@ -475,6 +480,7 @@ function CloseButton({ onClick }: { onClick: () => void }) {
 export default function Header() {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isScrolled, setIsScrolled] = useState(false);
+  const navigate = useNavigate();
   const user = useAuthStore((state) => state.user);
   const userInfo = useAuthStore((state) => state.userInfo);
   const setUserInfo = useAuthStore((state) => state.setUserInfo);
@@ -576,7 +582,7 @@ export default function Header() {
           {/* Desktop Header Container */}
           <div className="flex flex-row items-center justify-between w-full h-[62.984px] lg:h-[63px]">
             {/* Left: Logo */}
-            <Logo />
+            <Logo onClick={() => navigate(userInfo ? "/account/dashboard" : "/")} />
 
             {/* Center: Navigation (Desktop only) */}
             <Navigation />
