@@ -1,6 +1,10 @@
 import { useNavigate } from "react-router-dom";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { LoginModal } from "@/components/auth/LoginModal";
+import { useAuthStore } from "@/components/auth/authStore";
+import { getEncryptedItem } from "@/lib/encryption";
+import { STORAGE_KEYS } from "@/lib/storageKeys";
+import type { MeOut } from "@/lib/api";
 import "./PetHome.css";
 
 const Icon = ({ name, className = "icn" }: { name: string; className?: string }) => (
@@ -23,13 +27,59 @@ function Wave() {
 export default function PetHome() {
   const navigate = useNavigate();
   const [loginOpen, setLoginOpen] = useState(false);
+  const userInfo = useAuthStore((state) => state.userInfo);
+  const setUserInfo = useAuthStore((state) => state.setUserInfo);
+  const [hydrated, setHydrated] = useState(false);
+
+  // Rehydrate userInfo from localStorage on mount (same logic as HeaderApp)
+  useEffect(() => {
+    if (userInfo) { setHydrated(true); return; }
+    (async () => {
+      try {
+        const raw = await getEncryptedItem(STORAGE_KEYS.USER_INFO);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === "object" && parsed.email) {
+            if (parsed.first_name !== undefined || !parsed.name) {
+              setUserInfo(parsed as MeOut);
+            } else {
+              const converted: MeOut = {
+                id: "",
+                email: parsed.email,
+                first_name: parsed.name.split(" ")[0] || null,
+                last_name: parsed.name.split(" ").slice(1).join(" ") || null,
+                birthday: null,
+                address: null,
+                receive_marketing_message: false,
+                role: "user",
+                is_email_verified: true,
+                invite_code: null,
+                is_member: false,
+                is_groomer: false,
+              };
+              setUserInfo(converted);
+            }
+          }
+        }
+      } catch { /* ignore */ }
+      setHydrated(true);
+    })();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const isLoggedIn = !!(userInfo && userInfo.email);
 
   return (
     <div className="pet-home" data-style-scope="20261130">
       {/* NAV */}
       <nav className="nav">
         <div className="wrap nav-in">
-          <a className="brand" href="#top" onClick={(e) => { e.preventDefault(); window.scrollTo({ top: 0, behavior: "smooth" }); }}>
+          <a className="brand"
+            href={isLoggedIn ? undefined : "#top"}
+            onClick={isLoggedIn
+              ? (e) => { e.preventDefault(); navigate("/account/dashboard"); }
+              : (e) => { e.preventDefault(); window.scrollTo({ top: 0, behavior: "smooth" }); }
+            }
+          >
             <img src="/images/logo.png" alt="Mutopia logo" />
             <b>Mutopia pet</b>
           </a>
@@ -39,13 +89,23 @@ export default function PetHome() {
             <a href="#partners">For Partners</a>
           </div>
           <div className="ncta">
-            <button
-              className="signin"
-              style={{ background: "none", border: 0, cursor: "pointer", fontFamily: "inherit" }}
-              onClick={() => setLoginOpen(true)}
-            >
-              Log in/sign up
-            </button>
+            {isLoggedIn ? (
+              <button
+                className="signin"
+                style={{ background: "none", border: 0, cursor: "pointer", fontFamily: "inherit" }}
+                onClick={() => navigate("/account/dashboard")}
+              >
+                My Dashboard
+              </button>
+            ) : (
+              <button
+                className="signin"
+                style={{ background: "none", border: 0, cursor: "pointer", fontFamily: "inherit" }}
+                onClick={() => setLoginOpen(true)}
+              >
+                Log in/sign up
+              </button>
+            )}
             <button
               className="btn btn-p btn-sm btn-stack"
               onClick={() => navigate("/grooming")}
