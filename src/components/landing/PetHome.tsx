@@ -1,6 +1,7 @@
 import { useNavigate } from "react-router-dom";
 import { useState, useEffect } from "react";
 import { LoginModal } from "@/components/auth/LoginModal";
+import AccountDropdown from "@/components/layout/AccountDropdown";
 import { useAuthStore } from "@/components/auth/authStore";
 import { getEncryptedItem } from "@/lib/encryption";
 import { STORAGE_KEYS } from "@/lib/storageKeys";
@@ -89,13 +90,7 @@ export default function PetHome() {
           </div>
           <div className="ncta">
             {isLoggedIn ? (
-              <button
-                className="signin"
-                style={{ background: "none", border: 0, cursor: "pointer", fontFamily: "inherit" }}
-                onClick={() => navigate("/account/dashboard")}
-              >
-                My Dashboard
-              </button>
+              <AccountDropdown userInfo={userInfo} mode="customer" />
             ) : (
               <button
                 className="signin"
