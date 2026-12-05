@@ -50,15 +50,15 @@ export default function StoreCheckIn() {
 
   useEffect(() => {
     if (!uid) { setLoading(false); return; }
-    initVisit();
+    initVisit(uid);
   }, [uid]);
 
-  const initVisit = async () => {
+  const initVisit = async (userId: string) => {
     const cachedToken = localStorage.getItem(STORAGE_KEY);
     if (cachedToken) {
       try {
         const existing = await getStoreVisit(cachedToken);
-        if (existing.patient_user_id === uid) {
+        if (existing.patient_user_id === userId) {
           setVisit(existing);
           setNotes(existing.notes || "");
           setStoreName(existing.store_name || "");
@@ -81,7 +81,7 @@ export default function StoreCheckIn() {
     }
     // Create fresh visit
     try {
-      const newVisit = await createStoreVisit({ patient_user_id: uid });
+      const newVisit = await createStoreVisit({ patient_user_id: userId });
       localStorage.setItem(STORAGE_KEY, newVisit.visit_token);
       setVisit(newVisit);
       setStep("store-info");
@@ -332,7 +332,7 @@ export default function StoreCheckIn() {
 
 // ── Invite / Registration page ─────────────────────────────────
 
-function InviteRegisterPage({ storeName, storeEmail }: { storeName: string; storeEmail: string }) {
+function InviteRegisterPage(_props: { storeName: string; storeEmail: string }) {
   return (
     <div className="flex flex-col items-center justify-center min-h-[60vh] gap-6 px-4 py-12 text-center">
       <div className="w-16 h-16 bg-[#ECFDF5] rounded-full flex items-center justify-center">
