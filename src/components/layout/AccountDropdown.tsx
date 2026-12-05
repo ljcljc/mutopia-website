@@ -57,8 +57,8 @@ export default function AccountDropdown({
   const triggerAvatarClassName = isCustomerMode ? "bg-[#8b6357]" : "bg-[#633479]";
   const triggerTextClassName = isCustomerMode ? "text-[#8b6357]" : "text-[#633479]";
   const contentClassName = isCustomerMode
-    ? "min-w-[160px]"
-    : "min-w-[176px] border-[#633479]/15 bg-[#FCFAFF]";
+    ? "min-w-[160px] z-[70]"
+    : "min-w-[176px] border-[#633479]/15 bg-[#FCFAFF] z-[70]";
   const switchLabelClassName = isCustomerMode ? "text-[#8b6357]" : "text-[#633479]";
   const separatorClassName = isCustomerMode ? "bg-[#8b6357]/10" : "bg-[#633479]/12";
   const itemBaseClassName = isCustomerMode
