@@ -3459,8 +3459,8 @@ export async function listStoreVisitPhotos(
  */
 export async function submitStoreVisit(
   visitToken: string
-): Promise<{ success: boolean; message: string }> {
-  const response = await http.post<{ success: boolean; message: string }>(
+): Promise<{ success: boolean; message: string; booking_id?: number; inspection_url?: string }> {
+  const response = await http.post<{ success: boolean; message: string; booking_id?: number; inspection_url?: string }>(
     `/api/store-visits/${visitToken}/submit`,
     undefined,
     { skipAuth: true }
