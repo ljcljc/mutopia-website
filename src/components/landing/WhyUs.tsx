@@ -104,12 +104,12 @@ function FeatureCard4() {
           >
             <Icon
               name="premium-quality"
-              aria-label="Post-Groom Check"
+              aria-label="Post-Session Check"
               className="size-[24px] text-white"
             />
           </Badge>
           <h3 className="font-comfortaa leading-[20px] text-[#de6a07] text-[14px] text-nowrap whitespace-pre">
-            Post-Groom Check
+            Post-Session Check
           </h3>
         </div>
         <p className="font-comfortaa font-normal leading-[22.75px] text-[14px] text-[rgba(74,60,42,0.7)]">
@@ -423,11 +423,11 @@ function MobileSlide2() {
         icon={
           <Icon
             name="premium-quality"
-            aria-label="Post-Groom Check"
+            aria-label="Post-Session Check"
             className="size-[24px] text-white"
           />
         }
-        title="Post-Groom Check"
+        title="Post-Session Check"
         description="Once clean and dry, groomers check coat, skin, eyes, ears, nose, mouth, and body."
       />
     </div>

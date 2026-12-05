@@ -146,7 +146,7 @@ export default function Services() {
             What Every Session Includes
           </h2>
           <p className="font-comfortaa font-normal leading-[28px] text-[16px] text-[rgba(74,60,42,0.7)]">
-            Whether you book a simple bath or a full groom, a post-groom check and Care Summary are always included—at no extra cost.
+            Whether you book a simple bath or a full groom, a post-session check and Care Summary are always included—at no extra cost.
           </p>
         </div>
 
