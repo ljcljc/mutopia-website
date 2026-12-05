@@ -671,6 +671,7 @@ export interface BookingDetailOut {
   refund_breakdown?: Record<string, number | string>[];
   payments?: BookingPaymentOut[];
   adjustments?: BookingAdjustmentOut[];
+  checkout_adjustment?: { display_items: NonNullable<BookingAdjustmentOut["display_items"]>; savings: string } | null;
   review?: ReviewSummaryOut | null;
   complaint?: PetOwnerComplaintOut | null;
   health_report?: {
@@ -1789,10 +1790,12 @@ export async function getMyBookings(params?: {
  * 获取预约详情
  */
 export async function getBookingDetail(
-  bookingId: number
+  bookingId: number,
+  checkoutSessionId?: string,
 ): Promise<BookingDetailOut> {
   const response = await http.get<BookingDetailOut>(
-    `/api/bookings/${bookingId}`
+    `/api/bookings/${bookingId}`,
+    checkoutSessionId ? { params: { checkout_session_id: checkoutSessionId } } : undefined,
   );
   return response.data;
 }

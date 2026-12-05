@@ -11,25 +11,26 @@ export default function PaymentSuccess() {
   const navigate = useNavigate();
   
   const [searchParams] = useSearchParams();
+  const sessionId = searchParams.get("session_id") ?? undefined;
   const bookingParam = searchParams.get("booking_id");
   const bookingId = bookingParam && /^[1-9]\d*$/.test(bookingParam)
     ? Number(bookingParam)
     : 0;
   const validBookingId = Number.isSafeInteger(bookingId) && bookingId > 0;
-  const [result, setResult] = useState<{ id: number; detail: BookingDetailOut | null }>();
+  const [result, setResult] = useState<{ id: number; sessionId?: string; detail: BookingDetailOut | null }>();
   const { membershipPlans } = useBookingStore();
 
   useEffect(() => {
     if (!validBookingId) return;
     let active = true;
-    getBookingDetail(bookingId).then(
-      (detail) => { if (active) setResult({ id: bookingId, detail }); },
-      () => { if (active) setResult({ id: bookingId, detail: null }); },
+    getBookingDetail(bookingId, sessionId).then(
+      (detail) => { if (active) setResult({ id: bookingId, sessionId, detail }); },
+      () => { if (active) setResult({ id: bookingId, sessionId, detail: null }); },
     );
     return () => { active = false; };
-  }, [bookingId, validBookingId]);
+  }, [bookingId, sessionId, validBookingId]);
 
-  const currentResult = result?.id === bookingId ? result : undefined;
+  const currentResult = result?.id === bookingId && result.sessionId === sessionId ? result : undefined;
   const detail = currentResult?.detail;
   const loading = validBookingId && !currentResult;
   const serviceName = [detail?.package_snapshot?.name, ...(detail?.addons_snapshot ?? []).map((addon) => addon.name)]
@@ -43,7 +44,11 @@ export default function PaymentSuccess() {
   const formattedTimeSlots = (detail?.preferred_time_slots ?? [])
     .map((slot) => formatPreferredTimeSlotLocal(slot, { includeWeekday: true }))
     .filter((slot): slot is string => Boolean(slot));
-  const savings = Number(detail?.discount_amount ?? 0) + Number(detail?.coupon_amount ?? 0);
+  const adjustment = detail?.checkout_adjustment;
+  const savings = adjustment
+    ? Number(adjustment.savings)
+    : Number(detail?.discount_amount ?? 0) + Number(detail?.coupon_amount ?? 0);
+  const currency = new Intl.NumberFormat("en-CA", { style: "currency", currency: "CAD" });
 
   // Get membership plan for upsell
   const membershipPlan = membershipPlans[0]; // Use first plan as default
@@ -87,7 +92,7 @@ export default function PaymentSuccess() {
             <Icon name="check" className="size-5 text-white md:size-12" />
           </div>
           <h1 className="font-comfortaa text-[16px] leading-[28px] font-semibold text-[#4C4C4C] md:text-2xl md:font-bold md:text-[#4a3c2a]">
-            {bookingParam === null ? "Checkout complete" : "Appointment confirmed"}
+            {bookingParam === null || adjustment ? "Checkout complete" : "Appointment confirmed"}
           </h1>
         </div>
 
@@ -103,7 +108,7 @@ export default function PaymentSuccess() {
               {/* Title and Savings Badge */}
               <div className="mb-5 flex flex-col items-start gap-1 md:flex-row md:justify-between md:gap-4">
                 <h2 className="min-w-0 wrap-anywhere font-comfortaa text-[16px] leading-[28px] font-semibold text-[#4a5565] md:text-xl md:font-bold md:text-[#4a3c2a]">
-                  {serviceName}
+                  {adjustment ? "Check-in adjustment" : serviceName}
                 </h2>
                 {Number.isFinite(savings) && savings > 0 && (
                   <div className="inline-flex h-6 shrink-0 items-center gap-1 rounded-xl bg-[#DCFCE7] px-4 py-1 md:bg-[#D5EDD8] md:px-3 md:py-1">
@@ -115,109 +120,124 @@ export default function PaymentSuccess() {
                 )}
               </div>
 
-              {/* Address and Date/Time */}
-              <div className="mb-5 flex flex-col justify-between gap-x-12 gap-y-3 md:mb-5 md:flex-row">
-                {/* Address Section */}
-                <div className="flex-1">
-                  <p className="mb-1 font-comfortaa text-[10px] leading-[12px] font-normal text-[#4A3C2A] md:mb-2 md:text-sm md:leading-[20px] md:text-[#6B7280]">
-                    Address
-                  </p>
-                  <div className="font-comfortaa space-y-0.5 text-[12px] leading-[16px] font-bold text-[#4A3C2A] md:space-y-1 md:text-base md:leading-[24px] md:font-normal">
-                    {street && <p>{street}</p>}
-                    {locality && <p>{locality}</p>}
-                    {!street && !locality && <p>Address unavailable</p>}
-                  </div>
-                </div>
-
-                {/* Date and Time Section */}
-                <div className="flex-1">
-                  <p className="mb-1 font-comfortaa text-[10px] leading-[12px] font-normal text-[#4A3C2A] md:mb-2 md:text-sm md:leading-[20px] md:text-[#6B7280]">
-                    Date and time selected
-                  </p>
-                  <div className="font-comfortaa space-y-0.5 text-[12px] leading-[16px] font-bold text-[#4A3C2A] md:space-y-1 md:text-base md:leading-[24px] md:font-normal">
-                    {formattedTimeSlots.length === 0 && <p>No preferred time available</p>}
-                    {formattedTimeSlots.map((slot, index) => (
-                      <p key={index}>{slot}</p>
-                    ))}
-                  </div>
-                </div>
-              </div>
-
-              {/* Next Step Instructions */}
-              <div>
-                <h3 className="mb-3 font-comfortaa text-[16px] leading-[28px] font-semibold text-[#4a5565] md:mb-4 md:text-xl md:font-bold md:text-[#4A3C2A]">
-                  Next step
-                </h3>
-                <ol className="font-comfortaa list-decimal space-y-1 pl-4.5 text-[12px] leading-[16px] font-bold text-[#4A3C2A] md:space-y-2 md:pl-5 md:text-base md:leading-[24px] md:font-normal">
-                  <li>You will receive a confirmation with the date and time within 48 hours.</li>
-                  <li>The appointment can be confirmed using the link provided in the email.</li>
-                </ol>
-              </div>
-            </div>
-
-            {/* Membership Upsell Section */}
-              <div className="relative w-full overflow-hidden rounded-xl bg-[#633479] p-6 md:rounded-2xl md:p-8">
-                {/* Decorative background circles */}
-                <div className="absolute bg-[rgba(255,255,255,0.15)] opacity-30 rounded-full size-[74px] left-[46px] top-[116px]" />
-                <div className="absolute bg-[rgba(255,255,255,0.35)] opacity-30 rounded-full size-[42px] left-[108px] top-[86px]" />
-                <div className="absolute bg-[rgba(255,255,255,0.15)] opacity-30 rounded-full size-[60px] right-[15px] bottom-[130px]" />
-                <div className="absolute bg-[rgba(255,255,255,0.15)] opacity-30 rounded-full size-[118px] right-[143px] bottom-[-10px]" />
-            
-                <div className="relative z-10">
-                  <h2 className="mb-4 font-comfortaa text-[16px] leading-[28px] font-semibold text-white md:mb-6 md:text-xl md:font-bold">
-                    You can still save more*
-                  </h2>
-              
-                <div className="w-full rounded-2xl bg-[rgba(255,255,255,0.96)] px-6 py-8 shadow-lg md:mx-auto md:max-w-md md:bg-white md:p-8 md:shadow-lg">
-                    <div className="flex flex-col gap-6">
-                      {/* Title and Price */}
-                      <div className="flex flex-col items-center gap-1">
-                        <div className="flex items-center gap-2">
-                          <p className="font-comfortaa text-center text-[20px] leading-[normal] font-bold text-[#633479] md:text-2xl">
-                            Premium Plus
-                          </p>
-                          <p className="font-comfortaa font-bold text-[#633479] text-[24px] md:text-2xl">${membershipPrice}</p>
-                          <p className="font-comfortaa font-normal text-[#4a5565] text-[14px] md:text-sm">/year</p>
-                        </div>
-                        <div className="flex flex-col items-center gap-1">
-                          <p className="font-comfortaa font-normal text-[#4a5565] text-[14px] md:text-sm line-through">was ${membershipOriginalPrice}/year</p>
-                          <div className="flex h-6 items-center rounded-full bg-[#DCFCE7] px-4 py-1">
-                            <p className="font-comfortaa font-bold text-[#016630] text-[10px] md:text-xs leading-[14px]">Save ${membershipSavings.toFixed(2)} more</p>
-                          </div>
-                        </div>
+              {adjustment ? (
+                <ul className="space-y-2 font-comfortaa text-sm text-[#4A3C2A]">
+                  {adjustment.display_items.map((item, index) => (
+                    <li key={index} className="flex justify-between gap-4">
+                      <span>{item.label}</span>
+                      <span>{currency.format(Number(item.amount))}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <>
+                  {/* Address and Date/Time */}
+                  <div className="mb-5 flex flex-col justify-between gap-x-12 gap-y-3 md:mb-5 md:flex-row">
+                    {/* Address Section */}
+                    <div className="flex-1">
+                      <p className="mb-1 font-comfortaa text-[10px] leading-[12px] font-normal text-[#4A3C2A] md:mb-2 md:text-sm md:leading-[20px] md:text-[#6B7280]">
+                        Address
+                      </p>
+                      <div className="font-comfortaa space-y-0.5 text-[12px] leading-[16px] font-bold text-[#4A3C2A] md:space-y-1 md:text-base md:leading-[24px] md:font-normal">
+                        {street && <p>{street}</p>}
+                        {locality && <p>{locality}</p>}
+                        {!street && !locality && <p>Address unavailable</p>}
                       </div>
-                  
-                      {/* Features List */}
-                      <div className="flex flex-col gap-3">
-                        {membershipFeatures.map((feature, index) => (
-                          <div key={index} className="flex items-start gap-3">
-                            <Icon name="check-green" className="mt-0.5 size-4 shrink-0 text-[#00A63E]" />
-                            <p className={`font-comfortaa font-bold text-[12.25px] md:text-sm leading-[17.5px] ${
-                              feature.isHighlight ? "text-[#de6a07]" : "text-[#364153]"
-                            }`}>
-                              {feature.text}
-                            </p>
-                          </div>
+                    </div>
+
+                    {/* Date and Time Section */}
+                    <div className="flex-1">
+                      <p className="mb-1 font-comfortaa text-[10px] leading-[12px] font-normal text-[#4A3C2A] md:mb-2 md:text-sm md:leading-[20px] md:text-[#6B7280]">
+                        Date and time selected
+                      </p>
+                      <div className="font-comfortaa space-y-0.5 text-[12px] leading-[16px] font-bold text-[#4A3C2A] md:space-y-1 md:text-base md:leading-[24px] md:font-normal">
+                        {formattedTimeSlots.length === 0 && <p>No preferred time available</p>}
+                        {formattedTimeSlots.map((slot, index) => (
+                          <p key={index}>{slot}</p>
                         ))}
                       </div>
-                  
-                      {/* Add Membership Button */}
-                      <PurpleButton
-                        variant="primary"
-                        size="medium"
-                        className="w-full md:h-12 md:px-7 md:py-3.5"
-                        onClick={handleAddMembership}
-                      >
-                        Add membership
-                      </PurpleButton>
                     </div>
                   </div>
 
-                  <p className="mt-4 text-center font-comfortaa text-[10px] leading-[12px] font-normal text-white md:text-sm md:leading-[20px]">
-                    * The payment will be based on your benefit for last appointment.
-                  </p>
+                  {/* Next Step Instructions */}
+                  <div>
+                    <h3 className="mb-3 font-comfortaa text-[16px] leading-[28px] font-semibold text-[#4a5565] md:mb-4 md:text-xl md:font-bold md:text-[#4A3C2A]">
+                      Next step
+                    </h3>
+                    <ol className="font-comfortaa list-decimal space-y-1 pl-4.5 text-[12px] leading-[16px] font-bold text-[#4A3C2A] md:space-y-2 md:pl-5 md:text-base md:leading-[24px] md:font-normal">
+                      <li>You will receive a confirmation with the date and time within 48 hours.</li>
+                      <li>The appointment can be confirmed using the link provided in the email.</li>
+                    </ol>
+                  </div>
+                </>
+              )}
+            </div>
+
+            {/* Membership Upsell Section */}
+            {!adjustment && (
+                <div className="relative w-full overflow-hidden rounded-xl bg-[#633479] p-6 md:rounded-2xl md:p-8">
+                  {/* Decorative background circles */}
+                  <div className="absolute bg-[rgba(255,255,255,0.15)] opacity-30 rounded-full size-[74px] left-[46px] top-[116px]" />
+                  <div className="absolute bg-[rgba(255,255,255,0.35)] opacity-30 rounded-full size-[42px] left-[108px] top-[86px]" />
+                  <div className="absolute bg-[rgba(255,255,255,0.15)] opacity-30 rounded-full size-[60px] right-[15px] bottom-[130px]" />
+                  <div className="absolute bg-[rgba(255,255,255,0.15)] opacity-30 rounded-full size-[118px] right-[143px] bottom-[-10px]" />
+
+                  <div className="relative z-10">
+                    <h2 className="mb-4 font-comfortaa text-[16px] leading-[28px] font-semibold text-white md:mb-6 md:text-xl md:font-bold">
+                      You can still save more*
+                    </h2>
+
+                  <div className="w-full rounded-2xl bg-[rgba(255,255,255,0.96)] px-6 py-8 shadow-lg md:mx-auto md:max-w-md md:bg-white md:p-8 md:shadow-lg">
+                      <div className="flex flex-col gap-6">
+                        {/* Title and Price */}
+                        <div className="flex flex-col items-center gap-1">
+                          <div className="flex items-center gap-2">
+                            <p className="font-comfortaa text-center text-[20px] leading-[normal] font-bold text-[#633479] md:text-2xl">
+                              Premium Plus
+                            </p>
+                            <p className="font-comfortaa font-bold text-[#633479] text-[24px] md:text-2xl">${membershipPrice}</p>
+                            <p className="font-comfortaa font-normal text-[#4a5565] text-[14px] md:text-sm">/year</p>
+                          </div>
+                          <div className="flex flex-col items-center gap-1">
+                            <p className="font-comfortaa font-normal text-[#4a5565] text-[14px] md:text-sm line-through">was ${membershipOriginalPrice}/year</p>
+                            <div className="flex h-6 items-center rounded-full bg-[#DCFCE7] px-4 py-1">
+                              <p className="font-comfortaa font-bold text-[#016630] text-[10px] md:text-xs leading-[14px]">Save ${membershipSavings.toFixed(2)} more</p>
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Features List */}
+                        <div className="flex flex-col gap-3">
+                          {membershipFeatures.map((feature, index) => (
+                            <div key={index} className="flex items-start gap-3">
+                              <Icon name="check-green" className="mt-0.5 size-4 shrink-0 text-[#00A63E]" />
+                              <p className={`font-comfortaa font-bold text-[12.25px] md:text-sm leading-[17.5px] ${
+                                feature.isHighlight ? "text-[#de6a07]" : "text-[#364153]"
+                              }`}>
+                                {feature.text}
+                              </p>
+                            </div>
+                          ))}
+                        </div>
+
+                        {/* Add Membership Button */}
+                        <PurpleButton
+                          variant="primary"
+                          size="medium"
+                          className="w-full md:h-12 md:px-7 md:py-3.5"
+                          onClick={handleAddMembership}
+                        >
+                          Add membership
+                        </PurpleButton>
+                      </div>
+                    </div>
+
+                    <p className="mt-4 text-center font-comfortaa text-[10px] leading-[12px] font-normal text-white md:text-sm md:leading-[20px]">
+                      * The payment will be based on your benefit for last appointment.
+                    </p>
+                  </div>
                 </div>
-              </div>
+            )}
           </>
         )}
 

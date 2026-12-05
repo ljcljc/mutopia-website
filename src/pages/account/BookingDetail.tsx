@@ -1869,17 +1869,6 @@ export default function BookingDetail() {
                           <span>Membership fee</span><span>{membershipFee}</span>
                         </div>
                       )}
-                      {detail?.pricing_snapshot?.membership_gst !== undefined && (
-                        <div className="flex items-center justify-between text-[12px] text-[#4A3C2A]">
-                          <span>Membership GST (5%)</span><span>{formatAmount(Number(detail.pricing_snapshot.membership_gst), "$0.00")}</span>
-                        </div>
-                      )}
-                      {parseAmount(detail?.gst_amount) > 0 && (
-                        <div className="flex items-center justify-between text-[12px] text-[#4A3C2A]">
-                          <span>{detail?.pricing_snapshot?.service_gst !== undefined ? "Service GST (5%)" : "GST (5%)"}</span>
-                          <span>{formatAmount(Number(detail?.pricing_snapshot?.service_gst ?? detail?.gst_amount), "$0.00")}</span>
-                        </div>
-                      )}
                       {parseAmount(detail?.refunded_amount) > 0 && (
                         <div className="flex items-center justify-between">
                           <span className="font-comfortaa text-[12px] text-[#4A3C2A]">Refunded</span>
