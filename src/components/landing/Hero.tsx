@@ -1,53 +1,10 @@
 // 使用占位图片替换 figma:asset 导入
 const imgImageWithFallback = "/images/grooming-hero.png";
 import { useNavigate } from "react-router-dom";
+import { OrangeButton } from "@/components/common";
 import { Icon } from "@/components/common/Icon";
 import heroWave from "@/assets/icons/hero-wave.svg";
 import heroEllipse from "@/assets/icons/hero-ellipse.svg";
-
-// ── Two-line button (primary: orange fill; secondary: white outline) ──
-
-function TwoLineButton({
-  variant = "primary",
-  label,
-  sub,
-  onClick,
-  fullWidth,
-  className = "",
-}: {
-  variant?: "primary" | "outline";
-  label: string;
-  sub: string;
-  onClick: () => void;
-  fullWidth?: boolean;
-  className?: string;
-}) {
-  const widthClass = fullWidth ? "w-full" : "";
-  if (variant === "outline") {
-    return (
-      <button
-        type="button"
-        onClick={onClick}
-        className={`${widthClass} ${className} inline-flex flex-col items-center justify-center gap-[2px] h-[56px] px-6 rounded-full border-2 border-[#de6a07] bg-white text-[#de6a07] hover:bg-orange-50 transition-colors cursor-pointer shrink-0`}
-      >
-        <span className="font-comfortaa font-bold text-[15px] leading-[1.2]">{label}</span>
-        <span className="font-comfortaa text-[11px] leading-[1.1] opacity-70">{sub}</span>
-      </button>
-    );
-  }
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={`${widthClass} ${className} inline-flex flex-col items-center justify-center gap-[2px] h-[56px] px-6 rounded-full bg-[#de6a07] text-white hover:bg-[#c95f06] transition-colors cursor-pointer shrink-0`}
-    >
-      <span className="font-comfortaa font-bold text-[15px] leading-[1.2]">{label}</span>
-      <span className="font-comfortaa text-[11px] leading-[1.1] opacity-80">{sub}</span>
-    </button>
-  );
-}
-
-// ── Beta badge ──────────────────────────────────────────────────
 
 function BetaBadge() {
   return (
@@ -70,14 +27,12 @@ export default function Hero() {
 
   const title = (
     <div className="flex flex-col items-start w-full">
-      <p className="font-comfortaa leading-[1.15] text-[56px] text-[#8b6357] whitespace-pre-line">
-        {"More Than a Groom."}
+      <p className="font-comfortaa leading-[1.15] text-[56px] text-[#8b6357]">
+        More Than a Groom.
       </p>
-      <p className="font-comfortaa leading-[1.15] text-[56px] whitespace-pre-line" style={{ color: "#8B6357" }}>
-        {"Smart Pet Records for"}
-      </p>
-      <p className="font-comfortaa leading-[1.15] text-[56px] text-[#de6a07] whitespace-pre-line">
-        {"Lifelong Well-Being."}
+      <p className="font-comfortaa leading-[1.15] text-[56px]">
+        <span className="text-[#8b6357]">Smart Pet Records for </span>
+        <span className="text-[#de6a07]">Lifelong Well-Being.</span>
       </p>
     </div>
   );
@@ -92,38 +47,44 @@ export default function Hero() {
   );
 
   const buttons = (
-    <div className="flex flex-wrap gap-[14px] items-start">
-      <TwoLineButton
-        label="At-Your-Door Grooming"
-        sub="Mobile Van or In-Home"
-        onClick={handleBookAppointment}
-        className="w-[230px]"
-      />
-      <TwoLineButton
-        variant="outline"
-        label="In-Store Grooming"
-        sub="Visit a Partner Salon"
-        onClick={handleInStoreVisit}
-        className="w-[210px]"
-      />
+    <div className="flex flex-wrap gap-x-[14px] gap-y-2 items-start">
+      <div className="flex flex-col items-center gap-1">
+        <OrangeButton className="w-[230px]" onClick={handleBookAppointment}>
+          At-Your-Door Grooming
+        </OrangeButton>
+        <span className="font-comfortaa text-[11px] text-[rgba(74,60,42,0.5)]">
+          Mobile Van or In-Home
+        </span>
+      </div>
+      <div className="flex flex-col items-center gap-1">
+        <OrangeButton variant="outline" className="w-[210px]" onClick={handleInStoreVisit}>
+          In-Store Grooming
+        </OrangeButton>
+        <span className="font-comfortaa text-[11px] text-[rgba(74,60,42,0.5)]">
+          Visit a Partner Salon
+        </span>
+      </div>
     </div>
   );
 
   const mobileButtons = (
     <div className="flex flex-col gap-[14px] w-full">
-      <TwoLineButton
-        label="At-Your-Door Grooming"
-        sub="Mobile Van or In-Home"
-        onClick={handleBookAppointment}
-        fullWidth
-      />
-      <TwoLineButton
-        variant="outline"
-        label="In-Store Grooming"
-        sub="Visit a Partner Salon"
-        onClick={handleInStoreVisit}
-        fullWidth
-      />
+      <div className="flex flex-col items-center gap-1">
+        <OrangeButton fullWidth onClick={handleBookAppointment}>
+          At-Your-Door Grooming
+        </OrangeButton>
+        <span className="font-comfortaa text-[11px] text-[rgba(74,60,42,0.5)]">
+          Mobile Van or In-Home
+        </span>
+      </div>
+      <div className="flex flex-col items-center gap-1">
+        <OrangeButton variant="outline" fullWidth onClick={handleInStoreVisit}>
+          In-Store Grooming
+        </OrangeButton>
+        <span className="font-comfortaa text-[11px] text-[rgba(74,60,42,0.5)]">
+          Visit a Partner Salon
+        </span>
+      </div>
     </div>
   );
 
