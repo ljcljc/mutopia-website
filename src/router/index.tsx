@@ -9,6 +9,7 @@ import HowItWorks from "@/pages/HowItWorks";
 import PaymentSuccess from "@/pages/PaymentSuccess";
 import PaymentFail from "@/pages/PaymentFail";
 import StoreQR from "@/pages/StoreQR";
+import StoreCheckIn from "@/pages/StoreCheckIn";
 import { customerAccountRoutes } from "@/modules/customer/routes";
 import { groomerRoutes } from "@/modules/groomer/routes";
 
@@ -44,6 +45,10 @@ export const router = createBrowserRouter([
       {
         path: "grooming/store-qr",
         element: <StoreQR />,
+      },
+      {
+        path: "grooming/check-in",
+        element: <StoreCheckIn />,
       },
       {
         path: "/success",

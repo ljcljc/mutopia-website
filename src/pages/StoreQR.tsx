@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuthStore } from "@/components/auth/authStore";
 import { OrangeButton, BrownOutlineButton } from "@/components/common";
@@ -20,8 +20,14 @@ export default function StoreQR() {
   const navigate = useNavigate();
   const userInfo = useAuthStore((state) => state.userInfo);
   const [qrDataURI, setQrDataURI] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
 
-  const generateQR = async () => {
+  const storeCheckInURL = useMemo(
+    () => `https://mutopia.ca/grooming/check-in?uid=${userInfo?.id || ""}`,
+    [userInfo?.id],
+  );
+
+  const generateQR = useCallback(async () => {
     try {
       const dataURI = await generateQRDataURI(storeCheckInURL);
       setQrDataURI(dataURI);
@@ -29,17 +35,12 @@ export default function StoreQR() {
       // fallback to Google Charts
       setQrDataURI(fallbackQRUrl(storeCheckInURL));
     }
-  };
+  }, [storeCheckInURL]);
 
   useEffect(() => {
     if (!userInfo?.id) return;
     generateQR();
-  }, [storeCheckInURL]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const storeCheckInURL = useMemo(
-    () => `https://mutopia.ca/grooming/check-in?uid=${userInfo?.id || ""}`,
-    [userInfo?.id],
-  );
+  }, [generateQR]);
 
   const handleCopyLink = async () => {
     try {

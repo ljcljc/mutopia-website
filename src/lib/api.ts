@@ -3329,3 +3329,33 @@ export async function submitFeedback(data: FeedbackIn): Promise<FeedbackOut> {
   });
   return response.data;
 }
+
+// ==================== 门店签到 API ====================
+
+export interface StoreCheckInIn {
+  patient_id: string;
+  pet_id?: number | null;
+  groomer_email?: string | null;
+  store_name?: string | null;
+}
+
+export interface StoreCheckInOut {
+  booking_id: number;
+  check_in_url: string;
+  temp_token?: string | null;
+}
+
+/**
+ * 门店扫码签到 —— 创建即时上门预约，美容师可以直接开始体检
+ * 无需认证（门店使用）
+ */
+export async function storeCheckIn(
+  data: StoreCheckInIn
+): Promise<StoreCheckInOut> {
+  const response = await http.post<StoreCheckInOut>(
+    "/api/groomers/store-check-in",
+    data,
+    { skipAuth: true }
+  );
+  return response.data;
+}
