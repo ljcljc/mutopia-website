@@ -1,0 +1,34 @@
+name: Order regression
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  order-regression:
+    name: Website order regression
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: pnpm/action-setup@v4
+      - run: pnpm install --frozen-lockfile
+      - name: Run booking and payment UI cases
+        run: |
+          mkdir -p qa-results
+          pnpm test src/pages/Booking.test.tsx src/pages/PaymentSuccess.test.tsx \
+            --reporter=default --reporter=junit --outputFile.junit=qa-results/ui.xml
+      - name: Upload UI results
+        if: ${{ !cancelled() && hashFiles('qa-results/ui.xml') != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: website-order-regression
+          path: qa-results/ui.xml
