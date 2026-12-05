@@ -20,12 +20,12 @@ function FeatureCard1() {
           >
             <Icon
               name="certified-professionals"
-              aria-label="Certified Professionals"
+              aria-label="Verified Professionals"
               className="size-[24px] text-white"
             />
           </Badge>
           <h3 className="font-comfortaa leading-[20px] text-[#de6a07] text-[14px] text-nowrap whitespace-pre">
-            Certified Professionals
+            Verified Professionals
           </h3>
         </div>
         <p className="font-comfortaa font-normal leading-[22.75px] text-[14px] text-[rgba(74,60,42,0.7)]">
@@ -76,15 +76,18 @@ function FeatureCard3() {
           >
             <Icon
               name="personalized-care"
-              aria-label="Personalized Care"
+              aria-label="Lifelong Wellness Log"
               className="size-[24px] text-white"
             />
           </Badge>
           <h3 className="font-comfortaa leading-[20px] text-[#de6a07] text-[14px] text-nowrap whitespace-pre">
-            Personalized Care
+            Lifelong Wellness Log
           </h3>
         </div>
-        <p className="font-comfortaa font-normal leading-[22.75px] text-[14px] text-[rgba(74,60,42,0.7)]">{`Every pet is unique. We tailor our services to your pet's specific needs and temperament.`}</p>
+        <p className="font-comfortaa font-normal leading-[22.75px] text-[14px] text-[rgba(74,60,42,0.7)]">
+          Every visit updates one continuous profile, helping you spot subtle
+          changes early over time.
+        </p>
       </CardContent>
     </Card>
   );
@@ -101,17 +104,17 @@ function FeatureCard4() {
           >
             <Icon
               name="premium-quality"
-              aria-label="Premium Quality"
+              aria-label="Post-Groom Check"
               className="size-[24px] text-white"
             />
           </Badge>
           <h3 className="font-comfortaa leading-[20px] text-[#de6a07] text-[14px] text-nowrap whitespace-pre">
-            Premium Quality
+            Post-Groom Check
           </h3>
         </div>
         <p className="font-comfortaa font-normal leading-[22.75px] text-[14px] text-[rgba(74,60,42,0.7)]">
-          We use only the finest, pet-safe products and state-of-the-art
-          equipment.
+          Once clean and dry, groomers check coat, skin, eyes, ears, nose,
+          mouth, and body.
         </p>
       </CardContent>
     </Card>
@@ -129,17 +132,17 @@ function FeatureCard5() {
           >
             <Icon
               name="stress-free-experience"
-              aria-label="Stress-Free Experience"
+              aria-label="Comfort Your Way"
               className="size-[24px] text-white"
             />
           </Badge>
           <h3 className="font-comfortaa leading-[20px] text-[#de6a07] text-[14px] text-nowrap whitespace-pre">
-            Stress-Free Experience
+            Comfort Your Way
           </h3>
         </div>
         <p className="font-comfortaa font-normal leading-[22.75px] text-[14px] text-[rgba(74,60,42,0.7)]">
-          Mobile service means no stressful car rides. Your pet stays
-          comfortable at home.
+          Choose calm At-Your-Door grooming at home or an easy In-Store visit
+          built around comfort.
         </p>
       </CardContent>
     </Card>
@@ -157,17 +160,17 @@ function FeatureCard6() {
           >
             <Icon
               name="real-time-updates"
-              aria-label="Real-Time Updates"
+              aria-label="Digital Care Summary"
               className="size-[24px] text-white"
             />
           </Badge>
           <h3 className="font-comfortaa leading-[20px] text-[#de6a07] text-[14px] text-nowrap whitespace-pre">
-            Real-Time Updates
+            Digital Care Summary
           </h3>
         </div>
         <p className="font-comfortaa font-normal leading-[22.75px] text-[14px] text-[rgba(74,60,42,0.7)]">
-          Get photos and updates throughout the grooming process via our mobile
-          app.
+          Get session photos, a Care Summary, and tailored care tips via our
+          mobile app.
         </p>
       </CardContent>
     </Card>
@@ -228,10 +231,10 @@ function MobileImageSection() {
                   data-name="Container"
                 >
                   <p className="font-comfortaa leading-[28px] relative shrink-0 text-[20px]">
-                    Premium
+                    Care
                   </p>
                   <p className="font-comfortaa font-normal leading-[17.5px] relative shrink-0 text-[12px]">
-                    Service
+                    Summary
                   </p>
                 </div>
               </div>
@@ -306,10 +309,10 @@ function DesktopImageSection() {
             </div>
             <div className="flex flex-col h-[45.5px] items-center relative shrink-0 text-center text-nowrap text-white whitespace-pre">
               <p className="font-comfortaa leading-[28px] relative shrink-0 text-[20px]">
-                Premium
+                Care
               </p>
               <p className="font-comfortaa font-normal leading-[17.5px] relative shrink-0 text-[12px]">
-                Service
+                Summary
               </p>
             </div>
           </div>
@@ -380,11 +383,11 @@ function MobileSlide1() {
         icon={
           <Icon
             name="certified-professionals"
-            aria-label="Certified Professionals"
+            aria-label="Verified Professionals"
             className="size-[24px] text-white"
           />
         }
-        title="Certified Professionals"
+        title="Verified Professionals"
         description="All our groomers are certified, insured, and background-checked for your peace of mind."
       />
       <MobileFeatureCard
@@ -409,23 +412,23 @@ function MobileSlide2() {
         icon={
           <Icon
             name="personalized-care"
-            aria-label="Personalized Care"
+            aria-label="Lifelong Wellness Log"
             className="size-[24px] text-white"
           />
         }
-        title="Personalized Care"
-        description="Every pet is unique. We tailor our services to your pet's specific needs and temperament."
+        title="Lifelong Wellness Log"
+        description="Every visit updates one continuous profile, helping you spot subtle changes early over time."
       />
       <MobileFeatureCard
         icon={
           <Icon
             name="premium-quality"
-            aria-label="Premium Quality"
+            aria-label="Post-Groom Check"
             className="size-[24px] text-white"
           />
         }
-        title="Premium Quality"
-        description="We use only the finest, pet-safe products and state-of-the-art equipment."
+        title="Post-Groom Check"
+        description="Once clean and dry, groomers check coat, skin, eyes, ears, nose, mouth, and body."
       />
     </div>
   );
@@ -438,23 +441,23 @@ function MobileSlide3() {
         icon={
           <Icon
             name="stress-free-experience"
-            aria-label="Stress-Free Experience"
+            aria-label="Comfort Your Way"
             className="size-[24px] text-white"
           />
         }
-        title="Stress-Free Experience"
-        description="Mobile service means no stressful car rides. Your pet stays comfortable at home."
+        title="Comfort Your Way"
+        description="Choose calm At-Your-Door grooming at home or an easy In-Store visit built around comfort."
       />
       <MobileFeatureCard
         icon={
           <Icon
             name="real-time-updates"
-            aria-label="Real-Time Updates"
+            aria-label="Digital Care Summary"
             className="size-[24px] text-white"
           />
         }
-        title="Real-Time Updates"
-        description="Get photos and updates throughout the grooming process via our mobile app."
+        title="Digital Care Summary"
+        description="Get session photos, a Care Summary, and tailored care tips via our mobile app."
       />
     </div>
   );
@@ -502,7 +505,7 @@ export default function WhyUs() {
             Why Choose Mutopia?
           </p>
           <p className="font-comfortaa font-normal leading-[28px] relative shrink-0 text-[16px] text-[rgba(74,60,42,0.7)] w-full max-w-[672px] mx-auto">
-            {`We're not just another grooming service. We're pet care specialists who understand that your furry family members deserve the very best.`}
+            We're more than a grooming session. Every visit pairs quality care with smart pet records to help spot changes early.
           </p>
         </div>
 
