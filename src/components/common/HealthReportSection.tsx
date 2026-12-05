@@ -1,5 +1,4 @@
-import { ChevronRight } from "lucide-react";
-import { Icon } from "./Icon";
+import { ChevronRight, CircleCheckBig } from "lucide-react";
 
 export type HealthReportStatus = "ready";
 
@@ -41,7 +40,7 @@ export function HealthReportSection({ reports, onOpenPdf }: HealthReportSectionP
               </div>
               <div className="flex shrink-0 items-center gap-3">
                 <div className="inline-flex h-6 items-center gap-1 rounded-[12px] bg-[#DCFCE7] px-3 py-1 font-comfortaa text-[10px] font-bold leading-[14px] text-[#27AE60]">
-                  <Icon name="check" className="size-[14px]" aria-hidden="true" />
+                  <CircleCheckBig className="size-3.5 shrink-0" aria-hidden="true" />
                   {statusLabel(report.status)}
                 </div>
                 <ChevronRight className="size-4 shrink-0 text-[#8B6357]" strokeWidth={1.8} />

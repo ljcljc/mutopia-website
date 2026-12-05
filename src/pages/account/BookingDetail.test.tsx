@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import BookingDetail from "./BookingDetail";
-import { clientConfirmBookingTime, clientDecideAddOn, createDepositSession, createReview, createTipSession, getBookingDetail, getCarePassport, getTipPaymentStatus, getCancelQuote, updateReview, type BookingDetailOut } from "@/lib/api";
+import { clientConfirmBookingTime, clientDecideAddOn, createDepositSession, createReview, createTipSession, getBookingDetail, getTipPaymentStatus, getCancelQuote, updateReview, type BookingDetailOut } from "@/lib/api";
 import { HttpError } from "@/lib/http";
 import { toast } from "sonner";
 import { useBookingStore } from "@/components/booking/bookingStore";
@@ -19,7 +19,6 @@ vi.mock("@/lib/api", async (importOriginal) => {
     createTipSession: vi.fn(),
     getCancelQuote: vi.fn(),
     getBookingDetail: vi.fn(),
-    getCarePassport: vi.fn(),
     getTipPaymentStatus: vi.fn(),
     updateReview: vi.fn(),
   };
@@ -103,15 +102,14 @@ describe("BookingDetail", () => {
     vi.clearAllMocks();
     sessionStorage.clear();
     vi.mocked(getTipPaymentStatus).mockResolvedValue({ status: "open" });
-    vi.mocked(getCarePassport).mockResolvedValue({ questionnaire: {}, completed: false, progress: 0, version: 0 });
     useBookingStore.getState().reset();
   });
 
-  it("shows the pet passport entry for a confirmed booking", async () => {
+  it("shows confirmed booking status without the pet passport card", async () => {
     renderBookingDetail(makeCompletedBooking({ status: "confirmed" }));
 
     expect(await screen.findByText("Ready for service")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Complete care passport/ })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: /care passport/i })).not.toBeInTheDocument();
   });
 
   it("shows the sum of package and add-ons before discounts in the package card", async () => {

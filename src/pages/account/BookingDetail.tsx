@@ -4,7 +4,6 @@ import AccountContentContainer from "@/components/layout/AccountContentContainer
 import { getRefundedBadgeLabel } from "@/components/account/dashboard/dashboardBookingUtils";
 import { CustomInput, CustomRadio, OrangeButton, AccordionChevron, AccordionPanel } from "@/components/common";
 import { CustomTextarea } from "@/components/common/CustomTextarea";
-import { CarePassportCard } from "@/components/common/CarePassportCard";
 import { Icon } from "@/components/common/Icon";
 import { useAccountStore } from "@/components/account/accountStore";
 import { useBookingStore } from "@/components/booking/bookingStore";
@@ -1443,18 +1442,15 @@ export default function BookingDetail() {
                   ) : null}
 
                   {detailCardConfig.actionKind === "cancel" ? (
-                    <>
-                      <OrangeButton
-                        type="button"
-                        variant="secondary"
-                        size="compact"
-                        className="min-w-[100px]"
-                        onClick={() => handleCancelDialogOpenChange(true)}
-                      >
-                        Cancel
-                      </OrangeButton>
-                      {detail?.pet_id ? <CarePassportCard petId={detail.pet_id} petName={petName} /> : null}
-                    </>
+                    <OrangeButton
+                      type="button"
+                      variant="secondary"
+                      size="compact"
+                      className="min-w-[100px]"
+                      onClick={() => handleCancelDialogOpenChange(true)}
+                    >
+                      Cancel
+                    </OrangeButton>
                   ) : null}
 
                   {detailCardConfig.actionKind === "review" ? (

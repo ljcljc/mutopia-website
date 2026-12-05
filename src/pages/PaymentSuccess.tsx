@@ -1,3 +1,4 @@
+import { CircleCheckBig } from "lucide-react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { Icon } from "@/components/common/Icon";
 import { OrangeButton, PurpleButton, type FeatureItem } from "@/components/common";
@@ -100,15 +101,16 @@ export default function PaymentSuccess() {
             {/* Appointment Details Card */}
             <div className="w-full rounded-xl bg-white p-6 shadow-lg md:rounded-2xl md:shadow-lg">
               {/* Title and Savings Badge */}
-              <div className="mb-5 flex flex-col items-start gap-1 md:mb-5 md:flex-row md:items-start md:justify-between md:gap-0">
-                <h2 className="font-comfortaa text-[16px] leading-[28px] font-semibold text-[#4a5565] md:text-xl md:font-bold md:text-[#4a3c2a]">
+              <div className="mb-5 flex flex-col items-start gap-1 md:flex-row md:justify-between md:gap-4">
+                <h2 className="min-w-0 wrap-anywhere font-comfortaa text-[16px] leading-[28px] font-semibold text-[#4a5565] md:text-xl md:font-bold md:text-[#4a3c2a]">
                   {serviceName}
                 </h2>
                 {Number.isFinite(savings) && savings > 0 && (
-                  <div className="flex h-6 items-center rounded-xl bg-[#DCFCE7] px-4 py-1 md:bg-[#D5EDD8] md:px-3 md:py-1">
-                    <div className="text-[#016630] md:text-[#388E3C] text-[10px] md:text-sm leading-[14px] md:leading-[20px] font-comfortaa md:font-comfortaa font-bold md:font-medium">
+                  <div className="inline-flex h-6 shrink-0 items-center gap-1 rounded-xl bg-[#DCFCE7] px-4 py-1 md:bg-[#D5EDD8] md:px-3 md:py-1">
+                    <CircleCheckBig aria-hidden="true" className="size-3.5 shrink-0 text-[#016630] md:text-[#388E3C]" />
+                    <span className="whitespace-nowrap font-comfortaa text-[10px] leading-[14px] font-bold text-[#016630] md:text-sm md:leading-[20px] md:font-medium md:text-[#388E3C]">
                       You saved ${savings.toFixed(2)}
-                    </div>
+                    </span>
                   </div>
                 )}
               </div>

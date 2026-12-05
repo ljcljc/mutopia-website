@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { Icon } from "@/components/common/Icon";
+import { CircleCheckBig } from "lucide-react";
 import { getCarePassport, type CarePassportOut } from "@/lib/api";
 
 export function CarePassportCard({ petId, petName, onOpen }: { petId: number | null; petName: string; onOpen?: () => void }) {
@@ -19,7 +19,7 @@ export function CarePassportCard({ petId, petName, onOpen }: { petId: number | n
     <section className="flex w-full flex-col rounded-xl bg-white p-5 font-comfortaa shadow-[0_8px_12px_rgba(0,0,0,0.1)] sm:min-h-[250px]">
       <div className="flex flex-wrap items-center gap-3">
         <h2 className="text-sm font-medium leading-5 text-[#4A3C2A] sm:text-base">{petName || "Your pet"}’s care passport</h2>
-        {passport?.completed ? <span className="inline-flex items-center gap-1 rounded-full bg-[#DCFCE7] px-2 py-1 text-[10px] leading-none text-[#27AE60]"><Icon name="check" size={9} aria-hidden="true" />Completed</span> : passport?.progress ? <span className="rounded-full border border-[#8B6357] px-2 py-1 text-[10px] leading-none text-[#4A3C2A]">{passport.progress}% completed</span> : null}
+        {passport?.completed ? <span className="inline-flex items-center gap-1 rounded-full bg-[#DCFCE7] px-2 py-1 text-[10px] leading-none text-[#27AE60]"><CircleCheckBig className="size-3.5 shrink-0" aria-hidden="true" />Completed</span> : passport?.progress ? <span className="rounded-full border border-[#8B6357] px-2 py-1 text-[10px] leading-none text-[#4A3C2A]">{passport.progress}% completed</span> : null}
       </div>
       <div className="mt-5 flex flex-col items-center gap-3 sm:flex-row-reverse sm:items-start sm:justify-between sm:gap-5">
         <img src="/images/care-passport.png" alt="" className="h-24 w-24 shrink-0 object-contain sm:h-28" />
