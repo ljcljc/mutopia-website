@@ -13,11 +13,8 @@ export default function Hero() {
     navigate("/booking");
   };
 
-  const handleViewServices = () => {
-    const servicesSection = document.getElementById("services");
-    if (servicesSection) {
-      servicesSection.scrollIntoView({ behavior: "smooth", block: "start" });
-    }
+  const handleInStoreVisit = () => {
+    navigate("/grooming/store-qr");
   };
   return (
     <div
@@ -101,11 +98,11 @@ export default function Hero() {
             {/* Buttons */}
             <div className="flex gap-[14px] items-start">
               <OrangeButton className="w-[209px]" onClick={handleBookAppointment}>
-                Book Appointment
+                Book Mobile Grooming
               </OrangeButton>
 
-              <OrangeButton variant="outline" className="w-[170px]" onClick={handleViewServices}>
-                View Services
+              <OrangeButton variant="outline" className="w-[170px]" onClick={handleInStoreVisit}>
+                In-Store Visit
               </OrangeButton>
             </div>
           </div>
@@ -195,11 +192,11 @@ export default function Hero() {
           {/* Buttons */}
           <div className="flex flex-col gap-[14px] w-full">
             <OrangeButton fullWidth onClick={handleBookAppointment}>
-              Book Appointment
+              Book Mobile Grooming
             </OrangeButton>
 
-            <OrangeButton variant="outline" fullWidth onClick={handleViewServices}>
-              View Services
+            <OrangeButton variant="outline" fullWidth onClick={handleInStoreVisit}>
+              In-Store Visit
             </OrangeButton>
           </div>
         </div>

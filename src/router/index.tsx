@@ -8,6 +8,7 @@ import BookingHealthInfo from "@/pages/account/BookingHealthInfo";
 import HowItWorks from "@/pages/HowItWorks";
 import PaymentSuccess from "@/pages/PaymentSuccess";
 import PaymentFail from "@/pages/PaymentFail";
+import StoreQR from "@/pages/StoreQR";
 import { customerAccountRoutes } from "@/modules/customer/routes";
 import { groomerRoutes } from "@/modules/groomer/routes";
 
@@ -39,6 +40,10 @@ export const router = createBrowserRouter([
       {
         path: "how-it-works",
         element: <HowItWorks />,
+      },
+      {
+        path: "grooming/store-qr",
+        element: <StoreQR />,
       },
       {
         path: "/success",
