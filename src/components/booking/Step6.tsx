@@ -730,7 +730,7 @@ export function Step6() {
   };
 
   // Handle proceed to payment
-  const handleProceedToPayment = async (choosePaymentMethod = false) => {
+  const handleProceedToPayment = async () => {
     if (isSubmitting || !hasAgreedToTerms) return;
     
     try {
@@ -760,7 +760,7 @@ export function Step6() {
       submittedBooking.current = { id: booking.id, order_code: booking.order_code, payload };
 
       // Create deposit payment session (Stripe Checkout), or direct-charge saved card
-      const paymentSession = await createDepositSession(booking.id, choosePaymentMethod);
+      const paymentSession = await createDepositSession(booking.id);
       console.log("Payment session created:", paymentSession);
 
       // Saved-card direct charge succeeded — skip Stripe Checkout, go straight to dashboard
@@ -1589,14 +1589,6 @@ export function Step6() {
               className="size-[calc(14*var(--px393))] sm:size-[14px] text-white"
             />
           </div>
-        </OrangeButton>
-        <OrangeButton
-          size="medium"
-          variant="outline"
-          onClick={() => void handleProceedToPayment(true)}
-          disabled={isSubmitting || !hasAgreedToTerms}
-        >
-          Choose payment method
         </OrangeButton>
         <OrangeButton
           size="medium"
