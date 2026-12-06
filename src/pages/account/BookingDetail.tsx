@@ -958,12 +958,12 @@ export default function BookingDetail() {
     }
   };
 
-  const handleGoPay = async () => {
-    if (!detail?.id) return;
+  const handleGoPay = async (choosePaymentMethod = false) => {
+    if (!detail?.id || isCardActionLoading) return;
 
     setIsCardActionLoading(true);
     try {
-      const session = await createDepositSession(detail.id);
+      const session = await createDepositSession(detail.id, choosePaymentMethod);
       // Saved-card direct charge succeeded — no redirect needed
       if (session.status === "succeeded") {
         const updated = await getBookingDetail(detail.id);
@@ -1580,17 +1580,28 @@ export default function BookingDetail() {
                   ) : null}
 
                   {detailCardConfig.actionKind === "pay" ? (
-                    <OrangeButton
-                      type="button"
-                      variant="primary"
-                      size="compact"
-                      className="min-w-[100px]"
-                      showArrow
-                      loading={isCardActionLoading}
-                      onClick={handleGoPay}
-                    >
-                      Go pay
-                    </OrangeButton>
+                    <>
+                      <OrangeButton
+                        type="button"
+                        variant="primary"
+                        size="compact"
+                        className="min-w-[100px]"
+                        showArrow
+                        loading={isCardActionLoading}
+                        onClick={() => void handleGoPay()}
+                      >
+                        Go pay
+                      </OrangeButton>
+                      <OrangeButton
+                        type="button"
+                        variant="outline"
+                        size="compact"
+                        disabled={isCardActionLoading}
+                        onClick={() => void handleGoPay(true)}
+                      >
+                        Choose payment method
+                      </OrangeButton>
+                    </>
                   ) : null}
                   {detailCardConfig.actionKind === "pay_adjustment" ? (
                     <OrangeButton

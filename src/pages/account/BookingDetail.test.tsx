@@ -674,6 +674,15 @@ describe("BookingDetail", () => {
     expect(getBookingDetail).toHaveBeenCalledTimes(1);
   });
 
+  it("opens Checkout when the owner chooses a payment method", async () => {
+    renderBookingDetail(makeCompletedBooking({ status: "awaiting_payment" }));
+    vi.mocked(createDepositSession).mockReturnValue(new Promise(() => {}));
+
+    fireEvent.click(await screen.findByRole("button", { name: "Choose payment method" }));
+
+    expect(createDepositSession).toHaveBeenCalledWith(127, true);
+  });
+
   it("starts tip payment from a completed booking", async () => {
     renderBookingDetail(makeCompletedBooking());
     vi.mocked(createTipSession).mockReturnValue(new Promise(() => {}));

@@ -1509,6 +1509,12 @@
             "name": "booking_id",
             "schema": { "title": "Booking Id", "type": "integer" },
             "required": true
+          },
+          {
+            "in": "query",
+            "name": "choose_payment_method",
+            "schema": { "default": false, "title": "Choose Payment Method", "type": "boolean" },
+            "required": false
           }
         ],
         "responses": {
@@ -1616,22 +1622,6 @@
                 "schema": {
                   "$ref": "#/components/schemas/PaymentMethodPageOut"
                 }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflict",
-            "content": {
-              "application/json": {
-                "schema": { "$ref": "#/components/schemas/PaymentMethodErrorOut" }
-              }
-            }
-          },
-          "502": {
-            "description": "Bad Gateway",
-            "content": {
-              "application/json": {
-                "schema": { "$ref": "#/components/schemas/PaymentMethodErrorOut" }
               }
             }
           }
@@ -5775,6 +5765,15 @@
         "title": "TipSessionIn",
         "type": "object"
       },
+      "RecentPaymentCardOut": {
+        "properties": {
+          "brand": { "title": "Brand", "type": "string" },
+          "last4": { "title": "Last4", "type": "string" }
+        },
+        "required": ["brand", "last4"],
+        "title": "RecentPaymentCardOut",
+        "type": "object"
+      },
       "PaymentMethodPageOut": {
         "properties": {
           "total": { "title": "Total", "type": "integer" },
@@ -5784,9 +5783,15 @@
             "items": { "$ref": "#/components/schemas/PaymentMethodOut" },
             "title": "Items",
             "type": "array"
+          },
+          "saved_methods_unavailable": { "default": false, "title": "Saved Methods Unavailable", "type": "boolean" },
+          "recent_cards": {
+            "items": { "$ref": "#/components/schemas/RecentPaymentCardOut" },
+            "title": "Recent Cards",
+            "type": "array"
           }
         },
-        "required": ["total", "page", "page_size", "items"],
+        "required": ["total", "page", "page_size", "items", "recent_cards"],
         "title": "PaymentMethodPageOut",
         "type": "object"
       },

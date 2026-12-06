@@ -3190,11 +3190,18 @@ export interface PaymentMethodOut {
   created_at: string;
 }
 
+export interface RecentPaymentCardOut {
+  brand: string;
+  last4: string;
+}
+
 export interface PaymentMethodPageOut {
   total: number;
   page: number;
   page_size: number;
   items: PaymentMethodOut[];
+  recent_cards?: RecentPaymentCardOut[];
+  saved_methods_unavailable?: boolean;
 }
 
 /**
@@ -3220,10 +3227,13 @@ export function getDepositMinimumErrorMessage(error: unknown): string | undefine
  * 创建押金支付会话（Stripe Checkout）
  */
 export async function createDepositSession(
-  bookingId: number
+  bookingId: number,
+  choosePaymentMethod = false
 ): Promise<PaymentSessionOut> {
+  const query = new URLSearchParams({ booking_id: String(bookingId) });
+  if (choosePaymentMethod) query.set("choose_payment_method", "true");
   const response = await http.post<PaymentSessionOut>(
-    `/api/payments/payments/create_deposit_session?booking_id=${bookingId}`,
+    `/api/payments/payments/create_deposit_session?${query}`,
     undefined
   );
   return response.data;

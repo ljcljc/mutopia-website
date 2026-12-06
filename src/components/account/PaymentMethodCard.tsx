@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
-import { createPaymentMethodPortal, getPaymentMethods, type PaymentMethodOut } from "@/lib/api";
+import { createPaymentMethodPortal, getPaymentMethods, type PaymentMethodOut, type RecentPaymentCardOut } from "@/lib/api";
 import { Icon } from "@/components/common/Icon";
 import { InfoEntryRow, SectionCard } from "@/components/account-center";
 
 export default function PaymentMethodCard() {
   const [paymentMethods, setPaymentMethods] = useState<PaymentMethodOut[]>([]);
+  const [recentCards, setRecentCards] = useState<RecentPaymentCardOut[]>([]);
   const [isOpeningPortal, setIsOpeningPortal] = useState(false);
   const [portalError, setPortalError] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
@@ -17,6 +18,7 @@ export default function PaymentMethodCard() {
     async function loadPaymentMethods() {
       setIsLoading(true);
       setHasError(false);
+      setRecentCards([]);
       try {
         const methods: PaymentMethodOut[] = [];
         let page = 1;
@@ -25,6 +27,11 @@ export default function PaymentMethodCard() {
           const response = await getPaymentMethods({ page, page_size: 100 });
           if (cancelled) return;
           methods.push(...response.items);
+          if (page === 1) setRecentCards(response.recent_cards ?? []);
+          if (response.saved_methods_unavailable) {
+            setHasError(true);
+            return;
+          }
           total = response.total;
           if (response.items.length === 0) break;
           page += 1;
@@ -123,6 +130,21 @@ export default function PaymentMethodCard() {
                 ""
               ).toUpperCase()}
               badgeText={method.is_default ? "Default" : undefined}
+            />
+          ))}
+        </div>
+      )}
+      {recentCards.length > 0 && (
+        <div className="mt-4 flex flex-col gap-3">
+          <h3 className="text-sm font-medium text-[#4A3C2A]">Recently used cards</h3>
+          <p className="text-sm text-[#4A3C2A]">
+            To use a card again, save it during checkout.
+          </p>
+          {recentCards.map(({ brand, last4 }) => (
+            <InfoEntryRow
+              key={`${brand}-${last4}`}
+              primaryText={`•••• ${last4}`}
+              secondaryText={brand.toUpperCase()}
             />
           ))}
         </div>

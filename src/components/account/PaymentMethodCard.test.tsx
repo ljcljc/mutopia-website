@@ -46,6 +46,34 @@ describe("PaymentMethodCard", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("displays recent cards without a default badge", async () => {
+    getMethods.mockResolvedValue({
+      items: [],
+      total: 0,
+      page: 1,
+      page_size: 100,
+      recent_cards: [{ brand: "visa", last4: "9288" }],
+    });
+    render(<PaymentMethodCard />);
+    expect(await screen.findByText("Recently used cards")).toBeInTheDocument();
+    expect(screen.getByText("•••• 9288")).toBeInTheDocument();
+    expect(screen.queryByText("Default")).not.toBeInTheDocument();
+  });
+
+  it("keeps recent cards visible when saved methods are unavailable", async () => {
+    getMethods.mockResolvedValue({
+      items: [],
+      total: 0,
+      page: 1,
+      page_size: 100,
+      recent_cards: [{ brand: "visa", last4: "9288" }],
+      saved_methods_unavailable: true,
+    });
+    render(<PaymentMethodCard />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Unable to load payment methods.");
+    expect(screen.getByText("•••• 9288")).toBeInTheDocument();
+  });
+
   it("marks the default supplied by Stripe", async () => {
     getMethods.mockResolvedValue({
       items: [{ ...card(1, "9288", "2026-01-01"), is_default: true }],

@@ -136,6 +136,7 @@ export function Step6() {
     loadMembershipPlans,
   } = useBookingStore();
 
+  const submittedBooking = useRef<{ id: number; order_code?: string | null; payload: string } | null>(null);
   const [isTotalExpanded, setIsTotalExpanded] = useState(true);
   const [isPackageExpanded, setIsPackageExpanded] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -729,7 +730,7 @@ export function Step6() {
   };
 
   // Handle proceed to payment
-  const handleProceedToPayment = async () => {
+  const handleProceedToPayment = async (choosePaymentMethod = false) => {
     if (isSubmitting || !hasAgreedToTerms) return;
     
     try {
@@ -743,30 +744,23 @@ export function Step6() {
       console.log(JSON.stringify(submitData, null, 2));
       console.log("===========================");
       
-      const hasEditedBookingChanges =
-        editingBookingId !== null && editingOriginalPayload !== JSON.stringify(submitData);
-      const booking = editingBookingId
-        ? hasEditedBookingChanges
-          ? await updateAwaitingPaymentBooking(editingBookingId, submitData)
-          : {
-              id: editingBookingId,
-              order_code: editingOrderCode,
-              status: "awaiting_payment",
-              deposit_amount: 0,
-              final_amount: 0,
-            }
-        : await submitBooking(submitData);
-      console.log(
-        editingBookingId
-          ? hasEditedBookingChanges
-            ? "Booking updated:"
-            : "Booking unchanged:"
-          : "Booking created:",
-        booking
-      );
-      
+      const payload = JSON.stringify(submitData);
+      const existing = submittedBooking.current ?? (editingBookingId === null ? null : {
+        id: editingBookingId,
+        order_code: editingOrderCode,
+        payload: editingOriginalPayload,
+      });
+      const booking = !existing
+        ? await submitBooking(submitData)
+        : existing.payload === payload
+          ? existing
+          : await updateAwaitingPaymentBooking(existing.id, submitData);
+
+      // Keep the same booking if Stripe fails or its response is lost.
+      submittedBooking.current = { id: booking.id, order_code: booking.order_code, payload };
+
       // Create deposit payment session (Stripe Checkout), or direct-charge saved card
-      const paymentSession = await createDepositSession(booking.id);
+      const paymentSession = await createDepositSession(booking.id, choosePaymentMethod);
       console.log("Payment session created:", paymentSession);
 
       // Saved-card direct charge succeeded — skip Stripe Checkout, go straight to dashboard
@@ -1583,8 +1577,8 @@ export function Step6() {
       </div>
 
       {/* Bottom buttons */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-[calc(12*var(--px393))] sm:gap-[20px] relative shrink-0 w-full">
-        <OrangeButton size="medium" onClick={handleProceedToPayment} disabled={isSubmitting || !hasAgreedToTerms} loading={isSubmitting} className="w-full sm:w-[240px]">
+      <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-[calc(12*var(--px393))] sm:gap-[20px] relative shrink-0 w-full">
+        <OrangeButton size="medium" onClick={() => void handleProceedToPayment()} disabled={isSubmitting || !hasAgreedToTerms} loading={isSubmitting} className="w-full sm:w-[240px]">
           <div className="flex gap-[calc(4*var(--px393))] sm:gap-[4px] items-center">
             <p className="font-comfortaa font-medium leading-[calc(17.5*var(--px393))] sm:leading-[17.5px] text-[calc(14*var(--px393))] sm:text-[14px] text-white whitespace-nowrap">
               Proceed to payment
@@ -1595,6 +1589,14 @@ export function Step6() {
               className="size-[calc(14*var(--px393))] sm:size-[14px] text-white"
             />
           </div>
+        </OrangeButton>
+        <OrangeButton
+          size="medium"
+          variant="outline"
+          onClick={() => void handleProceedToPayment(true)}
+          disabled={isSubmitting || !hasAgreedToTerms}
+        >
+          Choose payment method
         </OrangeButton>
         <OrangeButton
           size="medium"
