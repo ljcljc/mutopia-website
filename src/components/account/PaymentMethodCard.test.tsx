@@ -7,7 +7,8 @@ vi.mock("@/lib/api", () => ({ getPaymentMethods: vi.fn() }));
 
 const getMethods = vi.mocked(getPaymentMethods);
 const card = (id: number, last4: string, created_at: string) => ({
-  id,
+  id: String(id),
+  is_default: false,
   last4,
   created_at,
   brand: "visa",
@@ -31,18 +32,31 @@ describe("PaymentMethodCard", () => {
         page_size: 100,
       });
     render(<PaymentMethodCard />);
-    await screen.findByText("**** **** **** 1234");
+    await screen.findByText("•••• 1234");
     expect(getMethods).toHaveBeenNthCalledWith(2, { page: 2, page_size: 100 });
-    const cards = screen.getAllByText(/\*\*\*\* \*\*\*\* \*\*\*\*/);
+    const cards = screen.getAllByText(/••••/);
     expect(cards.map((item) => item.textContent)).toEqual([
-      "**** **** **** 5678",
-      "**** **** **** 1234",
+      "•••• 5678",
+      "•••• 1234",
     ]);
     expect(screen.queryByText("Default")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Modify" })).toBeEnabled();
     expect(
-      screen.getAllByRole("button", { name: "Delete payment method" })
-    ).toHaveLength(2);
+      screen.queryByRole("button", { name: "Delete payment method" })
+    ).not.toBeInTheDocument();
+  });
+
+  it("marks the default supplied by Stripe", async () => {
+    getMethods.mockResolvedValue({
+      items: [{ ...card(1, "9288", "2026-01-01"), is_default: true }],
+      total: 1,
+      page: 1,
+      page_size: 100,
+    });
+    render(<PaymentMethodCard />);
+    expect(await screen.findByText("Default")).toBeInTheDocument();
+    expect(screen.getByText("•••• 9288")).toBeInTheDocument();
+    expect(screen.getByText("VISA")).toBeInTheDocument();
   });
 
   it("hides the entire card until payment methods finish loading", async () => {
@@ -62,10 +76,10 @@ describe("PaymentMethodCard", () => {
       page: 1,
       page_size: 100,
     });
-    await screen.findByText("**** **** **** 1234");
+    await screen.findByText("•••• 1234");
   });
 
-  it("hides the entire card when no payment methods are saved", async () => {
+  it("allows opening Stripe when no payment methods are saved", async () => {
     const request = Promise.resolve({
       items: [],
       total: 0,
@@ -73,11 +87,12 @@ describe("PaymentMethodCard", () => {
       page_size: 100,
     });
     getMethods.mockReturnValue(request);
-    const { container } = render(<PaymentMethodCard />);
+    render(<PaymentMethodCard />);
     await act(async () => {
       await request;
     });
-    expect(container).toBeEmptyDOMElement();
+    expect(screen.getByText("No saved payment methods.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Modify" })).toBeEnabled();
   });
 
   it("shows a retryable error instead of hiding a failed request", async () => {
@@ -93,7 +108,7 @@ describe("PaymentMethodCard", () => {
       "Unable to load payment methods."
     );
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
-    await screen.findByText("**** **** **** 1234");
+    await screen.findByText("•••• 1234");
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 });

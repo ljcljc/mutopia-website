@@ -1618,6 +1618,57 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/PaymentMethodErrorOut" }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/PaymentMethodErrorOut" }
+              }
+            }
+          }
+        },
+        "tags": ["payments"],
+        "security": [{ "JWTAuth": [] }]
+      }
+    },
+    "/api/payments/payment_methods/portal": {
+      "post": {
+        "operationId": "api_payments_create_payment_method_portal",
+        "summary": "Create Payment Method Portal",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/PaymentMethodPortalOut" }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/PaymentMethodErrorOut" }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/PaymentMethodErrorOut" }
+              }
+            }
           }
         },
         "tags": ["payments"],
@@ -5393,9 +5444,18 @@
         "title": "BookingPaymentOut",
         "type": "object"
       },
+      "PaymentMethodErrorOut": {
+        "properties": {
+          "error": { "title": "Error", "type": "string" }
+        },
+        "required": ["error"],
+        "title": "PaymentMethodErrorOut",
+        "type": "object"
+      },
       "PaymentMethodOut": {
         "properties": {
-          "id": { "title": "Id", "type": "integer" },
+          "id": { "title": "Id", "type": "string" },
+          "is_default": { "title": "Is Default", "type": "boolean" },
           "method_type": {
             "anyOf": [{ "type": "string" }, { "type": "null" }],
             "title": "Method Type"
@@ -5434,8 +5494,16 @@
             "type": "string"
           }
         },
-        "required": ["id", "created_at"],
+        "required": ["id", "is_default", "created_at"],
         "title": "PaymentMethodOut",
+        "type": "object"
+      },
+      "PaymentMethodPortalOut": {
+        "properties": {
+          "url": { "title": "Url", "type": "string" }
+        },
+        "required": ["url"],
+        "title": "PaymentMethodPortalOut",
         "type": "object"
       },
       "ReviewSummaryOut": {

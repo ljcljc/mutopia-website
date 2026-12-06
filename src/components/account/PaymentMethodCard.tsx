@@ -1,16 +1,12 @@
 import { useEffect, useState } from "react";
-import { getPaymentMethods, type PaymentMethodOut } from "@/lib/api";
-import { useAccountStore } from "./accountStore";
+import { createPaymentMethodPortal, getPaymentMethods, type PaymentMethodOut } from "@/lib/api";
 import { Icon } from "@/components/common/Icon";
 import { InfoEntryRow, SectionCard } from "@/components/account-center";
 
 export default function PaymentMethodCard() {
-  const showComingSoonMessage = useAccountStore(
-    (state) => state.showComingSoonMessage
-  );
-  const [paymentMethods, setPaymentMethods] = useState<
-    (PaymentMethodOut & { isDefault?: boolean })[]
-  >([]);
+  const [paymentMethods, setPaymentMethods] = useState<PaymentMethodOut[]>([]);
+  const [isOpeningPortal, setIsOpeningPortal] = useState(false);
+  const [portalError, setPortalError] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [hasError, setHasError] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -47,15 +43,30 @@ export default function PaymentMethodCard() {
     };
   }, [attempt]);
 
-  const handleModify = () => {
-    showComingSoonMessage("修改支付方式");
+  useEffect(() => {
+    function refreshOnReturn(event: PageTransitionEvent) {
+      if (event.persisted) {
+        setIsOpeningPortal(false);
+        setAttempt((value) => value + 1);
+      }
+    }
+    window.addEventListener("pageshow", refreshOnReturn);
+    return () => window.removeEventListener("pageshow", refreshOnReturn);
+  }, []);
+
+  const handleModify = async () => {
+    setIsOpeningPortal(true);
+    setPortalError(false);
+    try {
+      const { url } = await createPaymentMethodPortal();
+      window.location.assign(url);
+    } catch {
+      setPortalError(true);
+      setIsOpeningPortal(false);
+    }
   };
 
-  const handleDelete = () => {
-    showComingSoonMessage("删除支付方式");
-  };
-
-  if (isLoading || (!hasError && paymentMethods.length === 0)) return null;
+  if (isLoading) return null;
 
   return (
     <SectionCard className="mb-5 sm:mb-6 rounded-xl border border-[rgba(0,0,0,0.10)] p-5 shadow-[0px_8px_12px_0px_rgba(0,0,0,0.1)] sm:rounded-lg sm:p-6 sm:shadow-sm">
@@ -72,7 +83,7 @@ export default function PaymentMethodCard() {
         </div>
         <button
           onClick={handleModify}
-          disabled={isLoading || hasError}
+          disabled={isOpeningPortal || hasError}
           className="flex items-center gap-2 text-[#8B6357] hover:text-[#DE6A07] cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
         >
           <span className="font-comfortaa text-[12px] font-medium sm:text-sm">
@@ -82,7 +93,10 @@ export default function PaymentMethodCard() {
         </button>
       </div>
 
-      {/* Payment Method List */}
+      {portalError && <p role="alert">Unable to open Stripe payment settings.</p>}
+      {!hasError && paymentMethods.length === 0 && (
+        <p className="text-sm text-[#4A3C2A]">No saved payment methods.</p>
+      )}
       {hasError ? (
         <div role="alert" className="py-4 text-sm text-[#4A3C2A]">
           <p>Unable to load payment methods.</p>
@@ -100,17 +114,15 @@ export default function PaymentMethodCard() {
               key={method.id}
               primaryText={
                 method.last4
-                  ? `**** **** **** ${method.last4}`
+                  ? `•••• ${method.last4}`
                   : "Saved payment method"
               }
               secondaryText={(
                 method.brand ||
                 method.method_type ||
-                "Card"
+                ""
               ).toUpperCase()}
-              badgeText={method.isDefault ? "Default" : undefined}
-              onDelete={method.isDefault ? undefined : handleDelete}
-              deleteAriaLabel="Delete payment method"
+              badgeText={method.is_default ? "Default" : undefined}
             />
           ))}
         </div>

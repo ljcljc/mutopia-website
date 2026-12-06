@@ -3177,7 +3177,8 @@ export function getPaymentSessionRedirectUrl(
 }
 
 export interface PaymentMethodOut {
-  id: number;
+  id: string;
+  is_default: boolean;
   method_type?: string | null;
   brand?: string | null;
   last4?: string | null;
@@ -3267,6 +3268,11 @@ export async function getPaymentMethods(params?: {
 
   const url = `/api/payments/payment_methods${queryParams.toString() ? "?" + queryParams.toString() : ""}`;
   const response = await http.get<PaymentMethodPageOut>(url);
+  return response.data;
+}
+
+export async function createPaymentMethodPortal(): Promise<{ url: string }> {
+  const response = await http.post<{ url: string }>("/api/payments/payment_methods/portal");
   return response.data;
 }
 
