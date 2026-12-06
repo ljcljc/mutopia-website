@@ -13,7 +13,7 @@ import {
 
 const STORAGE_KEY = "mutopia:store-visit-token";
 
-type Step = "store-info" | "submitting" | "done";
+type Step = "store-info" | "submitting";
 
 export default function StoreCheckIn() {
   const [searchParams] = useSearchParams();
@@ -56,7 +56,6 @@ export default function StoreCheckIn() {
         setStep("store-info");
       } catch {
         toast.error("Failed to create visit. Please try again.");
-        setStep("done");
       }
     },
     []
@@ -96,11 +95,11 @@ export default function StoreCheckIn() {
     try {
       const result = await submitStoreVisit(visit.visit_token);
       if (result.booking_id) {
-        toast.success("Redirecting to health inspection…");
+        localStorage.removeItem(STORAGE_KEY);
         navigate(`/grooming/check-in/${result.booking_id}/inspection`);
       } else {
-        toast.success("Inspection submitted!");
-        setStep("done");
+        toast.error("Failed to create inspection. Please try again.");
+        setStep("store-info");
       }
     } catch {
       toast.error("Failed to start inspection. Please try again.");
@@ -127,10 +126,6 @@ export default function StoreCheckIn() {
         <Spinner />
       </div>
     );
-  }
-
-  if (step === "done") {
-    return <InviteRegisterPage storeName={storeName} storeEmail={storeEmail} />;
   }
 
   if (step === "submitting") {
@@ -195,9 +190,9 @@ export default function StoreCheckIn() {
   );
 }
 
-// ── Invite / Registration page (fallback — shown only if no booking_id returned) ──
+// ── Invite / Registration page — reusable after inspection submit ──
 
-function InviteRegisterPage(_props: { storeName: string; storeEmail: string }) {
+export function InviteRegisterPage(_props: { storeName: string; storeEmail: string }) {
   return (
     <div className="flex flex-col items-center justify-center min-h-[60vh] gap-6 px-4 py-12 text-center">
       <div className="w-16 h-16 bg-[#ECFDF5] rounded-full flex items-center justify-center">
