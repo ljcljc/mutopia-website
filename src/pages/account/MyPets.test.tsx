@@ -3,7 +3,7 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useAccountStore } from "@/components/account/accountStore";
 import { useBookingStore } from "@/components/booking/bookingStore";
-import { getPetHealthReportPdf, listPetHealthReports, type PetOut } from "@/lib/api";
+import { getPetHealthReportPdf, listPetHealthReports, listPetVaccinationRecords, type PetOut } from "@/lib/api";
 import MyPets from "./MyPets";
 
 vi.mock("@/lib/api", async () => {
@@ -11,6 +11,7 @@ vi.mock("@/lib/api", async () => {
   return {
     ...actual,
     getPetBreeds: vi.fn().mockResolvedValue([]),
+    listPetVaccinationRecords: vi.fn().mockResolvedValue([]),
     listPetHealthReports: vi.fn().mockResolvedValue([]),
     getPetHealthReportPdf: vi.fn(),
   };
@@ -87,6 +88,20 @@ describe("MyPets", () => {
       expect(useBookingStore.getState().selectedPetId).toBe(42);
       expect(useBookingStore.getState().getPetPayload().id).toBe(42);
     });
+  });
+
+  it("shows vaccination records for the selected pet", async () => {
+    vi.mocked(listPetVaccinationRecords).mockResolvedValueOnce([
+      { label: "Rabies", last: "Oct 2024", due: "Oct 2025", cycle: "1 year" },
+    ]);
+    renderMyPets();
+
+    expect(await screen.findByRole("heading", { name: "Vaccination record" })).toBeInTheDocument();
+    expect(await screen.findByText("Rabies")).toBeInTheDocument();
+    expect(screen.getByText("Last: Oct 2024")).toBeInTheDocument();
+    expect(screen.getByText("Due Oct 2025")).toBeInTheDocument();
+    expect(screen.getByText("1 year")).toBeInTheDocument();
+    expect(listPetVaccinationRecords).toHaveBeenCalledWith(42, expect.any(AbortSignal));
   });
 
   it("lists published reports newest-first and opens the selected immutable PDF", async () => {

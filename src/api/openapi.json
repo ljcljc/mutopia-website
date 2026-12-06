@@ -2846,6 +2846,46 @@
         "security": [{ "JWTAuth": [] }]
       }
     },
+    "/api/pets/{pet_id}/vaccination_records": {
+        "get": {
+            "operationId": "api_pets_list_pet_vaccination_records",
+            "summary": "List Pet Vaccination Records",
+            "parameters": [
+                {
+                    "in": "path",
+                    "name": "pet_id",
+                    "schema": {
+                        "title": "Pet Id",
+                        "type": "integer"
+                    },
+                    "required": true
+                }
+            ],
+            "responses": {
+                "200": {
+                    "description": "OK",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "array",
+                                "items": {
+                                    "$ref": "#/components/schemas/VaccinationRecordOut"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "tags": [
+                "pets"
+            ],
+            "security": [
+                {
+                    "JWTAuth": []
+                }
+            ]
+        }
+    },
     "/api/pets/{pet_id}/health_reports": {
         "get": {
             "operationId": "api_pets_list_pet_health_reports",
@@ -3583,6 +3623,44 @@
   },
   "components": {
     "schemas": {
+      "VaccinationRecordOut": {
+          "title": "VaccinationRecordOut",
+          "type": "object",
+          "required": [
+              "label",
+              "last"
+          ],
+          "properties": {
+              "label": {
+                  "type": "string"
+              },
+              "last": {
+                  "type": "string"
+              },
+              "due": {
+                  "anyOf": [
+                      {
+                          "type": "string"
+                      },
+                      {
+                          "type": "null"
+                      }
+                  ],
+                  "default": null
+              },
+              "cycle": {
+                  "anyOf": [
+                      {
+                          "type": "string"
+                      },
+                      {
+                          "type": "null"
+                      }
+                  ],
+                  "default": null
+              }
+          }
+      },
       "SendCodeOut": {
         "properties": { "ok": { "title": "Ok", "type": "boolean" } },
         "required": ["ok"],

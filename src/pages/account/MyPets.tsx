@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
+import { VaccinationRecordSection } from "./VaccinationRecordSection";
 import { useAccountStore } from "@/components/account/accountStore";
 import AccountContentContainer from "@/components/layout/AccountContentContainer";
 import { Icon } from "@/components/common/Icon";
@@ -975,6 +976,8 @@ export default function MyPets() {
               onOpenPdf={(report) => void openHealthReport(report)}
             />
           </div>
+
+          {activePetId && <VaccinationRecordSection key={activePetId} petId={activePetId} />}
 
           <div className="bg-white rounded-[12px] shadow-[0px_8px_12px_0px_rgba(0,0,0,0.1)] p-[12px] sm:p-[20px]">
             <div className="flex flex-col gap-[12px]">

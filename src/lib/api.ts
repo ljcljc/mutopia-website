@@ -2914,6 +2914,24 @@ export async function publishPhotoHealthReport(bookingId: number): Promise<{
   return response.data;
 }
 
+export interface VaccinationRecordOut {
+  label: string;
+  last: string;
+  due: string | null;
+  cycle: string | null;
+}
+
+export async function listPetVaccinationRecords(
+  petId: number,
+  signal: AbortSignal,
+): Promise<VaccinationRecordOut[]> {
+  const response = await http.get<VaccinationRecordOut[]>(
+    `/api/pets/${petId}/vaccination_records`,
+    { signal },
+  );
+  return response.data;
+}
+
 export async function listPetHealthReports(
   petId: number
 ): Promise<PublishedPetHealthReportOut[]> {
