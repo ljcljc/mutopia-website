@@ -6,3 +6,11 @@ declare module "*.svg" {
   const content: string;
   export default content;
 }
+
+// qrcode 类型声明（动态 import 生成二维码，避免引入 @types 依赖）
+declare module "qrcode" {
+  export function toDataURL(
+    text: string,
+    options?: Record<string, unknown>
+  ): Promise<string>;
+}

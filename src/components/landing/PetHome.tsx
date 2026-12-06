@@ -1,6 +1,7 @@
 import { useNavigate } from "react-router-dom";
 import { useState, useEffect } from "react";
 import { LoginModal } from "@/components/auth/LoginModal";
+import AccountDropdown from "@/components/layout/AccountDropdown";
 import { useAuthStore } from "@/components/auth/authStore";
 import { getEncryptedItem } from "@/lib/encryption";
 import { STORAGE_KEYS } from "@/lib/storageKeys";
@@ -89,13 +90,7 @@ export default function PetHome() {
           </div>
           <div className="ncta">
             {isLoggedIn ? (
-              <button
-                className="signin"
-                style={{ background: "none", border: 0, cursor: "pointer", fontFamily: "inherit" }}
-                onClick={() => navigate("/account/dashboard")}
-              >
-                My Dashboard
-              </button>
+              <AccountDropdown userInfo={userInfo} mode="customer" />
             ) : (
               <button
                 className="signin"
@@ -109,7 +104,7 @@ export default function PetHome() {
               className="btn btn-p btn-sm btn-stack"
               onClick={() => navigate("/grooming")}
             >
-              <span className="bt">Book At-Home Grooming</span>
+              <span className="bt">Book At-Your-Door Grooming</span>
               <i className="featcap">Featured Service · Beta</i>
             </button>
           </div>
@@ -129,7 +124,7 @@ export default function PetHome() {
             <div className="hctas">
               <button className="btn btn-p" onClick={() => navigate("/account/pets")}>Start Your Pet Record</button>
               <button className="btn btn-o btn-stack" onClick={() => navigate("/grooming")}>
-                <span className="bt">Book At-Home Grooming</span>
+                <span className="bt">Book At-Your-Door Grooming</span>
                 <i className="featcap">Featured Service · Beta</i>
               </button>
             </div>
@@ -172,7 +167,7 @@ export default function PetHome() {
             <div className="fd-media"><img src="/images/scissor-dog.webp" alt="A groomer trimming a dog with scissors" /></div>
             <div className="fd-body">
               <span className="fd-tag"><Icon name="i-full-grooming" />Featured Service · Beta</span>
-              <h3>At-Home Grooming</h3>
+              <h3>At-Your-Door Grooming</h3>
               <p className="fd-p">Professional grooming, right at your door — and every visit adds to your pet's care record.</p>
             </div>
             <div className="fd-actions">
@@ -190,7 +185,6 @@ export default function PetHome() {
                 <div>
                   <div className="rname">Groomers</div>
                   <div className="rdesc">Grooming · Bathing · Coat care</div>
-                  <button className="rlink" style={{ background: "none", border: 0, padding: 0, cursor: "pointer" }} onClick={() => navigate("/grooming")}>Talk to Companion <Icon name="i-button-arrow" /></button>
                 </div>
               </div>
               <div className="rcard">
@@ -199,7 +193,6 @@ export default function PetHome() {
                   <span className="soon">Coming Soon</span>
                   <div className="rname">Daycare &amp; Trainers</div>
                   <div className="rdesc">Activities · Behavior · Training</div>
-                  <button className="rlink" style={{ background: "none", border: 0, padding: 0, cursor: "pointer" }} onClick={() => setLoginOpen(true)}>Talk to Companion <Icon name="i-button-arrow" /></button>
                 </div>
               </div>
             </div>
@@ -211,7 +204,6 @@ export default function PetHome() {
                 <div>
                   <div className="rname">Everyday Life</div>
                   <div className="rdesc">Food · Mood · Activity · Routine</div>
-                  <button className="rlink" style={{ background: "none", border: 0, padding: 0, cursor: "pointer" }} onClick={() => navigate("/account/pets")}>Talk to Companion <Icon name="i-button-arrow" /></button>
                 </div>
               </div>
               <div className="rcard">
@@ -219,13 +211,17 @@ export default function PetHome() {
                 <div>
                   <div className="rname">Vet &amp; Medical</div>
                   <div className="rdesc">Vet visits · Vaccines · Reports</div>
-                  <button className="rlink" style={{ background: "none", border: 0, padding: 0, cursor: "pointer" }} onClick={() => navigate("/account/pets")}>Talk to Companion <Icon name="i-button-arrow" /></button>
                 </div>
               </div>
             </div>
           </div>
 
-          <p className="rec-note">One Companion conversation · guided prompts · voice, text or photos</p>
+          <div className="rec-cta">
+            <button className="btn btn-p" onClick={() => navigate("/account/pets")}>
+              Talk to your companion now
+            </button>
+            <p className="rec-cta-sub">Start record for lifelong well-being.</p>
+          </div>
         </div>
       </section>
 

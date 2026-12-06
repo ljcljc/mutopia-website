@@ -1,122 +1,72 @@
 import { CustomAccordion } from "@/components/common";
-import svgPaths from "@/assets/icons/svg-68mxca64pe";
 
 export default function FAQ() {
   const faqs = [
     {
-      question: "How does mobile grooming work?",
+      question: "Do I need to provide parking for At-Your-Door service?",
       answer:
-        "Our mobile grooming service brings professional pet grooming directly to your doorstep. We arrive in our fully-equipped grooming van, complete with all the tools and products needed to pamper your pet. Your pet receives one-on-one attention in a stress-free environment without the hassle of travel.",
+        "Yes. Both our Mobile Van and In-Home options require the groomer to drive to your location, so accessible legal parking (such as a driveway, visitor spot, or nearby street parking) must be available. If parking isn't available, we won't be able to complete an At-Your-Door visit—instead, you're welcome to book a visit at one of our partner salons.",
     },
     {
-      question: "How far in advance should I book?",
+      question: "How is pricing calculated?",
       answer:
-        "We recommend booking at least 1-2 weeks in advance to secure your preferred time slot. However, we often have same-day or next-day availability depending on your location and our groomer's schedule. Premium members get priority booking access.",
+        "Pricing is based on your pet's breed, size, coat condition, and the service you choose (Bath & Brush or Full Grooming). Your post-session check and Care Summary are always included at $0 extra cost.",
     },
     {
-      question: "What if my pet is anxious or aggressive?",
+      question: "How does the booking process work?",
       answer:
-        "Our experienced groomers are trained to handle pets with various temperaments. We use calming techniques and take extra time to ensure your pet feels comfortable. For severely anxious or aggressive pets, we may recommend a consultation first or suggest specialized handling techniques.",
+        "You can book online through Mutopia for either At-Your-Door grooming or a partner salon visit. After you submit a booking, the groomer will confirm or adjust the appointment time with you online—once confirmed, your slot is locked in. For At-Your-Door visits, you'll receive a notification when the groomer starts traveling to you, and they will check in on the platform upon arrival.",
     },
     {
-      question: "Are your groomers insured and bonded?",
+      question: "Is there a check before the service starts?",
       answer:
-        "Yes, all our professional groomers are fully insured and bonded. We carry comprehensive liability insurance to protect both your pet and your property. Our groomers also undergo rigorous background checks and professional training certification.",
+        "Yes. Before starting, the groomer performs a brief pre-service check to verify your pet's size, weight, coat condition, and temperament, and confirms the final price with you.",
     },
     {
-      question: "What breeds do you service?",
+      question: "Can the price change if my pet has special coat or handling needs?",
       answer:
-        "We service all dog and cat breeds, from tiny Chihuahuas to large Great Danes. Our groomers are experienced with breed-specific cuts and styling requirements. We also accommodate pets with special needs or medical conditions with advance notice.",
+        "Online estimates are based on the details you provide. If your pet's actual condition differs significantly—such as severe matting, a larger size or weight than listed, heavy coat buildup, or high sensitivity/senior care needs—a price adjustment may apply. The groomer will always discuss any change with you and get your approval before starting.",
     },
     {
-      question: "What's included in a full grooming service?",
+      question: "What does the post-session check cover, and how is it recorded?",
       answer:
-        "Our full grooming service includes a premium bath with conditioning treatment, complete haircut and styling, nail trimming and filing, ear cleaning, teeth brushing, sanitary trim, and anal gland expression (if needed). We finish with a spritz of pet-safe cologne.",
+        "Once your pet is clean and dry (after either a bath or a full groom), the groomer performs a routine, non-medical check covering their coat, skin, eyes, ears, nose, mouth, paws, and overall body condition. They take photos and log detailed notes, which are submitted to our platform—where AI organizes and analyzes the records to generate your Care Summary.",
     },
     {
-      question: "Do you provide your own water and electricity?",
+      question: "Do I receive a summary after every bath or grooming session?",
       answer:
-        "Yes! Our mobile grooming vans are completely self-contained with their own water supply, heating system, and electrical generator. We don't need to use any of your utilities. However, we may occasionally request access to an outdoor outlet for extended appointments.",
+        "Yes. After every bath or grooming session, you'll receive a digital Bath & Groom Care Summary saved directly to your pet's lifelong wellness log. It highlights any subtle changes or potential concerns noticed during the check, along with tailored care recommendations to help you look after your pet better. (Note: This is a routine grooming observation, not a veterinary diagnosis.)",
     },
     {
-      question: "What happens if I need to cancel or reschedule?",
+      question: "What happens if my groomer is running late or doesn't show up?",
       answer:
-        "We understand plans change! You can cancel or reschedule up to 24 hours before your appointment without any fees. Cancellations with less than 24 hours notice may incur a $25 fee. Premium members receive more flexible cancellation terms.",
+        "You can check whether your groomer has departed and view their estimated arrival time (ETA) directly on the platform. If the delay is minor, you can choose to proceed with the appointment. If the estimated delay is too long, you may cancel and our team will review a partial or full refund based on the actual situation. If the groomer still hasn't departed by your scheduled appointment time, it counts as a no-show and you will receive a 100% full refund.",
     },
     {
-      question: "How do I become a groomer with Mutopia?",
+      question: "How do I pay for my appointment?",
       answer:
-        "We're always looking for talented, certified pet groomers to join our team! Visit our careers page to learn about current opportunities. Requirements include professional grooming certification, 2+ years of experience, valid driver's license, and a passion for animal care.",
+        "All payments are processed securely through Mutopia, covering the service fee and any applicable travel fee for At-Your-Door visits—always shown clearly before you confirm.",
     },
   ];
 
   return (
     <div
       id="faq"
-      className="bg-gradient-to-b from-[#FFF] to-[rgba(255,231,210,0.40)] w-full pt-[60px] pb-0"
+      className="bg-gradient-to-b from-[#FFF] to-[rgba(255,231,210,0.40)] w-full pt-[60px] pb-[80px]"
       data-name="FAQ"
     >
       <div className="flex flex-col items-center w-full">
-        <div className="flex flex-col gap-[60px] md:gap-[32px] items-center w-full md:px-[28px]">
+        <div className="flex flex-col gap-[56px] items-center w-full md:px-[28px]">
           {/* FAQ Section */}
           <div className="flex flex-col gap-[20px] md:gap-[56px] items-center px-[28px] md:px-0 w-full max-w-[784px]">
             {/* Title Section */}
             <div className="flex flex-col gap-[16px] items-center text-center w-full">
-              {/* Heading */}
               <p className="font-comfortaa leading-[40px] text-[#4a3c2a] text-[32px] text-center">
                 Frequently Asked Questions
               </p>
-              {/* Paragraph */}
-              <p className="font-comfortaa font-normal leading-[28px] text-[16px] text-[rgba(74,60,42,0.7)] max-w-[265px] md:max-w-none text-center">
-                Everything you need to know about our services and how we care
-                for your pets.
+              <p className="font-comfortaa font-normal leading-[28px] text-[16px] text-[rgba(74,60,42,0.7)] max-w-[580px] text-center">
+                Everything you need to know about our grooming services, from booking to payment.
               </p>
-            </div>
-
-            {/* Search Input - Mobile Only */}
-            <div className="md:hidden bg-white h-[36px] relative rounded-[8px] w-full max-w-[348px] mx-auto">
-              <div className="flex h-[36px] items-center overflow-clip px-[16px] py-[4px] relative rounded-[inherit] w-full">
-                <div className="basis-0 flex gap-[4px] grow items-center min-h-px min-w-px relative shrink-0">
-                  <div className="relative shrink-0 size-[20px]">
-                    <svg
-                      className="block size-full"
-                      fill="none"
-                      viewBox="0 0 20 20"
-                    >
-                      <g>
-                        <path
-                          d={svgPaths.p1bff4f80}
-                          stroke="#6B6B6B"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          strokeWidth="1.5"
-                        />
-                      </g>
-                    </svg>
-                  </div>
-                  <p className="font-comfortaa font-normal leading-[normal] relative shrink-0 text-[#717182] text-[12.25px]">
-                    Type to search
-                  </p>
-                </div>
-                <div className="h-[6.375px] relative shrink-0 w-[11.25px]">
-                  <svg
-                    className="block size-full"
-                    fill="none"
-                    viewBox="0 0 12 7"
-                  >
-                    <path
-                      clipRule="evenodd"
-                      d={svgPaths.p18f01300}
-                      fill="#111113"
-                      fillRule="evenodd"
-                    />
-                  </svg>
-                </div>
-              </div>
-              <div
-                aria-hidden="true"
-                className="absolute border border-gray-200 border-solid inset-0 pointer-events-none rounded-[8px]"
-              />
             </div>
 
             {/* Accordion List */}

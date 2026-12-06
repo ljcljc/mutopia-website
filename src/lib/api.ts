@@ -3363,3 +3363,154 @@ export async function submitFeedback(data: FeedbackIn): Promise<FeedbackOut> {
   });
   return response.data;
 }
+
+// ==================== 门店访问（Store Visit）API ====================
+
+export interface StoreVisitOut {
+  visit_token: string;
+  status: string;
+  patient_user_id: string;
+  pet_id?: number | null;
+  pet_name: string;
+  store_name: string;
+  store_address: string;
+  store_email: string;
+  notes?: string;
+  created_at?: string | null;
+}
+
+export interface StoreVisitCreateIn {
+  patient_user_id: string;
+  pet_id?: number | null;
+  store_name?: string;
+  store_address?: string;
+  store_email?: string;
+}
+
+export interface StoreVisitUpdateIn {
+  store_name?: string | null;
+  store_address?: string | null;
+  store_email?: string | null;
+  notes?: string | null;
+}
+
+export interface StoreVisitPhotoOut {
+  id: number;
+  area: string;
+  url: string;
+  original_filename: string;
+  description?: string;
+}
+
+/**
+ * 创建门店访问记录（扫码落地时调用）
+ */
+export async function createStoreVisit(
+  data: StoreVisitCreateIn
+): Promise<StoreVisitOut> {
+  const response = await http.post<StoreVisitOut>(
+    "/api/store-visits",
+    data,
+    { skipAuth: true }
+  );
+  return response.data;
+}
+
+/**
+ * 获取门店访问记录
+ */
+export async function getStoreVisit(
+  visitToken: string
+): Promise<StoreVisitOut> {
+  const response = await http.get<StoreVisitOut>(
+    `/api/store-visits/${visitToken}`,
+    { skipAuth: true }
+  );
+  return response.data;
+}
+
+/**
+ * 更新门店信息
+ */
+export async function updateStoreVisit(
+  visitToken: string,
+  data: StoreVisitUpdateIn
+): Promise<StoreVisitOut> {
+  const response = await http.put<StoreVisitOut>(
+    `/api/store-visits/${visitToken}`,
+    data,
+    { skipAuth: true }
+  );
+  return response.data;
+}
+
+/**
+ * 上传门店体检照片
+ */
+export async function uploadStoreVisitPhoto(
+  visitToken: string,
+  area: string,
+  file: File,
+  onProgress?: (progress: number) => void
+): Promise<StoreVisitPhotoOut> {
+  return uploadFileWithProgress<StoreVisitPhotoOut>(
+    `/api/store-visits/${visitToken}/photos`,
+    file,
+    onProgress,
+    { area }
+  );
+}
+
+/**
+ * 删除门店体检照片
+ */
+export async function deleteStoreVisitPhoto(
+  visitToken: string,
+  photoId: number
+): Promise<{ ok: boolean }> {
+  const response = await http.delete<{ ok: boolean }>(
+    `/api/store-visits/${visitToken}/photos/${photoId}`,
+    { skipAuth: true }
+  );
+  return response.data;
+}
+
+/**
+ * 列出门店体检照片
+ */
+export async function listStoreVisitPhotos(
+  visitToken: string
+): Promise<StoreVisitPhotoOut[]> {
+  const response = await http.get<StoreVisitPhotoOut[]>(
+    `/api/store-visits/${visitToken}/photos`,
+    { skipAuth: true }
+  );
+  return response.data;
+}
+
+/**
+ * 提交门店访问记录
+ */
+export async function submitStoreVisit(
+  visitToken: string
+): Promise<{ success: boolean; message: string; booking_id?: number; inspection_url?: string }> {
+  const response = await http.post<{ success: boolean; message: string; booking_id?: number; inspection_url?: string }>(
+    `/api/store-visits/${visitToken}/submit`,
+    undefined,
+    { skipAuth: true }
+  );
+  return response.data;
+}
+
+// 兼容旧 storeCheckIn 引用（已废弃，保留占位类型）
+export interface StoreCheckInIn {
+  patient_id: string;
+  pet_id?: number | null;
+  groomer_email?: string | null;
+  store_name?: string | null;
+}
+export interface StoreCheckInOut {
+  booking_id: number;
+  check_in_url: string;
+  temp_token?: string | null;
+}
