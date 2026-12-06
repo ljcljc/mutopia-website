@@ -1796,7 +1796,7 @@ export async function getBookingDetail(
 ): Promise<BookingDetailOut> {
   const response = await http.get<BookingDetailOut>(
     `/api/bookings/${bookingId}`,
-    checkoutSessionId ? { params: { checkout_session_id: checkoutSessionId } } : undefined,
+    checkoutSessionId ? { params: { checkout_session_id: checkoutSessionId } } as any : undefined,
   );
   return response.data;
 }
