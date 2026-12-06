@@ -1519,6 +1519,14 @@
                 "schema": { "$ref": "#/components/schemas/PaymentSessionOut" }
               }
             }
+          },
+          "422": {
+            "description": "Deposit is below the payment minimum",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/DepositMinimumErrorOut" }
+              }
+            }
           }
         },
         "tags": ["payments"],
@@ -5562,6 +5570,15 @@
         ],
         "title": "GroomerScheduleNearestConflictOut",
         "type": "object"
+      },
+      "DepositMinimumErrorOut": {
+        "title": "DepositMinimumErrorOut",
+        "type": "object",
+        "properties": {
+          "code": { "title": "Code", "type": "string" },
+          "error": { "title": "Error", "type": "string" }
+        },
+        "required": ["code", "error"]
       },
       "PaymentSessionOut": {
         "properties": {

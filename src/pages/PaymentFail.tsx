@@ -1,7 +1,7 @@
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { Icon } from "@/components/common/Icon";
 import { OrangeButton, PurpleButton } from "@/components/common";
-import { createDepositSession, getPaymentSessionRedirectUrl } from "@/lib/api";
+import { createDepositSession, getDepositMinimumErrorMessage, getPaymentSessionRedirectUrl } from "@/lib/api";
 import { toast } from "sonner";
 import { useState } from "react";
 
@@ -39,7 +39,7 @@ export default function PaymentFail() {
       window.location.assign(redirectUrl);
     } catch (error) {
       console.error("Failed to retry payment:", error);
-      toast.error("Failed to restart payment. Please try again.");
+      toast.error(getDepositMinimumErrorMessage(error) ?? "Failed to restart payment. Please try again.");
     } finally {
       setIsRetrying(false);
     }

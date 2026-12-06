@@ -9,6 +9,7 @@ import {
   submitBooking,
   updateAwaitingPaymentBooking,
   createDepositSession,
+  getDepositMinimumErrorMessage,
   getPaymentSessionRedirectUrl,
 } from "@/lib/api";
 import { toast } from "sonner";
@@ -798,7 +799,7 @@ export function Step6() {
       toast.success("Redirecting to payment...");
     } catch (error) {
       console.error("Failed to submit booking:", error);
-      toast.error("Failed to submit booking. Please try again.");
+      toast.error(getDepositMinimumErrorMessage(error) ?? "Failed to submit booking. Please try again.");
     } finally {
       setIsSubmitting(false);
     }

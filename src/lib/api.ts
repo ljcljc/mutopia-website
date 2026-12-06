@@ -1,6 +1,7 @@
 // API utility functions
 import {
   http,
+  HttpError,
   setAuthToken,
   setRefreshToken,
   clearAuthTokens,
@@ -3188,6 +3189,12 @@ export async function createDepositIntent(
     undefined
   );
   return response.data;
+}
+
+export function getDepositMinimumErrorMessage(error: unknown): string | undefined {
+  if (!(error instanceof HttpError) || error.status !== 422) return;
+  const data = error.data as { code?: unknown } | null | undefined;
+  return data?.code === "deposit_below_minimum" ? error.message : undefined;
 }
 
 /**

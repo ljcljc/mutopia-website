@@ -655,6 +655,25 @@ describe("BookingDetail", () => {
     expect(toast.error).toHaveBeenCalledWith("This booking has expired and was canceled.");
   });
 
+  it("shows the minimum deposit message when payment is rejected", async () => {
+    const message = "The minimum deposit is CAD $0.50. Please contact support for help.";
+    renderBookingDetail(makeCompletedBooking({
+      status: "awaiting_payment",
+      deposit_amount: "0.49",
+    }));
+    vi.mocked(createDepositSession).mockRejectedValueOnce(
+      new HttpError(message, 422, "Unprocessable Entity", {
+        code: "deposit_below_minimum",
+        error: message,
+      }),
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: "Go pay" }));
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(message));
+    expect(getBookingDetail).toHaveBeenCalledTimes(1);
+  });
+
   it("starts tip payment from a completed booking", async () => {
     renderBookingDetail(makeCompletedBooking());
     vi.mocked(createTipSession).mockReturnValue(new Promise(() => {}));

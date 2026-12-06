@@ -13,6 +13,7 @@ import {
   clientDecideAddOn,
   clientConfirmBookingTime,
   createDepositSession,
+  getDepositMinimumErrorMessage,
   createReview,
   createPetOwnerComplaint,
   createTipSession,
@@ -983,7 +984,7 @@ export default function BookingDetail() {
         setDetail(updatedDetail);
         toast.error("This booking has expired and was canceled.");
       } else {
-        toast.error("Failed to start payment");
+        toast.error(getDepositMinimumErrorMessage(actionError) ?? "Failed to start payment");
       }
       setIsCardActionLoading(false);
     }
