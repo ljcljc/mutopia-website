@@ -572,9 +572,11 @@ export function Step5() {
         </div>
 
         {/* Buttons */}
-        <div className="flex items-start relative shrink-0 w-full">
+        <div className="flex flex-col items-start gap-2 relative shrink-0 w-full">
+          <div className="min-h-4">
+            {timeError && <p role="alert" className="text-xs leading-4 text-[#de1507]">{timeError}</p>}
+          </div>
           <div className="flex gap-[20px] items-center relative shrink-0">
-            {timeError && <p role="alert" className="mb-2 text-xs text-[#de1507]">{timeError}</p>}
             <OrangeButton size="medium" onClick={handleContinue}>
               <div className="flex gap-[4px] items-center">
                 <p className="font-comfortaa font-medium leading-[17.5px] text-[14px] text-white">
