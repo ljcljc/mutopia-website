@@ -27,10 +27,10 @@ export default function Hero() {
 
   const title = (
     <div className="flex flex-col items-start w-full">
-      <p className="font-comfortaa leading-[1.15] text-[56px] text-[#8b6357]">
+      <p className="font-comfortaa leading-[1.15] text-[44px] text-[#8b6357]">
         More Than a Groom.
       </p>
-      <p className="font-comfortaa leading-[1.15] text-[56px]">
+      <p className="font-comfortaa leading-[1.15] text-[44px]">
         <span className="text-[#8b6357]">Smart Pet Records for </span>
         <span className="text-[#de6a07]">Lifelong Well-Being.</span>
       </p>
