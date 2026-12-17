@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowLeft, ExternalLink, ReceiptText, Trash2 } from "lucide-react";
+import { ArrowLeft, ReceiptText, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import AccountContentContainer from "@/components/layout/AccountContentContainer";
 import PetSpendCapture from "@/components/account/PetSpendCapture";
-import { deletePetSpend, getPets, getPetSpending, type PetOut, type PetSpendOut, type PetSpendingCategory, type PetSpendingSummaryOut } from "@/lib/api";
+import { deletePetSpend, getPetSpendReceiptBlob, getPets, getPetSpending, type PetOut, type PetSpendOut, type PetSpendingCategory, type PetSpendingSummaryOut } from "@/lib/api";
 
 const categoryLabels: Record<PetSpendingCategory, string> = {
   food: "Food & treats",
@@ -45,6 +45,8 @@ export default function PetSpending() {
   const [summary, setSummary] = useState<PetSpendingSummaryOut | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [deletingId, setDeletingId] = useState<number | null>(null);
+  const [previewingId, setPreviewingId] = useState<number | null>(null);
+  const [receiptPreview, setReceiptPreview] = useState<{ url: string; name: string } | null>(null);
 
   useEffect(() => {
     getPets({ page: 1, page_size: 50 })
@@ -67,6 +69,23 @@ export default function PetSpending() {
 
   const petNames = useMemo(() => new Map(pets.map((pet) => [pet.id, pet.name])), [pets]);
   const maxCategoryAmount = Math.max(...(summary?.category_totals ?? []).map((item) => Number(item.amount)), 0);
+
+  useEffect(() => {
+    if (!receiptPreview) return;
+    return () => URL.revokeObjectURL(receiptPreview.url);
+  }, [receiptPreview]);
+
+  const handleViewReceipt = async (item: PetSpendOut) => {
+    setPreviewingId(item.id);
+    try {
+      const blob = await getPetSpendReceiptBlob(item.id);
+      setReceiptPreview({ url: URL.createObjectURL(blob), name: item.merchant || categoryLabels[item.category] });
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not load this receipt.");
+    } finally {
+      setPreviewingId(null);
+    }
+  };
 
   const handleDelete = async (item: PetSpendOut) => {
     if (!window.confirm("Delete this spending record? This cannot be undone.")) return;
@@ -153,7 +172,7 @@ export default function PetSpending() {
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-x-2 gap-y-1"><h3 className="font-semibold text-[#344331]">{item.merchant || categoryLabels[item.category]}</h3><span className="rounded-full bg-[#F0F3ED] px-2.5 py-1 text-[11px] font-medium text-[#62705C]">{categoryLabels[item.category]}</span></div>
                       <p className="mt-1 text-xs text-[#7B8775]">{displayDate(item.spend_date)} · {item.pet_id ? petNames.get(item.pet_id) ?? "Pet" : "Shared / household"}{item.description ? ` · ${item.description}` : ""}</p>
-                      {item.receipt_url && <a href={item.receipt_url} target="_blank" rel="noreferrer" className="mt-1.5 inline-flex items-center gap-1 text-xs font-semibold text-[#587538] hover:underline">View receipt <ExternalLink className="size-3" /></a>}
+                      {item.receipt_url && <button type="button" onClick={() => void handleViewReceipt(item)} disabled={previewingId === item.id} className="mt-1.5 inline-flex items-center gap-1 text-xs font-semibold text-[#587538] hover:underline disabled:opacity-50">{previewingId === item.id ? "Loading receipt…" : "View receipt"}</button>}
                     </div>
                   </div>
                   <div className="flex items-center justify-between gap-3 pl-6 sm:justify-end sm:pl-0">
@@ -166,6 +185,14 @@ export default function PetSpending() {
           )}
         </section>
       </div>
+      {receiptPreview && (
+        <div role="presentation" onClick={() => setReceiptPreview(null)} className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-4">
+          <section role="dialog" aria-modal="true" aria-label={`${receiptPreview.name} receipt`} onClick={(event) => event.stopPropagation()} className="relative max-h-[90vh] w-full max-w-3xl overflow-auto rounded-2xl bg-white p-4 shadow-2xl sm:p-6">
+            <div className="mb-3 flex items-center justify-between gap-3"><h2 className="font-semibold text-[#344331]">{receiptPreview.name} receipt</h2><button type="button" onClick={() => setReceiptPreview(null)} className="inline-flex size-9 items-center justify-center rounded-full bg-[#F0F3ED] text-[#52634B]" aria-label="Close receipt"><X className="size-4" /></button></div>
+            <img src={receiptPreview.url} alt={`${receiptPreview.name} receipt`} className="mx-auto max-h-[72vh] max-w-full object-contain" />
+          </section>
+        </div>
+      )}
     </AccountContentContainer>
   );
 }

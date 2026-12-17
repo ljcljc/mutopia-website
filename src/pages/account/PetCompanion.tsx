@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowRight, Mic, MicOff, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import AccountContentContainer from "@/components/layout/AccountContentContainer";
@@ -80,10 +80,13 @@ function ChoiceButtons<T extends string>({
 
 export default function PetCompanion() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const requestedPetId = Number(searchParams.get("pet_id")) || null;
+  const initialDate = searchParams.get("date") || localDate();
   const [pets, setPets] = useState<PetOut[]>([]);
   const [selectedPetId, setSelectedPetId] = useState<number | null>(null);
-  const [logDate, setLogDate] = useState(localDate());
-  const [form, setForm] = useState<DailyForm>(emptyDailyForm(localDate()));
+  const [logDate, setLogDate] = useState(initialDate);
+  const [form, setForm] = useState<DailyForm>(emptyDailyForm(initialDate));
   const [isLoadingPets, setIsLoadingPets] = useState(true);
   const [isLoadingLog, setIsLoadingLog] = useState(false);
   const [isSavingLog, setIsSavingLog] = useState(false);
@@ -98,12 +101,13 @@ export default function PetCompanion() {
         if (!active) return;
         const availablePets = response.items.filter((pet) => !pet.is_memorialized);
         setPets(availablePets);
-        setSelectedPetId(availablePets[0]?.id ?? null);
+        const requestedPet = availablePets.find((pet) => pet.id === requestedPetId);
+        setSelectedPetId(requestedPet?.id ?? availablePets[0]?.id ?? null);
       })
       .catch((error) => toast.error(error instanceof Error ? error.message : "Could not load your pets."))
       .finally(() => active && setIsLoadingPets(false));
     return () => { active = false; };
-  }, []);
+  }, [requestedPetId]);
 
   useEffect(() => {
     if (!selectedPetId) {
@@ -245,6 +249,7 @@ export default function PetCompanion() {
                   <p className="text-xs font-bold uppercase tracking-[0.12em] text-[#829078]">Daily check-in</p>
                   <h2 className="mt-1 text-xl font-bold text-[#344331]">How was {selectedPet?.name ?? "your pet"} today?</h2>
                 </div>
+                <Link to="/account/care-history" className="inline-flex items-center gap-1 text-xs font-semibold text-[#587538] hover:underline">View care history <ArrowRight className="size-3.5" /></Link>
                 {isLoadingLog && <span className="text-xs text-[#7B8775]">Loading saved check-in…</span>}
               </div>
 

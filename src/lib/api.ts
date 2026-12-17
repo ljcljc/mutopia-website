@@ -3545,6 +3545,26 @@ export interface PetDailyLogOut {
   updated_at: string;
 }
 
+export interface PetDailyHistoryOut {
+  pet_id: number;
+  start_date: string;
+  end_date: string;
+  total: number;
+  page: number;
+  page_size: number;
+  has_more: boolean;
+  summary: {
+    log_count: number;
+    appetite_change_count: number;
+    mood_change_count: number;
+    stool_change_count: number;
+    medication_note_count: number;
+    activity_minutes_total: number;
+    activity_distance_km_total: number | string;
+  };
+  items: PetDailyLogOut[];
+}
+
 export type PetSpendingCategory =
   | "food"
   | "grooming"
@@ -3608,6 +3628,22 @@ export async function savePetDailyLog(
   return response.data;
 }
 
+export async function getPetDailyHistory(params: {
+  petId: number;
+  startDate: string;
+  endDate: string;
+  page?: number;
+  pageSize?: number;
+}): Promise<PetDailyHistoryOut> {
+  const query = new URLSearchParams({ start_date: params.startDate, end_date: params.endDate });
+  if (params.page) query.set("page", String(params.page));
+  if (params.pageSize) query.set("page_size", String(params.pageSize));
+  const response = await http.get<PetDailyHistoryOut>(
+    `/api/companion/pets/${params.petId}/daily/history?${query.toString()}`
+  );
+  return response.data;
+}
+
 export async function getPetSpending(params: {
   month: string;
   petId?: number | null;
@@ -3633,6 +3669,18 @@ export async function uploadPetSpendReceipt(
     `/api/companion/spending/${spendId}/receipt`,
     file
   );
+}
+
+export async function getPetSpendReceiptBlob(spendId: number): Promise<Blob> {
+  const token = await getAuthToken();
+  const apiBaseUrl = import.meta.env.DEV
+    ? ""
+    : import.meta.env.VITE_API_BASE_URL || "";
+  const response = await fetch(`${apiBaseUrl}/api/companion/spending/${spendId}/receipt`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  });
+  if (!response.ok) throw new Error(`Could not load receipt (${response.status}).`);
+  return response.blob();
 }
 
 export async function deletePetSpend(spendId: number): Promise<OkOut> {

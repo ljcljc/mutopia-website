@@ -6,6 +6,7 @@ const mainNavItems: SidebarNavItem[] = [
   { id: "companion", label: "Pet Companion", path: "/account/companion", iconName: "pets" },
   { id: "my-pets", label: "My Pets", path: "/account/pets", iconName: "pets" },
   { id: "spending", label: "Pet Spending", path: "/account/spending", iconName: "credit" },
+  { id: "care-history", label: "Care History", path: "/account/care-history", iconName: "pets" },
   { id: "notifications", label: "Notifications", path: "/account/notifications", iconName: "notify", badge: 0 },
   { id: "my-account", label: "My Account", path: "/account/profile", iconName: "account-3" },
 ];
