@@ -5,6 +5,8 @@ import MyPets from "@/pages/account/MyPets";
 import MemorializedPets from "@/pages/account/MemorializedPets";
 import Notifications from "@/pages/account/Notifications";
 import MyAccount from "@/pages/account/MyAccount";
+import PetCompanion from "@/pages/account/PetCompanion";
+import PetSpending from "@/pages/account/PetSpending";
 
 export const customerAccountRoutes = [
   {
@@ -18,6 +20,14 @@ export const customerAccountRoutes = [
   {
     path: "bookings/:bookingId",
     element: <BookingDetail />,
+  },
+  {
+    path: "companion",
+    element: <PetCompanion />,
+  },
+  {
+    path: "spending",
+    element: <PetSpending />,
   },
   {
     path: "pets",

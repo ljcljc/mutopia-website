@@ -3,7 +3,9 @@ import BaseAccountSidebar, { type SidebarNavItem } from "./BaseAccountSidebar";
 
 const mainNavItems: SidebarNavItem[] = [
   { id: "dashboard", label: "Dashboard", path: "/account/dashboard", iconName: "dashboard" },
+  { id: "companion", label: "Pet Companion", path: "/account/companion", iconName: "pets" },
   { id: "my-pets", label: "My Pets", path: "/account/pets", iconName: "pets" },
+  { id: "spending", label: "Pet Spending", path: "/account/spending", iconName: "credit" },
   { id: "notifications", label: "Notifications", path: "/account/notifications", iconName: "notify", badge: 0 },
   { id: "my-account", label: "My Account", path: "/account/profile", iconName: "account-3" },
 ];

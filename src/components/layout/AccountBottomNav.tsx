@@ -50,9 +50,9 @@ const customerNavConfig: NavConfig = {
     },
   ],
   center: {
-    path: "/booking",
-    iconName: "calendar",
-    label: "Book",
+    path: "/account/companion",
+    iconName: "pets",
+    label: "Companion",
   },
 };
 

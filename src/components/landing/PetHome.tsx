@@ -578,7 +578,7 @@ export default function PetHome() {
               <button
                 type="button"
                 id="record-companion-cta"
-                onClick={() => navigate("/account/pets")}
+                onClick={() => navigate("/account/companion")}
                 className="btn-primary w-full sm:w-auto h-[52px] px-9 rounded-full font-medium text-base inline-flex items-center justify-center"
               >
                 Talk to your companion now
