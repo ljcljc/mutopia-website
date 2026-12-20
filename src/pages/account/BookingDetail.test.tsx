@@ -825,6 +825,39 @@ describe("BookingDetail", () => {
     expect(createTipSession).toHaveBeenCalledWith(127, "0.00");
   });
 
+  it("downloads the receipt without decoding its PDF bytes as UTF-8", async () => {
+    const pdfBytes = "%PDF-1.7\n%\xff\x80\x00\n%%EOF\n";
+    const fetchResponse = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify({ pdf_base64: btoa(pdfBytes) }), {
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    const objectUrl = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:receipt");
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+
+    try {
+      renderBookingDetail(makeCompletedBooking());
+      fireEvent.click(await screen.findByRole("button", { name: "Receipt" }));
+      fireEvent.click(screen.getByRole("button", { name: "Download Receipt (PDF)" }));
+
+      await waitFor(() => expect(click).toHaveBeenCalledOnce());
+      expect(fetchResponse).toHaveBeenCalledWith(
+        expect.stringContaining("/api/bookings/127/receipt.pdf?format=base64"),
+        expect.any(Object),
+      );
+      const downloadedPdf = objectUrl.mock.calls[0][0] as Blob;
+      expect(downloadedPdf.type).toBe("application/pdf");
+      expect(new Uint8Array(await downloadedPdf.arrayBuffer())).toEqual(
+        Uint8Array.from(pdfBytes, (character) => character.charCodeAt(0)),
+      );
+      expect((click.mock.contexts[0] as HTMLAnchorElement).download).toMatch(/\.pdf$/);
+    } finally {
+      fetchResponse.mockRestore();
+      objectUrl.mockRestore();
+      click.mockRestore();
+    }
+  });
+
   it.each(["known", "pending"])("shows the refund receipt when GST is %s", async (gstStatus) => {
     const gstKnown = gstStatus === "known";
     renderBookingDetail(makeCompletedBooking({

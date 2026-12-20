@@ -25,6 +25,11 @@ const debugLog = (...args: unknown[]): void => {
   }
 };
 
+const debugResponse = (message: string, data: unknown): void => {
+  const hasReceiptPdf = data !== null && typeof data === "object" && "pdf_base64" in data;
+  debugLog(message, hasReceiptPdf ? "<attachment>" : data);
+};
+
 // 请求配置接口
 export interface RequestConfig extends globalThis.RequestInit {
   timeout?: number; // 超时时间（毫秒）
@@ -352,7 +357,7 @@ const request = async <T = unknown>(
               }
               // 解析重试后的响应
               const retryData = await parseResponse(retryResponse);
-              debugLog("Response data (after token refresh):", retryData);
+              debugResponse("Response data (after token refresh):", retryData);
               return {
                 data: retryData as T,
                 status: retryResponse.status,
@@ -386,7 +391,7 @@ const request = async <T = unknown>(
 
       // 解析成功响应
       const data = await parseResponse(response);
-      debugLog("Response data:", data);
+      debugResponse("Response data:", data);
 
       return {
         data: data as T,

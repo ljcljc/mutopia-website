@@ -1147,8 +1147,25 @@
       "get": {
         "operationId": "api_bookings_booking_receipt_pdf",
         "summary": "Booking Receipt Pdf",
-        "parameters": [{ "in": "path", "name": "booking_id", "schema": { "title": "Booking Id", "type": "integer" }, "required": true }],
-        "responses": { "200": { "description": "OK" } },
+        "parameters": [
+          { "in": "path", "name": "booking_id", "schema": { "title": "Booking Id", "type": "integer" }, "required": true },
+          { "in": "query", "name": "format", "schema": { "type": "string", "enum": ["pdf", "base64"], "default": "pdf" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Receipt PDF in the requested format",
+            "content": {
+              "application/pdf": { "schema": { "type": "string", "format": "binary" } },
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["pdf_base64"],
+                  "properties": { "pdf_base64": { "type": "string", "contentEncoding": "base64", "contentMediaType": "application/pdf" } }
+                }
+              }
+            }
+          }
+        },
         "tags": ["bookings"],
         "security": [{ "JWTAuth": [] }]
       }

@@ -1807,8 +1807,16 @@ export async function getBookingDetail(
 }
 
 export async function getBookingReceiptPdf(bookingId: number): Promise<Blob> {
-  const response = await http.get<Blob>(`/api/bookings/${bookingId}/receipt.pdf`);
-  return response.data;
+  // Keep PDF bytes intact through proxies that decode response bodies as UTF-8.
+  const { data } = await http.get<{ pdf_base64: string }>(
+    `/api/bookings/${bookingId}/receipt.pdf?format=base64`,
+  );
+  const pdf = atob(data.pdf_base64);
+  if (!pdf.startsWith("%PDF-")) {
+    throw new Error("Invalid receipt PDF");
+  }
+  const bytes = Uint8Array.from(pdf, (character) => character.charCodeAt(0));
+  return new Blob([bytes], { type: "application/pdf" });
 }
 
 export async function updateBookingHealthInfo(
