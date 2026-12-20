@@ -883,18 +883,23 @@ export default function GroomerPhotoHealthInspectionPage() {
       }));
       return false;
     }
+    const latestInspection = inspectionRef.current;
+    if (!latestInspection || latestInspection.id !== current.id) return false;
     const nextInspection = {
-      ...current,
-      photos: current.photos.map((photo) =>
-        photo.id === photoId
+      ...latestInspection,
+      photos: latestInspection.photos.map((latestPhoto) =>
+        latestPhoto.id === photoId
           ? {
-              ...photo,
+              ...latestPhoto,
               classification,
               finding_hints: normalizedHints,
-              description,
+              description:
+                latestPhoto.description === photo.description
+                  ? description
+                  : latestPhoto.description,
               confirmed: true,
             }
-          : photo
+          : latestPhoto
       ),
     };
     inspectionRef.current = nextInspection;

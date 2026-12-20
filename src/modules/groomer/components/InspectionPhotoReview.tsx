@@ -1,11 +1,13 @@
 import { LoadingImage } from "@/components/common/LoadingImage";
 import {
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
   type CSSProperties,
   type PointerEvent as ReactPointerEvent,
+  type RefObject,
 } from "react";
 import { Icon, OrangeButton } from "@/components/common";
 import { toast } from "sonner";
@@ -78,6 +80,10 @@ export function InspectionPhotoReview({
     useState<InspectionPhotoClassification>("normal");
   const [hints, setHints] = useState<string[]>([]);
   const [description, setDescription] = useState("");
+  const [showDescriptionError, setShowDescriptionError] = useState(false);
+  const descriptionErrorId = useId();
+  const desktopDescriptionRef = useRef<HTMLTextAreaElement>(null);
+  const mobileDescriptionRef = useRef<HTMLTextAreaElement>(null);
   const [panelSnap, setPanelSnap] = useState<PanelSnap>(initialPanelSnap);
   const [slideDirection, setSlideDirection] = useState<SlideDirection | null>(
     null
@@ -130,6 +136,8 @@ export function InspectionPhotoReview({
   }, [photo]);
 
   useEffect(() => setPanelSnap(initialPanelSnap), [initialPanelSnap, open]);
+
+  useEffect(() => setShowDescriptionError(false), [open, photo?.id]);
 
   useEffect(() => {
     setScale(1);
@@ -275,6 +283,7 @@ export function InspectionPhotoReview({
   ) => {
     setClassification(nextClassification);
     setHints(nextHints);
+    if (nextClassification === "normal") setShowDescriptionError(false);
     onChange(
       photo.id,
       nextClassification,
@@ -553,7 +562,19 @@ export function InspectionPhotoReview({
       : [photo, carouselTarget]
     : [photo];
   const carouselSlideWidth = carouselTarget ? "50%" : "100%";
-  const controls = (
+  const descriptionMissing = classification === "ai_scan" && !description.trim();
+  const confirm = (descriptionInput: HTMLTextAreaElement | null) => {
+    if (descriptionMissing) {
+      setShowDescriptionError(true);
+      descriptionInput?.focus();
+      return;
+    }
+    onClose();
+  };
+  const renderControls = (
+    descriptionRef: RefObject<HTMLTextAreaElement>,
+    errorId: string
+  ) => (
     <>
       {!isPosture ? (
         <InspectionTagGroup
@@ -613,20 +634,35 @@ export function InspectionPhotoReview({
         <label className="mt-4 block font-comfortaa text-[14px] font-semibold text-inherit">
           Description <span aria-hidden="true" className="text-[#de1507]">*</span>
           <textarea
+            ref={descriptionRef}
             value={description}
             maxLength={500}
             required
             rows={4}
             placeholder="Describe the issue shown in this photo"
             aria-label="AI Scan description"
+            aria-invalid={showDescriptionError || undefined}
+            aria-describedby={showDescriptionError ? errorId : undefined}
             onChange={(event) => {
               const nextDescription = event.target.value;
               setDescription(nextDescription);
+              if (nextDescription.trim()) setShowDescriptionError(false);
               onDescriptionChange?.(photo.id, nextDescription);
             }}
-            onBlur={() => apply(classification)}
+            onBlur={() => {
+              if (!descriptionMissing) apply(classification);
+            }}
             className="mt-2 w-full resize-none rounded-xl border border-[#D4C9E0] bg-white p-3 text-[14px] leading-5 text-[#4A3C2A] outline-none transition focus:border-[#633479] focus:ring-2 focus:ring-[#E9DEF0]"
           />
+          {showDescriptionError ? (
+            <span
+              id={errorId}
+              role="alert"
+              className="mt-1 block text-[12px] text-red-300 md:text-red-700"
+            >
+              Please add a description for this photo.
+            </span>
+          ) : null}
           <span className="mt-1 block text-right text-[12px] font-normal text-[#666674]">
             {description.length}/500
           </span>
@@ -661,7 +697,12 @@ export function InspectionPhotoReview({
           Add photo
         </OrangeButton>
       </div>
-      <OrangeButton type="button" fullWidth className="mt-4" onClick={onClose}>
+      <OrangeButton
+        type="button"
+        fullWidth
+        className="mt-4"
+        onClick={() => confirm(descriptionRef.current)}
+      >
         Confirm
       </OrangeButton>
     </>
@@ -844,7 +885,10 @@ export function InspectionPhotoReview({
             <p className="mb-6 mt-1 font-comfortaa text-sm text-[#666674]">
               {panelSubtitle}
             </p>
-            {controls}
+            {renderControls(
+              desktopDescriptionRef,
+              `${descriptionErrorId}-desktop`
+            )}
           </section>
         </div>
 
@@ -869,7 +913,10 @@ export function InspectionPhotoReview({
           </div>
           {panelSnap !== "collapsed" ? (
             <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-6">
-              {controls}
+              {renderControls(
+                mobileDescriptionRef,
+                `${descriptionErrorId}-mobile`
+              )}
             </div>
           ) : null}
         </section>

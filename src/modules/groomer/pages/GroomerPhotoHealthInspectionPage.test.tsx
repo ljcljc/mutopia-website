@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import GroomerPhotoHealthInspectionPage from "./GroomerPhotoHealthInspectionPage";
@@ -14,6 +14,7 @@ import {
   submitPhotoHealthInspection,
   updateInspectionPhoto,
   uploadInspectionPhoto,
+  type InspectionPhotoOut,
   type PhotoHealthInspectionOut,
 } from "@/lib/api";
 
@@ -201,26 +202,29 @@ describe("GroomerPhotoHealthInspectionPage", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("persists an AI Scan classification to the local draft immediately", async () => {
+  it("preserves a description entered while the AI Scan classification saves", async () => {
+    const photo: InspectionPhotoOut = {
+      id: 1,
+      area: "skin",
+      url: "/photo.jpg",
+      original_filename: "photo.jpg",
+      source_mime_type: "image/jpeg",
+      normalized_mime_type: "image/jpeg",
+      size_bytes: 1,
+      classification: "normal",
+      finding_hints: [],
+      confirmed: true,
+    };
+    let finishSave = () => {};
+    vi.mocked(updateInspectionPhoto).mockReturnValueOnce(
+      new Promise((resolve) => {
+        finishSave = () =>
+          resolve({ ...photo, classification: "ai_scan", description: "" });
+      })
+    );
     vi.mocked(getPhotoHealthInspection).mockResolvedValue({
       exists: true,
-      inspection: {
-        ...inspection,
-        photos: [
-          {
-            id: 1,
-            area: "skin",
-            url: "/photo.jpg",
-            original_filename: "photo.jpg",
-            source_mime_type: "image/jpeg",
-            normalized_mime_type: "image/jpeg",
-            size_bytes: 1,
-            classification: "normal",
-            finding_hints: [],
-            confirmed: true,
-          },
-        ],
-      },
+      inspection: { ...inspection, photos: [photo] },
     });
     renderPage();
 
@@ -234,13 +238,25 @@ describe("GroomerPhotoHealthInspectionPage", () => {
         description: "",
       })
     );
+    const [description] = screen.getAllByRole("textbox", {
+      name: "AI Scan description",
+    });
+    fireEvent.click(screen.getAllByRole("button", { name: "Confirm" })[0]);
+    fireEvent.change(description, { target: { value: "Redness near the neck" } });
+    await act(async () => finishSave());
+
+    expect(description).toHaveValue("Redness near the neck");
     expect(
       JSON.parse(
         window.localStorage.getItem("photo-health-draft:42:42") ?? "{}"
       ).photos
     ).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ id: 1, classification: "ai_scan" }),
+        expect.objectContaining({
+          id: 1,
+          classification: "ai_scan",
+          description: "Redness near the neck",
+        }),
       ])
     );
   });

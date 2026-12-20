@@ -337,6 +337,45 @@ describe("InspectionPhotoReview", () => {
     expect(onClose).toHaveBeenCalledOnce();
   });
 
+  it("keeps the AI Scan preview open until a description is provided", () => {
+    const onClose = vi.fn();
+    const onChange = vi.fn();
+    render(
+      <InspectionPhotoReview
+        photos={[photo({ classification: "ai_scan" })]}
+        activePhotoId={1}
+        config={{ area: "skin", label: "Skin photo", hints: [] }}
+        open
+        onActivePhotoChange={vi.fn()}
+        onClose={onClose}
+        onChange={onChange}
+        onAddPhoto={vi.fn()}
+      />
+    );
+    const [, confirm] = screen.getAllByRole("button", { name: "Confirm" });
+    const [, description] = screen.getAllByRole("textbox", {
+      name: "AI Scan description",
+    });
+
+    fireEvent.click(confirm);
+    expect(onClose).not.toHaveBeenCalled();
+    expect(description).toHaveFocus();
+    expect(description).toHaveAccessibleDescription(
+      "Please add a description for this photo."
+    );
+
+    fireEvent.change(description, { target: { value: "   " } });
+    fireEvent.blur(description);
+    fireEvent.click(confirm);
+    expect(onClose).not.toHaveBeenCalled();
+    expect(onChange).not.toHaveBeenCalled();
+
+    fireEvent.change(description, { target: { value: "Redness near the neck" } });
+    expect(description).not.toHaveAttribute("aria-invalid");
+    fireEvent.click(confirm);
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
   it("keeps a third photo unchanged and shows a toast when the AI limit is reached", () => {
     const onChange = vi.fn();
     render(
