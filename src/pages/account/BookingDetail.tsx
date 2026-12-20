@@ -44,9 +44,8 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
-import { useIsMobile } from "@/components/ui/use-mobile";
 import * as AlertDialogPrimitive from "@radix-ui/react-alert-dialog";
-import { CheckCircleIcon, StarIcon, XIcon } from "lucide-react";
+import { CheckCircleIcon, CreditCardIcon, DownloadIcon, StarIcon, XIcon } from "lucide-react";
 import {
   formatCouponCategory,
   getGeneralCouponCategory,
@@ -340,7 +339,6 @@ export default function BookingDetail() {
 }
 
 function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) {
-  const isMobile = useIsMobile();
   const navigate = useNavigate();
   const [detail, setDetail] = useState<BookingDetailOut | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -851,6 +849,7 @@ function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) 
 
   const receipt = detail?.receipt;
   const receiptNumber = receipt?.number ?? "";
+  const receiptPet = receipt?.pet_name ? `${receipt.pet_name}’s` : "your pet’s";
 
   useEffect(() => {
     if (!isReceiptOpen || !detail?.id) return;
@@ -2178,87 +2177,111 @@ function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) 
       <Dialog open={isReceiptOpen} onOpenChange={setIsReceiptOpen}>
         <DialogContent
           showCloseButton={false}
-          overlayClassName={isMobile ? "service-area-dialog-overlay" : undefined}
-          className={isMobile
-            ? "service-area-dialog inset-x-0! bottom-0! top-auto! left-0! max-h-[90vh]! w-full! max-w-none! translate-x-0! translate-y-0! overflow-y-auto rounded-b-none rounded-t-[24px] border-0 bg-white p-6 pb-[max(24px,env(safe-area-inset-bottom))]"
-            : "max-h-[90vh] max-w-[900px] overflow-y-auto rounded-[24px] bg-white p-10"}
+          className="max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] grid-cols-1 overflow-y-auto overscroll-contain rounded-[20px] bg-white p-4 [overflow-wrap:anywhere] sm:p-6 md:max-w-[50rem] md:grid-cols-2 md:p-8"
         >
           <DialogClose asChild>
             <button
               type="button"
               aria-label="Close receipt dialog"
-              className="absolute right-5 top-5 flex size-8 cursor-pointer items-center justify-center rounded-full text-[#4A3C2A] opacity-70 hover:opacity-100 focus-visible:outline-2 focus-visible:outline-[#633479]"
+              className="absolute right-3 top-3 flex size-10 md:right-4 md:top-8 cursor-pointer items-center justify-center rounded-full text-[#4A3C2A] opacity-70 hover:opacity-100 focus-visible:outline-2 focus-visible:outline-[#633479]"
             >
               <XIcon className="size-5 stroke-[1.5]" />
             </button>
           </DialogClose>
-          <AlertDialogHeader>
-            <div className="mb-5 flex items-center justify-between gap-2 pr-7 sm:gap-4 sm:pr-10">
-              <div className="flex size-12 shrink-0 items-center justify-center rounded-full bg-[#E7F8E8] sm:size-16">
-                <CheckCircleIcon className="size-9 stroke-[1.7] text-[#5F9E50]" aria-hidden="true" />
+          <header className="min-w-0 space-y-2 md:col-span-2 md:row-start-2">
+            <div className="mb-3 flex items-center justify-between gap-4">
+              <div className="flex size-12 shrink-0 items-center justify-center rounded-full bg-[#E7F8E8]">
+                <CheckCircleIcon className="size-7 stroke-[1.7] text-[#5F9E50]" aria-hidden="true" />
               </div>
-              <div className="flex items-center gap-2 font-comfortaa text-base font-bold leading-none text-[#816B60] sm:gap-2.5 sm:text-[28px]">
-                <Icon name="logo-mark" className="h-[29px] w-[32px] shrink-0 sm:h-[35px] sm:w-[39px]" aria-hidden="true" />
+              <div className="hidden items-center gap-2 font-comfortaa text-xl font-bold leading-none text-[#816B60] md:flex">
+                <Icon name="logo-mark" className="h-[35px] w-[39px] shrink-0" aria-hidden="true" />
                 <span>Mutopia pet</span>
               </div>
             </div>
-            <DialogTitle className="font-comfortaa text-3xl text-[#4A5565]">{receipt?.has_refund ? "Payment refunded" : "Payment received"}</DialogTitle>
-            <DialogDescription className="font-comfortaa text-sm text-[#6B7280]">
-              Thank you for choosing Mutopia!<br />Your payment has been successfully processed. Here&apos;s your receipt for {petName}&apos;s grooming service.
+            <DialogTitle className="font-comfortaa text-[22px] leading-snug text-[#4A5565]">{receipt?.has_refund ? "Payment refunded" : "Payment received"}</DialogTitle>
+            <DialogDescription className="max-w-[28rem] text-sm leading-relaxed text-[#6B7280]">
+              Thank you for choosing Mutopia!<br />Your payment has been successfully processed. Here&apos;s your receipt for {receiptPet} grooming service.
             </DialogDescription>
-          </AlertDialogHeader>
-          <div className="grid gap-6 sm:grid-cols-2">
-            <div className="space-y-5">
-              <div className="rounded-[20px] bg-[#F3FCF3] p-6 font-comfortaa text-sm text-[#4A5565]">
-                <div className="flex justify-between gap-3 border-b py-3"><span>Invoice</span><span>#{receiptNumber}</span></div>
-                <div className="flex justify-between gap-3 border-b py-3"><span>Pet</span><span>{receipt?.pet_name}</span></div>
-                <div className="flex justify-between gap-3 border-b py-3"><span>Time</span><span>{receipt?.scheduled}</span></div>
-                <div className="flex justify-between gap-3 border-b py-3"><span>Groomer</span><span>{receipt?.groomer_name || "—"}</span></div>
-                {receipt?.has_refund ? <div className="flex justify-between gap-3 border-b py-3"><span>Refund reason</span><span className="text-[#CF4B16]">{receipt.refund_reason}</span></div> : null}
-                <div className="flex justify-between gap-3 py-3"><span>Mutopia GST No.:</span><span>{receipt?.gst_number}</span></div>
+          </header>
+          <div className="min-w-0 rounded-xl bg-[#F1FBF2] px-4 py-3 font-comfortaa text-sm text-[#4A5565] [&>div]:flex [&>div]:justify-between [&>div]:gap-3 [&>div]:border-[#DFE2E5] [&>div]:py-2 [&>div>span:last-child]:min-w-0 [&>div>span:last-child]:text-right md:col-start-1 md:row-start-3">
+            <div className="border-b"><span>Invoice</span><span>#{receiptNumber}</span></div>
+            <div className="border-b"><span>Pet</span><span>{receipt?.pet_name}</span></div>
+            <div className="border-b"><span>Time</span><span>{receipt?.scheduled}</span></div>
+            <div className="border-b"><span>Groomer</span><span>{receipt?.groomer_name || "—"}</span></div>
+            {receipt?.has_refund ? <div className="border-b"><span>Refund reason</span><span className="text-[#CF4B16]">{receipt.refund_reason}</span></div> : null}
+            <div><span>Mutopia GST No.:</span><span>{receipt?.gst_number}</span></div>
+          </div>
+          <div className={`min-w-0 rounded-xl bg-[#F7F8F9] p-4 font-comfortaa text-[#403052] md:col-start-2 md:row-start-3 ${receipt?.methods.length ? "md:row-span-2" : ""}`}>
+            <h3 className="mb-3 text-base font-bold">Services provided</h3>
+            {receipt?.groups.map((group, groupIndex) => (
+              <div key={group.id} className={groupIndex ? "mt-6" : ""}>
+                {receipt.groups.length > 1 ? <h4 className="mb-2 text-sm font-bold">{group.kind === "tip" ? "Tips" : `Service paid ${groupIndex + 1}`} · {group.created_at}</h4> : null}
+                {group.items.map((line, index) => (
+                  <div key={index} className={`flex justify-between gap-3 py-2 text-sm ${index < group.items.length - 1 ? "border-b border-[#DFE2E5]" : ""}`}>
+                    <span>{line.label}</span><span>{formatAmount(line.amount, "$0.00")}</span>
+                  </div>
+                ))}
+                <div className="mt-1 flex justify-between gap-3 border-t-2 border-[#DFE2E5] pt-2 text-sm text-[#6B7280]"><span>Subtotal</span><span className="text-[#403052]">{formatAmount(group.subtotal, "$0.00")}</span></div>
+                <div className="flex justify-between gap-3 py-2 text-sm text-[#6B7280]"><span>{receipt.gst_label}</span><span className="text-[#403052]">{formatAmount(group.gst, "$0.00")}</span></div>
+                <div className="mt-1 flex justify-between gap-3 border-t-2 border-[#403052] pt-2 text-base"><span>{receipt.has_refund ? "Service total (Paid)" : "Total"}</span><span>{formatAmount(group.total, "$0.00")}</span></div>
+                {group.refunds.map((refund) => (
+                  <div key={refund.id} className="mt-4 text-sm">
+                    {refund.status === "pending" ? <h4 className="py-2 font-bold">Refund pending</h4> : null}
+                    {(refund.items ?? (refund.subtotal ? [{ label: "Refund", amount: refund.subtotal }] : [])).map((line, index) => (
+                      <div key={index} className="flex justify-between gap-3 py-2"><span>{line.label}</span><span>-{formatAmount(line.amount, "$0.00")}</span></div>
+                    ))}
+                    {refund.gst === null || parseAmount(refund.gst) > 0 ? (
+                      <div className="flex justify-between gap-3 py-2 text-[#6B7280]">
+                        <span>{receipt.gst_label}</span>
+                        <span>{refund.gst === null ? "Pending review" : `-${formatAmount(refund.gst, "$0.00")}`}</span>
+                      </div>
+                    ) : null}
+                    <div className="mt-1 flex justify-between gap-3 border-t-2 border-[#403052] pt-2 text-base"><span>Refund total</span><span>-{formatAmount(refund.total, "$0.00")}</span></div>
+                  </div>
+                ))}
               </div>
-              {receipt?.methods.map((method) => (
-                <div key={method.id} className="rounded-[20px] border-l-4 border-[#657BFF] bg-[#F0F3FF] p-6 font-comfortaa text-[#343C8C]">
-                  <div className="text-sm">Payment Method</div>
-                  <div>{method.brand}{method.last4 ? ` •••• ${method.last4}` : ""}</div>
+            ))}
+          </div>
+          {receipt?.methods.length ? (
+            <div className="min-w-0 self-end space-y-2 md:col-start-1 md:row-start-4">
+              {receipt.methods.map((method) => (
+                <div key={method.id} className="flex items-center gap-3 rounded-xl border-l-4 border-[#657BFF] bg-[#F0F3FF] p-4 font-comfortaa text-[#343C8C]">
+                  <CreditCardIcon className="size-5 shrink-0 text-[#657BFF]" aria-hidden="true" />
+                  <div className="min-w-0">
+                    <div className="mb-1 text-xs">Payment Method</div>
+                    <div className="text-sm font-bold">{method.brand}{method.last4 ? ` •••• ${method.last4}` : ""}</div>
+                  </div>
                 </div>
               ))}
             </div>
-            <div className="rounded-[20px] bg-[#F8F9FA] p-6 font-comfortaa text-[#403052]">
-              <h3 className="mb-5 text-xl">Services provided</h3>
-              {receipt?.groups.map((group, groupIndex) => (
-                <div key={group.id} className={groupIndex ? "mt-6" : ""}>
-                  {receipt.groups.length > 1 ? <h4 className="mb-2 text-sm font-bold">{group.kind === "tip" ? "Tips" : `Service paid ${groupIndex + 1}`} · {group.created_at}</h4> : null}
-                  {group.items.map((line, index) => (
-                    <div key={index} className={`flex justify-between gap-3 py-3 text-sm ${index < group.items.length - 1 ? "border-b border-[#DFE2E5]" : ""}`}>
-                      <span>{line.label}</span><span>{formatAmount(line.amount, "$0.00")}</span>
-                    </div>
-                  ))}
-                  <div className="mt-1 flex justify-between gap-3 border-t-[3px] border-[#DFE2E5] pt-4 text-sm text-[#6B7280]"><span>Subtotal</span><span className="text-[#403052]">{formatAmount(group.subtotal, "$0.00")}</span></div>
-                  <div className="flex justify-between gap-3 py-2 text-sm text-[#6B7280]"><span>{receipt.gst_label}</span><span className="text-[#403052]">{formatAmount(group.gst, "$0.00")}</span></div>
-                  <div className="mt-1 flex justify-between gap-3 border-t-2 border-[#403052] pt-4 text-lg"><span>{receipt.has_refund ? "Total paid" : "Total"}</span><span>{formatAmount(group.total, "$0.00")}</span></div>
-                  {group.refunds.map((refund) => (
-                    <div key={refund.id} className="mt-4 text-sm">
-                      {refund.status === "pending" ? <h4 className="py-2 font-bold">Refund pending</h4> : null}
-                      {(refund.items ?? (refund.subtotal ? [{ label: "Refund", amount: refund.subtotal }] : [])).map((line, index) => (
-                        <div key={index} className="flex justify-between gap-3 py-2"><span>{line.label}</span><span>-{formatAmount(line.amount, "$0.00")}</span></div>
-                      ))}
-                      {refund.gst === null || parseAmount(refund.gst) > 0 ? (
-                        <div className="flex justify-between gap-3 py-2 text-[#6B7280]">
-                          <span>{receipt.gst_label}</span>
-                          <span>{refund.gst === null ? "Pending review" : `-${formatAmount(refund.gst, "$0.00")}`}</span>
-                        </div>
-                      ) : null}
-                      <div className="mt-1 flex justify-between gap-3 border-t-2 border-[#403052] pt-4 text-lg"><span>Refund total</span><span>-{formatAmount(refund.total, "$0.00")}</span></div>
-                    </div>
-                  ))}
-                </div>
-              ))}
+          ) : null}
+          <OrangeButton
+            type="button"
+            variant="primary"
+            size="medium"
+            loading={isDownloadingReceipt}
+            aria-label="Download Receipt (PDF)"
+            onClick={downloadReceipt}
+            className="h-11 justify-self-center rounded-xl bg-[#553774] px-5 hover:bg-[#684889] active:bg-[#684889] focus-visible:bg-[#684889] md:col-start-2 md:row-start-1 md:mr-9 md:justify-self-end"
+          >
+            <span className="flex items-center gap-2 text-sm font-semibold">
+              <DownloadIcon className="size-4" aria-hidden="true" />
+              Download Receipt (PDF)
+            </span>
+          </OrangeButton>
+          <div className="rounded-xl bg-linear-to-br from-[#EFE8FC] to-[#E4D7F8] px-4 py-5 text-center font-comfortaa text-[#602BA1] md:col-span-2">
+            <h3 className="text-base font-bold">Thank You for Your Business! 💜</h3>
+            <p className="mt-2 text-sm leading-relaxed">We appreciate your trust in Mutopia for {receiptPet} grooming needs. We hope to see you both again soon!</p>
+          </div>
+          <div className="border-t border-[#DFE2E5] pt-4 md:col-span-2">
+            <div className="rounded-xl bg-[#F7F8F9] px-4 py-5 text-center text-[#4A5565]">
+              <h3 className="font-comfortaa text-sm font-bold">Questions about this receipt?</h3>
+              <p className="mt-2 text-sm text-[#6B7280]">
+                Our customer service team is here to help! Contact us at{" "}
+                <a className="text-[#A9510A] underline" href="mailto:billing@mutopia.ca">billing@mutopia.ca</a>
+              </p>
             </div>
           </div>
-          <AlertDialogFooter>
-            <OrangeButton type="button" variant="primary" size="medium" loading={isDownloadingReceipt} onClick={downloadReceipt}>Download Receipt (PDF)</OrangeButton>
-          </AlertDialogFooter>
         </DialogContent>
       </Dialog>
 
