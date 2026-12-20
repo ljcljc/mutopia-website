@@ -30,6 +30,37 @@ describe("HistoryDetailsModal review", () => {
     expect(screen.getByText("Details unavailable")).toBeInTheDocument();
   });
 
+  it("renders the receipt groups with payment dates, tax and linked refunds", () => {
+    render(<HistoryDetailsModal open onClose={vi.fn()} appointment={{ id: "42", petName: "Max", breed: "Poodle" }} detail={{
+      receipt_services: {
+        gst_label: "GST (5%)", has_refund: true, groups: [
+          {
+            id: 1, kind: "deposit", created_at: "Dec 12, 2026 · 6:33 PM",
+            items: [{ label: "Premium bath", amount: "73.36" }], subtotal: "73.36", gst: "5.82", total: "79.18",
+            refunds: [{
+              id: 3, status: "paid", subtotal: "10.00", gst: "0.50", total: "10.50", created_at: "Dec 20, 2026 · 8:00 AM",
+            }],
+          },
+          {
+            id: 2, kind: "additional", created_at: "Dec 19, 2026 · 7:34 AM",
+            items: [{ label: "Additional service", amount: "37.25" }], subtotal: "37.25", gst: "5.82", total: "43.07",
+            refunds: [],
+          },
+        ],
+        unlinked_refunds: [{
+          id: 4, status: "paid", subtotal: "5.00", gst: "0.00", total: "5.00", created_at: "Dec 20, 2026 · 9:00 AM",
+        }],
+      },
+    }} />);
+    expect(screen.getByRole("heading", { name: "Service paid 1 · Dec 12, 2026 · 6:33 PM" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Service paid 2 · Dec 19, 2026 · 7:34 AM" })).toBeInTheDocument();
+    expect(screen.getAllByText("Subtotal")).toHaveLength(2);
+    expect(screen.getAllByText("GST (5%)")).toHaveLength(3);
+    expect(screen.getAllByText("Service total (Paid)")).toHaveLength(2);
+    expect(screen.getByText("-$10.50")).toBeInTheDocument();
+    expect(screen.getAllByText("Refund total")).toHaveLength(2);
+  });
+
   it("hides the review card when this booking has no review", () => {
     render(<HistoryDetailsModal open onClose={vi.fn()} appointment={{ id: "42", petName: "Max", breed: "Poodle" }} detail={{ id: 42, review: null }} />);
     expect(screen.queryByRole("button", { name: "Report review" })).not.toBeInTheDocument();

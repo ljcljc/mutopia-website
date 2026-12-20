@@ -2841,6 +2841,12 @@
                 "schema": {
                   "type": "object",
                   "properties": {
+                    "receipt_services": {
+                      "anyOf": [
+                        { "$ref": "#/components/schemas/ReceiptServicesOut" },
+                        { "type": "null" }
+                      ]
+                    },
                     "transactions": {
                       "type": "array",
                       "items": {
@@ -5230,6 +5236,50 @@
         "required": ["questionnaire", "progress", "completed", "version"],
         "title": "CarePassportOut",
         "type": "object"
+      },
+      "ReceiptServicesOut": {
+        "type": "object",
+        "required": ["gst_label", "has_refund", "groups"],
+        "properties": {
+          "gst_label": { "type": "string" },
+          "has_refund": { "type": "boolean" },
+          "unlinked_refunds": { "type": "array", "items": { "$ref": "#/components/schemas/ReceiptRefundOut" } },
+          "groups": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["id", "kind", "items", "subtotal", "gst", "total", "created_at", "refunds"],
+              "properties": {
+                "id": { "type": "integer" },
+                "kind": { "type": "string" },
+                "items": { "type": "array", "items": { "$ref": "#/components/schemas/ReceiptLineItemOut" } },
+                "subtotal": { "type": "string" },
+                "gst": { "type": "string" },
+                "total": { "type": "string" },
+                "created_at": { "type": "string" },
+                "refunds": { "type": "array", "items": { "$ref": "#/components/schemas/ReceiptRefundOut" } }
+              }
+            }
+          }
+        }
+      },
+      "ReceiptRefundOut": {
+        "type": "object",
+        "required": ["id", "status", "items", "subtotal", "gst", "total", "created_at"],
+        "properties": {
+          "id": { "type": "integer" },
+          "status": { "type": "string", "enum": ["paid", "pending"] },
+          "items": { "type": "array", "items": { "$ref": "#/components/schemas/ReceiptLineItemOut" } },
+          "subtotal": { "type": ["string", "null"] },
+          "gst": { "type": ["string", "null"] },
+          "total": { "type": "string" },
+          "created_at": { "type": "string" }
+        }
+      },
+      "ReceiptLineItemOut": {
+        "type": "object",
+        "required": ["label", "amount"],
+        "properties": { "label": { "type": "string" }, "amount": { "type": "string" } }
       },
       "BookingDetailOut": {
         "properties": {

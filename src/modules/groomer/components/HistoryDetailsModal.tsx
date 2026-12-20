@@ -1,9 +1,11 @@
 import { useMemo, useState } from "react";
+import { ReceiptServices } from "@/components/booking/ReceiptServices";
 import { Icon } from "@/components/common/Icon";
 import { Spinner } from "@/components/common/Spinner";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { useIsMobile } from "@/components/ui/use-mobile";
 import { cn } from "@/components/ui/utils";
+import type { GroomerHistoryDetailOut } from "@/lib/api";
 import { ClientReviewCard, type ClientReviewCardData } from "@/modules/groomer/components/ClientReviewCard";
 
 interface HistoryDetailsLineItem {
@@ -20,6 +22,7 @@ interface HistoryDetailsContent {
   dateLabel: string;
   timeline: HistoryDetailsTimelineItem[];
   transactions: Array<{ kind: "service" | "refund" | "tip"; amount: string; items: HistoryDetailsLineItem[]; subtotal?: string; gst?: string }>;
+  receiptServices?: GroomerHistoryDetailOut["receipt_services"];
   cancellation?: {
     reason: string;
     canceledAt: string;
@@ -43,7 +46,7 @@ export interface HistoryDetailsAppointment {
 
 interface HistoryDetailsModalProps {
   appointment: HistoryDetailsAppointment | null;
-  detail?: Record<string, unknown> | null;
+  detail?: GroomerHistoryDetailOut | null;
   isLoading?: boolean;
   onClose: () => void;
   open: boolean;
@@ -172,7 +175,7 @@ function getCancellationDetails(
   };
 }
 
-function buildDetailsFromApi(detail: Record<string, unknown> | null | undefined): HistoryDetailsContent | null {
+function buildDetailsFromApi(detail: GroomerHistoryDetailOut | null | undefined): HistoryDetailsContent | null {
   if (!detail || Object.keys(detail).length === 0) return null;
 
   const timelineRecord = asRecord(detail.timeline);
@@ -204,6 +207,7 @@ function buildDetailsFromApi(detail: Record<string, unknown> | null | undefined)
       subtotal: transaction.subtotal == null ? undefined : formatAmount(transaction.subtotal),
       gst: transaction.gst == null ? undefined : formatAmount(transaction.gst),
     })),
+    receiptServices: detail.receipt_services,
     cancellation,
     termination: Object.keys(termination).length
       ? {
@@ -343,27 +347,31 @@ export function HistoryDetailsModal({
                       </div>
                     </section>
                   ) : null}
-                  <section className="rounded-[12px] bg-white px-6 py-6 shadow-[0px_8px_12px_-5px_rgba(0,0,0,0.10)] font-comfortaa text-[#4A3C2A]">
-                    <h4 className="text-[16px] font-semibold leading-7">Services provided</h4>
-                    {details.transactions.length === 0 ? (
-                      <p className="mt-3 text-[13px] text-[#6B7280]">Payment details unavailable</p>
-                    ) : details.transactions.map((transaction, index) => {
-                      if (transaction.kind === "service") serviceNumber += 1;
-                      return <div key={index} className="mt-4">
-                        {transaction.items.length > 0 ? transaction.items.map((item, itemIndex) => (
-                          <div key={itemIndex} className="flex justify-between gap-4 border-b border-[#2F2A26] py-2 text-[13px]">
-                            <span>{item.label}</span><span className="shrink-0">{item.amount}</span>
+                  {details.receiptServices && (details.receiptServices.groups.length || details.receiptServices.unlinked_refunds?.length) ? (
+                    <ReceiptServices receipt={details.receiptServices} />
+                  ) : (
+                    <section className="rounded-[12px] bg-white px-6 py-6 shadow-[0px_8px_12px_-5px_rgba(0,0,0,0.10)] font-comfortaa text-[#4A3C2A]">
+                      <h4 className="text-[16px] font-semibold leading-7">Services provided</h4>
+                      {details.transactions.length === 0 ? (
+                        <p className="mt-3 text-[13px] text-[#6B7280]">Payment details unavailable</p>
+                      ) : details.transactions.map((transaction, index) => {
+                        if (transaction.kind === "service") serviceNumber += 1;
+                        return <div key={index} className="mt-4">
+                          {transaction.items.length > 0 ? transaction.items.map((item, itemIndex) => (
+                            <div key={itemIndex} className="flex justify-between gap-4 border-b border-[#2F2A26] py-2 text-[13px]">
+                              <span>{item.label}</span><span className="shrink-0">{item.amount}</span>
+                            </div>
+                          )) : transaction.kind === "service" ? <p className="text-[12px] text-[#6B7280]">Details unavailable</p> : null}
+                          {transaction.subtotal && <div className="flex justify-between gap-4 border-t border-[#2F2A26] pt-2 text-[13px]"><span>Subtotal</span><span>{transaction.subtotal}</span></div>}
+                          {transaction.gst && <div className="flex justify-between gap-4 py-1 text-[13px]"><span>GST (5%)</span><span>{transaction.kind === "refund" ? `-${transaction.gst}` : transaction.gst}</span></div>}
+                          <div className="flex justify-between gap-4 border-t border-[#2F2A26] pt-2 text-[16px] font-semibold">
+                            <span>{transaction.kind === "tip" ? "Tips" : transaction.kind === "refund" ? "Refund total" : `Service paid ${serviceNumber}`}</span>
+                            <span>{transaction.kind === "refund" ? `-${transaction.amount}` : transaction.amount}</span>
                           </div>
-                        )) : transaction.kind === "service" ? <p className="text-[12px] text-[#6B7280]">Details unavailable</p> : null}
-                        {transaction.subtotal && <div className="flex justify-between gap-4 border-t border-[#2F2A26] pt-2 text-[13px]"><span>Subtotal</span><span>{transaction.subtotal}</span></div>}
-                        {transaction.gst && <div className="flex justify-between gap-4 py-1 text-[13px]"><span>GST (5%)</span><span>{transaction.kind === "refund" ? `-${transaction.gst}` : transaction.gst}</span></div>}
-                        <div className="flex justify-between gap-4 border-t border-[#2F2A26] pt-2 text-[16px] font-semibold">
-                          <span>{transaction.kind === "tip" ? "Tips" : transaction.kind === "refund" ? "Refund total" : `Service paid ${serviceNumber}`}</span>
-                          <span>{transaction.kind === "refund" ? `-${transaction.amount}` : transaction.amount}</span>
-                        </div>
-                      </div>;
-                    })}
-                  </section>
+                        </div>;
+                      })}
+                    </section>
+                  )}
                   {review && <ClientReviewCard review={review} onReply={(reviewId, reply) => setLocalReply({ reviewId, reply })} className="rounded-[12px] bg-white px-5 py-5 shadow-[0px_8px_12px_-5px_rgba(0,0,0,0.10)]" />}
                 </>
               )}

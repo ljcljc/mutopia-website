@@ -554,15 +554,21 @@ export interface BookingPaymentOut {
   refund_breakdown?: Record<string, number | string> | null;
 }
 
-export interface BookingReceiptOut {
+export interface ReceiptRefundOut {
+  id: number;
+  status: "paid" | "pending";
+  reason?: string;
+  items?: Array<{ label: string; amount: string }>;
+  subtotal: string | null;
+  gst: string | null;
+  total: string;
+  created_at: string;
+}
+
+export interface ReceiptServicesOut {
   gst_label: string;
-  number: string;
-  pet_name: string;
-  groomer_name: string;
-  scheduled: string;
   has_refund: boolean;
-  refund_reason: string;
-  gst_number: string;
+  unlinked_refunds?: ReceiptRefundOut[];
   groups: Array<{
     id: number;
     kind: string;
@@ -571,8 +577,17 @@ export interface BookingReceiptOut {
     gst: string;
     total: string;
     created_at: string;
-    refunds: Array<{ id: number; status: "paid" | "pending"; reason: string; items?: Array<{ label: string; amount: string }>; subtotal: string | null; gst: string | null; total: string; created_at: string }>;
+    refunds: ReceiptRefundOut[];
   }>;
+}
+
+export interface BookingReceiptOut extends ReceiptServicesOut {
+  number: string;
+  pet_name: string;
+  groomer_name: string;
+  scheduled: string;
+  refund_reason: string;
+  gst_number: string;
   methods: Array<{ id: number; brand: string; last4: string }>;
 }
 
@@ -2247,7 +2262,9 @@ export type GroomerHistoryOut =
 export type GroomerMyWorkOut = UnknownObjectOut;
 export type GroomerMyWorkCalendarOut = UnknownObjectOut;
 export type GroomerMyWorkScheduleOut = UnknownObjectOut;
-export type GroomerHistoryDetailOut = UnknownObjectOut;
+export interface GroomerHistoryDetailOut extends UnknownObjectOut {
+  receipt_services?: ReceiptServicesOut | null;
+}
 
 /**
  * 美容师确认预约
