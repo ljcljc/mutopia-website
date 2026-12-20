@@ -3241,12 +3241,8 @@ export function getDepositMinimumErrorMessage(error: unknown): string | undefine
 /**
  * 创建押金支付会话（Stripe Checkout）
  */
-export async function createDepositSession(
-  bookingId: number,
-  choosePaymentMethod = false
-): Promise<PaymentSessionOut> {
+export async function createDepositSession(bookingId: number): Promise<PaymentSessionOut> {
   const query = new URLSearchParams({ booking_id: String(bookingId) });
-  if (choosePaymentMethod) query.set("choose_payment_method", "true");
   const response = await http.post<PaymentSessionOut>(
     `/api/payments/payments/create_deposit_session?${query}`,
     undefined

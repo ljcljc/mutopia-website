@@ -685,13 +685,15 @@ describe("BookingDetail", () => {
     expect(getBookingDetail).toHaveBeenCalledTimes(1);
   });
 
-  it("opens Checkout when the owner chooses a payment method", async () => {
+  it("starts the default deposit payment without a separate payment method button", async () => {
     renderBookingDetail(makeCompletedBooking({ status: "awaiting_payment" }));
     vi.mocked(createDepositSession).mockReturnValue(new Promise(() => {}));
 
-    fireEvent.click(await screen.findByRole("button", { name: "Choose payment method" }));
+    const goPay = await screen.findByRole("button", { name: "Go pay" });
+    expect(screen.queryByRole("button", { name: "Choose payment method" })).not.toBeInTheDocument();
+    fireEvent.click(goPay);
 
-    expect(createDepositSession).toHaveBeenCalledWith(127, true);
+    expect(createDepositSession).toHaveBeenCalledWith(127);
   });
 
   it("starts tip payment from a completed booking", async () => {
