@@ -2267,19 +2267,6 @@ function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) 
               </span>
             </OrangeButton>
           </AlertDialogFooter>
-          <div className="rounded-xl bg-linear-to-br from-[#EFE8FC] to-[#E4D7F8] px-4 py-5 text-center font-comfortaa text-[#602BA1]">
-            <h3 className="text-base font-bold">Thank You for Your Business! 💜</h3>
-            <p className="mt-2 text-sm leading-relaxed">We appreciate your trust in Mutopia for {receiptPet} grooming needs. We hope to see you both again soon!</p>
-          </div>
-          <div className="border-t border-[#DFE2E5] pt-4">
-            <div className="rounded-xl bg-[#F7F8F9] px-4 py-5 text-center text-[#4A5565]">
-              <h3 className="font-comfortaa text-sm font-bold">Questions about this receipt?</h3>
-              <p className="mt-2 text-sm text-[#6B7280]">
-                Our customer service team is here to help! Contact us at{" "}
-                <a className="text-[#A9510A] underline" href="mailto:billing@mutopia.ca">billing@mutopia.ca</a>
-              </p>
-            </div>
-          </div>
         </DialogContent>
       </Dialog>
 

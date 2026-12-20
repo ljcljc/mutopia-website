@@ -883,8 +883,6 @@ describe("BookingDetail", () => {
 
     const receipt = within(screen.getByRole("dialog"));
     expect(receipt.getByText(/receipt for Hugui’s grooming service/)).toBeInTheDocument();
-    expect(receipt.getByText(/Hugui’s grooming needs/)).toBeInTheDocument();
-    expect(receipt.getByRole("link", { name: "billing@mutopia.ca" })).toHaveAttribute("href", "mailto:billing@mutopia.ca");
     expect(receipt.getByText("Service total (Paid)")).toBeInTheDocument();
     if (gstKnown) {
       expect(receipt.getByText("Service refund").parentElement).toHaveTextContent("-$70.00");
