@@ -881,6 +881,8 @@ describe("BookingDetail", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Receipt" }));
 
     const receipt = within(screen.getByRole("dialog"));
+    expect(receipt.getByText(/receipt for Hugui's grooming service/)).toBeInTheDocument();
+    expect(receipt.getByText("Service total (Paid)")).toBeInTheDocument();
     if (gstKnown) {
       expect(receipt.getByText("Service refund").parentElement).toHaveTextContent("-$70.00");
       expect(receipt.getByText("Membership refund").parentElement).toHaveTextContent("-$30.00");

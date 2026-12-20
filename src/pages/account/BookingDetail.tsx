@@ -2170,7 +2170,7 @@ function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) 
           overlayClassName={isMobile ? "service-area-dialog-overlay" : undefined}
           className={isMobile
             ? "service-area-dialog inset-x-0! bottom-0! top-auto! left-0! max-h-[90vh]! w-full! max-w-none! translate-x-0! translate-y-0! overflow-y-auto rounded-b-none rounded-t-[24px] border-0 bg-white p-6 pb-[max(24px,env(safe-area-inset-bottom))]"
-            : "max-h-[90vh] max-w-[900px] overflow-y-auto rounded-[24px] bg-white p-10"}
+            : "max-h-[90vh] overflow-y-auto rounded-[24px] bg-white md:max-w-[min(821px,calc(100%-2rem))] md:p-8 lg:px-14"}
         >
           <DialogClose asChild>
             <button
@@ -2193,39 +2193,31 @@ function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) 
             </div>
             <DialogTitle className="font-comfortaa text-3xl text-[#4A5565]">{receipt?.has_refund ? "Payment refunded" : "Payment received"}</DialogTitle>
             <DialogDescription className="font-comfortaa text-sm text-[#6B7280]">
-              Thank you for choosing Mutopia!<br />Your payment has been successfully processed. Here&apos;s your receipt for {petName}&apos;s grooming service.
+              Thank you for choosing Mutopia!<br />Your payment has been successfully processed. Here&apos;s your receipt for {receipt?.pet_name ?? petName}&apos;s grooming service.
             </DialogDescription>
           </AlertDialogHeader>
-          <div className="grid gap-6 sm:grid-cols-2">
-            <div className="space-y-5">
-              <div className="rounded-[20px] bg-[#F3FCF3] p-6 font-comfortaa text-sm text-[#4A5565]">
-                <div className="flex justify-between gap-3 border-b py-3"><span>Invoice</span><span>#{receiptNumber}</span></div>
-                <div className="flex justify-between gap-3 border-b py-3"><span>Pet</span><span>{receipt?.pet_name}</span></div>
-                <div className="flex justify-between gap-3 border-b py-3"><span>Time</span><span>{receipt?.scheduled}</span></div>
-                <div className="flex justify-between gap-3 border-b py-3"><span>Groomer</span><span>{receipt?.groomer_name || "—"}</span></div>
-                {receipt?.has_refund ? <div className="flex justify-between gap-3 border-b py-3"><span>Refund reason</span><span className="text-[#CF4B16]">{receipt.refund_reason}</span></div> : null}
-                <div className="flex justify-between gap-3 py-3"><span>Mutopia GST No.:</span><span>{receipt?.gst_number}</span></div>
-              </div>
-              {receipt?.methods.map((method) => (
-                <div key={method.id} className="rounded-[20px] border-l-4 border-[#657BFF] bg-[#F0F3FF] p-6 font-comfortaa text-[#343C8C]">
-                  <div className="text-sm">Payment Method</div>
-                  <div>{method.brand}{method.last4 ? ` •••• ${method.last4}` : ""}</div>
-                </div>
-              ))}
+          <div className="grid items-start gap-5 md:grid-cols-2 md:grid-rows-[auto_1fr]">
+            <div className="rounded-[20px] bg-[#F3FCF3] p-5 font-comfortaa text-sm text-[#4A5565] [&>div>span:last-child]:text-right [&>div>span:last-child]:wrap-anywhere">
+              <div className="flex justify-between gap-3 border-b py-3"><span>Invoice</span><span>#{receiptNumber}</span></div>
+              <div className="flex justify-between gap-3 border-b py-3"><span>Pet</span><span>{receipt?.pet_name}</span></div>
+              <div className="flex justify-between gap-3 border-b py-3"><span>Time</span><span>{receipt?.scheduled}</span></div>
+              <div className="flex justify-between gap-3 border-b py-3"><span>Groomer</span><span>{receipt?.groomer_name || "—"}</span></div>
+              {receipt?.has_refund ? <div className="flex justify-between gap-3 border-b py-3"><span>Refund reason</span><span className="text-[#CF4B16]">{receipt.refund_reason}</span></div> : null}
+              <div className="flex justify-between gap-3 py-3"><span>Mutopia GST No.:</span><span>{receipt?.gst_number}</span></div>
             </div>
-            <div className="rounded-[20px] bg-[#F8F9FA] p-6 font-comfortaa text-[#403052]">
+            <div className="rounded-[20px] bg-[#F8F9FA] p-5 font-comfortaa text-[#403052] md:col-start-2 md:row-span-2 md:row-start-1">
               <h3 className="mb-5 text-xl">Services provided</h3>
               {receipt?.groups.map((group, groupIndex) => (
                 <div key={group.id} className={groupIndex ? "mt-6" : ""}>
                   {receipt.groups.length > 1 ? <h4 className="mb-2 text-sm font-bold">{group.kind === "tip" ? "Tips" : `Service paid ${groupIndex + 1}`} · {group.created_at}</h4> : null}
                   {group.items.map((line, index) => (
                     <div key={index} className={`flex justify-between gap-3 py-3 text-sm ${index < group.items.length - 1 ? "border-b border-[#DFE2E5]" : ""}`}>
-                      <span>{line.label}</span><span>{formatAmount(line.amount, "$0.00")}</span>
+                      <span className="wrap-anywhere">{line.label}</span><span className="shrink-0">{formatAmount(line.amount, "$0.00")}</span>
                     </div>
                   ))}
                   <div className="mt-1 flex justify-between gap-3 border-t-[3px] border-[#DFE2E5] pt-4 text-sm text-[#6B7280]"><span>Subtotal</span><span className="text-[#403052]">{formatAmount(group.subtotal, "$0.00")}</span></div>
                   <div className="flex justify-between gap-3 py-2 text-sm text-[#6B7280]"><span>{receipt.gst_label}</span><span className="text-[#403052]">{formatAmount(group.gst, "$0.00")}</span></div>
-                  <div className="mt-1 flex justify-between gap-3 border-t-2 border-[#403052] pt-4 text-lg"><span>{receipt.has_refund ? "Total paid" : "Total"}</span><span>{formatAmount(group.total, "$0.00")}</span></div>
+                  <div className="mt-1 flex justify-between gap-3 border-t-2 border-[#403052] pt-4 text-lg"><span>{receipt.has_refund ? "Service total (Paid)" : "Total"}</span><span className="shrink-0">{formatAmount(group.total, "$0.00")}</span></div>
                   {group.refunds.map((refund) => (
                     <div key={refund.id} className="mt-4 text-sm">
                       {refund.status === "pending" ? <h4 className="py-2 font-bold">Refund pending</h4> : null}
@@ -2244,8 +2236,18 @@ function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) 
                 </div>
               ))}
             </div>
+            {receipt?.methods.length ? (
+              <div className="space-y-5 md:col-start-1 md:row-start-2">
+                {receipt.methods.map((method) => (
+                  <div key={method.id} className="rounded-[20px] border-l-4 border-[#657BFF] bg-[#F0F3FF] p-5 font-comfortaa text-[#343C8C]">
+                    <div className="text-sm">Payment Method</div>
+                    <div>{method.brand}{method.last4 ? ` •••• ${method.last4}` : ""}</div>
+                  </div>
+                ))}
+              </div>
+            ) : null}
           </div>
-          <AlertDialogFooter>
+          <AlertDialogFooter className="sm:justify-center">
             <OrangeButton type="button" variant="primary" size="medium" loading={isDownloadingReceipt} onClick={downloadReceipt}>Download Receipt (PDF)</OrangeButton>
           </AlertDialogFooter>
         </DialogContent>
