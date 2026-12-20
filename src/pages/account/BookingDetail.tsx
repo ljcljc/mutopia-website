@@ -46,7 +46,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { useIsMobile } from "@/components/ui/use-mobile";
 import * as AlertDialogPrimitive from "@radix-ui/react-alert-dialog";
-import { CheckCircleIcon, StarIcon, XIcon } from "lucide-react";
+import { CheckCircleIcon, CreditCardIcon, DownloadIcon, StarIcon, XIcon } from "lucide-react";
 import {
   formatCouponCategory,
   getGeneralCouponCategory,
@@ -851,6 +851,7 @@ function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) 
 
   const receipt = detail?.receipt;
   const receiptNumber = receipt?.number ?? "";
+  const receiptPet = receipt?.pet_name ? `${receipt.pet_name}’s` : "your pet’s";
 
   useEffect(() => {
     if (!isReceiptOpen || !detail?.id) return;
@@ -2169,33 +2170,33 @@ function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) 
           showCloseButton={false}
           overlayClassName={isMobile ? "service-area-dialog-overlay" : undefined}
           className={isMobile
-            ? "service-area-dialog inset-x-0! bottom-0! top-auto! left-0! max-h-[90vh]! w-full! max-w-none! translate-x-0! translate-y-0! overflow-y-auto rounded-b-none rounded-t-[24px] border-0 bg-white p-6 pb-[max(24px,env(safe-area-inset-bottom))]"
-            : "max-h-[90vh] overflow-y-auto rounded-[24px] bg-white md:max-w-[min(821px,calc(100%-2rem))] md:p-8 lg:px-14"}
+            ? "service-area-dialog inset-x-0! bottom-0! top-auto! left-0! max-h-[90dvh]! w-full! max-w-none! translate-x-0! translate-y-0! overflow-y-auto overscroll-contain rounded-b-none rounded-t-[24px] border-0 bg-white p-6 pb-[max(24px,env(safe-area-inset-bottom))]"
+            : "max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain rounded-[24px] bg-white md:max-w-[min(821px,calc(100%-2rem))] md:p-8 lg:px-14"}
         >
           <DialogClose asChild>
             <button
               type="button"
               aria-label="Close receipt dialog"
-              className="absolute right-5 top-5 flex size-8 cursor-pointer items-center justify-center rounded-full text-[#4A3C2A] opacity-70 hover:opacity-100 focus-visible:outline-2 focus-visible:outline-[#633479]"
+              className="absolute right-3 top-3 flex size-10 cursor-pointer items-center justify-center rounded-full text-[#4A3C2A] opacity-70 hover:opacity-100 focus-visible:outline-2 focus-visible:outline-[#633479] md:right-4 md:top-8"
             >
               <XIcon className="size-5 stroke-[1.5]" />
             </button>
           </DialogClose>
-          <AlertDialogHeader>
-            <div className="mb-5 flex items-center justify-between gap-2 pr-7 sm:gap-4 sm:pr-10">
-              <div className="flex size-12 shrink-0 items-center justify-center rounded-full bg-[#E7F8E8] sm:size-16">
-                <CheckCircleIcon className="size-9 stroke-[1.7] text-[#5F9E50]" aria-hidden="true" />
+          <header className="min-w-0 space-y-2">
+            <div className="mb-3 flex items-center justify-between gap-4 md:pr-8 lg:pr-0">
+              <div className="flex size-12 shrink-0 items-center justify-center rounded-full bg-[#E7F8E8]">
+                <CheckCircleIcon className="size-7 stroke-[1.7] text-[#5F9E50]" aria-hidden="true" />
               </div>
-              <div className="flex items-center gap-2 font-comfortaa text-base font-bold leading-none text-[#816B60] sm:gap-2.5 sm:text-[28px]">
-                <Icon name="logo-mark" className="h-[29px] w-[32px] shrink-0 sm:h-[35px] sm:w-[39px]" aria-hidden="true" />
+              <div className="hidden items-center gap-2 font-comfortaa text-xl font-bold leading-none text-[#816B60] md:flex">
+                <Icon name="logo-mark" className="h-[35px] w-[39px] shrink-0" aria-hidden="true" />
                 <span>Mutopia pet</span>
               </div>
             </div>
-            <DialogTitle className="font-comfortaa text-3xl text-[#4A5565]">{receipt?.has_refund ? "Payment refunded" : "Payment received"}</DialogTitle>
+            <DialogTitle className="font-comfortaa text-[22px] leading-snug text-[#4A5565] md:text-3xl">{receipt?.has_refund ? "Payment refunded" : "Payment received"}</DialogTitle>
             <DialogDescription className="font-comfortaa text-sm text-[#6B7280]">
-              Thank you for choosing Mutopia!<br />Your payment has been successfully processed. Here&apos;s your receipt for {receipt?.pet_name ?? petName}&apos;s grooming service.
+              Thank you for choosing Mutopia!<br />Your payment has been successfully processed. Here&apos;s your receipt for {receiptPet} grooming service.
             </DialogDescription>
-          </AlertDialogHeader>
+          </header>
           <div className="grid items-start gap-5 md:grid-cols-2 md:grid-rows-[auto_1fr]">
             <div className="rounded-[20px] bg-[#F3FCF3] p-5 font-comfortaa text-sm text-[#4A5565] [&>div>span:last-child]:text-right [&>div>span:last-child]:wrap-anywhere">
               <div className="flex justify-between gap-3 border-b py-3"><span>Invoice</span><span>#{receiptNumber}</span></div>
@@ -2239,17 +2240,46 @@ function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) 
             {receipt?.methods.length ? (
               <div className="space-y-5 md:col-start-1 md:row-start-2">
                 {receipt.methods.map((method) => (
-                  <div key={method.id} className="rounded-[20px] border-l-4 border-[#657BFF] bg-[#F0F3FF] p-5 font-comfortaa text-[#343C8C]">
-                    <div className="text-sm">Payment Method</div>
-                    <div>{method.brand}{method.last4 ? ` •••• ${method.last4}` : ""}</div>
+                  <div key={method.id} className="flex items-center gap-3 rounded-[20px] border-l-4 border-[#657BFF] bg-[#F0F3FF] p-5 font-comfortaa text-[#343C8C]">
+                    <CreditCardIcon className="size-5 shrink-0 text-[#657BFF]" aria-hidden="true" />
+                    <div className="min-w-0 wrap-anywhere">
+                      <div className="text-sm">Payment Method</div>
+                      <div>{method.brand}{method.last4 ? ` •••• ${method.last4}` : ""}</div>
+                    </div>
                   </div>
                 ))}
               </div>
             ) : null}
           </div>
           <AlertDialogFooter className="sm:justify-center">
-            <OrangeButton type="button" variant="primary" size="medium" loading={isDownloadingReceipt} onClick={downloadReceipt}>Download Receipt (PDF)</OrangeButton>
+            <OrangeButton
+              type="button"
+              variant="primary"
+              size="medium"
+              loading={isDownloadingReceipt}
+              aria-label="Download Receipt (PDF)"
+              onClick={downloadReceipt}
+              className="h-11 rounded-xl bg-[#553774] px-5 hover:bg-[#684889] active:bg-[#684889] focus-visible:bg-[#684889]"
+            >
+              <span className="flex items-center justify-center gap-2 text-sm font-semibold">
+                <DownloadIcon className="size-4" aria-hidden="true" />
+                Download Receipt (PDF)
+              </span>
+            </OrangeButton>
           </AlertDialogFooter>
+          <div className="rounded-xl bg-linear-to-br from-[#EFE8FC] to-[#E4D7F8] px-4 py-5 text-center font-comfortaa text-[#602BA1]">
+            <h3 className="text-base font-bold">Thank You for Your Business! 💜</h3>
+            <p className="mt-2 text-sm leading-relaxed">We appreciate your trust in Mutopia for {receiptPet} grooming needs. We hope to see you both again soon!</p>
+          </div>
+          <div className="border-t border-[#DFE2E5] pt-4">
+            <div className="rounded-xl bg-[#F7F8F9] px-4 py-5 text-center text-[#4A5565]">
+              <h3 className="font-comfortaa text-sm font-bold">Questions about this receipt?</h3>
+              <p className="mt-2 text-sm text-[#6B7280]">
+                Our customer service team is here to help! Contact us at{" "}
+                <a className="text-[#A9510A] underline" href="mailto:billing@mutopia.ca">billing@mutopia.ca</a>
+              </p>
+            </div>
+          </div>
         </DialogContent>
       </Dialog>
 

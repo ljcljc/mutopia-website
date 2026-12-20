@@ -863,6 +863,7 @@ describe("BookingDetail", () => {
   it.each(["known", "pending"])("shows the refund receipt when GST is %s", async (gstStatus) => {
     const gstKnown = gstStatus === "known";
     renderBookingDetail(makeCompletedBooking({
+      pet_snapshot: {},
       receipt: {
         number: "MUTOP-2026-0127", pet_name: "Hugui", groomer_name: "Laura", scheduled: "May 24, 2026",
         has_refund: true, refund_reason: "Canceled", gst_label: "GST (5%)", gst_number: "123", methods: [],
@@ -881,7 +882,9 @@ describe("BookingDetail", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Receipt" }));
 
     const receipt = within(screen.getByRole("dialog"));
-    expect(receipt.getByText(/receipt for Hugui's grooming service/)).toBeInTheDocument();
+    expect(receipt.getByText(/receipt for Hugui’s grooming service/)).toBeInTheDocument();
+    expect(receipt.getByText(/Hugui’s grooming needs/)).toBeInTheDocument();
+    expect(receipt.getByRole("link", { name: "billing@mutopia.ca" })).toHaveAttribute("href", "mailto:billing@mutopia.ca");
     expect(receipt.getByText("Service total (Paid)")).toBeInTheDocument();
     if (gstKnown) {
       expect(receipt.getByText("Service refund").parentElement).toHaveTextContent("-$70.00");
