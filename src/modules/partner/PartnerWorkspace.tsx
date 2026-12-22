@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { ArrowRight, Copy, Gift, Megaphone, PawPrint, Plus, Search, Store, Users } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
 import AccountContentContainer from "@/components/layout/AccountContentContainer";
@@ -73,7 +73,9 @@ function SharedCareNotes({ notes }: { notes: SharedCareNotesOut | null }) {
 
 export default function PartnerWorkspace() {
   const [searchParams] = useSearchParams();
-  const [tab, setTab] = useState<Tab>(() => searchParams.get("tab") === "credits" ? "credits" : "pets");
+  const requestedTab = searchParams.get("tab");
+  const [tab, setTab] = useState<Tab>(() => requestedTab === "pets" || requestedTab === "visits" || requestedTab === "offers" || requestedTab === "credits" ? requestedTab : "pets");
+  const tabInitialized = useRef(false);
   const [profile, setProfile] = useState<PartnerProfileOut | null>(null);
   const [workspace, setWorkspace] = useState<PartnerWorkspaceOut | null>(null);
   const [offers, setOffers] = useState<LocalOfferOut[]>([]);
@@ -116,7 +118,14 @@ export default function PartnerWorkspace() {
       setProfile(profileResult);
       setOfferCategory(defaultOfferCategory[profileResult.partner_type]);
       setWorkspace(workspaceResult);
-      setTab(searchParams.get("tab") === "credits" ? "credits" : profileResult.partner_type === "salon" ? "pets" : "offers");
+      if (!tabInitialized.current) {
+        const requested = searchParams.get("tab");
+        const validRequestedTab = requested === "pets" || requested === "visits" || requested === "offers" || requested === "credits";
+        setTab(validRequestedTab && (profileResult.partner_type === "salon" || requested === "offers" || requested === "credits")
+          ? requested
+          : profileResult.partner_type === "salon" ? "pets" : "offers");
+        tabInitialized.current = true;
+      }
       setOffers(offersResult.items);
       setBoost(boostResult);
     } catch (requestError) {
@@ -300,8 +309,8 @@ export default function PartnerWorkspace() {
     <div className="pet-care-theme min-h-full w-full">
       <AccountContentContainer className="px-5 pb-10 pt-6 sm:px-6">
         <header className="mb-6 flex flex-wrap items-start justify-between gap-3">
-          <div><p className="mb-2 flex items-center gap-2 font-comfortaa text-xs font-bold uppercase tracking-[.13em] text-[#4E8060]"><Store className="size-4" /> {profile ? partnerTypeLabels[profile.partner_type] : "Partner workspace"}</p><h1 className="font-comfortaa text-2xl font-bold text-[#315B42] sm:text-3xl">{profile?.business_name || "Your partner account"}</h1><p className="mt-2 text-sm leading-6 text-[#66796A]">{isSalonPartner ? "Pet profiles and grooming delivery records shared with your salon, plus local offers for pet families." : "Publish local offers and use Partner Boost Credits to reach nearby pet families."}</p></div>
-          <div className="flex flex-wrap gap-2"><Link to="/account/dashboard" className="inline-flex items-center gap-2 rounded-lg border border-[#CFE0D0] bg-white px-3 py-2 text-xs font-bold text-[#3F7652]">Pet-parent account</Link>{profile && profile.partner_type !== "independent_groomer" && <Link to={`/partner/setup?partner_type=${profile.partner_type}`} className="inline-flex items-center gap-2 rounded-lg border border-[#CFE0D0] bg-white px-3 py-2 text-xs font-bold text-[#3F7652]">Edit business profile</Link>}{isSalonPartner && <Link to="/grooming/store-qr" className="inline-flex items-center gap-2 rounded-lg border border-[#CFE0D0] bg-white px-3 py-2 text-xs font-bold text-[#3F7652]">Open salon QR <ArrowRight className="size-4" /></Link>}</div>
+          <div><p className="mb-2 flex items-center gap-2 font-comfortaa text-xs font-bold uppercase tracking-[.13em] text-[#4E8060]"><Store className="size-4" /> {profile ? partnerTypeLabels[profile.partner_type] : "Partner workspace"}</p><h1 className="font-comfortaa text-2xl font-bold text-[#315B42] sm:text-3xl">{profile?.business_name || "Your partner account"}</h1><p className="mt-2 text-sm leading-6 text-[#66796A]">{isSalonPartner ? "Pet profiles, grooming handoff records and local offers are managed in this salon workspace." : "Publish local offers and use Partner Boost Credits to reach nearby pet families."}</p>{isSalonPartner && <p className="mt-2 max-w-3xl text-xs leading-5 text-[#718174]">To record a visit, ask the pet parent to open their pet handoff QR and scan it with this device. Signed-in salon accounts link the report to this workspace automatically.</p>}</div>
+          <div className="flex flex-wrap gap-2"><Link to="/account/dashboard" className="inline-flex items-center gap-2 rounded-lg border border-[#CFE0D0] bg-white px-3 py-2 text-xs font-bold text-[#3F7652]">Pet-parent account</Link>{profile && profile.partner_type !== "independent_groomer" && <Link to={`/partner/setup?partner_type=${profile.partner_type}`} className="inline-flex items-center gap-2 rounded-lg border border-[#CFE0D0] bg-white px-3 py-2 text-xs font-bold text-[#3F7652]">Edit business profile</Link>}</div>
         </header>
         {notice && <p role="status" className="mb-4 rounded-lg bg-[#F1F8F1] px-4 py-3 text-sm text-[#416B4A]">{notice}</p>}
         {error && <div className="mb-4 rounded-lg bg-[#FFF5F1] px-4 py-3 text-sm text-[#9B4E35]"><p role="alert">{error}</p>{error.toLowerCase().includes("partner profile") && <Link to="/partner/join" className="mt-2 inline-flex font-bold text-[#3F7652]">Set up a partner account <ArrowRight className="ml-1 size-4" /></Link>}</div>}

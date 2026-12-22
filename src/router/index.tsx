@@ -19,9 +19,7 @@ import StoreVisitComplete from "@/pages/StoreVisitComplete";
 import GroomerPhotoHealthInspectionPage from "@/modules/groomer/pages/GroomerPhotoHealthInspectionPage";
 import { customerAccountRoutes } from "@/modules/customer/routes";
 import { groomerRoutes } from "@/modules/groomer/routes";
-import PartnerWorkspacePreview from "@/modules/partner/PartnerWorkspacePreview";
-import PartnerTypeSelectionPreview from "@/modules/partner/PartnerTypeSelectionPreview";
-import PartnerOnboardingPreview from "@/modules/partner/PartnerOnboardingPreview";
+import PartnerTypeSelection from "@/modules/partner/PartnerTypeSelection";
 import PartnerWorkspace from "@/modules/partner/PartnerWorkspace";
 import PartnerSetup from "@/modules/partner/PartnerSetup";
 import { isPreviewEnvironment } from "@/lib/previewEnvironment";
@@ -40,12 +38,8 @@ export const router = createBrowserRouter([
         element: <Home />,
       },
       {
-        path: "partner/preview",
-        element: isPreviewEnvironment ? <PartnerWorkspacePreview /> : <Navigate to="/partner/join" replace />,
-      },
-      {
         path: "partner/join",
-        element: <PartnerTypeSelectionPreview />,
+        element: <PartnerTypeSelection />,
       },
       {
         path: "partner/setup",
@@ -54,10 +48,6 @@ export const router = createBrowserRouter([
       {
         path: "partner/workspace",
         element: <PartnerWorkspace />,
-      },
-      {
-        path: "partner/onboarding-preview",
-        element: isPreviewEnvironment ? <PartnerOnboardingPreview /> : <Navigate to="/partner/join" replace />,
       },
       {
         path: "preview/pet-companion",
@@ -102,10 +92,6 @@ export const router = createBrowserRouter([
       {
         path: "grooming/check-in/inspection",
         element: <StoreVisitInspection />,
-      },
-      {
-        path: "preview/salon-handoff",
-        element: isPreviewEnvironment ? <StoreVisitInspection previewMode /> : <Navigate to="/partner/preview" replace />,
       },
       {
         path: "grooming/check-in/complete",

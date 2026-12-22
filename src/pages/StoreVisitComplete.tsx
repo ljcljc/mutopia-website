@@ -1,12 +1,10 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { AlertCircle, ArrowRight, Check, LoaderCircle, Megaphone, PawPrint, RefreshCw, Store, Users } from "lucide-react";
+import { AlertCircle, Check, LoaderCircle, Megaphone, PawPrint, RefreshCw, Store, Users } from "lucide-react";
 import { OrangeButton } from "@/components/common";
-import { LoginModal } from "@/components/auth/LoginModal";
 import { useAuthStore } from "@/components/auth/authStore";
-import { isPreviewEnvironment } from "@/lib/previewEnvironment";
 import { HttpError } from "@/lib/http";
-import { claimStoreVisitAsPartner, createOrUpdatePartnerProfile, getMyPartnerProfile, getStoreVisit, retryStoreVisitAnalysis, sendStoreVisitPartnerInvite, type StoreVisitOut } from "@/lib/api";
+import { claimStoreVisitAsPartner, getMyPartnerProfile, getStoreVisit, retryStoreVisitAnalysis, sendStoreVisitPartnerInvite, type StoreVisitOut } from "@/lib/api";
 
 const AREA_LABELS: Record<string, string> = {
   skin: "Skin and coat",
@@ -25,15 +23,8 @@ export default function StoreVisitComplete() {
   const [loading, setLoading] = useState(true);
   const [retrying, setRetrying] = useState(false);
   const [error, setError] = useState("");
-  const [loginOpen, setLoginOpen] = useState(false);
-  const [partnerSetupOpen, setPartnerSetupOpen] = useState(false);
   const [partnerName, setPartnerName] = useState("");
-  const [partnerEmail, setPartnerEmail] = useState("");
-  const [partnerAddress, setPartnerAddress] = useState("");
-  const [partnerEmailError, setPartnerEmailError] = useState("");
-  const [partnerSaving, setPartnerSaving] = useState(false);
   const [partnerLinked, setPartnerLinked] = useState(false);
-  const [partnerReferralPointsAwarded, setPartnerReferralPointsAwarded] = useState(false);
   const [partnerMessage, setPartnerMessage] = useState("");
   const [inviteSending, setInviteSending] = useState(false);
   const [inviteSentTo, setInviteSentTo] = useState("");
@@ -55,8 +46,6 @@ export default function StoreVisitComplete() {
   useEffect(() => {
     if (!visit) return;
     setPartnerName((current) => current || visit.store_name || "");
-    setPartnerEmail((current) => current || visit.store_email || "");
-    setPartnerAddress((current) => current || visit.store_address || "");
     if (visit.partner_claimed) setPartnerLinked(true);
   }, [visit]);
   useEffect(() => {
@@ -81,63 +70,24 @@ export default function StoreVisitComplete() {
   const beginPartnerSetup = async () => {
     if (!token) return;
     setPartnerMessage("");
-    if (!userInfo?.id) {
-      setLoginOpen(true);
-      return;
-    }
-    try {
-      const profile = await getMyPartnerProfile();
-      if (profile.partner_type === "salon") {
-        await claimStoreVisitAsPartner(token);
-        setPartnerLinked(true);
-        setPartnerName(profile.business_name);
-        setPartnerEmail(profile.contact_email);
-        setPartnerAddress(profile.address);
-        return;
-      }
-    } catch (requestError) {
-      if (!(requestError instanceof HttpError && requestError.status === 404)) {
-        setPartnerMessage(requestError instanceof Error ? requestError.message : "Could not check the partner account.");
-        return;
+    if (userInfo?.id) {
+      try {
+        const profile = await getMyPartnerProfile();
+        if (profile.partner_type === "salon") {
+          await claimStoreVisitAsPartner(token);
+          setPartnerLinked(true);
+          setPartnerName(profile.business_name);
+          return;
+        }
+      } catch (requestError) {
+        if (!(requestError instanceof HttpError && requestError.status === 404)) {
+          setPartnerMessage(requestError instanceof Error ? requestError.message : "Could not check the partner account.");
+          return;
+        }
       }
     }
-    setPartnerSetupOpen(true);
-  };
-
-  const savePartnerProfile = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (!token) return;
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(partnerEmail.trim())) {
-      setPartnerEmailError("Enter a valid email address, for example salon@example.com.");
-      return;
-    }
-    setPartnerEmailError("");
-    setPartnerSaving(true);
-    setPartnerMessage("");
-    try {
-      const profile = await createOrUpdatePartnerProfile({
-        partner_type: "salon",
-        business_name: partnerName.trim(),
-        contact_email: partnerEmail.trim(),
-        address: partnerAddress.trim(),
-        store_visit_token: token,
-      });
-      setPartnerName(profile.business_name);
-      setPartnerEmail(profile.contact_email);
-      setPartnerAddress(profile.address);
-      setPartnerReferralPointsAwarded(Boolean(profile.referral_points_awarded));
-      setPartnerLinked(true);
-      setPartnerSetupOpen(false);
-      await refresh();
-    } catch (requestError) {
-      if (requestError instanceof HttpError && requestError.status === 400 && /email/i.test(requestError.message)) {
-        setPartnerEmailError("Enter a valid email address, for example salon@example.com.");
-      } else {
-        setPartnerMessage(requestError instanceof Error ? requestError.message : "Could not create the salon account. Please try again.");
-      }
-    } finally {
-      setPartnerSaving(false);
-    }
+    const params = new URLSearchParams({ partner_type: "salon", store_visit_token: token });
+    navigate(`/partner/setup?${params.toString()}`);
   };
 
   const sendOwnerInvite = async () => {
@@ -181,7 +131,8 @@ export default function StoreVisitComplete() {
           {partnerLinked ? (
             <>
               <div className="flex items-center gap-2 text-[#315B42]"><Check className="size-5" /><h2 className="font-comfortaa text-lg font-bold">Salon account linked</h2></div>
-              <p className="mt-2 text-sm leading-6 text-[#66796A]">{partnerName || visit.store_name} is now linked to this visit. {partnerReferralPointsAwarded ? "The pet owner who shared this QR has received 50 Paw Points for bringing your salon onto Mutopia." : "The pet owner who shared this QR is recorded as the salon’s referral source."}</p>
+              <p className="mt-2 text-sm leading-6 text-[#66796A]">{partnerName || visit.store_name} is now linked to this visit. The pet owner who shared this QR is recorded as the salon’s referral source.</p>
+              <Link to="/partner/workspace?tab=visits" className="mt-4 inline-flex rounded-lg bg-[#3F7652] px-4 py-2.5 text-sm font-bold text-white">Open salon workspace</Link>
             </>
           ) : (
             <>
@@ -194,20 +145,9 @@ export default function StoreVisitComplete() {
                 <p className="flex gap-2"><PawPrint className="mt-1 size-4 shrink-0 text-[#4E8060]" />The pet owner who invited your salon earns 50 Paw Points after your first completed salon report is linked to your partner account.</p>
               </div>
               <div className="mt-4">
-                {!isPreviewEnvironment && visit.store_email && <div className="mb-4 rounded-xl border border-[#E3ECE3] bg-white p-4"><h3 className="text-sm font-bold text-[#315B42]">Are you the salon owner?</h3><p className="mt-1 text-xs leading-5 text-[#718174]">If you are filling this out for the owner, send a one-time setup link to the salon contact email. The owner can sign in or create a Mutopia account and link this report.</p><button type="button" onClick={() => void sendOwnerInvite()} disabled={inviteSending || Boolean(inviteSentTo)} className="mt-3 rounded-lg border border-[#CFE0D0] px-3 py-2 text-xs font-bold text-[#3F7652] disabled:opacity-60">{inviteSending ? "Sending…" : inviteSentTo ? `Link sent to ${inviteSentTo}` : `Email setup link to ${visit.store_email}`}</button>{inviteSentTo && <p role="status" className="mt-2 text-[11px] leading-5 text-[#416B4A]">The claim link expires in 14 days. It contains no pet photos or medical details.</p>}{inviteError && <p role="alert" className="mt-2 text-[11px] leading-5 text-[#9B4E35]">{inviteError}</p>}</div>}
-                {!partnerSetupOpen ? (
-                  <button type="button" onClick={() => void beginPartnerSetup()} className="rounded-lg bg-[#3F7652] px-4 py-2.5 text-sm font-bold text-white">{userInfo?.id ? "Set up salon partner account" : "Create salon partner account"}</button>
-                ) : (
-                  <form onSubmit={(event) => void savePartnerProfile(event)} className="grid gap-3 rounded-xl border border-[#D8E8D9] bg-white p-4 sm:grid-cols-2">
-                    <label className="text-xs font-semibold text-[#45634D]">Salon name *<input required maxLength={160} value={partnerName} onChange={(event) => setPartnerName(event.target.value)} className="mt-1.5 w-full rounded-lg border border-[#D8E8D9] px-3 py-2.5 text-sm font-normal" /></label>
-                    <label className="text-xs font-semibold text-[#45634D]">Contact email *<input required type="email" maxLength={254} aria-invalid={Boolean(partnerEmailError)} value={partnerEmail} onChange={(event) => { setPartnerEmail(event.target.value); setPartnerEmailError(""); }} className="mt-1.5 w-full rounded-lg border border-[#D8E8D9] px-3 py-2.5 text-sm font-normal" />{partnerEmailError && <span role="alert" className="mt-1 block text-[11px] text-[#B42318]">{partnerEmailError}</span>}</label>
-                    <label className="text-xs font-semibold text-[#45634D] sm:col-span-2">Address <span className="font-normal text-[#829184]">(optional)</span><input maxLength={255} value={partnerAddress} onChange={(event) => setPartnerAddress(event.target.value)} className="mt-1.5 w-full rounded-lg border border-[#D8E8D9] px-3 py-2.5 text-sm font-normal" /></label>
-                    <p className="text-xs leading-5 text-[#718174] sm:col-span-2">Use your existing Mutopia account or create one above. This creates your salon partner profile and links this report to it.</p>
-                    <div className="flex flex-wrap gap-3 sm:col-span-2"><button type="submit" disabled={partnerSaving} className="rounded-lg bg-[#3F7652] px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60">{partnerSaving ? "Creating account…" : "Create salon account and link report"}</button><button type="button" onClick={() => setPartnerSetupOpen(false)} className="rounded-lg border border-[#D8E8D9] px-4 py-2.5 text-sm font-semibold text-[#58715D]">Not now</button></div>
-                  </form>
-                )}
+                {visit.store_email && <div className="mb-4 rounded-xl border border-[#E3ECE3] bg-white p-4"><h3 className="text-sm font-bold text-[#315B42]">Are you filling this report for the owner?</h3><p className="mt-1 text-xs leading-5 text-[#718174]">Send the one-time salon setup link to the contact email so the owner can open the same workspace and claim this report.</p><button type="button" onClick={() => void sendOwnerInvite()} disabled={inviteSending || Boolean(inviteSentTo)} className="mt-3 rounded-lg border border-[#CFE0D0] px-3 py-2 text-xs font-bold text-[#3F7652] disabled:opacity-60">{inviteSending ? "Sending…" : inviteSentTo ? `Link sent to ${inviteSentTo}` : `Email setup link to ${visit.store_email}`}</button>{inviteSentTo && <p role="status" className="mt-2 text-[11px] leading-5 text-[#416B4A]">The claim link expires in 14 days. It contains no pet photos or medical details.</p>}{inviteError && <p role="alert" className="mt-2 text-[11px] leading-5 text-[#9B4E35]">{inviteError}</p>}</div>}
+                <button type="button" onClick={() => void beginPartnerSetup()} className="rounded-lg bg-[#3F7652] px-4 py-2.5 text-sm font-bold text-white">{userInfo?.id ? "Open or set up the salon workspace" : "Set up this salon workspace"}</button>
                 {partnerMessage && <p role="alert" className="mt-3 text-xs leading-5 text-[#8A4E3D]">{partnerMessage}</p>}
-                {isPreviewEnvironment && <Link to="/partner/onboarding-preview?source=scan" className="mt-4 inline-flex items-center gap-1 text-xs font-bold text-[#3F7652]">Preview the complete salon setup flow <ArrowRight className="size-3.5" aria-hidden="true" /></Link>}
               </div>
             </>
           )}
@@ -217,7 +157,6 @@ export default function StoreVisitComplete() {
       {!loading && !visit && !error && <p className="text-sm text-[#64748B]">The report has been submitted. The pet owner can find it in Care History.</p>}
       <p className="text-center text-[13px] text-[#64748B]">The pet owner can find this visit under Care History.</p>
       <OrangeButton onClick={() => navigate("/")}>Done</OrangeButton>
-      <LoginModal open={loginOpen} onOpenChange={setLoginOpen} onSuccess={() => { setLoginOpen(false); void beginPartnerSetup(); }}><span /></LoginModal>
     </main>
   );
 }

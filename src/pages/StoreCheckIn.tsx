@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { BrownOutlineButton, OrangeButton } from "@/components/common";
@@ -23,6 +23,7 @@ export default function StoreCheckIn() {
   const [loginOpen, setLoginOpen] = useState(false);
   const [loginMessage, setLoginMessage] = useState("");
   const [checkingPartner, setCheckingPartner] = useState(false);
+  const autoClaimAttempted = useRef(false);
 
   const loadVisit = useCallback(async () => {
     if (!token) return;
@@ -32,6 +33,28 @@ export default function StoreCheckIn() {
         navigate(`/grooming/check-in/complete?token=${encodeURIComponent(token)}`, { replace: true });
         return;
       }
+      if (userInfo?.id && !autoClaimAttempted.current) {
+        autoClaimAttempted.current = true;
+        let salonProfile = false;
+        try {
+          const profile = await getMyPartnerProfile();
+          salonProfile = profile.partner_type === "salon";
+          if (!salonProfile) setLoginMessage("This login is not set up as a salon partner. You can still finish this report; the salon owner can link it afterward.");
+        } catch (error) {
+          if (!(error instanceof HttpError && error.status === 404)) {
+            setLoginMessage(error instanceof Error ? error.message : "We could not check the salon account. You can still finish this report.");
+          }
+        }
+        if (salonProfile) {
+          try {
+            await claimStoreVisitAsPartner(token);
+            navigate(`/grooming/check-in/inspection?token=${encodeURIComponent(token)}`, { replace: true });
+            return;
+          } catch (error) {
+            setLoginMessage(error instanceof Error ? `${error.message} You can still finish this report and link it later.` : "We could not link the visit yet. You can still finish this report and link it later.");
+          }
+        }
+      }
       setVisit(result);
       setStoreName(result.store_name || "");
       setStoreAddress(result.store_address || "");
@@ -39,7 +62,7 @@ export default function StoreCheckIn() {
     } catch {
       setVisit(null);
     }
-  }, [navigate, token]);
+  }, [navigate, token, userInfo?.id]);
 
   useEffect(() => {
     loadVisit().finally(() => setLoading(false));
@@ -123,7 +146,7 @@ export default function StoreCheckIn() {
         <p className="text-[12px] font-semibold uppercase tracking-[0.12em] text-[#6A9B6D]">In-store grooming</p>
         <h2 className="font-comfortaa text-[22px] font-bold text-[#4a3c2a]">Start {visit.pet_name}’s report</h2>
         <p className="text-[14px] text-[#64748B]">
-          No account is needed. Add the salon details, then record the grooming check and photos.
+          No account is needed to submit the report. Signed-in salon accounts link the visit to their workspace automatically; other salons can connect it after submission.
         </p>
       </div>
 
