@@ -64,9 +64,16 @@ export default function PartnerSetup() {
       .catch(() => setError("This grooming report link is unavailable. Ask the pet owner to create a new QR code."));
   }, [storeVisitToken, userInfo?.email]);
 
-  const submit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (!userInfo?.id) { setLoginOpen(true); return; }
+  const savePartnerProfile = async () => {
+    if (!useAuthStore.getState().userInfo?.id) { setLoginOpen(true); return; }
+    if (!businessName.trim()) {
+      setError("Enter your business name to continue.");
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contactEmail.trim())) {
+      setError("Enter a valid contact email, for example salon@example.com.");
+      return;
+    }
     setSaving(true); setError("");
     try {
       await createOrUpdatePartnerProfile({
@@ -85,6 +92,12 @@ export default function PartnerSetup() {
     } finally { setSaving(false); }
   };
 
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!userInfo?.id) { setLoginOpen(true); return; }
+    await savePartnerProfile();
+  };
+
   return (
     <div className="pet-care-theme min-h-full w-full">
       <AccountContentContainer className="mx-auto w-full max-w-4xl px-5 py-8 sm:px-6 sm:py-12">
@@ -101,7 +114,7 @@ export default function PartnerSetup() {
           <div className="flex flex-wrap items-center justify-between gap-3 pt-2"><Link to={storeVisitToken ? `/grooming/check-in/complete?token=${encodeURIComponent(storeVisitToken)}` : "/partner/join"} className="text-sm font-semibold text-[#66796A]">{storeVisitToken ? "Back to grooming report" : "Back"}</Link><button type="submit" disabled={saving || loadingProfile} className="inline-flex items-center gap-2 rounded-lg bg-[#3F7652] px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60">{!userInfo?.id ? "Sign in and continue" : saving ? "Saving…" : storeVisitToken ? "Create salon workspace & link report" : "Save partner workspace"}<ArrowRight className="size-4" /></button></div>
         </form>
       </AccountContentContainer>
-      <LoginModal open={loginOpen} onOpenChange={setLoginOpen} onSuccess={() => { setLoginOpen(false); }}><span /></LoginModal>
+      <LoginModal open={loginOpen} onOpenChange={setLoginOpen} onSuccess={() => { setLoginOpen(false); void savePartnerProfile(); }}><span /></LoginModal>
     </div>
   );
 }
