@@ -1,3 +1,5 @@
+import { CareReminderLink } from "./CareReminders";
+import { OfferInterestsPanel } from "./OfferInterests";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowRight,
@@ -24,7 +26,9 @@ import {
   createPetSpend,
   extractPetSpendReceipt,
   getCompanionChatCapability,
-  getLocalOffers,
+  getDiscoveryFeed,
+  getReminders,
+  type PetReminders,
   getPetCareGoals,
   getPetCareSummary,
   getPetDailyLog,
@@ -266,6 +270,7 @@ export default function Companion({
   const [todayLog, setTodayLog] = useState<PetDailyLogOut | null>(null);
   const [careSummary, setCareSummary] = useState<PetCareSummaryOut | null>(null);
   const [lowSupplyItems, setLowSupplyItems] = useState<PetSupplyItemOut[]>([]);
+  const [interestRevision, setInterestRevision] = useState(0);
   const [matchedOffers, setMatchedOffers] = useState<LocalOfferOut[]>([]);
   const [loadingOffers, setLoadingOffers] = useState(false);
 
@@ -456,12 +461,11 @@ export default function Companion({
     }
     let active = true;
     setLoadingOffers(true);
-    getLocalOffers(activePet.pet_type, activePet.id)
+    getDiscoveryFeed(activePet.id)
       .then((result) => {
         if (!active) return;
         setMatchedOffers(
-          [...result.items]
-            .sort((left, right) => Number(right.promoted) - Number(left.promoted) || right.created_at.localeCompare(left.created_at))
+          result.offers.filter(offer => result.picks.includes("server-" + offer.id))
             .slice(0, 2),
         );
       })
@@ -474,7 +478,7 @@ export default function Companion({
     return () => {
       active = false;
     };
-  }, [activePet?.id, activePet?.pet_type, previewMode]);
+  }, [activePet?.id, activePet?.pet_type, previewMode, interestRevision]);
 
   useEffect(() => {
     const el = stageScrollRef.current;
@@ -495,25 +499,26 @@ export default function Companion({
     };
   }, []);
 
-  const expectedGroomingInterval =
-    activePet?.grooming_frequency === "weekly"
-      ? 7
-      : activePet?.grooming_frequency === "bi_weekly"
-        ? 14
-        : activePet?.grooming_frequency === "monthly"
-          ? 30
-          : null;
-  const daysSinceGrooming = careSummary?.last_grooming_date
-    ? Math.max(
-        0,
-        Math.floor(
-          (Date.parse(`${localDateString()}T00:00:00`) - Date.parse(`${careSummary.last_grooming_date}T00:00:00`)) /
-            86_400_000,
-        ),
-      )
+  const [reminders, setReminders] = useState<PetReminders>();
+  useEffect(() => {
+    let active = true;
+    setReminders(undefined);
+    if (!previewMode && activePetId) {
+      void getReminders(activePetId)
+        .then(result => { if (active) setReminders(result); })
+        .catch(() => undefined);
+    }
+    return () => { active = false; };
+  }, [activePetId, previewMode]);
+  const schedule = reminders?.pet_id === activePetId ? reminders : undefined;
+  const nextGrooming = schedule?.upcoming.find(item => item.kind === "grooming_due");
+  const groomingDue = Boolean(nextGrooming && schedule && nextGrooming.remind_on <= schedule.today);
+  const lastGrooming = schedule
+    ? [schedule.last_service?.date, schedule.plan.last_grooming].filter(Boolean).sort().pop()
+    : careSummary?.last_grooming_date;
+  const daysSinceGrooming = lastGrooming
+    ? Math.max(0, Math.round((Date.parse(schedule?.today ?? localDateString()) - Date.parse(lastGrooming)) / 86400000))
     : null;
-  const groomingDue =
-    expectedGroomingInterval !== null && daysSinceGrooming !== null && daysSinceGrooming >= expectedGroomingInterval;
   const todayHasChangeNotice = Boolean(
     todayLog
       && (todayLog.appetite_status === "changed"
@@ -1068,10 +1073,11 @@ export default function Companion({
           : `You can book At-Your-Door Grooming or check in at a partner salon right from here.`;
       appendMessage({
         role: "assistant",
-        text: `${lastInfo} Every visit automatically adds to ${activePet.name}’s care record. Would you like to book grooming or add a coat note for today?`,
+        text: nextGrooming ? lastInfo + " Your grooming date is " + nextGrooming.due + ". " + nextGrooming.note : lastInfo + " Would you like to book grooming or set a reminder?",
         bookingCta: true,
       });
       setQuickReplies([
+        { id: "qr-groom-reminders", label: "Care reminders", onSelect: () => navigate("/account/reports?reminders=1&pet_id=" + activePet.id) },
         { id: "qr-groom-checkin", label: "Start today’s check-in", onSelect: () => startGuidedCheckin() },
         { id: "qr-groom-history", label: "See grooming history", onSelect: () => navigate(previewMode ? "/preview/care-history?tab=grooming" : "/account/reports#grooming-history") },
       ]);
@@ -1733,6 +1739,10 @@ export default function Companion({
                     </div>
                   </div>
 
+                  {!previewMode && activePet && <>
+                    <CareReminderLink pet={activePet} data={schedule} />
+                    <OfferInterestsPanel onSaved={() => setInterestRevision(n => n + 1)} />
+                  </>}
                   <p className="mt-7 text-center text-[11px] text-[#9D8B83]">
                     <Link to={previewMode ? "/preview/care-history" : "/account/reports"} className="underline hover:text-[#587538]">
                       Care History
@@ -2623,7 +2633,7 @@ export default function Companion({
                       )}
                       {groomingDue && (
                         <div className="p-2.5 rounded-xl bg-[#F1F6EB] text-[#546741]">
-                          It has been {daysSinceGrooming} days since {activePet.name}’s last recorded grooming.
+                          {nextGrooming?.due} · {nextGrooming?.note}
                         </div>
                       )}
                       <Link

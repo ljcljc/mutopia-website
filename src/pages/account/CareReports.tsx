@@ -1,5 +1,6 @@
+import { CareReminders } from "./CareReminders";
 import { useEffect, useMemo, useState } from "react";
-import { ArrowRight, CalendarDays, HeartPulse, PawPrint, Trash2 } from "lucide-react";
+import { ArrowRight, CalendarDays, HeartPulse, PawPrint, Sparkles, Trash2 } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useAccountStore } from "@/components/account/accountStore";
 import AccountContentContainer from "@/components/layout/AccountContentContainer";
@@ -81,6 +82,7 @@ export default function CareReports() {
     return () => { active = false; };
   }, [activePetId, requestedEndDate]);
 
+
   useEffect(() => {
     if (!activePetId) { setMedicalVisits([]); return; }
     let active = true;
@@ -130,7 +132,19 @@ export default function CareReports() {
 
         {!activePet && !isLoadingPets && <div className="mb-5 rounded-xl border border-dashed border-[#C8DCCB] bg-white p-4 text-sm text-[#66796A]">Add a pet profile to keep care history organized by animal.</div>}
 
+        {activePet && <CareReminders key={activePet.id} pet={activePet} focus={searchParams.get("reminders") === "1"} />}
         {activePet && <section className="mb-6 rounded-2xl border border-[#CFE0D0] bg-white p-5 shadow-sm" aria-labelledby="care-summary-title"><div className="flex flex-wrap items-start justify-between gap-3"><div><p className="mb-1 text-xs font-bold uppercase tracking-wide text-[#4E8060]">Two-week overview</p><h2 id="care-summary-title" className="font-comfortaa text-lg font-bold text-[#315B42]">{activePet.name}’s Care Summary</h2>{careSummary && <p className="mt-1 text-xs text-[#718174]">{new Date(`${careSummary.start_date}T12:00:00`).toLocaleDateString("en-CA", { month: "short", day: "numeric" })} – {new Date(`${careSummary.end_date}T12:00:00`).toLocaleDateString("en-CA", { month: "short", day: "numeric", year: "numeric" })}</p>}</div><span className="rounded-full bg-[#EDF6ED] px-3 py-1.5 text-[11px] font-semibold text-[#58715D]">From saved records</span></div>{summaryError && <p role="alert" className="mt-3 rounded-lg bg-[#FFF5F1] px-3 py-2 text-sm text-[#9B4E35]">{summaryError}</p>}{isLoadingSummary ? <p className="mt-4 rounded-xl bg-[#F7FBF7] p-4 text-center text-sm text-[#718174]">Preparing the latest 14-day summary…</p> : careSummary ? <><p className="mt-4 whitespace-pre-line text-sm leading-6 text-[#526B57]">{careSummary.summary}</p><div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4"><SummaryCount label="Daily check-ins" value={careSummary.source_counts.daily_check_ins} /><SummaryCount label="Medical visits" value={careSummary.source_counts.medical_visits} /><SummaryCount label="Grooming reports" value={careSummary.source_counts.grooming_visits} /><SummaryCount label="Pet expenses" value={careSummary.source_counts.pet_spending_records} /></div></> : null}</section>}
+
+        {activePet && careSummary && <section className="mb-7 rounded-2xl border border-[#D8E8D9] bg-white p-4 shadow-sm sm:p-5" aria-labelledby="care-actions-title">
+          <div className="mb-4"><p className="mb-1 flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-[#4E8060]"><Sparkles className="size-4" aria-hidden="true" /> Based on this summary</p><h2 id="care-actions-title" className="font-comfortaa text-lg font-bold text-[#315B42]">Next steps</h2><p className="mt-1 text-xs leading-5 text-[#66796A]">Based on your saved care notes for this period.</p></div>
+          <div>
+            <div className="rounded-xl bg-[#F7FBF7] p-4"><h3 className="text-sm font-bold text-[#315B42]">Care suggestions</h3><ul className="mt-3 space-y-2 text-xs leading-5 text-[#58715D]">
+              {careSummary.source_counts.daily_check_ins === 0 && careSummary.source_counts.medical_visits === 0 && careSummary.source_counts.grooming_visits === 0 && careSummary.source_counts.pet_spending_records === 0 ? <li>• There are no saved care records in this period yet. Start with a quick check-in whenever you’re ready.</li> : careSummary.source_counts.daily_check_ins === 0 ? <li>• No daily check-in was saved in this period. Record appetite, stool, mood or activity when you have a moment.</li> : <li>• {careSummary.source_counts.daily_check_ins} daily check-in{careSummary.source_counts.daily_check_ins === 1 ? "" : "s"} saved in this period. Keep adding dated notes when something changes.</li>}
+              {(careSummary.source_counts.appetite_changes + careSummary.source_counts.stool_changes + careSummary.source_counts.mood_changes) > 0 && <li>• You recorded changes in appetite, stool or mood. Keep the date and details together; ask your veterinarian if you have concerns.</li>}
+              {careSummary.source_counts.medical_visits > 0 && <li>• Review the clinic notes and any follow-up instructions in {activePet.name}’s medical visit history below.</li>}
+            </ul><Link to={`/account/companion?scenario=daily&pet_id=${activePet.id}`} className="mt-4 inline-flex items-center gap-1 text-xs font-bold text-[#3F7652]">Open Pet Companion <ArrowRight className="size-3.5" aria-hidden="true" /></Link></div>
+          </div>
+        </section>}
 
         <section className="mb-7 rounded-2xl border border-[#D8E8D9] bg-white p-4 shadow-sm sm:p-5" aria-labelledby="daily-history-title">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3"><div><p className="mb-1 flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-[#4E8060]"><CalendarDays className="size-4" aria-hidden="true" /> Last 14 days</p><h2 id="daily-history-title" className="font-comfortaa text-lg font-bold text-[#315B42]">Daily check-ins for {petName}</h2></div><span className="rounded-full bg-[#EDF6ED] px-3 py-1.5 text-xs font-semibold text-[#58715D]">{history?.summary.log_count ?? 0} saved {history?.summary.log_count === 1 ? "day" : "days"}</span></div>

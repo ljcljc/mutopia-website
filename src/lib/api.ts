@@ -3796,6 +3796,33 @@ export async function getLocalOffers(petType?: string, petId?: number): Promise<
   return response.data;
 }
 
+export interface PublicDiscoveryListingOut {
+  id: number;
+  kind: "deal" | "activity";
+  title: string;
+  description: string;
+  category: string;
+  value_label: string;
+  source_name: string;
+  source_url: string;
+  action_url: string;
+  scope: "metro_vancouver" | "canada_wide";
+  region_label: string;
+  pet_types: string[];
+  pet_breeds: string[];
+  pet_sizes: string[];
+  pet_life_stages: string[];
+  starts_at: string | null;
+  ends_at: string | null;
+  verified_at: string;
+}
+
+export async function getPublicDiscoveryListings(petId?: number): Promise<{ items: PublicDiscoveryListingOut[] }> {
+  const query = petId ? `?pet_id=${encodeURIComponent(String(petId))}` : "";
+  const response = await http.get<{ items: PublicDiscoveryListingOut[] }>(`/api/local-offers/public${query}`);
+  return response.data;
+}
+
 export async function getOwnerOfferPreferences(): Promise<OwnerOfferPreferencesOut> {
   const response = await http.get<OwnerOfferPreferencesOut>("/api/local-offers/preferences");
   return response.data;
@@ -4273,4 +4300,68 @@ export async function updatePetSupplyItem(itemId: number, data: Partial<PetSuppl
 export async function archivePetSupplyItem(itemId: number): Promise<{ ok: boolean }> {
   const response = await http.delete<{ ok: boolean }>(`/api/companion/supplies/${itemId}`);
   return response.data;
+}
+
+export interface OfferInterests extends OwnerOfferPreferencesOut {
+  topics: string[];
+  reviewed: boolean;
+  saved_keys: string[];
+  hidden_keys: string[];
+}
+
+export interface DiscoveryFeed {
+  offers: LocalOfferOut[];
+  listings: PublicDiscoveryListingOut[];
+  preferences: OfferInterests;
+  picks: string[];
+}
+
+export async function getDiscoveryFeed(petId?: number, cycle?: string) {
+  const params = new URLSearchParams();
+  if (petId) params.set("pet_id", String(petId));
+  if (cycle) params.set("cycle", cycle);
+  return (await http.get<DiscoveryFeed>("/api/local-offers/feed?" + params)).data;
+}
+
+export async function getOfferInterests() {
+  return (await http.get<OfferInterests>("/api/local-offers/interests")).data;
+}
+
+export async function setOfferInterests(topics: string[], preferred_categories: string[]) {
+  return (await http.put<OfferInterests>("/api/local-offers/interests", { topics, preferred_categories })).data;
+}
+
+export type OfferAction = "hide" | "undo" | "restore_all" | "save" | "remove";
+export async function setOfferFeedback(key: string, action: OfferAction) {
+  return (await http.post<OfferInterests>("/api/local-offers/feedback", { key, action })).data;
+}
+
+export type VetDate = {
+  kind: "vaccine" | "parasite";
+  name: string;
+  last: string | null;
+  due: string;
+};
+export type ReminderPlan = {
+  last_bath: string | null;
+  bath_days: number | null;
+  last_grooming: string | null;
+  grooming_days: number | null;
+  favourite_name: string;
+  favourite_kind: "salon" | "at_home" | "";
+  vet_dates: VetDate[];
+};
+export type PetReminders = {
+  pet_id: number;
+  today: string;
+  default_grooming_days: number | null;
+  last_service: { date: string; name: string; kind: "salon" | "at_home" } | null;
+  plan: ReminderPlan;
+  upcoming: { kind: string; label: string; due: string; remind_on: string; note: string }[];
+};
+export async function getReminders(petId: number) {
+  return (await http.get<PetReminders>("/api/companion/pets/" + petId + "/reminders")).data;
+}
+export async function saveReminders(petId: number, plan: ReminderPlan) {
+  return (await http.put<PetReminders>("/api/companion/pets/" + petId + "/reminders", plan)).data;
 }
