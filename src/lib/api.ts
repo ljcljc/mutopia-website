@@ -3697,6 +3697,7 @@ export async function getPartnerWorkspace(search = "", page = 1, pageSize = 25):
 }
 
 export interface LocalOfferOut {
+  updated_at?: string;
   id: number;
   partner_id: number;
   partner_name: string;
@@ -3765,12 +3766,23 @@ export async function updatePartnerOffer(offerId: number, data: PartnerOfferCrea
   return response.data;
 }
 
-export async function redeemPartnerOfferCode(code: string): Promise<PartnerOfferClaimOut> {
-  const response = await http.post<PartnerOfferClaimOut>(`/api/local-offers/partner/claims/${encodeURIComponent(code)}/redeem`, {});
+export type PartnerCouponReview = Omit<PartnerOfferClaimOut, "pet_id" | "points_charged" | "claim_code" | "claimed_at">;
+
+export async function checkPartnerOfferCode(code: string): Promise<PartnerCouponReview> {
+  const response = await http.post<PartnerCouponReview>("/api/local-offers/partner/claims/check", { code });
+  return response.data;
+}
+
+export async function redeemPartnerOfferCode(code: string, claimId: number): Promise<PartnerCouponReview> {
+  const response = await http.post<PartnerCouponReview>("/api/local-offers/partner/claims/redeem",
+    { code, claim_id: claimId }, { retry: 0 });
   return response.data;
 }
 
 export interface PartnerOfferClaimOut {
+  description?: string;
+  region?: string;
+  category?: string;
   id: number;
   offer_id: number;
   pet_id: number | null;
@@ -3840,13 +3852,21 @@ export async function recordLocalOfferReach(offerId: number, petId?: number): Pr
   return response.data;
 }
 
-export async function claimLocalOffer(offerId: number, petId?: number): Promise<PartnerOfferClaimOut> {
-  const response = await http.post<PartnerOfferClaimOut>(`/api/local-offers/${offerId}/claim`, { pet_id: petId ?? null });
+export async function claimLocalOffer(offerId: number, petId: number | undefined, cost: number, updatedAt?: string): Promise<PartnerOfferClaimOut> {
+  const response = await http.post<PartnerOfferClaimOut>(`/api/local-offers/${offerId}/claim`, {
+    pet_id: petId ?? null, expected_points_cost: cost, offer_updated_at: updatedAt,
+  }, { retry: 0 });
   return response.data;
 }
 
-export async function getMyOfferClaims(): Promise<{ items: PartnerOfferClaimOut[] }> {
-  const response = await http.get<{ items: PartnerOfferClaimOut[] }>("/api/local-offers/my-claims");
+export interface CouponWalletOut {
+  items: PartnerOfferClaimOut[];
+  balance?: number;
+  has_more?: boolean;
+}
+
+export async function getMyOfferClaims(offset = 0): Promise<CouponWalletOut> {
+  const response = await http.get<CouponWalletOut>(`/api/local-offers/my-claims?offset=${offset}`, { cache: "no-store" });
   return response.data;
 }
 

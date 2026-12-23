@@ -1,15 +1,16 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowRight, ArrowUpRight, BadgePercent, Check, CheckCircle2, Clock3, Gift, MapPin, PawPrint, Search, ShieldCheck, Sparkles, Store, X } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useAccountStore } from "@/components/account/accountStore";
 import AccountContentContainer from "@/components/layout/AccountContentContainer";
 import { readPreviewPartnerOffers } from "@/lib/previewPartnerOffers";
 import { buildImageUrl, claimLocalOffer, getDiscoveryFeed, getMyOfferClaims, getMyPoints, recordLocalOfferReach, setOfferFeedback, type OfferAction, type OfferInterests, type LocalOfferOut, type PartnerOfferClaimOut, type PetOut, type PublicDiscoveryListingOut } from "@/lib/api";
+import CouponWallet from "./CouponWallet";
 import { OfferInterestsPanel } from "./OfferInterests";
 
 type OfferCategory = "all" | "services" | "products" | "events";
 type OfferView = "picks" | "discover" | "coupons";
-type LocalOffer = { id: string; backendId?: number; claimCode?: string; claimStatus?: PartnerOfferClaimOut["status"]; expiresAt?: string; imageUrl?: string; claimLimit?: number | null; remainingClaims?: number | null; title: string; partner: string; category: Exclude<OfferCategory, "all">; discount: string; pointsCost?: number | null; audience: "dogs" | "cats" | "all"; region: string; expiry: string; details: string };
+type LocalOffer = { id: string; backendId?: number; updatedAt?: string; imageUrl?: string; claimLimit?: number | null; remainingClaims?: number | null; title: string; partner: string; category: Exclude<OfferCategory, "all">; discount: string; pointsCost?: number | null; audience: "dogs" | "cats" | "all"; region: string; expiry: string; details: string };
 
 const categories: { id: OfferCategory; label: string }[] = [
   { id: "all", label: "All" },
@@ -101,37 +102,12 @@ function mapServerOffer(offer: LocalOfferOut): LocalOffer {
     offer.pet_life_stages.length ? `Age: ${offer.pet_life_stages.join(", ")}.` : "",
   ].filter(Boolean).join(" ");
   const details = [offer.description, audienceDetails, offer.minimum_spend ? `Minimum spend: $${offer.minimum_spend} CAD.` : ""].filter(Boolean).join(" ");
-  return { id: `server-${offer.id}`, backendId: offer.id, imageUrl: offer.image_url ? buildImageUrl(offer.image_url) : undefined, claimLimit: offer.claim_limit, remainingClaims: offer.remaining_claims, title: offer.title, partner: offer.partner_name, category, discount: offer.discount_label, pointsCost: offer.points_cost || null, audience, region: offer.region || "Metro Vancouver", expiry, details };
+  return { id: `server-${offer.id}`, backendId: offer.id, updatedAt: offer.updated_at, imageUrl: offer.image_url ? buildImageUrl(offer.image_url) : undefined, claimLimit: offer.claim_limit, remainingClaims: offer.remaining_claims, title: offer.title, partner: offer.partner_name, category, discount: offer.discount_label, pointsCost: offer.points_cost || null, audience, region: offer.region || "Metro Vancouver", expiry, details };
 }
 
 function publicListingDate(date: string | null, kind: PublicDiscoveryListingOut["kind"]) {
   if (!date) return kind === "activity" ? "Date to be confirmed" : "Current offer";
   return readableDate(date);
-}
-
-function mapServerClaim(claim: PartnerOfferClaimOut): LocalOffer {
-  const local = mapServerOffer({
-    id: claim.offer_id,
-    partner_id: 0,
-    partner_name: claim.partner_name,
-    title: claim.offer_title,
-    description: "",
-    category: "service",
-    discount_label: claim.discount_label,
-    minimum_spend: claim.minimum_spend,
-    points_cost: claim.points_charged,
-    region: "",
-    pet_types: [],
-    pet_breeds: [],
-    pet_sizes: [],
-    pet_life_stages: [],
-    starts_at: null,
-    ends_at: null,
-    status: "live",
-    promoted: false,
-    created_at: claim.claimed_at,
-  });
-  return { ...local, id: `claim-${claim.id}`, claimCode: claim.claim_code, claimStatus: claim.status, expiresAt: claim.expires_at, expiry: readableDate(claim.expires_at) };
 }
 
 export default function LocalOffers({ previewMode = false }: { previewMode?: boolean }) {
@@ -154,7 +130,15 @@ export default function LocalOffers({ previewMode = false }: { previewMode?: boo
   const [samplePointsBalance, setSamplePointsBalance] = useState(previewMode ? 120 : 0);
   const [serverOffers, setServerOffers] = useState<LocalOffer[]>([]);
   const [publicListings, setPublicListings] = useState<PublicDiscoveryListingOut[]>([]);
-  const [serverClaims, setServerClaims] = useState<LocalOffer[]>([]);
+  const [serverClaims, setServerClaims] = useState<PartnerOfferClaimOut[]>([]);
+  const [walletPage, setWalletPage] = useState(0);
+  const [moreClaims, setMoreClaims] = useState(false);
+  const [walletBusy, setWalletBusy] = useState(false);
+  const [walletError, setWalletError] = useState("");
+  const [claimBusy, setClaimBusy] = useState(false);
+  const [walletVersion, setWalletVersion] = useState(0);
+  const refreshWallet = useCallback(() => setWalletVersion(current => current + 1), []);
+  const walletOpen = view === "coupons" && !previewMode;
   const [loadingServerData, setLoadingServerData] = useState(false);
   const [serverError, setServerError] = useState("");
 
@@ -181,6 +165,47 @@ export default function LocalOffers({ previewMode = false }: { previewMode?: boo
   const feedPetId = view === "coupons" || (cycle && view === "picks") ? undefined : activePet?.id;
   const selectedCycle = view === "picks" ? cycle : undefined;
 
+  // A discovery-feed failure must not block the customer at checkout.
+  useEffect(() => {
+    if (previewMode) return;
+    let active = true;
+    let pending = false;
+    const loadWallet = async () => {
+      if (document.hidden || pending) return;
+      pending = true;
+      setWalletBusy(true);
+      try {
+        const data = await getMyOfferClaims(walletOpen ? walletPage * 100 : 0);
+        const balance = data.balance ?? (await getMyPoints()).balance;
+        if (!active) return;
+        setServerClaims(data.items);
+        setMoreClaims(!!data.has_more);
+        if (!walletPage || !walletOpen) {
+          setSavedIds(data.items.filter(c => c.status !== "expired").map(c => "server-" + c.offer_id));
+          setRedeemedIds(data.items.filter(c => c.status === "redeemed").map(c => "server-" + c.offer_id));
+        }
+        setSamplePointsBalance(balance);
+        setWalletError("");
+      } catch {
+        if (active) {
+          setServerClaims([]);
+          setWalletError("Could not check your coupons or points. Refresh to try again.");
+        }
+      } finally {
+        pending = false;
+        if (active) setWalletBusy(false);
+      }
+    };
+    void loadWallet();
+    const timer = window.setInterval(loadWallet, 5 * 60 * 1000);
+    document.addEventListener("visibilitychange", loadWallet);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", loadWallet);
+    };
+  }, [previewMode, walletOpen, walletPage, walletVersion]);
+
   useEffect(() => {
     if (previewMode) return;
     let active = true;
@@ -193,9 +218,7 @@ export default function LocalOffers({ previewMode = false }: { previewMode?: boo
       pending = true;
       setLoadingServerData(true);
       try {
-        const [feed, claims, points] = await Promise.all([
-          getDiscoveryFeed(feedPetId, selectedCycle), getMyOfferClaims(), getMyPoints(),
-        ]);
+        const feed = await getDiscoveryFeed(feedPetId, selectedCycle);
         if (!active) return;
         setServerError("");
         setServerOffers(feed.offers.map(mapServerOffer));
@@ -203,15 +226,10 @@ export default function LocalOffers({ previewMode = false }: { previewMode?: boo
         setPreferences(feed.preferences);
         setSkippedIds(feed.preferences.hidden_keys);
         setPicks(feed.picks);
-        setServerClaims(claims.items.map(mapServerClaim));
-        setSavedIds(claims.items.filter(c => c.status !== "expired").map(c => "server-" + c.offer_id));
-        setRedeemedIds(claims.items.filter(c => c.status === "redeemed" || (c.status === "active" && c.points_charged > 0)).map(c => "server-" + c.offer_id));
-        setSamplePointsBalance(points.balance);
       } catch (err) {
         if (!active) return;
         setServerOffers([]);
         setPublicListings([]);
-        setServerClaims([]);
         setServerError(err instanceof Error ? err.message : "Unable to refresh offers. Try again.");
       } finally {
         pending = false;
@@ -230,7 +248,7 @@ export default function LocalOffers({ previewMode = false }: { previewMode?: boo
 
   const offers = useMemo(() => previewMode ? [...getSessionOffers(), ...sampleOffers] : serverOffers, [previewMode, serverOffers]);
   const pickIds = previewMode ? offers.slice(0, 3).map(offer => offer.id) : picks;
-  const visibleOffers = (view === "coupons" && !previewMode ? serverClaims : offers).filter(offer => {
+  const visibleOffers = (walletOpen ? [] : offers).filter(offer => {
     if (view === "coupons") return !previewMode || savedIds.includes(offer.id);
     if (skippedIds.includes(offer.id)) return false;
     if (view === "picks") return pickIds.includes(offer.id) && !savedIds.includes(offer.id);
@@ -247,20 +265,29 @@ export default function LocalOffers({ previewMode = false }: { previewMode?: boo
       && [listing.title, listing.source_name, listing.description, listing.region_label].join(" ").toLowerCase().includes(search.trim().toLowerCase());
   });
 
-  const saveOffer = async (offer: LocalOffer) => {
-    if (!previewMode && offer.backendId) {
-      try {
-        const claim = await claimLocalOffer(offer.backendId, feedPetId);
-        setServerClaims((current) => current.some((item) => item.claimCode === claim.claim_code) ? current : [...current, mapServerClaim(claim)]);
-        setSavedIds((current) => current.includes(`server-${claim.offer_id}`) ? current : [...current, `server-${claim.offer_id}`]);
-        setSkippedIds((current) => current.filter((id) => id !== offer.id));
-        setNotice(`${offer.title} saved to your coupon wallet.`);
-        setSelectedOffer(null);
-      } catch (error) {
-        setNotice(error instanceof Error ? error.message : "Could not save this offer.");
-      }
-      return;
+  const claimCoupon = async (offer: LocalOffer) => {
+    if (claimBusy || !offer.backendId) return;
+    setClaimBusy(true);
+    setServerError("");
+    setNotice("");
+    setLastHidden("");
+    try {
+      const claim = await claimLocalOffer(offer.backendId, feedPetId, offer.pointsCost ?? 0, offer.updatedAt);
+      setServerClaims(current => [claim, ...current.filter(item => item.id !== claim.id)]);
+      setSavedIds(current => current.includes(offer.id) ? current : [...current, offer.id]);
+      setNotice(`${claim.offer_title} saved. Open My Coupons to show your code at checkout.`);
+      refreshWallet();
+    } catch (err) {
+      setServerError(err instanceof Error ? err.message : "Could not claim this coupon.");
+      refreshWallet();
+    } finally {
+      setClaimBusy(false);
+      setSelectedOffer(null);
+      setConfirmingRedemption(false);
     }
+  };
+  const saveOffer = async (offer: LocalOffer) => {
+    if (!previewMode) return claimCoupon(offer);
     setSavedIds((current) => current.includes(offer.id) ? current : [...current, offer.id]);
     setSkippedIds((current) => current.filter((id) => id !== offer.id));
     setNotice(`${offer.title} added to your sample coupon wallet.`);
@@ -294,22 +321,7 @@ export default function LocalOffers({ previewMode = false }: { previewMode?: boo
   const redeemOffer = async (offer: LocalOffer) => {
     const cost = offer.pointsCost ?? 0;
     if (cost <= 0 || redeemedIds.includes(offer.id)) return;
-    if (!previewMode && offer.backendId) {
-      try {
-        const claim = await claimLocalOffer(offer.backendId, feedPetId);
-        setServerClaims((current) => current.some((item) => item.claimCode === claim.claim_code) ? current : [...current, mapServerClaim(claim)]);
-        setSavedIds((current) => current.includes(`server-${claim.offer_id}`) ? current : [...current, `server-${claim.offer_id}`]);
-        setRedeemedIds((current) => current.includes(offer.id) ? current : [...current, offer.id]);
-        const points = await getMyPoints();
-        setSamplePointsBalance(points.balance);
-        setNotice(`${offer.title} redeemed and added to your coupon wallet. Your code is ${claim.claim_code}.`);
-        setSelectedOffer(null);
-        setConfirmingRedemption(false);
-      } catch (error) {
-        setNotice(error instanceof Error ? error.message : "Could not redeem this offer.");
-      }
-      return;
-    }
+    if (!previewMode) return claimCoupon(offer);
     if (samplePointsBalance < cost) {
       setNotice(`You need ${cost - samplePointsBalance} more Paw Points to redeem this sample offer.`);
       setSelectedOffer(null);
@@ -359,6 +371,7 @@ export default function LocalOffers({ previewMode = false }: { previewMode?: boo
 
         {previewMode && <p className="mb-4 rounded-lg border border-dashed border-[#D8E8D9] bg-white px-3 py-2 text-xs leading-5 text-[#718174]">Live promotions created in the salon preview appear here for this browser session only. They are not published to Mutopia.</p>}
 
+        {walletError && <p role="alert" className="mb-3 text-sm text-[#9B402F]">{walletError} <button className="underline" onClick={refreshWallet}>Retry</button></p>}
         {notice && <p role="status" className="mb-4 flex items-center gap-2 rounded-lg border border-[#D8E8D9] bg-[#F1F8F1] px-4 py-3 text-sm text-[#416B4A]"><Check className="size-4 shrink-0" />{notice}{lastHidden && <button disabled={feedbackBusy} className="underline" onClick={() => void feedback(lastHidden, "undo")}>Undo</button>}</p>}
         {serverError && !previewMode && <p role="alert" className="mb-4 rounded-lg bg-[#FFF5F1] px-4 py-3 text-sm text-[#9B4E35]">{serverError}</p>}
 
@@ -370,11 +383,11 @@ export default function LocalOffers({ previewMode = false }: { previewMode?: boo
 
         <section className="mb-5 flex flex-col gap-3 rounded-xl border border-[#D8E8D9] bg-[#F7FBF7] p-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-3"><span className="flex size-9 items-center justify-center rounded-full bg-white text-[#4F8060]"><Gift className="size-4" /></span><div><p className="text-xs font-bold text-[#315B42]">Paw Points{previewMode ? " · sample preview" : ""}</p><p className="mt-1 text-[10px] leading-4 text-[#718174]">{previewMode ? "Sample balance for trying point-redemption offers." : "Your connected rewards balance for selected partner offers."}</p></div></div>
-          <p className="font-comfortaa text-lg font-bold text-[#315B42]">{loadingServerData && !previewMode ? "Loading…" : samplePointsBalance} <span className="text-xs font-semibold">points</span></p>
+          <p className="font-comfortaa text-lg font-bold text-[#315B42]">{walletError ? "—" : walletBusy && !previewMode ? "Updating…" : samplePointsBalance} <span className="text-xs font-semibold">points</span></p>
         </section>
 
         <nav className="mb-5 grid grid-cols-3 gap-1 border-b border-[#E3ECE3] pb-2" aria-label="Offers and coupon wallet">
-          {viewLabels.map(({ id, label, icon: Icon }) => <button key={id} type="button" onClick={() => { setView(id); setNotice(""); setSearch(""); setCategory("all"); setExpandedCoupon(null); }} aria-pressed={view === id} className={`rounded-lg px-1 py-2.5 text-xs font-semibold sm:px-4 sm:text-sm ${view === id ? "bg-[#EAF4EA] text-[#3F7652]" : "text-[#66796A] hover:bg-[#F7FBF7]"}`}><Icon className="mr-2 hidden size-4 sm:inline" />{label}</button>)}
+          {viewLabels.map(({ id, label, icon: Icon }) => <button key={id} type="button" onClick={() => { setView(id); setWalletPage(0); setNotice(""); setSearch(""); setCategory("all"); setExpandedCoupon(null); }} aria-pressed={view === id} className={`rounded-lg px-1 py-2.5 text-xs font-semibold sm:px-4 sm:text-sm ${view === id ? "bg-[#EAF4EA] text-[#3F7652]" : "text-[#66796A] hover:bg-[#F7FBF7]"}`}><Icon className="mr-2 hidden size-4 sm:inline" />{label}</button>)}
         </nav>
         {view === "picks" && <div className="mb-5">
           <h2 className="font-comfortaa text-lg font-bold text-[#315B42]">{cycle ? "Your two-week picks" : "Picked by Pet Companion"}</h2>
@@ -395,6 +408,9 @@ export default function LocalOffers({ previewMode = false }: { previewMode?: boo
 
 
 
+        {walletOpen && !walletError && <CouponWallet key={walletPage} claims={serverClaims} loading={walletBusy}
+          page={walletPage} hasMore={moreClaims} onPage={page => { setServerClaims([]); setWalletPage(page); }}
+          onRefresh={refreshWallet} />}
         {visibleOffers.length > 0 && <h2 className="mb-3 font-comfortaa text-lg font-bold text-[#315B42]">{view === "coupons" ? "Claimed coupons" : "Partner Coupons"}</h2>}
         {visibleOffers.length > 0 ? <div className="grid gap-3 md:grid-cols-2">{visibleOffers.map((offer) => {
           const saved = savedIds.includes(offer.id);
@@ -404,12 +420,12 @@ export default function LocalOffers({ previewMode = false }: { previewMode?: boo
             <h3 className="mt-3 font-comfortaa text-sm font-bold text-[#315B42]">{offer.title}</h3><p className="mt-1 text-xs text-[#66796A]">{offer.partner} · {offer.region}</p>
             <p className="mt-3 flex items-center gap-1 text-[11px] text-[#718174]"><Clock3 className="size-3.5" /> Expires {offer.expiry} · {offer.audience === "all" ? "All pets" : offer.audience}</p>
             {offer.claimLimit != null && <p className="mt-2 text-[11px] font-semibold text-[#8A671D]">Limited offer · {offer.remainingClaims ?? 0} of {offer.claimLimit} left</p>}
-            {offer.pointsCost ? <p className="mt-2 inline-flex items-center gap-1 rounded-full bg-[#FFF6E5] px-2.5 py-1 text-[10px] font-bold text-[#8A671D]"><Gift className="size-3" /> Redeem for {offer.pointsCost} Paw Points</p> : null}
+            {offer.pointsCost ? <p className="mt-2 inline-flex items-center gap-1 rounded-full bg-[#FFF6E5] px-2.5 py-1 text-[10px] font-bold text-[#8A671D]"><Gift className="size-3" /> Claim for {offer.pointsCost} Paw Points</p> : null}
             {view === "discover" && <p className={`mt-2 text-[10px] font-semibold ${petMatch ? "text-[#4F8060]" : "text-[#8A6B48]"}`}>{activePet ? petMatch ? `Good fit for ${activePet.name}` : `Not matched to ${activePet.name} · browse anyway` : "Add a pet profile for personalized matching"}</p>}
-            {view === "coupons" ? <div className="mt-4 flex flex-wrap gap-2"><button type="button" onClick={() => setExpandedCoupon(expandedCoupon === offer.id ? null : offer.id)} className="rounded-lg border border-[#CFE0D0] px-3 py-2 text-xs font-bold text-[#3F7652]">{expandedCoupon === offer.id ? "Hide details" : "How to use"}</button>{previewMode && !redeemedIds.includes(offer.id) && <button type="button" onClick={() => removeCoupon(offer)} className="rounded-lg px-3 py-2 text-xs font-semibold text-[#718174]">Remove coupon</button>}{redeemedIds.includes(offer.id) && <span className="inline-flex items-center gap-1 rounded-lg bg-[#F1F8F1] px-3 py-2 text-xs font-semibold text-[#416B4A]"><Check className="size-3.5" /> Points used</span>}</div> : <div className="mt-4 flex flex-wrap gap-2"><button type="button" onClick={() => openOfferDetails(offer)} className="rounded-lg border border-[#CFE0D0] px-3 py-2 text-xs font-bold text-[#3F7652]">View details</button>{offer.pointsCost ? <button type="button" disabled={saved || offer.remainingClaims === 0} onClick={() => openOfferDetails(offer)} className="rounded-lg bg-[#3F7652] px-3 py-2 text-xs font-bold text-white disabled:bg-[#EAF4EA] disabled:text-[#416B4A]">{saved ? "In your wallet" : `Redeem · ${offer.pointsCost} pts`}</button> : <button type="button" disabled={saved || offer.remainingClaims === 0} onClick={() => void saveOffer(offer)} className="rounded-lg bg-[#3F7652] px-3 py-2 text-xs font-bold text-white disabled:bg-[#EAF4EA] disabled:text-[#416B4A]">{saved ? "Saved to wallet" : "Save coupon"}</button>}<button type="button" disabled={feedbackBusy} onClick={() => void feedback(offer.id, "hide")} className="rounded-lg px-3 py-2 text-xs font-semibold text-[#718174]">Not interested</button></div>}
-            {expandedCoupon === offer.id && <div className="mt-3 rounded-lg bg-[#F7FBF7] p-3 text-xs leading-5 text-[#607265]"><CheckCircle2 className="mr-1 inline size-3.5 text-[#4F8060]" />{offer.details}{offer.claimCode && <p className="mt-2 font-bold text-[#315B42]">Your coupon code: {offer.claimCode}{offer.expiresAt ? ` · expires ${readableDate(offer.expiresAt)}` : ""}</p>}{offer.claimStatus && <p className="mt-1 font-semibold capitalize text-[#58715D]">Status: {offer.claimStatus}</p>}</div>}
+            {view === "coupons" ? <div className="mt-4 flex flex-wrap gap-2"><button type="button" onClick={() => setExpandedCoupon(expandedCoupon === offer.id ? null : offer.id)} className="rounded-lg border border-[#CFE0D0] px-3 py-2 text-xs font-bold text-[#3F7652]">{expandedCoupon === offer.id ? "Hide details" : "How to use"}</button>{previewMode && !redeemedIds.includes(offer.id) && <button type="button" onClick={() => removeCoupon(offer)} className="rounded-lg px-3 py-2 text-xs font-semibold text-[#718174]">Remove coupon</button>}{redeemedIds.includes(offer.id) && <span className="inline-flex items-center gap-1 rounded-lg bg-[#F1F8F1] px-3 py-2 text-xs font-semibold text-[#416B4A]"><Check className="size-3.5" /> Points used</span>}</div> : <div className="mt-4 flex flex-wrap gap-2"><button type="button" onClick={() => openOfferDetails(offer)} className="rounded-lg border border-[#CFE0D0] px-3 py-2 text-xs font-bold text-[#3F7652]">View details</button>{offer.pointsCost ? <button type="button" disabled={claimBusy || saved || offer.remainingClaims === 0} onClick={() => openOfferDetails(offer)} className="rounded-lg bg-[#3F7652] px-3 py-2 text-xs font-bold text-white disabled:bg-[#EAF4EA] disabled:text-[#416B4A]">{redeemedIds.includes(offer.id) && !previewMode ? "Used" : saved ? "In your wallet" : `Claim · ${offer.pointsCost} pts`}</button> : <button type="button" disabled={claimBusy || saved || offer.remainingClaims === 0} onClick={() => void saveOffer(offer)} className="rounded-lg bg-[#3F7652] px-3 py-2 text-xs font-bold text-white disabled:bg-[#EAF4EA] disabled:text-[#416B4A]">{redeemedIds.includes(offer.id) && !previewMode ? "Used" : saved ? "Saved to wallet" : "Save coupon"}</button>}<button type="button" disabled={feedbackBusy} onClick={() => void feedback(offer.id, "hide")} className="rounded-lg px-3 py-2 text-xs font-semibold text-[#718174]">Not interested</button></div>}
+            {expandedCoupon === offer.id && <div className="mt-3 rounded-lg bg-[#F7FBF7] p-3 text-xs leading-5 text-[#607265]"><CheckCircle2 className="mr-1 inline size-3.5 text-[#4F8060]" />{offer.details}</div>}
           </ReachTrackedOffer>;
-        })}</div> : loadingServerData || !!serverError || visiblePublicListings.length > 0 ? null : <section className="rounded-2xl border border-dashed border-[#CFE0D0] bg-white px-5 py-12 text-center shadow-sm"><span className="mx-auto flex size-14 items-center justify-center rounded-full bg-[#EAF4EA] text-[#4F8060]"><Search className="size-6" /></span><h2 className="mt-4 font-comfortaa text-lg font-bold text-[#315B42]">{view === "coupons" ? "Your wallet is ready for a coupon" : view === "picks" ? "No new picks right now" : "No matching local offers or activities"}</h2><p className="mx-auto mt-2 max-w-xl text-sm leading-6 text-[#66796A]">{view === "coupons" ? "Find a coupon or save a link from Browse All." : view === "picks" ? "Choose interests or browse all available offers." : "Try another category or search term. Current partner offers and recently verified public listings will appear here when available."}</p>{view !== "discover" && <button type="button" onClick={() => setView("discover")} className="mt-4 rounded-lg bg-[#3F7652] px-4 py-2.5 text-sm font-bold text-white">Browse All</button>}{!activePet && <Link to="/account/pets/new" className="mt-4 inline-flex items-center gap-2 rounded-lg border border-[#CFE0D0] px-4 py-2.5 text-sm font-bold text-[#3F7652]">Add a pet profile <ArrowRight className="size-4" /></Link>}</section>}
+        })}</div> : walletOpen || loadingServerData || !!serverError || visiblePublicListings.length > 0 ? null : <section className="rounded-2xl border border-dashed border-[#CFE0D0] bg-white px-5 py-12 text-center shadow-sm"><span className="mx-auto flex size-14 items-center justify-center rounded-full bg-[#EAF4EA] text-[#4F8060]"><Search className="size-6" /></span><h2 className="mt-4 font-comfortaa text-lg font-bold text-[#315B42]">{view === "coupons" ? "Your wallet is ready for a coupon" : view === "picks" ? "No new picks right now" : "No matching local offers or activities"}</h2><p className="mx-auto mt-2 max-w-xl text-sm leading-6 text-[#66796A]">{view === "coupons" ? "Find a coupon or save a link from Browse All." : view === "picks" ? "Choose interests or browse all available offers." : "Try another category or search term. Current partner offers and recently verified public listings will appear here when available."}</p>{view !== "discover" && <button type="button" onClick={() => setView("discover")} className="mt-4 rounded-lg bg-[#3F7652] px-4 py-2.5 text-sm font-bold text-white">Browse All</button>}{!activePet && <Link to="/account/pets/new" className="mt-4 inline-flex items-center gap-2 rounded-lg border border-[#CFE0D0] px-4 py-2.5 text-sm font-bold text-[#3F7652]">Add a pet profile <ArrowRight className="size-4" /></Link>}</section>}
 
         {visiblePublicListings.length > 0 && <section className="my-6 rounded-2xl border border-[#E4EADF] bg-[#F9FBF7] p-4 sm:p-5">
           <div className="mb-4"><p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#718174]">From public sources</p><h2 className="mt-1 font-comfortaa text-lg font-bold text-[#315B42]">{view === "coupons" ? "Saved links" : "Deals & activities"}</h2><p className="mt-1 text-xs leading-5 text-[#66796A]">These links open on other websites. Check the source for current availability and terms.</p></div>
@@ -420,7 +436,7 @@ export default function LocalOffers({ previewMode = false }: { previewMode?: boo
         <div className="mt-5 flex flex-wrap justify-center gap-3"><Link to="/account/companion" className="inline-flex items-center gap-2 rounded-lg bg-[#3F7652] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#315F42]">Open Pet Companion <ArrowRight className="size-4" aria-hidden="true" /></Link><Link to="/grooming" className="inline-flex items-center gap-2 rounded-lg border border-[#CFE0D0] bg-white px-4 py-2.5 text-sm font-bold text-[#3F7652] hover:bg-[#F7FBF7]"><Store className="size-4" aria-hidden="true" /> Browse grooming</Link></div>
       </AccountContentContainer>
 
-      {selectedOffer && <div className="fixed inset-0 z-50 flex items-end justify-center bg-[#183322]/35 p-0 sm:items-center sm:p-4" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) { setSelectedOffer(null); setConfirmingRedemption(false); } }}><section role="dialog" aria-modal="true" aria-labelledby="offer-detail-title" className="w-full max-w-lg rounded-t-2xl bg-white p-5 shadow-xl sm:rounded-2xl sm:p-6"><div className="flex items-start justify-between gap-3"><div><p className="text-xs font-bold uppercase tracking-wide text-[#4E8060]">{selectedOffer.partner} · {selectedOffer.region}</p><h2 id="offer-detail-title" className="mt-2 font-comfortaa text-lg font-bold text-[#315B42]">{selectedOffer.title}</h2></div><button type="button" onClick={() => { setSelectedOffer(null); setConfirmingRedemption(false); }} aria-label="Close offer details" className="rounded-full p-2 text-[#718174] hover:bg-[#F1F8F1]"><X className="size-5" /></button></div><p className="mt-4 text-sm leading-6 text-[#66796A]">{selectedOffer.details}</p>{selectedOffer.pointsCost ? <p className="mt-3 rounded-lg bg-[#FFF6E5] p-3 text-xs leading-5 text-[#765A24]">This offer costs <strong>{selectedOffer.pointsCost} Paw Points</strong>. Your {previewMode ? "preview" : "current"} balance is {samplePointsBalance} points.</p> : null}<p className="mt-3 rounded-lg bg-[#F7FBF7] p-3 text-xs leading-5 text-[#66796A]">{previewMode ? "Sample offer only. Saving or redeeming it here does not contact the partner or reserve a service." : "Check the offer terms and expiry before claiming. At checkout, the partner applies the discount manually and marks your coupon code as used in their Mutopia workspace."}</p>{confirmingRedemption && <div className="mt-3 rounded-lg border border-[#E7D8B6] bg-[#FFFCF5] p-3 text-xs leading-5 text-[#765A24]">{previewMode ? `Confirm using ${selectedOffer.pointsCost} sample Paw Points for this coupon?` : `Confirm using ${selectedOffer.pointsCost} Paw Points? Points are deducted now. If unused, the coupon expires within 30 days or at the offer end date, whichever comes first; the points are returned.`}</div>}<div className="mt-5 flex flex-wrap justify-end gap-2"><button type="button" onClick={() => { setSelectedOffer(null); setConfirmingRedemption(false); }} className="rounded-lg border border-[#CFE0D0] px-4 py-2.5 text-sm font-semibold text-[#58715D]">Close</button>{selectedOffer.pointsCost ? confirmingRedemption ? <><button type="button" onClick={() => setConfirmingRedemption(false)} className="rounded-lg border border-[#CFE0D0] px-4 py-2.5 text-sm font-semibold text-[#58715D]">Not now</button><button type="button" onClick={() => redeemOffer(selectedOffer)} disabled={samplePointsBalance < selectedOffer.pointsCost} className="rounded-lg bg-[#3F7652] px-4 py-2.5 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-50">Confirm redemption</button></> : <button type="button" onClick={() => setConfirmingRedemption(true)} disabled={savedIds.includes(selectedOffer.id) || samplePointsBalance < selectedOffer.pointsCost} className="rounded-lg bg-[#3F7652] px-4 py-2.5 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-50">{savedIds.includes(selectedOffer.id) ? "Already in wallet" : samplePointsBalance < selectedOffer.pointsCost ? "Not enough Paw Points" : `Redeem · ${selectedOffer.pointsCost} points`}</button> : <button type="button" onClick={() => saveOffer(selectedOffer)} className="rounded-lg bg-[#3F7652] px-4 py-2.5 text-sm font-bold text-white">Save coupon</button>}</div></section></div>}
+      {selectedOffer && <div className="fixed inset-0 z-50 flex items-end justify-center bg-[#183322]/35 p-0 sm:items-center sm:p-4" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) { setSelectedOffer(null); setConfirmingRedemption(false); } }}><section role="dialog" aria-modal="true" aria-labelledby="offer-detail-title" className="max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-t-2xl bg-white p-5 shadow-xl sm:rounded-2xl sm:p-6"><div className="flex items-start justify-between gap-3"><div><p className="text-xs font-bold uppercase tracking-wide text-[#4E8060]">{selectedOffer.partner} · {selectedOffer.region}</p><h2 id="offer-detail-title" className="mt-2 font-comfortaa text-lg font-bold text-[#315B42]">{selectedOffer.title}</h2></div><button type="button" onClick={() => { setSelectedOffer(null); setConfirmingRedemption(false); }} aria-label="Close offer details" className="rounded-full p-2 text-[#718174] hover:bg-[#F1F8F1]"><X className="size-5" /></button></div><p className="mt-4 text-sm leading-6 text-[#66796A]">{selectedOffer.details}</p>{selectedOffer.pointsCost ? <p className="mt-3 rounded-lg bg-[#FFF6E5] p-3 text-xs leading-5 text-[#765A24]">This coupon costs <strong>{selectedOffer.pointsCost} Paw Points</strong>. Your {previewMode ? "preview" : "current"} balance is {samplePointsBalance} points.</p> : null}<p className="mt-3 rounded-lg bg-[#F7FBF7] p-3 text-xs leading-5 text-[#66796A]">{previewMode ? "Sample offer only. Saving or redeeming it here does not contact the partner or reserve a service." : "Check the offer terms and expiry before claiming. At checkout, the partner applies the discount manually and marks your coupon code as used in their Mutopia workspace."}</p>{confirmingRedemption && <div className="mt-3 rounded-lg border border-[#E7D8B6] bg-[#FFFCF5] p-3 text-xs leading-5 text-[#765A24]">{previewMode ? `Confirm using ${selectedOffer.pointsCost} sample Paw Points for this coupon?` : `Confirm using ${selectedOffer.pointsCost} Paw Points? Points are deducted now. If unused, the coupon expires within 30 days or at the offer end date, whichever comes first. Your points are then returned.`}</div>}<div className="mt-5 flex flex-wrap justify-end gap-2"><button type="button" onClick={() => { setSelectedOffer(null); setConfirmingRedemption(false); }} className="rounded-lg border border-[#CFE0D0] px-4 py-2.5 text-sm font-semibold text-[#58715D]">Close</button>{selectedOffer.pointsCost ? confirmingRedemption ? <><button type="button" onClick={() => setConfirmingRedemption(false)} className="rounded-lg border border-[#CFE0D0] px-4 py-2.5 text-sm font-semibold text-[#58715D]">Not now</button><button type="button" onClick={() => redeemOffer(selectedOffer)} disabled={claimBusy || savedIds.includes(selectedOffer.id) || selectedOffer.remainingClaims === 0 || samplePointsBalance < selectedOffer.pointsCost} className="rounded-lg bg-[#3F7652] px-4 py-2.5 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-50">Confirm claim</button></> : <button type="button" onClick={() => setConfirmingRedemption(true)} disabled={claimBusy || selectedOffer.remainingClaims === 0 || savedIds.includes(selectedOffer.id) || samplePointsBalance < selectedOffer.pointsCost} className="rounded-lg bg-[#3F7652] px-4 py-2.5 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-50">{savedIds.includes(selectedOffer.id) ? "Already in wallet" : samplePointsBalance < selectedOffer.pointsCost ? "Not enough Paw Points" : `Claim · ${selectedOffer.pointsCost} points`}</button> : <button type="button" disabled={claimBusy || savedIds.includes(selectedOffer.id) || selectedOffer.remainingClaims === 0} onClick={() => saveOffer(selectedOffer)} className="rounded-lg bg-[#3F7652] px-4 py-2.5 text-sm font-bold text-white">Save coupon</button>}</div></section></div>}
       <span className="sr-only">Selected category: {category}</span>
     </div>
   );
