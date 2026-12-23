@@ -4336,13 +4336,35 @@ export async function setOfferFeedback(key: string, action: OfferAction) {
   return (await http.post<OfferInterests>("/api/local-offers/feedback", { key, action })).data;
 }
 
+export type VetCycle = "annual" | "senior" | "monthly" | "4w" | "8w" | "12w";
+export type PreventionProduct = {
+  code: string;
+  name: string;
+  earliest: string | null;
+  source: string;
+  packages: { label: string; matches: boolean }[];
+  cycles: VetCycle[];
+  note: string;
+};
+export type VetGuide = {
+  young: boolean;
+  wellness_options: boolean;
+  has_weight: boolean;
+  products: PreventionProduct[];
+};
 export type VetDate = {
-  kind: "vaccine" | "parasite";
+  kind: "vaccine" | "parasite" | "wellness";
+  product?: string;
+  spec?: string;
+  cycle?: VetCycle;
+  review_only?: boolean;
   name: string;
   last: string | null;
   due: string;
 };
 export type ReminderPlan = {
+  revision?: string;
+  advance_index?: number;
   last_bath: string | null;
   bath_days: number | null;
   last_grooming: string | null;
@@ -4352,12 +4374,14 @@ export type ReminderPlan = {
   vet_dates: VetDate[];
 };
 export type PetReminders = {
+  guide: VetGuide;
+  vet_history: VetDate[];
   pet_id: number;
   today: string;
   default_grooming_days: number | null;
   last_service: { date: string; name: string; kind: "salon" | "at_home" } | null;
   plan: ReminderPlan;
-  upcoming: { kind: string; label: string; due: string; remind_on: string; note: string }[];
+  upcoming: { kind: string; label: string; vet_index?: number; due: string; remind_on: string; note: string }[];
 };
 export async function getReminders(petId: number) {
   return (await http.get<PetReminders>("/api/companion/pets/" + petId + "/reminders")).data;

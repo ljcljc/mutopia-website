@@ -1,3 +1,4 @@
+import { VetReminderEditor, careKind } from "./VetReminderEditor";
 import { CareReminderLink } from "./CareReminders";
 import { OfferInterestsPanel } from "./OfferInterests";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -28,6 +29,8 @@ import {
   getCompanionChatCapability,
   getDiscoveryFeed,
   getReminders,
+  saveReminders,
+  type VetDate,
   type PetReminders,
   getPetCareGoals,
   getPetCareSummary,
@@ -94,6 +97,7 @@ interface ChatMessage {
   capturedTags?: string[];
   medicalNote?: boolean;
   bookingCta?: boolean;
+  calendarOnly?: boolean;
 }
 
 interface QuickReply {
@@ -286,6 +290,7 @@ export default function Companion({
   const [started, setStarted] = useState(false);
   const [mode, setMode] = useState<"free" | "checkin">("free");
   const [checkinStep, setCheckinStep] = useState(0);
+  const [calendarDraft, setCalendarDraft] = useState<{ petId: number; initial: VetDate; index?: number }>();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [quickReplies, setQuickReplies] = useState<QuickReply[]>([]);
   const [inputText, setInputText] = useState("");
@@ -485,7 +490,7 @@ export default function Companion({
     if (el && started) {
       el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
     }
-  }, [messages, savedBannerSummary, pendingAiPrompt, receiptConsentOpen, started]);
+  }, [messages, savedBannerSummary, pendingAiPrompt, receiptConsentOpen, started, calendarDraft]);
 
   useEffect(() => {
     const closeMenus = () => {
@@ -500,9 +505,14 @@ export default function Companion({
   }, []);
 
   const [reminders, setReminders] = useState<PetReminders>();
+  const [calendarSaving, setCalendarSaving] = useState(false);
+  const calendarVersion = useRef(0);
   useEffect(() => {
     let active = true;
     setReminders(undefined);
+    setCalendarDraft(undefined);
+    calendarVersion.current += 1;
+    setCalendarSaving(false);
     if (!previewMode && activePetId) {
       void getReminders(activePetId)
         .then(result => { if (active) setReminders(result); })
@@ -525,7 +535,8 @@ export default function Companion({
         || todayLog.stool_status === "changed"
         || todayLog.mood_status === "different"),
   );
-  const alertCount = Number(lowSupplyItems.length > 0) + Number(groomingDue) + Number(todayHasChangeNotice);
+  const vetAlerts = schedule?.upcoming.filter(row => row.vet_index != null && row.remind_on <= schedule.today) ?? [];
+  const alertCount = vetAlerts.length + Number(lowSupplyItems.length > 0) + Number(groomingDue) + Number(todayHasChangeNotice);
 
   const dailyCount = (["appetite", "stool", "mood", "activity", "water", "medication", "extra"] as const).filter((k) =>
     Boolean(captured[k]),
@@ -537,7 +548,31 @@ export default function Companion({
     setMessages((prev) => [...prev, { ...msg, id }]);
   };
 
+  const saveCalendarDraft = async (entry: VetDate) => {
+    if (!calendarDraft || !schedule || calendarSaving || calendarDraft.petId !== schedule.pet_id) return;
+    const version = ++calendarVersion.current;
+    const rows = [...schedule.plan.vet_dates];
+    if (calendarDraft.index == null) rows.push(entry);
+    else rows[calendarDraft.index] = entry;
+    setCalendarSaving(true);
+    setSaveError("");
+    try {
+      const updated = await saveReminders(schedule.pet_id, { ...schedule.plan, vet_dates: rows });
+      if (version !== calendarVersion.current) return;
+      setReminders(updated);
+      setCalendarDraft(undefined);
+      appendMessage({role:"assistant", calendarOnly:true, text:"Saved for " + activePet?.name + " · " + (entry.review_only ? "Ask your vet" : careKind[entry.kind]) + " · " + entry.due + ". You can change this in Care History."});
+    } catch (error) {
+      if (version === calendarVersion.current) setSaveError(error instanceof Error ? error.message : "Couldn't save the reminder.");
+    } finally {
+      if (version === calendarVersion.current) setCalendarSaving(false);
+    }
+  };
+
   const resetConversation = (nextPetId?: number) => {
+    calendarVersion.current += 1;
+    setCalendarDraft(undefined);
+    setCalendarSaving(false);
     if (nextPetId !== undefined) setActivePetId(nextPetId);
     aiRequestIdRef.current += 1;
     spendKeyRef.current = "";
@@ -595,7 +630,7 @@ export default function Companion({
     const reqId = ++aiRequestIdRef.current;
     try {
       const historyPayload = [
-        ...existingHistory.map((m) => ({ role: m.role, content: m.text })),
+        ...existingHistory.filter(m => !m.calendarOnly).map((m) => ({ role: m.role, content: m.text })),
         { role: "user" as const, content: userText },
       ].slice(-12);
       const response = await sendCompanionChat({
@@ -981,9 +1016,45 @@ export default function Companion({
     }
 
     const previousMessages = messages;
-    appendMessage({ role: "user", text });
-
     const lower = text.toLowerCase();
+    const calendarIntent = /remind|when|schedule|due|how often|next|提醒|多久|下次|什么时候|多长时间|几次/.test(lower);
+    const requestedCare: VetDate["kind"] | undefined =
+      /deworm|flea|tick\b|ticks\b|heartworm|parasite|bravecto|simparica|revolution plus|驱虫|跳蚤|蜱虫/.test(lower) ? "parasite"
+      : /check[ -]?up|wellness exam|physical exam|体检/.test(lower) ? "wellness"
+      : /vaccin|疫苗/.test(lower) ? "vaccine" : undefined;
+    if (!previewMode && calendarIntent && requestedCare && !/\$|paid|spent|bought/.test(lower)) {
+      appendMessage({ role: "user", text, calendarOnly:true });
+      const petId = activePet.id;
+      const link = "/account/reports?reminders=1&pet_id=" + petId;
+      const entries = schedule?.plan.vet_dates ?? [];
+      const matching = entries.filter(row => row.kind === requestedCare);
+      const guidance = requestedCare === "wellness" && schedule?.guide.wellness_options
+        ? "Healthy adults usually visit yearly, and senior pets often go every six months. Your clinic can confirm which fits " + activePet.name + "."
+        : requestedCare === "parasite"
+          ? "The timing depends on your exact product, your pet and the parasites you’re preventing. Have the package handy, or set a reminder to check with your vet."
+          : "Use the next date your clinic gave you, or set a reminder to ask them.";
+      const dateLine = matching.length && schedule
+        ? schedule.upcoming.filter(item => item.kind === requestedCare)
+          .map(item => item.label + " · " + item.due + ". " + item.note).join("\n")
+        : schedule ? guidance : "Open Care History to check the latest saved dates.";
+      appendMessage({role: "assistant", calendarOnly:true, text:dateLine});
+      const replies: QuickReply[] = [{ id:"care-history",label:"See care reminders",onSelect:() => navigate(link) }];
+      if (schedule && (requestedCare !== "wellness" || !matching.length)) {
+        replies.unshift({id:"care-add",label:"Set reminder",onSelect:()=>{
+          setQuickReplies([]);
+          setCalendarDraft({petId, initial:{kind:requestedCare,name:"",last:null,due:""}});
+        }});
+      }
+      if (schedule && matching.length === 1) {
+        replies.unshift({id:"care-edit",label:"Edit reminder",onSelect:()=>{
+          setQuickReplies([]);
+          setCalendarDraft({petId, initial:matching[0], index:entries.indexOf(matching[0])});
+        }});
+      }
+      setQuickReplies(replies);
+      return;
+    }
+    appendMessage({ role: "user", text });
 
     // 1. Spending detection
     const priceMatch = text.match(/\$?\s*(\d+(?:\.\d{1,2})?)/);
@@ -1837,6 +1908,10 @@ export default function Companion({
                     </div>
                   ))}
 
+                  {calendarDraft && activePet && schedule && calendarDraft.petId === activePet.id &&
+                    <VetReminderEditor key={calendarDraft.initial.kind + "-" + (calendarDraft.index ?? "new")} pet={activePet} data={schedule} initial={calendarDraft.initial} advance={false}
+                      busy={calendarSaving} onSave={value => void saveCalendarDraft(value)}
+                      onCancel={() => { setCalendarDraft(undefined); setSaveError(""); }} />}
                   {/* Inline AI Consent Prompt (Only when backend AI chat is enabled and user hasn't consented yet) */}
                   {pendingAiPrompt && chatAvailable && !chatConsentAccepted && activePet && (
                     <div className="cmp-msg-enter rounded-2xl bg-white border border-[#D4E2C3] p-4 space-y-2.5 shadow-2xs">
@@ -2631,6 +2706,11 @@ export default function Companion({
                           )}
                         </div>
                       )}
+                      {vetAlerts.map(item => <Link key={item.vet_index}
+                        className="block rounded-xl bg-[#F1F6EB] p-2.5 text-[#546741]"
+                        to={"/account/reports?reminders=1&pet_id=" + activePet.id}>
+                        {item.label} · {item.due}
+                      </Link>)}
                       {groomingDue && (
                         <div className="p-2.5 rounded-xl bg-[#F1F6EB] text-[#546741]">
                           {nextGrooming?.due} · {nextGrooming?.note}
