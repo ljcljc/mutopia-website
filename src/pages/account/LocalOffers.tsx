@@ -6,6 +6,7 @@ import AccountContentContainer from "@/components/layout/AccountContentContainer
 import { readPreviewPartnerOffers } from "@/lib/previewPartnerOffers";
 import { buildImageUrl, claimLocalOffer, getDiscoveryFeed, getMyOfferClaims, getMyPoints, recordLocalOfferReach, setOfferFeedback, type OfferAction, type OfferInterests, type LocalOfferOut, type PartnerOfferClaimOut, type PetOut, type PublicDiscoveryListingOut } from "@/lib/api";
 import CouponWallet from "./CouponWallet";
+import { useCurrentListings } from "./useCurrentListings";
 import { OfferInterestsPanel } from "./OfferInterests";
 
 type OfferCategory = "all" | "services" | "products" | "events";
@@ -107,7 +108,10 @@ function mapServerOffer(offer: LocalOfferOut): LocalOffer {
 
 function publicListingDate(date: string | null, kind: PublicDiscoveryListingOut["kind"]) {
   if (!date) return kind === "activity" ? "Date to be confirmed" : "Current offer";
-  return readableDate(date);
+  return new Date(date).toLocaleString("en-CA", {
+    year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit",
+    timeZone: "America/Vancouver", timeZoneName: "short",
+  });
 }
 
 export default function LocalOffers({ previewMode = false }: { previewMode?: boolean }) {
@@ -255,7 +259,7 @@ export default function LocalOffers({ previewMode = false }: { previewMode?: boo
     return (category === "all" || offer.category === category)
       && [offer.title, offer.partner, offer.region, offer.details].join(" ").toLowerCase().includes(search.trim().toLowerCase());
   });
-  const visiblePublicListings = publicListings.filter(listing => {
+  const visiblePublicListings = useCurrentListings(publicListings).filter(listing => {
     const key = "public-" + listing.id;
     if (view === "coupons") return preferences?.saved_keys.includes(key);
     if (skippedIds.includes(key)) return false;
@@ -349,8 +353,8 @@ export default function LocalOffers({ previewMode = false }: { previewMode?: boo
     <p className="mt-3 flex items-center gap-1 text-[11px] text-[#718174]"><Clock3 className="size-3.5" />{listing.kind === "activity" ? "Starts" : "Deal ends"} {publicListingDate(listing.kind === "activity" ? listing.starts_at : listing.ends_at, listing.kind)}</p>
     {listing.description && <p className="mt-2 line-clamp-3 text-xs leading-5 text-[#66796A]">{listing.description}</p>}
     {(listing.pet_breeds.length > 0 || listing.pet_sizes.length > 0) && <p className="mt-2 text-[10px] text-[#718174]">{[listing.pet_breeds.length ? `For ${listing.pet_breeds.join(", ")}` : "", listing.pet_sizes.length ? `${listing.pet_sizes.join(", ")} pets` : ""].filter(Boolean).join(" · ")}</p>}
-    <a href={listing.action_url} target="_blank" rel="noopener noreferrer" className="mt-4 inline-flex items-center gap-1 rounded-lg border border-[#CFE0D0] px-3 py-2 text-xs font-bold text-[#3F7652] hover:bg-[#F7FBF7]">View at source <ArrowUpRight className="size-3.5" /></a>
-    <p className="mt-2 text-[11px] text-[#58715D]">Verified {publicListingDate(listing.verified_at, listing.kind)} · External link</p>
+    <a href={listing.action_url} target="_blank" rel="noopener noreferrer" className="mt-4 inline-flex items-center gap-1 rounded-lg border border-[#CFE0D0] px-3 py-2 text-xs font-bold text-[#3F7652] hover:bg-[#F7FBF7]">{listing.kind === "activity" ? "View event" : "View deal"} at {listing.source_name} <ArrowUpRight className="size-3.5" /></a>
+    <p className="mt-2 text-[11px] text-[#58715D]">Source checked {readableDate(listing.verified_at)} · External link</p>
     <div className="mt-3 flex flex-wrap gap-2 text-xs font-semibold text-[#416B4A]">
       <button disabled={feedbackBusy} onClick={() => void feedback("public-" + listing.id, preferences?.saved_keys.includes("public-" + listing.id) ? "remove" : "save")} className="rounded-lg bg-[#EAF4EA] px-3 py-2">{preferences?.saved_keys.includes("public-" + listing.id) ? "Remove saved link" : "Save to My Coupons"}</button>
       {view !== "coupons" && <button disabled={feedbackBusy} onClick={() => void feedback("public-" + listing.id, "hide")}>Not interested</button>}

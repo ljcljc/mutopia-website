@@ -3828,6 +3828,7 @@ export interface PublicDiscoveryListingOut {
   pet_life_stages: string[];
   starts_at: string | null;
   ends_at: string | null;
+  visible_until?: string;
   verified_at: string;
 }
 
