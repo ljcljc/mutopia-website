@@ -3419,6 +3419,7 @@ export interface StoreVisitOut {
   overall_professional_impression: "" | "grade_a" | "grade_b" | "grade_c" | "grade_d";
   analysis_status: "not_started" | "pending" | "running" | "succeeded" | "failed";
   analysis_retry_at?: string | null;
+  can_retry_analysis?: boolean;
   analysis_error_code?: "provider_not_configured" | "provider_auth_failed" | "provider_unavailable" | "provider_rate_limited" | "analysis_failed" | null;
   analysis_results: Record<string, { status: string; description: string }>;
   analysis_summary: string;
@@ -4020,6 +4021,13 @@ export async function retryStoreVisitAnalysis(
     `/api/store-visits/${visitToken}/analysis/retry`,
     {},
     { skipAuth: true }
+  );
+  return response.data;
+}
+
+export async function retryMyStoreVisitAnalysis(visitId: number) {
+  const response = await http.post<{ status: string; queued: boolean }>(
+    `/api/store-visits/mine/${visitId}/analysis/retry`, {}
   );
   return response.data;
 }

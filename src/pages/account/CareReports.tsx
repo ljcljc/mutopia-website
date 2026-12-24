@@ -21,7 +21,7 @@ function dateString(date: Date) {
 function isIsoDate(value: string | null): value is string {
   if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const parsed = new Date(`${value}T12:00:00`);
-  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+  return !Number.isNaN(parsed.getTime()) && dateString(parsed) === value;
 }
 
 function statusLabel(status: string, normal: string, changed: string) {
@@ -58,9 +58,11 @@ export default function CareReports() {
   useEffect(() => {
     if (!activePetId) { setHistory(null); return; }
     let active = true;
-    const end = requestedEndDate ? new Date(`${requestedEndDate}T12:00:00`) : new Date();
+    const localDay = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Vancouver" }).format(new Date());
+    const end = new Date(`${requestedEndDate ?? localDay}T12:00:00`);
     const start = new Date(end);
     start.setDate(start.getDate() - 13);
+    setHistory(null);
     setIsLoadingHistory(true);
     setHistoryError("");
     getPetDailyHistory({ petId: activePetId, startDate: dateString(start), endDate: dateString(end), pageSize: 30 })
@@ -73,6 +75,7 @@ export default function CareReports() {
   useEffect(() => {
     if (!activePetId) { setCareSummary(null); return; }
     let active = true;
+    setCareSummary(null);
     setIsLoadingSummary(true);
     setSummaryError("");
     getPetCareSummary(activePetId, requestedEndDate)
@@ -86,6 +89,7 @@ export default function CareReports() {
   useEffect(() => {
     if (!activePetId) { setMedicalVisits([]); return; }
     let active = true;
+    setMedicalVisits([]);
     setIsLoadingMedical(true);
     setMedicalError("");
     getMedicalVisits(activePetId)
