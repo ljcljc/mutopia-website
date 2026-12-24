@@ -3418,6 +3418,7 @@ export interface StoreVisitOut {
   handover_note: string;
   overall_professional_impression: "" | "grade_a" | "grade_b" | "grade_c" | "grade_d";
   analysis_status: "not_started" | "pending" | "running" | "succeeded" | "failed";
+  analysis_retry_at?: string | null;
   analysis_error_code?: "provider_not_configured" | "provider_auth_failed" | "provider_unavailable" | "provider_rate_limited" | "analysis_failed" | null;
   analysis_results: Record<string, { status: string; description: string }>;
   analysis_summary: string;
