@@ -4113,11 +4113,11 @@ export interface PetDailyLogOut {
   id: number;
   pet_id: number;
   log_date: string;
-  appetite_status: "normal" | "changed";
+  appetite_status: "normal" | "changed" | "unrecorded";
   appetite_details: string;
-  mood_status: "good" | "different";
+  mood_status: "good" | "different" | "unrecorded";
   mood_details: string;
-  stool_status: "normal" | "changed";
+  stool_status: "normal" | "changed" | "unrecorded";
   stool_details: string;
   activity_minutes: number | null;
   activity_distance_km: number | string | null;

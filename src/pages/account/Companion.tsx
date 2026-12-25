@@ -54,6 +54,7 @@ import {
   type PetSupplyItemOut,
 } from "@/lib/api";
 import type { CompanionScenario } from "./CompanionConversation";
+import { careDateLabel, careToday, isCareDate, shiftDay } from "./carePeriod";
 import { dailyUpdate, movementTotals, nextCareStep, type CapturedDaily, type CapturedField } from "./companionDaily";
 import "./Companion.css";
 
@@ -271,12 +272,21 @@ export default function Companion({
   }, [fetchPets, previewMode]);
 
   if (unavailable && pets.length) return <ChooseAvailablePet pets={pets} choosePet={choosePet} />;
-  return <PetSession key={`${activePet?.id}:${requestedScenario}`} activePet={activePet} pets={pets}
+  const linkedDay = requestedScenario === "daily" ? searchParams.get("log_date") : null;
+  if (linkedDay !== null && (!isCareDate(linkedDay) || searchParams.getAll("log_date").length !== 1 || !searchParams.has("pet_id"))) {
+    return <div role="alert" className="m-5 rounded-xl bg-white p-5 text-sm text-[#315B42]">
+      This check-in link needs a pet and a valid date up to today.
+      <Link className="ml-2 underline" to="/account/reports">Choose a day in Care History</Link>
+    </div>;
+  }
+  return <PetSession key={`${activePet?.id}:${requestedScenario}:${linkedDay}`} linkedDay={linkedDay} returnEnd={searchParams.get("end_date")} activePet={activePet} pets={pets}
     choosePet={choosePet} requestedScenario={requestedScenario} previewMode={previewMode}
     isLoadingPets={!previewMode && isLoadingPets} hasCheckedPets={hasCheckedPets} />;
 }
 
-function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode, isLoadingPets, hasCheckedPets }: {
+function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode, isLoadingPets, hasCheckedPets, linkedDay, returnEnd }: {
+  linkedDay: string | null;
+  returnEnd: string | null;
   activePet: PetOut | null;
   pets: PetOut[];
   choosePet: (id: number) => void;
@@ -341,7 +351,13 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
 
   // Captured structured records
   const [captured, setCaptured] = useState<CapturedDaily>(EMPTY_CAPTURED);
-  const [recordDate, setRecordDate] = useState<string>(localDateString);
+  const [recordDate, setRecordDate] = useState(() => linkedDay ?? careToday());
+  const earlier = recordDate !== careToday();
+  const reportEnd = isCareDate(returnEnd) && recordDate <= returnEnd && recordDate >= shiftDay(returnEnd, -13)
+    ? returnEnd : recordDate;
+  const savedRecordLink = !previewMode && activePetId
+    ? `/account/reports?pet_id=${activePetId}&end_date=${reportEnd}#check-in-${recordDate}`
+    : historyLink;
   const [dailySavedInSession, setDailySavedInSession] = useState(false);
   const [spendingDraft, setSpendingDraft] = useState<SpendingDraft | null>(null);
   const [spendingSaved, setSpendingSaved] = useState(false);
@@ -398,7 +414,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
     let active = true;
     setTodayLog(null);
     setTodayCheckIn("loading");
-    getPetDailyLog(activePetId, localDateString())
+    getPetDailyLog(activePetId, careToday())
       .then((entry) => {
         if (active) {
           setTodayLog(entry);
@@ -592,7 +608,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
     setIsReadingReceipt(false);
     setMedicalFiles([]);
     setCaptured(EMPTY_CAPTURED);
-    setRecordDate(localDateString());
+    setRecordDate(careToday());
     setDailySavedInSession(false);
     setSpendingDraft(null);
     setSpendingSaved(false);
@@ -674,7 +690,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
           throw new Error("Please reopen the record for this pet and date.");
         }
         const saved = await savePetDailyLog(activePet.id, dailyUpdate(daily, date, previous));
-        if (date === localDateString()) {
+        if (date === careToday()) {
           setTodayLog(saved);
           setTodayCheckIn("saved");
         }
@@ -856,7 +872,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
     setSaveError("");
     appendMessage({
       role: "assistant",
-      text: `Let’s do a quick check-in for ${target.name}. I’ll ask one thing at a time.\n\nFirst, how has ${target.name}’s appetite been today?`,
+      text: `Let’s do a quick check-in for ${target.name}. I’ll ask one thing at a time.\n\nFirst, how was ${target.name}’s appetite${earlier ? " on " + careDateLabel(recordDate) : " today"}?`,
     });
     setQuickReplies([
       {
@@ -869,6 +885,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
         label: "Ate less / changed",
         onSelect: () => handleCheckinReply("Ate less / changed", 1, EMPTY_CAPTURED, target),
       },
+      { id: "qr-app-skip", label: "Skip", onSelect: () => handleCheckinReply("Skip", 1, EMPTY_CAPTURED, target) },
     ]);
   };
 
@@ -882,7 +899,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
     if (!target) return;
     const step = stepOverride ?? checkinStep;
     const base = currentCaptured ?? captured;
-    const lower = answer.toLowerCase();
+    const lower = answer.trim().toLowerCase();
 
     appendMessage({ role: "user", text: answer });
 
@@ -890,7 +907,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
       const changed =
         !/\b(?:no change|unchanged|not changed)\b/.test(lower)
         && /less|change|skip|not|refused|more than|不吃|没吃|食欲差/.test(lower);
-      const nextAppetite: CapturedField = changed ? { status: "Changed", note: answer } : { status: "Normal" };
+      const nextAppetite: CapturedField | null = lower === "skip" ? null : changed ? { status: "Changed", note: answer } : { status: "Normal" };
       const nextCaptured: CapturedDaily = { ...base, appetite: nextAppetite };
       setCaptured(nextCaptured);
       setDailySavedInSession(false);
@@ -912,8 +929,8 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
       setCheckinStep(2);
       appendMessage({
         role: "assistant",
-        text: `Got it. How was ${target.name}’s stool today?`,
-        capturedTags: [`Appetite: ${nextAppetite.status}`],
+        text: `Got it. How was ${target.name}’s stool${earlier ? " that day" : " today"}?`,
+        capturedTags: nextAppetite ? [`Appetite: ${nextAppetite.status}`] : undefined,
       });
       setQuickReplies([
         { id: "qr-stool-normal", label: "Normal", onSelect: () => handleCheckinReply("Normal", 2, nextCaptured, target) },
@@ -924,12 +941,12 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
     }
 
     if (step === 11) {
-      const nextCaptured: CapturedDaily = { ...base, appetite: { status: "Changed", note: answer } };
+      const nextCaptured: CapturedDaily = { ...base, appetite: lower === "skip" ? null : { status: "Changed", note: answer } };
       setCaptured(nextCaptured);
       setCheckinStep(2);
       appendMessage({
         role: "assistant",
-        text: `Noted. How was ${target.name}’s stool today?`,
+        text: `Noted. How was ${target.name}’s stool${earlier ? " that day" : " today"}?`,
       });
       setQuickReplies([
         { id: "qr-stool-normal", label: "Normal", onSelect: () => handleCheckinReply("Normal", 2, nextCaptured, target) },
@@ -955,7 +972,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
       setCheckinStep(3);
       appendMessage({ role: "assistant", text: `How was ${target.name}’s mood?`,
         capturedTags: stool ? [`Stool: ${stool.status}`] : undefined });
-      setQuickReplies(["Happy as usual", "Different today", "Skip"].map(label => ({
+      setQuickReplies(["Happy as usual", earlier ? "Different" : "Different today", "Skip"].map(label => ({
         id: "mood-" + label, label, onSelect: () => handleCheckinReply(label, 3, next, target),
       })));
       return;
@@ -994,6 +1011,11 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
       setCheckinStep(0);
       setTrayExpanded(true);
 
+      if (!Object.values(nextCaptured).some(Boolean)) {
+        appendMessage({ role: "assistant", text: "Nothing saved yet. You can add a note or start again when you’re ready." });
+        setQuickReplies([{ id: "start-again", label: "Start again", onSelect: () => startGuidedCheckin() }]);
+        return;
+      }
       appendMessage({
         role: "assistant",
         text: `${!measure && lower !== "skip" ? "I kept that as a note without estimating minutes. " : ""}Review ${target.name}’s check-in below, then save when you’re ready.`,
@@ -1228,7 +1250,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
     // Fallback when AI chat is disabled on backend: structured supportive response + one follow-up
     appendMessage({
       role: "assistant",
-      text: `Got it — I’ve captured this update for ${activePet.name} in today’s tray below. Would you like to save it now, or run through the quick check-in questions?`,
+      text: `Got it — I’ve captured this update for ${activePet.name} in the record below. Would you like to save it now, or run through the quick check-in questions?`,
       capturedTags: tags,
     });
     setQuickReplies([
@@ -1627,7 +1649,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                   <span>
                     {todayCheckIn === "saved"
                       ? "Logged today ✓"
-                      : dailyCount > 0 && recordDate === localDateString()
+                      : dailyCount > 0 && !earlier
                         ? `${dailyCount} captured · unsaved`
                         : todayCheckIn === "loading"
                           ? "Checking…"
@@ -1718,6 +1740,10 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
           </div>
         </div>
 
+        {earlier && started && <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#D8E8D9] bg-[#EFF7EF] px-4 py-2 text-xs font-semibold text-[#315B42]">
+          <span>Check-in for {petName} · {careDateLabel(recordDate)}</span>
+          <Link className="inline-flex min-h-8 items-center underline" to={savedRecordLink}>Back to Care History</Link>
+        </div>}
         {/* MAIN BODY: SINGLE-FOCUS STAGE + COLLAPSIBLE RECORD DRAWER */}
         <div className="flex-1 flex min-h-0 relative overflow-hidden">
           <div className="flex-1 flex flex-col min-w-0 min-h-0">
@@ -2043,7 +2069,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                               Saved to {petName}’s record
                             </h3>
                             <span className="text-xs px-2 py-0.5 rounded-full bg-white text-[#587538] font-semibold border border-[#D4E2C3]">
-                              {recordDate === localDateString() ? "Today" : recordDate}
+                              {earlier ? recordDate : "Today"}
                             </span>
                           </div>
                           <p className="text-xs text-[#546741] mt-1 leading-relaxed">{savedBannerSummary}</p>
@@ -2059,7 +2085,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                               + Add another note
                             </button>
                             <Link
-                              to={historyLink}
+                              to={dailySavedInSession ? savedRecordLink : historyLink}
                               className="px-4 py-2 rounded-full bg-white hover:bg-[#FAF7F4] text-[#587538] border border-[#94B46E] text-xs font-semibold text-center transition-colors"
                             >
                               View record →
@@ -2338,14 +2364,14 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                     <span className="text-xs font-bold text-[#352D2A]">Daily Check-in</span>
                     <span
                       className={`text-xs px-2 py-0.5 rounded-full font-medium ${
-                        dailySavedInSession || (todayCheckIn === "saved" && dailyCount === 0)
+                        dailySavedInSession || (!earlier && todayCheckIn === "saved" && dailyCount === 0)
                           ? "bg-[#587538] text-white font-semibold"
                           : dailyCount > 0
                             ? "bg-[#F1F6EB] border border-[#D4E2C3] text-[#587538] font-semibold"
                             : "bg-white border border-[#DECFC7] text-[#8B6357]"
                       }`}
                     >
-                      {dailySavedInSession || (todayCheckIn === "saved" && dailyCount === 0)
+                      {dailySavedInSession || (!earlier && todayCheckIn === "saved" && dailyCount === 0)
                         ? "Saved ✓"
                         : dailyCount > 0
                           ? "Unsaved draft"
@@ -2360,11 +2386,11 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                     <input
                       id="cmp-record-date"
                       type="date"
-                      max={localDateString()}
+                      max={careToday()}
                       value={recordDate}
                       disabled={dailySavedInSession || isSaving}
                       onChange={(e) => {
-                        if (e.target.value) setRecordDate(e.target.value);
+                        if (isCareDate(e.target.value)) setRecordDate(e.target.value);
                       }}
                       className="rounded-lg border border-[#DECFC7] bg-white px-2 py-1 text-xs text-[#352D2A] disabled:opacity-60"
                     />
@@ -2402,18 +2428,18 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                         </div>
                       ))}
                     </div>
-                  ) : todayLog ? (
+                  ) : todayLog && !earlier ? (
                     <div className="rounded-xl bg-white border border-[#E5EFE0] p-2.5 text-xs text-[#546741] space-y-1">
                       <div>
-                        <strong>Appetite:</strong> {todayLog.appetite_status}
+                        <strong>Appetite:</strong> {todayLog.appetite_status === "unrecorded" ? "Not recorded" : todayLog.appetite_status}
                         {todayLog.appetite_details ? ` — ${todayLog.appetite_details}` : ""}
                       </div>
                       <div>
-                        <strong>Stool:</strong> {todayLog.stool_status}
+                        <strong>Stool:</strong> {todayLog.stool_status === "unrecorded" ? "Not recorded" : todayLog.stool_status}
                         {todayLog.stool_details ? ` — ${todayLog.stool_details}` : ""}
                       </div>
                       <div>
-                        <strong>Mood:</strong> {todayLog.mood_status}
+                        <strong>Mood:</strong> {todayLog.mood_status === "unrecorded" ? "Not recorded" : todayLog.mood_status}
                         {todayLog.mood_details ? ` — ${todayLog.mood_details}` : ""}
                       </div>
                     </div>

@@ -40,11 +40,11 @@ export function dailyUpdate(daily: CapturedDaily, date: string, previous: PetDai
   const activityNote = movement ? `Movement: ${movement.status}${movement.note ? " (" + movement.note + ")" : ""}` : "";
   const data: Omit<PetDailyLogOut, "id" | "pet_id" | "updated_at"> = {
     log_date: date,
-    appetite_status: daily.appetite ? (daily.appetite.status === "Changed" ? "changed" : "normal") : old?.appetite_status ?? "normal",
+    appetite_status: daily.appetite ? (daily.appetite.status === "Changed" ? "changed" : "normal") : old?.appetite_status ?? "unrecorded",
     appetite_details: daily.appetite ? daily.appetite.note ?? "" : old?.appetite_details ?? "",
-    mood_status: daily.mood ? (daily.mood.status === "Different" ? "different" : "good") : old?.mood_status ?? "good",
+    mood_status: daily.mood ? (daily.mood.status === "Different" ? "different" : "good") : old?.mood_status ?? "unrecorded",
     mood_details: daily.mood ? daily.mood.note ?? "" : old?.mood_details ?? "",
-    stool_status: daily.stool ? (daily.stool.status === "Changed" ? "changed" : "normal") : old?.stool_status ?? "normal",
+    stool_status: daily.stool ? (daily.stool.status === "Changed" ? "changed" : "normal") : old?.stool_status ?? "unrecorded",
     stool_details: daily.stool ? daily.stool.note ?? "" : old?.stool_details ?? "",
     activity_minutes: totals.minutes ?? old?.activity_minutes ?? null,
     activity_distance_km: totals.km ?? old?.activity_distance_km ?? null,

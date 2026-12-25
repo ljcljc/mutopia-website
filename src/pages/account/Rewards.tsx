@@ -12,7 +12,7 @@ const rewardGroups = [
     title: "Everyday care",
     icon: Sparkles,
     items: [
-      { title: "Save a daily care category", reward: "+1 point", detail: "Appetite, mood, or stool. Up to 3 different categories per account each day." },
+      { title: "Save a daily care category", reward: "+1 point", detail: "Food or water, mood, stool, activity and medication each count once. A note on its own can earn the first point. Up to 3 points a day across all your pets." },
       { title: "Keep a daily streak", reward: "+1 bonus", detail: "Starting on day 3, the first daily record earns one extra point. Daily care is capped at 4 points per account per day." },
     ],
   },
