@@ -28,6 +28,11 @@ it.each([
   ["/grooming/check-in/inspection", true],
   ["/grooming/check-in/complete/", true],
   ["/grooming/check-in/123/inspection", false],
+  ["/partner/setup?store_visit_token=sample", true],
+  ["/partner/setup/?store_visit_claim_token=mail", true],
+  ["/partner/workspace?tab=visits", true],
+  ["/partner/join", true],
+  ["/partner/other", false],
   ["/booking", false],
 ] as const)("scopes compact salon navigation for %s", (path, compact) => {
   render(

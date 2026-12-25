@@ -1,0 +1,189 @@
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { Store } from "lucide-react";
+import { LoginModal } from "@/components/auth/LoginModal";
+import { useAuthStore } from "@/components/auth/authStore";
+import AccountContentContainer from "@/components/layout/AccountContentContainer";
+import {
+  createOrUpdatePartnerProfile, getMyPartnerProfile, getStoreVisit,
+  type MeOut, type PartnerProfileOut, type StoreVisitOut,
+} from "@/lib/api";
+import { HttpError } from "@/lib/http";
+
+type Account = Pick<MeOut, "id" | "email">;
+type Details = Pick<PartnerProfileOut, "business_name" | "contact_email" | "address">;
+type Review = {
+  mode: "review";
+  visit: StoreVisitOut | null;
+  salon: PartnerProfileOut | null;
+};
+type Step = { mode: "checking" | "guest" } | Review
+  | { mode: "blocked" | "retry"; message: string };
+
+const primary = "min-h-11 rounded-lg bg-[#3F7652] px-4 py-3 text-sm font-bold text-white disabled:opacity-60";
+const input = "mt-1.5 block w-full rounded-lg border border-[#D8E8D9] bg-white px-3 py-2.5 font-normal";
+const invalid = "Open the original report link or the invitation email to connect a single grooming report.";
+const expired = "This link may be expired or already used. Check your salon workspace or ask the person who completed the report for help.";
+
+function NewSalonFields({ details }: { details: Details }) {
+  return <div className="space-y-4 text-sm font-semibold text-[#45634D]">
+    <label className="block">Business name *
+      <input className={input} name="business_name" required maxLength={160} defaultValue={details.business_name} />
+    </label>
+    <label className="block">Contact email *
+      <input className={input} name="contact_email" required type="email" maxLength={254} defaultValue={details.contact_email} />
+    </label>
+    <label className="block">Address or service area
+      <input className={input} name="address" maxLength={255} defaultValue={details.address} />
+    </label>
+  </div>;
+}
+
+// The parent remounts this flow for every new link or account. Authentication
+// only opens the review step. The signed-in salon must confirm the association.
+export default function SalonReportLink({ account, params }: { account: Account | null; params: URLSearchParams }) {
+  const navigate = useNavigate();
+  const qr = params.get("store_visit_token")?.trim() ?? "";
+  const invitation = params.get("store_visit_claim_token")?.trim() ?? "";
+  const valid = params.getAll("store_visit_token").length + params.getAll("store_visit_claim_token").length === 1
+    && !!(qr || invitation) && params.getAll("partner_type").every(type => type === "salon");
+  const [step, setStep] = useState<Step>({ mode: "checking" });
+  const [loginOpen, setLoginOpen] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+  const inFlight = useRef(false);
+  const active = useRef(false);
+  const userId = account?.id;
+
+  useEffect(() => {
+    active.current = true;
+    const controller = new AbortController();
+    const { signal } = controller;
+    const check = async (): Promise<Step> => {
+      if (!valid) return { mode: "blocked", message: invalid };
+      // Email invitations are single-use. Only the confirmed POST can redeem one.
+      const visit = qr ? await getStoreVisit(qr, signal) : null;
+      if (visit && visit.status !== "submitted") {
+        return { mode: "blocked", message: "Finish the grooming check before linking the report." };
+      }
+      if (visit?.partner_claimed) {
+        return { mode: "blocked", message: "This visit is already linked. Sign in to the linked salon workspace to see it." };
+      }
+      if (!userId || signal.aborted) return { mode: "guest" };
+      const salon = await getMyPartnerProfile(signal).catch((reason: unknown) => {
+        if (reason instanceof HttpError && reason.status === 404) return null;
+        throw reason;
+      });
+      if (salon && salon.partner_type !== "salon") {
+        return { mode: "blocked", message: "This account is set up for another service. Sign in with the account that manages the grooming salon." };
+      }
+      return { mode: "review", salon, visit };
+    };
+    void check().then(next => {
+      if (!signal.aborted) setStep(next);
+    }).catch(reason => {
+      if (signal.aborted) return;
+      setStep(reason instanceof HttpError && [404, 410].includes(reason.status)
+        ? { mode: "blocked", message: expired }
+        : { mode: "retry", message: "We couldn’t check the salon and report. Check your connection and try again." });
+    });
+    return () => {
+      active.current = false;
+      controller.abort();
+    };
+  }, [attempt, qr, userId, valid]);
+
+  const confirm = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const sameAccount = () => active.current && userId && userId === useAuthStore.getState().userInfo?.id;
+    if (step.mode !== "review" || inFlight.current || !sameAccount()) return;
+    const data = new FormData(event.currentTarget);
+    const field = (key: keyof Details) => (step.salon?.[key] ?? String(data.get(key) ?? "")).trim();
+    const businessName = field("business_name");
+    const contactEmail = field("contact_email");
+    if (!businessName) return setError("Enter your salon name.");
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contactEmail)) {
+      return setError("Enter a valid contact email, for example salon@example.com.");
+    }
+    const partnerCode = params.get("partner_invite_code")?.trim().toUpperCase();
+    const ownerCode = params.get("owner_invite_code")?.trim().toUpperCase();
+    inFlight.current = true;
+    setSaving(true);
+    setError("");
+    try {
+      const result = await createOrUpdatePartnerProfile({
+        partner_type: "salon",
+        business_name: businessName,
+        contact_email: contactEmail,
+        address: field("address"),
+        ...(partnerCode ? { partner_invite_code: partnerCode } : {}),
+        ...(ownerCode ? { owner_invite_code: ownerCode } : {}),
+        ...(qr ? { store_visit_token: qr } : { store_visit_claim_token: invitation }),
+      });
+      if (!sameAccount()) return;
+      const id = result.linked_visit_id;
+      if (!id || !Number.isSafeInteger(id) || id < 1 || (step.visit && step.visit.id !== id)) {
+        setStep({ mode: "blocked", message: "We couldn’t verify this report. Check your salon workspace before trying again." });
+        return;
+      }
+      navigate(`/partner/workspace?tab=visits&visit_id=${id}`, { replace: true });
+    } catch (reason) {
+      if (!sameAccount()) return;
+      if (reason instanceof HttpError && [404, 409, 410].includes(reason.status)) {
+        setStep({ mode: "blocked", message: reason.status === 409
+          ? "This report or account is already linked. Check the salon workspace before trying again." : expired });
+      } else {
+        setError(reason instanceof HttpError && reason.status === 400
+          ? reason.message : "We couldn’t confirm the link. Check your salon workspace before trying again.");
+      }
+    } finally {
+      inFlight.current = false;
+      setSaving(false);
+    }
+  };
+
+  return <div className="pet-care-theme min-h-full w-full">
+    <AccountContentContainer className="mx-auto w-full max-w-2xl px-5 py-8 sm:py-12">
+      <p className="mb-2 flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-[#4E8060]"><Store className="size-4" /> In-store grooming</p>
+      <h1 className="font-comfortaa text-2xl font-bold text-[#315B42]">Keep this report for your salon</h1>
+      <p className="mt-3 text-sm leading-6 text-[#58715D]">Save this visit with the pet’s profile for future appointments. Your salon can also reach local pet families and promote services and products.</p>
+      <section className="my-5 space-y-4 break-words rounded-2xl border border-[#D8E8D9] bg-white p-5 text-sm leading-6 text-[#45634D] shadow-sm">
+        {step.mode === "checking" && <p role="status">Checking salon details…</p>}
+        {step.mode === "guest" && <>
+          <p>Use the Mutopia account that manages your salon, or create one. You’ll review the salon before linking the report.</p>
+          <button type="button" className={primary} onClick={() => setLoginOpen(true)}>Register or sign in</button>
+          <LoginModal open={loginOpen} onOpenChange={setLoginOpen} onSuccess={() => setLoginOpen(false)}><span /></LoginModal>
+        </>}
+        {(step.mode === "blocked" || step.mode === "retry") && <p role="alert">{step.message}</p>}
+        {step.mode === "retry" && <button className={primary} type="button" onClick={() => {
+          setStep({ mode: "checking" });
+          setAttempt(value => value + 1);
+        }}>Try again</button>}
+        {step.mode === "review" && <form className="space-y-4" onSubmit={event => void confirm(event)} noValidate>
+          <p>Signed in as <strong>{account?.email}</strong></p>
+          {step.visit && <p>Grooming report for <strong>{step.visit.pet_name}</strong> at {step.visit.store_name}</p>}
+          {step.salon ? <div className="space-y-1 rounded-xl bg-[#F7FBF7] p-4">
+            <h2 className="text-lg font-bold text-[#315B42]">{step.salon.business_name}</h2>
+            <p>{step.salon.contact_email}</p>
+            {step.salon.address && <p>{step.salon.address}</p>}
+            <p>Your saved business details will stay the same.</p>
+          </div> : <>
+            <h2 className="font-bold">Confirm your new salon details</h2>
+            <NewSalonFields details={{
+              business_name: step.visit?.store_name ?? "",
+              contact_email: step.visit?.store_email || account?.email || "",
+              address: step.visit?.store_address ?? "",
+            }} />
+          </>}
+          {error && <p role="alert" className="text-[#9B4E35]">{error}</p>}
+          <button type="submit" className={primary} disabled={saving}>{saving ? "Linking…" : "Link report to salon"}</button>
+        </form>}
+        {((valid && step.mode === "blocked") || error) && <Link className="font-bold underline" to="/partner/workspace?tab=visits">Open salon workspace</Link>}
+      </section>
+      <Link className="text-sm font-semibold text-[#45634D]" to={valid && qr ? `/grooming/check-in/complete?token=${encodeURIComponent(qr)}` : "/partner/join"}>
+        {valid && qr ? "Back to grooming report" : "Back to partners"}
+      </Link>
+    </AccountContentContainer>
+  </div>;
+}
