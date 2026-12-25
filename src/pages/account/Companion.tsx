@@ -24,6 +24,7 @@ import {
   X,
 } from "lucide-react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { useAuthStore } from "@/components/auth/authStore";
 import { useAccountStore } from "@/components/account/accountStore";
 import { Icon } from "@/components/common/Icon";
 import {
@@ -243,6 +244,7 @@ export default function Companion({
   initialScenario?: CompanionScenario;
 }) {
   const [searchParams] = useSearchParams();
+  const account = useAuthStore(state => state.userInfo?.id);
   const { pets: accountPets, isLoadingPets, fetchPets } = useAccountStore();
   const pets = previewMode ? previewPets : accountPets;
   const { activePet, unavailable, choosePet } = usePetRoute(pets);
@@ -274,7 +276,7 @@ export default function Companion({
       <Link className="ml-2 underline" to="/account/reports">Choose a day in Care History</Link>
     </div>;
   }
-  return <PetSession key={`${activePet?.id}:${requestedScenario}:${linkedDay}`} linkedDay={linkedDay} returnEnd={searchParams.get("end_date")} activePet={activePet} pets={pets}
+  return <PetSession key={String(account) + ":" + `${activePet?.id}:${requestedScenario}:${linkedDay}`} linkedDay={linkedDay} returnEnd={searchParams.get("end_date")} activePet={activePet} pets={pets}
     choosePet={choosePet} requestedScenario={requestedScenario} previewMode={previewMode}
     isLoadingPets={!previewMode && isLoadingPets} hasCheckedPets={hasCheckedPets} />;
 }

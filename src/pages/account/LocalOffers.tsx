@@ -2,6 +2,7 @@ import { ChooseAvailablePet, usePetRoute } from "./usePetRoute";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowRight, ArrowUpRight, BadgePercent, Check, CheckCircle2, Clock3, Gift, MapPin, PawPrint, Search, ShieldCheck, Sparkles, Store, X } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
+import { useAuthStore } from "@/components/auth/authStore";
 import { useAccountStore } from "@/components/account/accountStore";
 import AccountContentContainer from "@/components/layout/AccountContentContainer";
 import { readPreviewPartnerOffers } from "@/lib/previewPartnerOffers";
@@ -148,6 +149,7 @@ function ListingDates({ listing }: { listing: PublicDiscoveryListingOut }) {
 
 export default function LocalOffers({ previewMode = false }: { previewMode?: boolean }) {
   const [searchParams, setSearchParams] = useSearchParams();
+  const account = useAuthStore(state => state.userInfo?.id);
   const { pets, fetchPets } = useAccountStore();
   const visiblePets = previewMode ? previewPets : pets;
   const requested = searchParams.get("view");
@@ -170,7 +172,7 @@ export default function LocalOffers({ previewMode = false }: { previewMode?: boo
   if (!household && unavailable && visiblePets.length) {
     return <ChooseAvailablePet pets={visiblePets} choosePet={choosePet} />;
   }
-  return <PetOffers key={activePet?.id ?? "none"}
+  return <PetOffers key={String(account) + ":" + (activePet?.id ?? "none")}
     activePet={household ? null : activePet} visiblePets={visiblePets} choosePet={choosePet}
     previewMode={previewMode} cycle={cycle} view={view} setView={selectView} category={category} />;
 }
@@ -278,11 +280,15 @@ function PetOffers({ activePet, visiblePets, choosePet, previewMode, cycle, view
         setPreferences(feed.preferences);
         setSkippedIds(feed.preferences.hidden_keys);
         setPicks(feed.picks);
-      } catch (err) {
+      } catch {
         if (!active) return;
         setServerOffers([]);
         setPublicListings([]);
-        setServerError(err instanceof Error ? err.message : "Unable to refresh offers. Try again.");
+        setPreferences(undefined);
+        setSkippedIds([]);
+        setPicks([]);
+        setSelectedOffer(null);
+        setServerError("Couldn’t refresh local offers.");
       } finally {
         pending = false;
         if (active) setLoadingServerData(false);
@@ -430,7 +436,10 @@ function PetOffers({ activePet, visiblePets, choosePet, previewMode, cycle, view
 
         {walletError && <p role="alert" className="mb-3 text-sm text-[#9B402F]">{walletError} <button className="underline" onClick={refreshWallet}>Retry</button></p>}
         {notice && <p role="status" className="mb-4 flex items-center gap-2 rounded-lg border border-[#D8E8D9] bg-[#F1F8F1] px-4 py-3 text-sm text-[#416B4A]"><Check className="size-4 shrink-0" />{notice}{lastHidden && <button disabled={feedbackBusy} className="underline" onClick={() => void feedback(lastHidden, "undo")}>Undo</button>}</p>}
-        {serverError && !previewMode && <p role="alert" className="mb-4 rounded-lg bg-[#FFF5F1] px-4 py-3 text-sm text-[#9B4E35]">{serverError}</p>}
+        {serverError && !previewMode && <p role="alert" className="mb-4 rounded-lg bg-[#FFF5F1] px-4 py-3 text-sm text-[#9B4E35]">{serverError}{" "}
+          <button type="button" disabled={loadingServerData} className="font-semibold underline"
+            onClick={() => setRefresh(n => n + 1)}>Reload offers</button>
+        </p>}
 
         {view !== "coupons" && !selectedCycle && <section className="mb-5 grid gap-3 rounded-2xl border border-[#D8E8D9] bg-white p-4 shadow-sm sm:grid-cols-[1fr_auto] sm:items-center sm:p-5">
           <div className="flex items-center gap-3"><span className="flex size-10 items-center justify-center rounded-full bg-[#EAF4EA] text-[#4F8060]"><PawPrint className="size-5" /></span><div><p className="text-xs font-semibold uppercase tracking-wide text-[#718174]">Personalized for</p><p className="mt-1 font-comfortaa text-sm font-bold text-[#315B42]">{activePet?.name ?? "Your household"}</p></div></div>

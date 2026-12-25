@@ -7,6 +7,16 @@ vi.mock("@/lib/api", () => ({ getOfferInterests: vi.fn(), setOfferInterests: vi.
 const reviewed = { topics: ["travel"], reviewed: true, preferred_categories: ["food"], saved_keys: [], hidden_keys: [] };
 afterEach(() => { cleanup(); vi.resetAllMocks(); });
 
+it("recovers interests independently without writing a blank draft", async () => {
+  vi.mocked(getOfferInterests).mockRejectedValueOnce(new Error()).mockResolvedValueOnce({ ...reviewed, reviewed: false });
+  render(<OfferInterestsPanel />);
+  fireEvent.click(await screen.findByText("Retry interests"));
+  const selected = await screen.findByText(/Food & treats/);
+  expect(selected.getAttribute("aria-pressed")).toBe("true");
+  expect(screen.queryByText(/Retry interests/)).toBeNull();
+  expect(setOfferInterests).not.toHaveBeenCalled();
+});
+
 it("cancels without writing and shows refreshed interests on reopening", () => {
   const saved = vi.fn();
   const { rerender } = render(<OfferInterestsPanel initial={reviewed} onSaved={saved} />);
