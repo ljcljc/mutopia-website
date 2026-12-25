@@ -3406,6 +3406,7 @@ export async function submitFeedback(data: FeedbackIn): Promise<FeedbackOut> {
 
 export interface StoreVisitOut {
   id: number;
+  draft_version?: string;
   visit_token?: string;
   status: string;
   pet_id: number;
@@ -3473,6 +3474,9 @@ export interface PointsBalanceOut {
 }
 
 export interface StoreVisitUpdateIn {
+  expected_draft_version?: string;
+  handover_note?: string;
+  overall_professional_impression?: StoreVisitOut["overall_professional_impression"];
   store_name?: string | null;
   store_address?: string | null;
   store_email?: string | null;
@@ -3494,6 +3498,7 @@ export interface StoreVisitPhotoOut {
 }
 
 export interface StoreVisitSubmitIn {
+  expected_draft_version?: string;
   observations: Record<string, string>;
   overall_note: string;
   handover_note: string;
@@ -3528,7 +3533,7 @@ export async function getStoreVisit(
 ): Promise<StoreVisitOut> {
   const response = await http.get<StoreVisitOut>(
     `/api/store-visits/${visitToken}`,
-    { skipAuth: true }
+    { skipAuth: true, cache: "no-store" }
   );
   return response.data;
 }

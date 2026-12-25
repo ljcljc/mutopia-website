@@ -109,7 +109,7 @@ function Screen() {
     <>
       <button onClick={() => navigate("?token=second")}>Scan next QR</button>
       <output>{location.pathname}</output>
-      <StoreVisitInspection />
+      {location.pathname === "/grooming/check-in/inspection" && <StoreVisitInspection />}
     </>
   );
 }
@@ -287,5 +287,226 @@ describe("in-store inspection recovery", () => {
     expect(
       screen.getByText("/grooming/check-in/inspection")
     ).toBeInTheDocument();
+  });
+});
+
+const versioned = {
+  ...draft,
+  draft_version: "visit-v1",
+  handover_note: "Original handover",
+  observations: { observation_tags: [] as string[] },
+};
+function typeHandover(value: string) {
+  fireEvent.change(screen.getByLabelText(/Handover note for the owner/), {
+    target: { value },
+  });
+}
+function changeSummary(value: string) {
+  fireEvent.change(screen.getByLabelText("Note for the grooming report"), {
+    target: { value },
+  });
+}
+
+describe("salon final draft", () => {
+  it("saves grade, notes and tags as a single edit and resumes on reload without submitting", async () => {
+    api.getStoreVisit.mockResolvedValueOnce(versioned);
+    api.updateStoreVisit.mockImplementation(async (_token, changes) => ({
+      ...versioned,
+      ...changes,
+      draft_version: "visit-v2",
+    }));
+    open();
+    await screen.findByDisplayValue("Original handover");
+    await click(/Grade B/);
+    await click("Paw licking");
+    changeSummary("Coat brushed");
+    typeHandover("Remember the brush");
+    await screen.findByText(/Draft saved/, {}, { timeout: 2500 });
+    expect(api.updateStoreVisit).toHaveBeenCalledTimes(1);
+    expect(api.updateStoreVisit).toHaveBeenCalledWith("first", {
+      expected_draft_version: "visit-v1",
+      overall_professional_impression: "grade_b",
+      overall_note: "Coat brushed",
+      handover_note: "Remember the brush",
+      observations: { observation_tags: ["paw_licking"] },
+    });
+    expect(api.submitStoreVisit).not.toHaveBeenCalled();
+    cleanup();
+    api.getStoreVisit.mockResolvedValueOnce(
+      await api.updateStoreVisit.mock.results[0].value
+    );
+    open();
+    expect(
+      await screen.findByDisplayValue("Remember the brush")
+    ).toBeInTheDocument();
+    expect(screen.getByDisplayValue("Coat brushed")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Grade B/ })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
+    expect(screen.getByRole("button", { name: "Paw licking" })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
+    expect(api.updateStoreVisit).toHaveBeenCalledTimes(1);
+  });
+  it("saves immediately on submit, serializes later changes and submits exactly the last acknowledged version", async () => {
+    api.getStoreVisit.mockResolvedValueOnce(versioned);
+    const first = deferred<typeof versioned>();
+    const last = deferred<typeof versioned>();
+    api.updateStoreVisit
+      .mockReturnValueOnce(first.promise)
+      .mockReturnValueOnce(last.promise);
+    open();
+    await screen.findByDisplayValue("Original handover");
+    typeHandover("First change");
+    await click("Save draft");
+    expect(api.updateStoreVisit).toHaveBeenCalledTimes(1);
+    typeHandover("Newer change");
+    await click(/Submit & Generate/);
+    expect(api.submitStoreVisit).not.toHaveBeenCalled();
+    expect(api.updateStoreVisit).toHaveBeenCalledTimes(1);
+    await act(async () =>
+      first.resolve({
+        ...versioned,
+        handover_note: "First change",
+        draft_version: "v2",
+      })
+    );
+    expect(api.updateStoreVisit).toHaveBeenLastCalledWith(
+      "first",
+      expect.objectContaining({
+        handover_note: "Newer change",
+        expected_draft_version: "v2",
+      })
+    );
+    expect(api.submitStoreVisit).not.toHaveBeenCalled();
+    await act(async () =>
+      last.resolve({
+        ...versioned,
+        handover_note: "Newer change",
+        draft_version: "v3",
+      })
+    );
+    expect(api.submitStoreVisit).toHaveBeenCalledTimes(1);
+    expect(api.submitStoreVisit).toHaveBeenCalledWith(
+      "first",
+      expect.objectContaining({
+        handover_note: "Newer change",
+        expected_draft_version: "v3",
+      })
+    );
+  });
+  it("keeps local edits and lets the salon retry after a lost connection", async () => {
+    api.getStoreVisit.mockResolvedValueOnce(versioned);
+    api.updateStoreVisit
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce({
+        ...versioned,
+        handover_note: "",
+        draft_version: "v2",
+      });
+    open();
+    await screen.findByDisplayValue("Original handover");
+    typeHandover("");
+    await click(/Submit & Generate/);
+    expect(api.submitStoreVisit).not.toHaveBeenCalled();
+    expect(await screen.findByText(/Couldn’t save/)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Handover note/)).toHaveValue("");
+    await click("Try saving again");
+    await screen.findByText(/Draft saved/);
+    expect(api.updateStoreVisit).toHaveBeenCalledTimes(2);
+    expect(api.updateStoreVisit).toHaveBeenLastCalledWith(
+      "first",
+      expect.objectContaining({
+        handover_note: "",
+        expected_draft_version: "visit-v1",
+      })
+    );
+  });
+  it("does not claim success if the server ignores the edited fields", async () => {
+    api.getStoreVisit.mockResolvedValueOnce(versioned);
+    api.updateStoreVisit.mockResolvedValueOnce({
+      ...versioned,
+      draft_version: "v2",
+    });
+    open();
+    await screen.findByDisplayValue("Original handover");
+    typeHandover("This changed");
+    await click("Save draft");
+    await screen.findByText(/Couldn’t save/);
+    expect(screen.queryByText(/Draft saved/)).toBeNull();
+    expect(screen.getByDisplayValue("This changed")).toBeInTheDocument();
+  });
+  it("blocks a conflicting draft without losing local text", async () => {
+    api.getStoreVisit.mockResolvedValueOnce(versioned);
+    api.updateStoreVisit.mockRejectedValueOnce({ status: 409 });
+    open();
+    await screen.findByDisplayValue("Original handover");
+    typeHandover("Retain this");
+    await click("Save draft");
+    expect(
+      await screen.findByRole("button", { name: "Reload saved draft" })
+    ).toBeInTheDocument();
+    expect(screen.getByDisplayValue("Retain this")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /Submit & Generate/ })
+    ).toBeDisabled();
+    expect(api.submitStoreVisit).not.toHaveBeenCalled();
+  });
+  it("blocks a version conflict at submit even when no new text is pending", async () => {
+    api.getStoreVisit.mockResolvedValueOnce(versioned);
+    api.submitStoreVisit.mockRejectedValueOnce({ status: 409 });
+    open();
+    await click(/Submit & Generate/);
+    expect(
+      await screen.findByRole("button", { name: "Reload saved draft" })
+    ).toBeInTheDocument();
+    expect(api.submitStoreVisit).toHaveBeenCalledWith(
+      "first",
+      expect.objectContaining({ expected_draft_version: "visit-v1" })
+    );
+  });
+  it("never submits or retries an expired link", async () => {
+    api.getStoreVisit.mockResolvedValueOnce(versioned);
+    api.updateStoreVisit.mockRejectedValueOnce({ status: 404 });
+    open();
+    await screen.findByDisplayValue("Original handover");
+    typeHandover("Unavailable");
+    await click("Save draft");
+    await screen.findByText(/no longer editable/);
+    expect(
+      screen.getByRole("button", { name: /Submit & Generate/ })
+    ).toBeDisabled();
+    expect(screen.queryByText("Try saving again")).toBeNull();
+    expect(api.submitStoreVisit).not.toHaveBeenCalled();
+  });
+  it("flushes on backgrounding and discards late responses on another scan", async () => {
+    api.getStoreVisit
+      .mockResolvedValueOnce(versioned)
+      .mockResolvedValueOnce({
+        ...versioned,
+        id: 19,
+        handover_note: "Other pet",
+      });
+    const first = deferred<typeof versioned>();
+    api.updateStoreVisit.mockReturnValueOnce(first.promise);
+    open();
+    await screen.findByDisplayValue("Original handover");
+    typeHandover("Earlier pet");
+    act(() => window.dispatchEvent(new Event("pagehide")));
+    expect(api.updateStoreVisit).toHaveBeenCalledTimes(1);
+    await click("Scan next QR");
+    await screen.findByDisplayValue("Other pet");
+    await act(async () =>
+      first.resolve({
+        ...versioned,
+        handover_note: "Earlier pet",
+        draft_version: "v2",
+      })
+    );
+    expect(screen.queryByDisplayValue("Earlier pet")).toBeNull();
+    expect(screen.getByDisplayValue("Other pet")).toBeInTheDocument();
+    expect(api.updateStoreVisit).toHaveBeenCalledTimes(1);
   });
 });
