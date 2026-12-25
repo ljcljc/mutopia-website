@@ -4386,7 +4386,7 @@ export async function deletePetSpend(spendId: number): Promise<{ ok: boolean }> 
 }
 
 export async function getPetSupplyItems(): Promise<PetSupplyItemOut[]> {
-  const response = await http.get<{ items: PetSupplyItemOut[] }>("/api/companion/supplies");
+  const response = await http.get<{ items: PetSupplyItemOut[] }>("/api/companion/supplies", { cache: "no-store" });
   return response.data.items;
 }
 
@@ -4395,13 +4395,13 @@ export async function createPetSupplyItem(data: PetSupplyItemIn): Promise<PetSup
   return response.data;
 }
 
-export async function updatePetSupplyItem(itemId: number, data: Partial<PetSupplyItemIn>): Promise<PetSupplyItemOut> {
-  const response = await http.patch<PetSupplyItemOut>(`/api/companion/supplies/${itemId}`, data);
+export async function updatePetSupplyItem(itemId: number, data: Partial<PetSupplyItemIn>, revision: string): Promise<PetSupplyItemOut> {
+  const response = await http.patch<PetSupplyItemOut>(`/api/companion/supplies/${itemId}` + "?revision=" + encodeURIComponent(revision), data, { retry: 0 });
   return response.data;
 }
 
-export async function archivePetSupplyItem(itemId: number): Promise<{ ok: boolean }> {
-  const response = await http.delete<{ ok: boolean }>(`/api/companion/supplies/${itemId}`);
+export async function archivePetSupplyItem(itemId: number, revision: string): Promise<{ ok: boolean }> {
+  const response = await http.delete<{ ok: boolean }>(`/api/companion/supplies/${itemId}` + "?revision=" + encodeURIComponent(revision), { retry: 0 });
   return response.data;
 }
 
