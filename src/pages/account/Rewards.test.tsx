@@ -4,10 +4,11 @@ import { afterEach, expect, it, vi } from "vitest";
 import Rewards from "./Rewards";
 
 const currentUser = vi.hoisted(() => vi.fn());
+const invitations = vi.hoisted(() => vi.fn().mockResolvedValue({ items: [] }));
 vi.mock("@/lib/api", () => ({
   getCurrentUser: currentUser,
   getMyPoints: async () => ({ balance: 10, items: [] }),
-  getMyReferralProgress: async () => ({ items: [] }),
+  getMyReferralProgress: invitations,
 }));
 vi.mock("@/components/common/RewardReviews", () => ({ default: () => null }));
 
@@ -33,9 +34,12 @@ it.each([
   const { container, writeText } = openPage();
   expect(currentUser).not.toHaveBeenCalled();
   const trigger = screen.getByRole("button", { name });
+  expect(screen.getByText(name === "Invite a pet parent" ? /Up to 5 pet parent referrals/ : /Up to 3 pet service referrals/)).toBeTruthy();
   trigger.focus();
   fireEvent.click(trigger);
   const dialog = await screen.findByRole("dialog");
+  const rule = name === "Invite a pet parent" ? /Up to 5 pet parent referrals/ : /Up to 3 pet service referrals/;
+  expect(within(dialog).getByText(rule)).toBeTruthy();
   expect(container.contains(dialog)).toBe(false);
   expect(screen.queryByRole("button", { name: "Account" })).toBeNull();
   const button = await within(dialog).findByRole("button", { name: "Copy invite link" });
@@ -50,6 +54,21 @@ it.each([
   expect(within(dialog).queryByText(link)).toBeNull();
   fireEvent.keyDown(dialog, { key: "Escape" });
   await waitFor(() => expect(document.activeElement).toBe(trigger));
+});
+
+it("counts only credited owner referrals and keeps uncredited milestones separate from pending", async () => {
+  const row = { created_at: "2026-12-05T10:00:00Z", kind: "pet_service" };
+  invitations.mockResolvedValueOnce({ items: [
+    { ...row, id: "1", status: "not_credited", title: "Fourth salon", reward: "No Paw Points added" },
+    { ...row, id: "2", status: "pending", title: "Pending salon", reward: "+50 Paw Points after first service milestone" },
+    { ...row, id: "3", status: "rewarded", title: "First salon", reward: "+50 Paw Points" },
+    { ...row, id: "4", kind: "partner_service", status: "rewarded", title: "Other wallet", reward: "+100 Boost Credits" },
+  ] });
+  openPage();
+  expect(await screen.findByText("1 rewarded")).toBeTruthy();
+  expect(screen.getByText("No reward")).toBeTruthy();
+  expect(screen.getByText("In progress")).toBeTruthy();
+  expect(screen.queryByText("Other wallet")).toBeNull();
 });
 
 it("retries failed or empty invitation data without exposing a broken link", async () => {
