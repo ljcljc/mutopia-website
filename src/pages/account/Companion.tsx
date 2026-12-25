@@ -3,6 +3,7 @@ import PetCareSharingSection from "./PetCareSharingSection";
 import { VetReminderEditor, careKind } from "./VetReminderEditor";
 import { CareReminderLink } from "./CareReminders";
 import { recordCareLabel } from "./preventiveCalendar";
+import { useCompanionPicks } from "./useCompanionPicks";
 import { OfferInterestsPanel } from "./OfferInterests";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -31,7 +32,6 @@ import {
   createPetSpend,
   extractPetSpendReceipt,
   getCompanionChatCapability,
-  getDiscoveryFeed,
   getReminders,
   saveReminders,
   type VetDate,
@@ -309,8 +309,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
   const [suggestionHidden, setSuggestionHidden] = useState(false);
   const [lowSupplyItems, setLowSupplyItems] = useState<PetSupplyItemOut[]>([]);
   const [interestRevision, setInterestRevision] = useState(0);
-  const [matchedOffers, setMatchedOffers] = useState<LocalOfferOut[]>([]);
-  const [loadingOffers, setLoadingOffers] = useState(false);
+  const picks = useCompanionPicks(previewMode ? null : activePetId, interestRevision);
 
   // Care focus preferences (folded in Record drawer)
   const [careGoalKeys, setCareGoalKeys] = useState<PetCareGoalKey[]>([]);
@@ -478,33 +477,6 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
       active = false;
     };
   }, [activePetId, previewMode]);
-
-  useEffect(() => {
-    if (!activePetId || previewMode) {
-      setMatchedOffers([]);
-      setLoadingOffers(false);
-      return;
-    }
-    let active = true;
-    setLoadingOffers(true);
-    getDiscoveryFeed(activePetId)
-      .then((result) => {
-        if (!active) return;
-        setMatchedOffers(
-          result.offers.filter(offer => result.picks.includes("server-" + offer.id))
-            .slice(0, 2),
-        );
-      })
-      .catch(() => {
-        if (active) setMatchedOffers([]);
-      })
-      .finally(() => {
-        if (active) setLoadingOffers(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [activePetId, previewMode, interestRevision]);
 
   useEffect(() => {
     const el = stageScrollRef.current;
@@ -2996,21 +2968,46 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                         <ChevronDown className="w-4 h-4 text-[#8B6357] group-open:rotate-180 transition-transform" />
                       </summary>
                       <div className="px-3.5 pb-3 pt-2 border-t border-[#F3EAE4] space-y-2 text-xs">
-                        {matchedOffers.length > 0 ? (
-                          <div className="space-y-2">
-                            {matchedOffers.map((offer) => (
-                              <CompanionOfferCard key={offer.id} offer={offer} petId={activePet.id} />
-                            ))}
-                          </div>
-                        ) : (
+                        {picks.notice && <div role="status" className="text-[#315B42]">
+                          {picks.notice === "save" ? <>Link saved to <Link className="underline" to="/account/offers?view=coupons">My Coupons</Link>.</>
+                            : picks.notice === "hide" ? "Hidden from your recommendations."
+                            : "Couldn’t update your picks. Please try again."}
+                        </div>}
+                        {picks.failed ? (
+                          <p role="alert">Couldn’t load local picks. <button type="button" onClick={picks.refresh} className="font-semibold underline">Try again</button></p>
+                        ) : picks.cards.length ? picks.cards.map(card => {
+                          if ("offer" in card) return <CompanionOfferCard key={card.key} offer={card.offer} petId={activePet.id} />;
+                          const { listing } = card;
+                          const event = listing.kind === "activity";
+                          const date = event ? listing.starts_at : listing.visible_until ?? listing.ends_at;
+                          return <article key={card.key} className="rounded-xl border border-[#D8E8D9] bg-[#F7FBF7] p-3 text-[#315B42] [overflow-wrap:anywhere]">
+                            <p className="text-[11px] font-semibold">{event ? "Local activity" : "Shopping deal"} · {listing.source_name}</p>
+                            <h3 className="my-1 font-bold">{listing.title}</h3>
+                            {listing.value_label && <p>{listing.value_label}</p>}
+                            {date && <p className="mt-1 text-[11px]">{event ? "Starts" : "Check price by"}{" "}
+                              <time dateTime={date}>{new Date(date).toLocaleString("en-CA", {
+                                month: "short", day: "numeric", hour: "numeric", minute: "2-digit",
+                                timeZone: "America/Vancouver", timeZoneName: "short",
+                              })}</time>
+                            </p>}
+                            <a href={listing.action_url} target="_blank" rel="noopener noreferrer"
+                              className="inline-block py-2 font-bold underline underline-offset-2">
+                              {event ? "View event" : "View deal"} at {listing.source_name}
+                            </a>
+                            <div className="flex flex-wrap gap-x-3 font-semibold">
+                              <button type="button" disabled={picks.busy} className="rounded-lg bg-[#EAF4EA] p-2" onClick={() => void picks.respond(card.key, "save")}>Save to My Coupons</button>
+                              <button type="button" disabled={picks.busy} className="py-2" onClick={() => void picks.respond(card.key, "hide")}>Not interested</button>
+                            </div>
+                          </article>;
+                        }) : (
                           <p className="text-[#7B665D]">
-                            {loadingOffers
+                            {picks.loading
                               ? "Looking for local matches…"
-                              : "No offers matching this pet’s profile and area right now."}
+                              : "No new picks for this pet right now."}
                           </p>
                         )}
                         <Link
-                          to={`/account/offers?pet_id=${activePet.id}`}
+                          to={`/account/offers?view=discover&pet_id=${activePet.id}`}
                           className="flex items-center justify-between pt-1 font-semibold text-[#587538] hover:underline"
                         >
                           <span>See all local offers</span>

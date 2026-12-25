@@ -23,6 +23,7 @@ const mocks = vi.hoisted(() => ({
   reminders: vi.fn().mockResolvedValue(undefined), saveReminders: vi.fn(),
   visit: vi.fn(), spend: vi.fn(), extract: vi.fn(), uploadReceipt: vi.fn(),
   capability: vi.fn().mockResolvedValue({ enabled: false }), chat: vi.fn(),
+  feedback: vi.fn(), reach: vi.fn(),
   feed: vi.fn().mockResolvedValue({ picks: [], offers: [], listings: [], preferences: { saved_keys: [], hidden_keys: [] } }),
 }));
 vi.mock("@/components/account/accountStore", () => ({ useAccountStore: () => mocks.account }));
@@ -44,6 +45,7 @@ vi.mock("qrcode", () => ({ toDataURL: async () => "data:image/png;base64,AA==" }
 vi.mock("@/lib/api", () => ({
   extractPetSpendReceipt: mocks.extract, uploadPetSpendReceipt: mocks.uploadReceipt,
   createMedicalVisit: mocks.createVisit, uploadMedicalVisitDocument:mocks.visitFile, createPetSpend: mocks.spend, getPetDailyHistory: mocks.history, getPetCareSummary: mocks.summary, getMedicalVisits: mocks.medical,
+  setOfferFeedback: mocks.feedback, recordLocalOfferReach: mocks.reach,
   getDiscoveryFeed: mocks.feed, createStoreVisit: mocks.visit, getPetBreeds: async () => [],
   getCompanionChatCapability: mocks.capability, sendCompanionChat: mocks.chat, getPetDailyLog: mocks.daily,
   getPetCareSharing: mocks.sharing, updatePetCareSharing: mocks.grant,
@@ -744,6 +746,75 @@ describe("Pet identity across notifications and handoffs", () => {
     expect(next.value).toBe("");
     expect(screen.getByTestId("route").textContent).toBe("?pet_id=1&scenario=chat");
     expect(mocks.feed).toHaveBeenLastCalledWith(1);
+  });
+
+  const publicPick = {
+    id: 2, kind: "deal", title: "Collar sale", value_label: "CA$12", source_name: "Example",
+    action_url: "https://shop.example.invalid/item", ends_at: new Date(Date.now() + 86400000).toISOString(),
+  };
+  const mixedFeed = {
+    offers: [{ id: 2, title: "Grooming coupon", partner_name: "Salon" }],
+    listings: [
+      publicPick,
+      { ...publicPick, id: 4, kind: "activity", title: "Park walk", starts_at: publicPick.ends_at },
+      { ...publicPick, id: 5, title: "Old deal", visible_until: new Date(0).toISOString() },
+      { ...publicPick, id: 6, title: "Bad link", action_url: "javascript:void(0)" },
+      { ...publicPick, id: 7, title: "Removed" },
+    ],
+    picks: ["public-5", "public-6", "public-7", "public-4", "server-2", "public-4", "public-2"],
+    preferences: { hidden_keys: ["public-7"], saved_keys: [] },
+  };
+  async function showPicks() {
+    openPage(<Companion />, "?pet_id=2");
+    fireEvent.click(await screen.findByRole("button", { name: "Open pet record and history" }));
+    fireEvent.click(await screen.findByText("Local Offers for Clover"));
+  }
+
+  it("keeps cross-source order and hides expired, unsafe and unwanted picks in Companion", async () => {
+    mocks.feed.mockResolvedValueOnce(mixedFeed);
+    await showPicks();
+    const list = (await screen.findByText("Park walk")).closest("details")!;
+    expect([...list.querySelectorAll("h3")].map(el => el.textContent)).toEqual(["Park walk", "Grooming coupon", "Collar sale"]);
+    const link = screen.getByRole("link", { name: "View deal at Example" });
+    expect(link.getAttribute("href")).toBe(publicPick.action_url);
+    expect(link.getAttribute("rel")).toContain("noreferrer");
+    expect(screen.getByText("See all local offers").closest("a")?.getAttribute("href")).toBe("/account/offers?view=discover&pet_id=2");
+  });
+
+  it.each(["save", "hide"])("uses public feedback for %s without claiming a coupon", async action => {
+    const prefs = action === "hide" ? { hidden_keys: ["public-2"], saved_keys: [] } : { hidden_keys: [], saved_keys: ["public-2"] };
+    const feed = { ...mixedFeed, picks: ["public-2"], offers: [] };
+    mocks.feed.mockResolvedValueOnce(feed).mockResolvedValueOnce({ ...feed, preferences: prefs });
+    mocks.feedback.mockResolvedValueOnce(prefs);
+    await showPicks();
+    fireEvent.click(await screen.findByText(action === "save" ? "Save to My Coupons" : "Not interested"));
+    expect(await screen.findByText(action === "save" ? /Link saved to/ : /Hidden from your recommendations/)).toBeTruthy();
+    expect(mocks.feedback).toHaveBeenCalledWith("public-2", action);
+    expect(screen.queryByText("Collar sale")).toBeNull();
+    expect(mocks.reach).not.toHaveBeenCalled();
+    await waitFor(() => expect(mocks.feed).toHaveBeenCalledTimes(2));
+  });
+
+  it("distinguishes a failed request from an empty feed and retries for the selected pet", async () => {
+    mocks.feed.mockRejectedValueOnce(new Error()).mockResolvedValueOnce(mixedFeed);
+    await showPicks();
+    fireEvent.click(await screen.findByText("Try again"));
+    expect(await screen.findByText("Collar sale")).toBeTruthy();
+    expect(mocks.feed).toHaveBeenLastCalledWith(2);
+  });
+
+  it("ignores a slow reply for the previous pet", async () => {
+    let release!: (value: typeof mixedFeed) => void;
+    mocks.feed.mockReturnValueOnce(new Promise(resolve => { release = resolve; }));
+    openPage(<Companion />, "?pet_id=2");
+    fireEvent.click(await screen.findByRole("button", { name: /^Clover/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Mochi/ }));
+    await waitFor(() => expect(mocks.feed).toHaveBeenLastCalledWith(1));
+    await act(async () => release(mixedFeed));
+    fireEvent.click(screen.getByRole("button", { name: "Open pet record and history" }));
+    fireEvent.click(await screen.findByText("Local Offers for Mochi"));
+    expect(await screen.findByText("No new picks for this pet right now.")).toBeTruthy();
+    expect(screen.queryByText("Collar sale")).toBeNull();
   });
 
   it("opens Shopping Deals directly, displays CAD savings and keeps the filter when changing pets", async () => {
