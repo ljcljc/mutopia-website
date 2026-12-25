@@ -51,6 +51,20 @@ describe("Grooming follow-up", () => {
     expect(api.full).not.toHaveBeenCalled();
   });
 
+  it("distinguishes future inbox reminders from dates that may already have passed", async () => {
+    api.load.mockResolvedValueOnce({
+      ...saved, upcoming: [
+        ...saved.upcoming,
+        { kind: "wellness", label: "Routine checkup", due: "2026-12-30", remind_on: "2026-12-16",
+          note: "Check the saved date." },
+      ],
+    });
+    render(<MemoryRouter><CareReminders pet={pet} /></MemoryRouter>);
+    await screen.findByText("Routine checkup");
+    expect(screen.getByText("Inbox reminder · " + careDateLabel("2027-01-28"))).toBeTruthy();
+    expect(screen.queryByText("Inbox reminder · " + careDateLabel("2026-12-16"))).toBeNull();
+  });
+
   it("uses a newer manual date without suggesting the older provider", async () => {
     api.load.mockResolvedValueOnce({ ...initial, today: "2026-12-26",
       plan: { ...initial.plan, last_grooming: "2026-12-25" } });

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { ArrowLeft, CalendarCheck, ExternalLink } from "lucide-react";
 import { Link } from "react-router-dom";
 import type { PetOut, PetReminders, VetCycle, VetDate } from "@/lib/api";
-import { nextCalendarDate } from "./preventiveCalendar";
+import { nextCalendarDate, recordCareLabel } from "./preventiveCalendar";
 
 export const careKind = {
   wellness: "Routine checkup",
@@ -113,7 +113,7 @@ export function VetReminderEditor({
     else if (step === "last" && !wellness) move("product");
     else onCancel();
   }
-  function useDate(cycle?: VetCycle) {
+  function reviewDate(cycle?: VetCycle) {
     const due = cycle && row.last ? nextCalendarDate(row.last, cycle) : row.due;
     if (row.review_only && due && due < today) {
       setError("Choose today or a future date to contact your vet.");
@@ -150,7 +150,7 @@ export function VetReminderEditor({
       }
       if (row.cycle && !cycles.includes(row.cycle)) resetDate({});
       move("timing");
-    } else if (step === "timing") useDate(row.cycle);
+    } else if (step === "timing") reviewDate(row.cycle);
     else onSave(row);
   }
 
@@ -390,7 +390,7 @@ export function VetReminderEditor({
                       }
                       key={c}
                       type="button"
-                      onClick={() => useDate(c)}
+                      onClick={() => reviewDate(c)}
                     >
                       <span>{intervals[c]}</span>
                       <span>{pretty(nextCalendarDate(row.last!, c))} →</span>
@@ -462,6 +462,12 @@ export function VetReminderEditor({
                       " days ahead."}
                 </p>
               </div>
+              {!advance && initial.last && row.last !== initial.last && (
+                <p className="rounded-xl bg-white p-3 text-sm" role="status">
+                  This correction will replace the date {pretty(initial.last)}.
+                  To keep both dates, cancel and choose “{recordCareLabel[row.kind]}”.
+                </p>
+              )}
               {row.due < today && (
                 <p className="font-semibold">
                   This date has passed. Check with your clinic before making

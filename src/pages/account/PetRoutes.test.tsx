@@ -20,6 +20,7 @@ const mocks = vi.hoisted(() => ({
   medical: vi.fn().mockResolvedValue({ items: [] }), createVisit:vi.fn(),visitFile:vi.fn(),
   sharing: vi.fn().mockImplementation(async (pet_id) => ({ pet_id, partners: [] })),
   grant: vi.fn(),
+  reminders: vi.fn().mockResolvedValue(undefined), saveReminders: vi.fn(),
   visit: vi.fn(), spend: vi.fn(), extract: vi.fn(), uploadReceipt: vi.fn(),
   capability: vi.fn().mockResolvedValue({ enabled: false }), chat: vi.fn(),
   feed: vi.fn().mockResolvedValue({ picks: [], offers: [], listings: [], preferences: { saved_keys: [], hidden_keys: [] } }),
@@ -47,7 +48,7 @@ vi.mock("@/lib/api", () => ({
   getCompanionChatCapability: mocks.capability, sendCompanionChat: mocks.chat, getPetDailyLog: mocks.daily,
   getPetCareSharing: mocks.sharing, updatePetCareSharing: mocks.grant,
   getMessages: mocks.messages, savePetDailyLog: mocks.save,
-  getPetCareGoals: async () => ({ goal_keys: [], notes: "" }), getReminders: async () => undefined,
+  getPetCareGoals: async () => ({ goal_keys: [], notes: "" }), getReminders: mocks.reminders, saveReminders: mocks.saveReminders,
   getPetSupplyItems: async () => [], getMyOfferClaims: async () => ({ items: [], balance: 0 }),
 }));
 
@@ -304,6 +305,108 @@ describe("Pet identity across notifications and handoffs", () => {
       expect(screen.queryByText("Old scan failed")).toBeNull();
       expect(screen.queryByLabelText("Purchase date")).toBeNull();
       expect(mocks.spend).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("Recording preventive care from chat", () => {
+    const checkup = { kind: "wellness", name: "", last: "2025-06-10", due: "2026-06-10" };
+    const vaccines = [
+      { kind: "vaccine", name: "A", last: "2024-01-01", due: "2026-06-02" },
+      { kind: "vaccine", name: "B", last: "2024-04-05", due: "2026-04-05" },
+    ];
+    const plan = { revision: "saved", bath_days: 28, last_bath: "2026-01-03",
+      vet_dates: [vaccines[0], checkup, vaccines[1]] };
+    const schedule = {
+      pet_id: 2, today: "2026-12-24", guide: { products: [], wellness_options: true }, plan,
+      upcoming: plan.vet_dates.map((entry, vet_index) => ({
+        kind: entry.kind, label: entry.name || "Checkup", due: entry.due,
+        note: "Fixture reminder", remind_on: "2026-03-01", vet_index,
+      })).reverse(),
+    };
+    const click = (name: string | RegExp) => fireEvent.click(screen.getByRole("button", { name }));
+    const fill = (label: RegExp, value: string) =>
+      fireEvent.change(screen.getByLabelText(label), { target: { value } });
+    const ask = (question: string) => {
+      fill(/Message Pet Companion about Clover/, question);
+      click("Send message");
+    };
+    beforeEach(async () => {
+      mocks.reminders.mockResolvedValueOnce(schedule);
+      mocks.saveReminders.mockImplementation(async (pet_id, next) => ({
+        ...schedule, pet_id, plan: { ...next, revision: "next" },
+      }));
+      await act(async () => openPage(<Companion />, "?pet_id=2&scenario=chat"));
+    });
+
+    it("records a repeat checkup with its original plan index, only after explicit confirmation", async () => {
+      ask("When is the next checkup?");
+      click("Record new checkup");
+      fill(/new checkup/, checkup.last);
+      click("Continue");
+      expect(screen.getByText(/after your previous record/)).toBeTruthy();
+      fill(/new checkup/, "2026-08-31");
+      click("Continue");
+      click(/Senior · 6 months/);
+      expect(mocks.saveReminders).not.toHaveBeenCalled();
+      click("Confirm & save reminder");
+      await screen.findByText(/Saved for Clover/);
+      expect(mocks.saveReminders).toHaveBeenCalledWith(2, {
+        ...plan, advance_index: 1,
+        vet_dates: [vaccines[0], { ...checkup, last: "2026-08-31", due: "2027-02-28",
+          cycle: "senior", review_only: false }, vaccines[1]],
+      });
+      click("See care reminders");
+      expect(screen.getByTestId("route").textContent).toBe("?reminders=1&pet_id=2");
+      expect(mocks.chat).not.toHaveBeenCalled();
+    });
+
+    it("asks which vaccination to update and keeps unrelated dates intact", async () => {
+      ask("Record a vaccination");
+      click("Record new vaccination");
+      click(/B · 2026-04-05/);
+      click("Continue");
+      fill(/new vaccination/, "2026-04-20");
+      click("Continue");
+      fill(/Next date from your clinic/, "2027-04-20");
+      click("Review date");
+      click("Confirm & save reminder");
+      await screen.findByText(/Saved for Clover/);
+      expect(mocks.saveReminders).toHaveBeenCalledWith(2, {
+        ...plan, advance_index: 2,
+        vet_dates: [vaccines[0], checkup, expect.objectContaining({ name: "B", last: "2026-04-20", due: "2027-04-20" })],
+      });
+    });
+
+    it("keeps an edit separate from a new visit and offers recovery after a conflict", async () => {
+      mocks.saveReminders.mockRejectedValueOnce(new Error("These reminders changed on another device."));
+      ask("When is my vaccination due?");
+      click("Edit reminder");
+      click(/A · 2026-06-02/);
+      click("Continue");
+      fill(/last vaccination/, "2024-01-04");
+      click("Continue");
+      fill(/Next date from your clinic/, "2027-03-01");
+      click("Review date");
+      expect(screen.getByText(/This correction will replace the date/)).toBeTruthy();
+      click("Confirm & save reminder");
+      await screen.findByText(/changed on another device/);
+      expect(mocks.saveReminders.mock.calls[0][1].advance_index).toBeUndefined();
+      expect(screen.queryByText(/Saved for Clover/)).toBeNull();
+      click("See care reminders");
+      expect(screen.getByTestId("route").textContent).toContain("pet_id=2");
+    });
+
+    it("does not let another message replace an unfinished reminder or send on cancel", () => {
+      ask("记录体检");
+      click("Record new checkup");
+      fill(/new checkup/, "2026-11-23");
+      ask("When is the next vaccination?");
+      expect((screen.getByLabelText(/new checkup/) as HTMLInputElement).value).toBe("2026-11-23");
+      click("Cancel");
+      expect(mocks.saveReminders).not.toHaveBeenCalled();
+      expect(mocks.chat).not.toHaveBeenCalled();
+      expect((screen.getByLabelText(/Message Pet Companion about Clover/) as HTMLTextAreaElement).value)
+        .toBe("When is the next vaccination?");
     });
   });
 
