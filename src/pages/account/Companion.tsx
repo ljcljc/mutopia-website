@@ -1,4 +1,5 @@
 import { ChooseAvailablePet, usePetRoute } from "./usePetRoute";
+import PetCareSharingSection from "./PetCareSharingSection";
 import { VetReminderEditor, careKind } from "./VetReminderEditor";
 import { CareReminderLink } from "./CareReminders";
 import { OfferInterestsPanel } from "./OfferInterests";
@@ -2152,6 +2153,9 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
             {started && (
               <div className="shrink-0 bg-gradient-to-t from-[#FAF7F4] via-[#FAF7F4] to-[#FAF7F4]/90 pt-2 pb-3 px-4 sm:px-6 border-t border-[#DECFC7]/50">
                 <div className="max-w-[680px] mx-auto space-y-2.5">
+                  {visitStep === "review" && activePet && !previewMode && (
+                    <PetCareSharingSection visitReview petId={activePet.id} petName={activePet.name} savingVisit={isSaving} />
+                  )}
                   {visitStep && medicalDraft && <fieldset disabled={isSaving} aria-label="Visit conversation" className="flex min-w-0 flex-wrap items-center gap-2">
                     {visitStep==="visitDate" && <>
                       <button type="button" className={visitAction} onClick={()=>answerVisit("Today")}>Today</button>

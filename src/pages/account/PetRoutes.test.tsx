@@ -18,6 +18,8 @@ const mocks = vi.hoisted(() => ({
   save: vi.fn().mockImplementation(async (pet_id, data) => ({ pet_id, ...data })),
   summary: vi.fn().mockResolvedValue(null),
   medical: vi.fn().mockResolvedValue({ items: [] }), createVisit:vi.fn(),visitFile:vi.fn(),
+  sharing: vi.fn().mockImplementation(async (pet_id) => ({ pet_id, partners: [] })),
+  grant: vi.fn(),
   visit: vi.fn(), spend: vi.fn(),
   capability: vi.fn().mockResolvedValue({ enabled: false }), chat: vi.fn(),
   feed: vi.fn().mockResolvedValue({ picks: [], offers: [], listings: [], preferences: { saved_keys: [], hidden_keys: [] } }),
@@ -31,7 +33,6 @@ vi.mock("@/components/common", () => {
 });
 vi.mock("@/components/common/Icon", () => ({ Icon: () => null }));
 vi.mock("@/components/common/StoreVisitHistorySection", () => ({ StoreVisitHistorySection: () => null }));
-vi.mock("./PetCareSharingSection", () => ({ default: () => null }));
 vi.mock("./OfferInterests", () => ({ OfferInterestsPanel: () => null }));
 vi.mock("./CareReminders", () => ({
   CareReminders: ({ pet, focus }: { pet: { name: string }; focus: boolean }) =>
@@ -43,6 +44,7 @@ vi.mock("@/lib/api", () => ({
   createMedicalVisit: mocks.createVisit, uploadMedicalVisitDocument:mocks.visitFile, createPetSpend: mocks.spend, getPetDailyHistory: mocks.history, getPetCareSummary: mocks.summary, getMedicalVisits: mocks.medical,
   getDiscoveryFeed: mocks.feed, createStoreVisit: mocks.visit, getPetBreeds: async () => [],
   getCompanionChatCapability: mocks.capability, sendCompanionChat: mocks.chat, getPetDailyLog: mocks.daily,
+  getPetCareSharing: mocks.sharing, updatePetCareSharing: mocks.grant,
   getMessages: mocks.messages, savePetDailyLog: mocks.save,
   getPetCareGoals: async () => ({ goal_keys: [], notes: "" }), getReminders: async () => undefined,
   getPetSupplyItems: async () => [], getMyOfferClaims: async () => ({ items: [], balance: 0 }),
@@ -334,6 +336,108 @@ describe("Pet identity across notifications and handoffs", () => {
       expect(mocks.chat.mock.calls[2][0].messages).toEqual([
         user(question), assistant(longReply.slice(0, 1500)), user("Please explain"),
       ]);
+    });
+  });
+
+  describe("salon visibility before saving a visit", () => {
+    const response = (shared: boolean) => ({
+      pet_id: 2, pet_name: "Clover", partners: [
+        { partner_id: 10, business_name: "North Studio", shared },
+        { partner_id: 11, business_name: "South Studio", shared: false },
+      ],
+    });
+    const button = (name: string) => screen.getByRole("button", { name });
+    const review = async () => {
+      openPage(<Companion />, "?scenario=medical&pet_id=2");
+      fireEvent.click(await screen.findByRole("button", { name: "Today" }));
+      fireEvent.change(screen.getByLabelText("Message Pet Companion about Clover"), {
+        target: { value: "Follow-up appointment" },
+      });
+      fireEvent.click(button("Send message"));
+      expect(mocks.sharing).not.toHaveBeenCalled();
+      fireEvent.click(button("Review now"));
+      expect(mocks.sharing).toHaveBeenCalledWith(2);
+    };
+
+    it("revokes only the selected salon, rechecks on close and keeps the visit draft intact", async () => {
+      mocks.sharing.mockResolvedValueOnce(response(true)).mockResolvedValueOnce(response(false));
+      mocks.grant.mockResolvedValueOnce({ pet_id: 2, partner_id: 10, shared: false, updated_at: null });
+      mocks.createVisit.mockImplementationOnce(async (pet_id, visit) => ({ ...visit, id: 8, pet_id, documents: [] }));
+      await review();
+      await screen.findByText("North Studio");
+      expect(screen.queryByText("South Studio")).toBeNull();
+      expect(screen.getByText(/20 most recent visit notes/)).toBeTruthy();
+      fireEvent.click(button("Review salon access"));
+      const north = screen.getByRole("checkbox", { name: "Share care notes with North Studio" }) as HTMLInputElement;
+      expect(north.checked).toBe(true);
+      fireEvent.click(north);
+      expect(mocks.grant).not.toHaveBeenCalled();
+      fireEvent.click(button("Save access for North Studio"));
+      await screen.findByText(/Access has been revoked/);
+      expect(mocks.grant.mock.calls).toEqual([[2, 10, false]]);
+      fireEvent.click(button("Back to visit"));
+      await screen.findByText(/No salons currently have access to Clover/);
+      expect(mocks.sharing).toHaveBeenCalledTimes(2);
+      expect(mocks.createVisit).not.toHaveBeenCalled();
+      fireEvent.click(button("Save visit"));
+      await screen.findByText("View visit →");
+      expect(mocks.createVisit).toHaveBeenCalledWith(2, expect.objectContaining({ reason: "Follow-up appointment" }));
+      expect(mocks.grant).toHaveBeenCalledTimes(1);
+    });
+
+    it("does not treat another pet’s result or an outage as private and retries with the draft in place", async () => {
+      mocks.sharing.mockResolvedValueOnce({ ...response(true), pet_id: 1 })
+        .mockRejectedValueOnce(new Error("Temporarily unavailable")).mockResolvedValueOnce(response(true));
+      await review();
+      await screen.findByText(/Couldn’t check access/);
+      expect(screen.queryByText("North Studio")).toBeNull();
+      fireEvent.click(button("Retry access check"));
+      await screen.findByText(/Couldn’t check access/);
+      expect(screen.queryByText(/No salons currently/)).toBeNull();
+      fireEvent.click(button("Retry access check"));
+      await screen.findByText("North Studio");
+      expect(mocks.sharing.mock.calls).toEqual([[2], [2], [2]]);
+      expect(screen.getByText(/Reason.*Follow-up appointment/)).toBeTruthy();
+      expect(mocks.grant).not.toHaveBeenCalled();
+      expect(mocks.createVisit).not.toHaveBeenCalled();
+    });
+
+    it("refreshes on return and ignores an old result after a pet switch", async () => {
+      let finish!: (value: unknown) => void;
+      mocks.sharing.mockResolvedValueOnce(response(false))
+        .mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+      await review();
+      await screen.findByText(/No salons currently have access to Clover/);
+      fireEvent.focus(window);
+      expect(mocks.sharing).toHaveBeenCalledTimes(2);
+      fireEvent.click(screen.getByRole("button", { name: /^Clover/ }));
+      fireEvent.click(screen.getByRole("button", { name: /^Mochi/ }));
+      await act(async () => finish(response(true)));
+      expect(screen.queryByText("North Studio")).toBeNull();
+      expect(screen.queryByText(/Follow-up appointment/)).toBeNull();
+      expect(mocks.createVisit).not.toHaveBeenCalled();
+    });
+
+    it("requires a matching response before confirming a change in Care History", async () => {
+      mocks.sharing.mockResolvedValueOnce(response(true));
+      mocks.grant.mockResolvedValueOnce({ pet_id: 2, partner_id: 11, shared: false, updated_at: null });
+      openPage(<CareReports />, "?pet_id=2");
+      await screen.findByText("North Studio");
+      fireEvent.click(screen.getByRole("checkbox", { name: "Share care notes with North Studio" }));
+      fireEvent.click(button("Save access for North Studio"));
+      await screen.findByText(/Could not confirm this change/);
+      expect(screen.queryByText(/Access has been revoked/)).toBeNull();
+      expect(screen.getByText("Access is on")).toBeTruthy();
+    });
+
+    it("shows an error instead of an empty list if Care History cannot load settings", async () => {
+      mocks.sharing.mockRejectedValueOnce(new Error("Settings unavailable")).mockResolvedValueOnce(response(false));
+      openPage(<CareReports />, "?pet_id=2");
+      await screen.findByText(/Settings unavailable/);
+      expect(screen.queryByText(/No linked salon reports/)).toBeNull();
+      fireEvent.click(button("Retry access check"));
+      await screen.findByText("North Studio");
+      expect(screen.getAllByText("Access is off")).toHaveLength(2);
     });
   });
 
