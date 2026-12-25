@@ -17,6 +17,7 @@ import {
   type StoreVisitOut,
   type StoreVisitPhotoOut,
 } from "@/lib/api";
+import { useSalonWriteRecovery } from "@/hooks/useSalonWriteRecovery";
 import { useSalonDraft } from "@/hooks/useSalonDraft";
 import { compressInspectionImage } from "@/lib/imageCompression";
 import { InspectionAreaSection } from "@/modules/groomer/components/InspectionAreaSection";
@@ -195,10 +196,77 @@ function InspectionDraft({ token, previewMode }: { token: string | null; preview
   const issues = useMemo(() => STEP_NUMBERS.map((number) => photoIssue(number, photos)), [photos]);
   const stepIssue = issues[step - 1];
   const completedStepCount = issues.filter((issue) => !issue).length;
-  const busy = Boolean(uploadingArea) || savingPhoto || removingPhoto || submitting || draft.readOnly;
+  const recovery = useSalonWriteRecovery(token, draft.handleConflict);
+  const [notice, setNotice] = useState("");
+  const noticeRef = useRef<HTMLDivElement>(null);
+  const busy = Boolean(uploadingArea) || savingPhoto || removingPhoto || submitting || draft.readOnly || recovery.checking;
+  const message = recovery.checking
+    ? recovery.failed
+      ? "We couldn’t check what was saved. Keep this page open and check again when connected."
+      : "Checking what was saved…"
+    : notice;
+
+  useEffect(() => {
+    if (message) {
+      noticeRef.current?.focus({ preventScroll: true });
+      noticeRef.current?.scrollIntoView?.({ block: "nearest" });
+    }
+  }, [message]);
+
+  const reconcile = (action:
+    | { kind: "upload"; remaining: number; area: string }
+    | { kind: "remove"; id: number }
+    | { kind: "submit" }
+  ) => {
+    if (!mounted.current || !visit || !token) return;
+    setReviewPhotoId(null);
+    recovery.check(visit, (current) => {
+      if (current.status === "submitted") {
+        navigate(`/grooming/check-in/complete?token=${encodeURIComponent(token)}`, { replace: true });
+        return;
+      }
+      if (draft.getVersion() && current.draft_version !== draft.getVersion()) {
+        draft.handleConflict({ status: 409 });
+        return;
+      }
+
+      // Use the server's set of photo IDs and fresh links, but keep local
+      // annotations on surviving images. Never restore stale final notes.
+      setPhotos((existing) => {
+        const byId = new Map(existing.map(p => [p.id, p]));
+        return current.photos.map(p => {
+          const local = byId.get(p.id);
+          return local && local.area === p.area ? { ...local, url: p.url } : p;
+        });
+      });
+      if (action.kind === "upload") {
+        const extra = action.remaining === 0 ? "" : action.remaining === 1
+          ? " 1 more photo was not uploaded." : ` ${action.remaining} more photos were not uploaded.`;
+        const target = STEP_NUMBERS.find(n => INSPECTION_STEPS[n].areas.some(a => toStoreArea(a.area) === action.area));
+        if (target) setStep(target);
+        setNotice("Upload interrupted. Check the saved photos below and add only missing ones. Use a JPG, PNG or WebP image up to 10 MB." + extra);
+      } else if (action.kind === "remove") {
+        setNotice(current.photos.some(p => p.id === action.id)
+          ? "The photo is still saved. Remove it again if needed."
+          : "The photo was removed. Check this area before continuing.");
+      } else {
+        const changed = STEP_NUMBERS.find(n => INSPECTION_STEPS[n].areas.some(({area}) => {
+          const ids = (items: StoreVisitPhotoOut[]) => items.filter(p => p.area === toStoreArea(area)).map(p => p.id).sort().join(",");
+          return ids(photos) !== ids(current.photos);
+        }));
+        if (changed) {
+          setStep(changed);
+          setReturnToNotes(true);
+          setNotice("The saved photos changed. Review the photos below before submitting again.");
+        } else {
+          setNotice("This report is still a draft. Check the notes, then submit again when ready.");
+        }
+      }
+    });
+  };
 
   const uploadPhotos = async (area: InspectionArea, files: File[]) => {
-    if (files.length === 0 || uploadingArea || removingPhoto || submitting) return;
+    if (files.length === 0 || busy) return;
     if (previewMode) {
       const uploaded = files.map((file) => {
         const url = URL.createObjectURL(file);
@@ -220,18 +288,28 @@ function InspectionDraft({ token, previewMode }: { token: string | null; preview
     }
     if (!token) return;
     const storeArea = toStoreArea(area);
+    setNotice("");
     setUploadingArea(storeArea);
     try {
-      for (const selectedFile of files) {
+      for (const [index, selectedFile] of files.entries()) {
         const compressed = await compressInspectionImage(selectedFile);
         if (!mounted.current) return;
-        const uploaded = await uploadStoreVisitPhoto(token, storeArea, compressed);
-        setPhotos((current) => [...current, uploaded]);
+        try {
+          const uploaded = await uploadStoreVisitPhoto(token, storeArea, compressed);
+          if (!mounted.current) return;
+          if (!uploaded?.id || uploaded.area !== storeArea) throw new Error("Unconfirmed upload");
+          setPhotos((current) => [...current, uploaded]);
+        } catch {
+          reconcile({ kind: "upload", area: storeArea, remaining: files.length - index - 1 });
+          return;
+        }
       }
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Could not upload the inspection photo. Please try again.");
+    } catch {
+      if (!mounted.current) return;
+      setReviewPhotoId(null);
+      setNotice("We couldn’t open this image. Check which photos are saved and add missing photos as JPG, PNG or WebP.");
     } finally {
-      setUploadingArea(null);
+      if (mounted.current) setUploadingArea(null);
     }
   };
 
@@ -247,12 +325,13 @@ function InspectionDraft({ token, previewMode }: { token: string | null; preview
     }
     if (!token) return;
     if (busy) return;
+    setNotice("");
     setRemovingPhoto(true);
     try {
       await deleteStoreVisitPhoto(token, photoId);
       setPhotos((current) => current.filter((photo) => photo.id !== photoId));
     } catch {
-      toast.error("Could not remove the photo.");
+      reconcile({ kind: "remove", id: photoId });
     } finally {
       setRemovingPhoto(false);
     }
@@ -295,6 +374,7 @@ function InspectionDraft({ token, previewMode }: { token: string | null; preview
   };
 
   const showNotes = () => {
+    setNotice("");
     const issue = issues.find((item) => item !== null);
     if (issue) return reviewIssue(issue);
     setReturnToNotes(true);
@@ -303,6 +383,7 @@ function InspectionDraft({ token, previewMode }: { token: string | null; preview
 
   const goToNextStep = () => {
     if (busy) return;
+    setNotice("");
     if (stepIssue) return reviewIssue(stepIssue);
     if (step < 5) setStep(step + 1);
     else showNotes();
@@ -323,13 +404,14 @@ function InspectionDraft({ token, previewMode }: { token: string | null; preview
       return;
     }
     if (!token) return;
+    setNotice("");
     setSubmitting(true);
     try {
       if (!(await draft.flush()) || !mounted.current) {
         if (mounted.current) setSubmitting(false);
         return;
       }
-      await submitStoreVisit(token, {
+      const receipt = await submitStoreVisit(token, {
         expected_draft_version: draft.getVersion(),
         observations: {},
         overall_note: overallNote,
@@ -344,12 +426,13 @@ function InspectionDraft({ token, previewMode }: { token: string | null; preview
         })),
       });
       if (!mounted.current) return;
+      if (!receipt?.success || receipt.visit_id !== visit.id) throw new Error("Unconfirmed submission");
       navigate(`/grooming/check-in/complete?token=${encodeURIComponent(token)}`, { replace: true });
     } catch (error) {
       if (!mounted.current) return;
-      if (!draft.handleConflict(error)) {
-        toast.error(error instanceof Error ? error.message : "Could not submit the grooming report. Please review each step and try again.");
-      }
+      const status = (error as { status?: number } | null)?.status;
+      if (status === 409) draft.handleConflict(error);
+      else reconcile({ kind: "submit" });
       setSubmitting(false);
     }
   };
@@ -416,6 +499,17 @@ function InspectionDraft({ token, previewMode }: { token: string | null; preview
           <div className="mt-4 h-2 overflow-hidden rounded-full bg-[#E7F0E7]"><div className="h-full rounded-full bg-[#315B42] transition-all" style={{ width: `${(Math.min(step, 6) / 6) * 100}%` }} /></div>
         </header>
 
+        {message && (
+          <div ref={noticeRef} tabIndex={-1} role={recovery.failed ? "alert" : "status"}
+            className="mt-4 flex scroll-my-24 flex-wrap items-center gap-3 rounded-2xl bg-white p-4 text-sm leading-6 text-[#315B42]">
+            <p className="min-w-0 flex-[1_1_200px]">{message}</p>
+            {recovery.failed && (
+              <button type="button" onClick={recovery.retry}
+                className="min-h-11 rounded-xl bg-[#315B42] px-4 font-semibold text-white">Check again</button>
+            )}
+          </div>
+        )}
+
         {token && step !== 6 && draft.status !== "idle" && (
           <DraftNotice draft={draft} supported={Boolean(visit.draft_version)} submitting={submitting} />
         )}
@@ -470,7 +564,7 @@ function InspectionDraft({ token, previewMode }: { token: string | null; preview
               />
             ))}
             <div className="flex flex-wrap justify-between gap-3 rounded-xl bg-white p-4 shadow-lg">
-              <BrownOutlineButton disabled={step === 1 || busy} onClick={() => setStep((current) => Math.max(1, current - 1))}><ArrowLeft className="mr-2 size-4" /> Previous</BrownOutlineButton>
+              <BrownOutlineButton disabled={step === 1 || busy} onClick={() => { setNotice(""); setStep((current) => Math.max(1, current - 1)); }}><ArrowLeft className="mr-2 size-4" /> Previous</BrownOutlineButton>
               {returnToNotes && completedStepCount === 5 && step < 5 && (
                 <button type="button" disabled={busy} onClick={showNotes}
                   className="min-h-11 px-3 text-sm font-bold text-[#315B42] underline underline-offset-4 disabled:opacity-60">
@@ -482,7 +576,7 @@ function InspectionDraft({ token, previewMode }: { token: string | null; preview
           </div>
         ) : (
           <div className="mt-5 space-y-5">
-            <fieldset disabled={submitting || draft.readOnly} className="min-w-0 space-y-5">
+            <fieldset disabled={submitting || draft.readOnly || recovery.checking} className="min-w-0 space-y-5">
               <section className="rounded-2xl bg-white p-5 shadow-lg sm:p-6">
                 <h2 className="font-comfortaa text-xl font-bold text-[#4A3C2A]">Overall professional impression</h2>
                 <p className="mt-2 text-sm leading-6 text-[#6B625D]">This selection and the photo notes help the AI prepare a non-diagnostic grooming report.</p>
@@ -504,7 +598,7 @@ function InspectionDraft({ token, previewMode }: { token: string | null; preview
             {token && (
               <DraftNotice draft={draft} supported={Boolean(visit.draft_version)} submitting={submitting} />
             )}
-            <div className="flex flex-wrap justify-between gap-3 rounded-xl bg-white p-4 shadow-lg"><BrownOutlineButton disabled={busy} onClick={() => setStep(5)}><ArrowLeft className="mr-2 size-4" /> Previous</BrownOutlineButton><OrangeButton className="h-auto min-h-12 max-w-full px-4" disabled={busy} loading={submitting} onClick={() => void submit()}><span className="inline-flex items-center justify-center"><Check className="mr-2 size-4 shrink-0" /> Submit & Generate Grooming Report</span></OrangeButton></div>
+            <div className="flex flex-wrap justify-between gap-3 rounded-xl bg-white p-4 shadow-lg"><BrownOutlineButton disabled={busy} onClick={() => { setNotice(""); setStep(5); }}><ArrowLeft className="mr-2 size-4" /> Previous</BrownOutlineButton><OrangeButton className="h-auto min-h-12 max-w-full px-4" disabled={busy} loading={submitting} onClick={() => void submit()}><span className="inline-flex items-center justify-center"><Check className="mr-2 size-4 shrink-0" /> Submit & Generate Grooming Report</span></OrangeButton></div>
           </div>
         )}
       </AccountContentContainer>

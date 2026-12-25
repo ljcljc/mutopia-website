@@ -21,6 +21,7 @@ const api = vi.hoisted(() => ({
   updateStoreVisit: vi.fn(),
 }));
 vi.mock("@/lib/api", () => api);
+vi.mock("@/lib/imageCompression", () => ({ compressInspectionImage: async (file: File) => file }));
 vi.mock("@/components/layout/AccountContentContainer", () => ({
   default: ({ children }: { children: ReactNode }) => <div>{children}</div>,
 }));
@@ -95,6 +96,7 @@ const all = [
 ].map((area, index) => photo(area, index + 1));
 const draft = {
   id: 12,
+  pet_id: 8,
   status: "draft",
   pet_name: "Maple",
   store_name: "Test salon",
@@ -158,6 +160,7 @@ describe("in-store inspection recovery", () => {
     );
     expect(screen.getByText("5/5 photo steps complete")).toBeInTheDocument();
     await click("Back to notes");
+    api.submitStoreVisit.mockResolvedValueOnce({ success: true, visit_id: draft.id });
     await click(/Submit & Generate/);
     expect(api.submitStoreVisit).toHaveBeenCalledWith(
       "first",
@@ -352,6 +355,7 @@ describe("salon final draft", () => {
   });
   it("saves immediately on submit, serializes later changes and submits exactly the last acknowledged version", async () => {
     api.getStoreVisit.mockResolvedValueOnce(versioned);
+    api.submitStoreVisit.mockResolvedValueOnce({ success: true, visit_id: versioned.id });
     const first = deferred<typeof versioned>();
     const last = deferred<typeof versioned>();
     api.updateStoreVisit
@@ -508,5 +512,145 @@ describe("salon final draft", () => {
     expect(screen.queryByDisplayValue("Earlier pet")).toBeNull();
     expect(screen.getByDisplayValue("Other pet")).toBeInTheDocument();
     expect(api.updateStoreVisit).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("interrupted salon writes", () => {
+  const report = "/grooming/check-in/complete";
+  const ear = { ...versioned, photos: all.filter((p) => p.id !== 3) };
+  const choose = async (...names: string[]) => {
+    const inputs = await screen.findAllByLabelText("Take / add photo");
+    fireEvent.change(inputs[1], {
+      target: { files: names.map((name) => new File(["photo"], name, { type: "image/jpeg" })) },
+    });
+  };
+  it.each([0, 404, 504])("opens a saved report after a lost reply (%s) without sending twice", async (status) => {
+    api.getStoreVisit.mockResolvedValueOnce(versioned).mockResolvedValueOnce({ ...versioned, status: "submitted" });
+    api.submitStoreVisit.mockRejectedValueOnce({ status });
+    open();
+    await click(/Submit & Generate/);
+    expect(await screen.findByText(report)).toBeInTheDocument();
+    expect(api.submitStoreVisit).toHaveBeenCalledTimes(1);
+  });
+
+  it("double-checks a receipt for a different visit instead of showing success", async () => {
+    api.getStoreVisit.mockResolvedValue(versioned);
+    api.submitStoreVisit.mockResolvedValueOnce({ success: true, visit_id: 81 });
+    open();
+    await click(/Submit & Generate/);
+    expect(await screen.findByText(/still a draft/)).toBeInTheDocument();
+    expect(screen.queryByText(report)).toBeNull();
+    expect(api.submitStoreVisit).toHaveBeenCalledTimes(1);
+  });
+  it("blocks writes while offline and only reads on reconnect", async () => {
+    api.getStoreVisit.mockResolvedValueOnce(versioned).mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce({ ...versioned, status: "submitted" });
+    api.submitStoreVisit.mockRejectedValueOnce(new Error("offline"));
+    open();
+    await click(/Submit & Generate/);
+    await screen.findByRole("button", {name: "Check again"});
+    expect(screen.getByRole("button", {name: /Submit & Generate/})).toBeDisabled();
+    expect(screen.getByDisplayValue("Original handover")).toBeDisabled();
+    fireEvent(window, new Event("online"));
+    expect(await screen.findByText(report)).toBeInTheDocument();
+    expect(api.submitStoreVisit).toHaveBeenCalledTimes(1);
+  });
+
+  it("retains a confirmed draft and waits for the groomer to resubmit", async () => {
+    api.getStoreVisit.mockResolvedValue(versioned);
+    api.submitStoreVisit.mockRejectedValueOnce(new Error("unavailable")).mockResolvedValueOnce({ success: true, visit_id: versioned.id });
+    open();
+    await click(/Submit & Generate/);
+    await screen.findByText(/still a draft/);
+    expect(screen.getByDisplayValue("Original handover")).toBeInTheDocument();
+    expect(api.submitStoreVisit).toHaveBeenCalledTimes(1);
+    await click(/Submit & Generate/);
+    expect(await screen.findByText(report)).toBeInTheDocument();
+  });
+
+  it("never redirects for a mismatched or expired visit", async () => {
+    api.getStoreVisit.mockResolvedValueOnce(versioned)
+      .mockResolvedValueOnce({ ...versioned, status: "submitted", pet_id: 99 })
+      .mockRejectedValueOnce({ status: 404 });
+    api.submitStoreVisit.mockRejectedValueOnce(new Error("lost"));
+    open();
+    await click(/Submit & Generate/);
+    await click("Check again");
+    expect(await screen.findByText(/no longer editable/)).toBeInTheDocument();
+    expect(screen.queryByText(report)).toBeNull();
+    expect(screen.getByRole("button", {name: /Submit & Generate/})).toBeDisabled();
+  });
+
+  it("does not replace the text of a draft that changed on a second device", async () => {
+    api.getStoreVisit.mockResolvedValueOnce(versioned)
+      .mockResolvedValueOnce({ ...versioned, draft_version: "other", handover_note: "Other saved note" });
+    api.submitStoreVisit.mockRejectedValueOnce({status: 502});
+    open();
+    await click(/Submit & Generate/);
+    await screen.findByRole("button", {name: "Reload saved draft"});
+    expect(screen.getByDisplayValue("Original handover")).toBeInTheDocument();
+    expect(screen.getByRole("button", {name: /Submit & Generate/})).toBeDisabled();
+  });
+
+  it("requires a new photo at the right step after another tab deleted an image", async () => {
+    api.getStoreVisit.mockResolvedValueOnce(versioned).mockResolvedValueOnce(ear);
+    api.submitStoreVisit.mockRejectedValueOnce({status: 422});
+    open();
+    await click(/Submit & Generate/);
+    expect(await screen.findByText("Ear inspection")).toBeInTheDocument();
+    expect(screen.getByText("4/5 photo steps complete")).toBeInTheDocument();
+    expect(api.submitStoreVisit).toHaveBeenCalledTimes(1);
+  });
+
+  it("checks the saved images after a lost upload reply and preserves earlier notes", async () => {
+    api.getStoreVisit.mockResolvedValueOnce({ ...ear, photos: ear.photos.map(p => p.id === 2 ? photo(p.area, 2, "Groomer note") : p) })
+      .mockResolvedValueOnce(versioned);
+    api.uploadStoreVisitPhoto.mockRejectedValueOnce(new Error("reply lost"));
+    open();
+    api.submitStoreVisit.mockResolvedValueOnce({ success: true, visit_id: versioned.id });
+    await choose("right.jpg");
+    await screen.findByText(/Check the saved photos/);
+    expect(screen.getAllByText("Remove photo")).toHaveLength(2);
+    await click("Back to notes");
+    await click(/Submit & Generate/);
+    expect(api.uploadStoreVisitPhoto).toHaveBeenCalledTimes(1);
+    expect(api.submitStoreVisit).toHaveBeenCalledWith("first", expect.objectContaining({
+      photos: expect.arrayContaining([expect.objectContaining({id: 2, description: "Groomer note"}), expect.objectContaining({id: 3})]),
+    }));
+  });
+
+  it("stops a batch at the interruption and tells the salon about unattempted photos", async () => {
+    api.getStoreVisit.mockResolvedValueOnce(ear).mockResolvedValueOnce(versioned);
+    api.uploadStoreVisitPhoto.mockResolvedValueOnce(all[2]).mockRejectedValueOnce(new Error("offline"));
+    open();
+    await choose("one.jpg", "two.jpg", "three.jpg");
+    await screen.findByText(/1 more photo was not uploaded/);
+    expect(screen.getAllByText("Remove photo")).toHaveLength(2);
+    expect(api.uploadStoreVisitPhoto).toHaveBeenCalledTimes(2);
+  });
+
+  it("checks a lost removal reply and never repeats the deletion", async () => {
+    api.getStoreVisit.mockResolvedValueOnce(ear).mockResolvedValueOnce({ ...ear, photos: ear.photos.filter(p => p.id !== 2) });
+    api.deleteStoreVisitPhoto.mockRejectedValueOnce(new Error("reply lost"));
+    open();
+    await click("Remove photo");
+    expect(await screen.findByText(/photo was removed/)).toBeInTheDocument();
+    expect(screen.queryByText("Remove photo")).toBeNull();
+    expect(api.deleteStoreVisitPhoto).toHaveBeenCalledTimes(1);
+  });
+
+  it("ignores a late read after a new QR scan", async () => {
+    const check = deferred<typeof versioned>();
+    api.getStoreVisit.mockResolvedValueOnce(versioned).mockReturnValueOnce(check.promise)
+      .mockResolvedValueOnce({ ...ear, id: 71 });
+    api.submitStoreVisit.mockRejectedValueOnce(new Error("lost"));
+    open();
+    await click(/Submit & Generate/);
+    await waitFor(() => expect(api.getStoreVisit).toHaveBeenCalledTimes(2));
+    await click("Scan next QR");
+    await screen.findByText("Ear inspection");
+    await act(async () => check.resolve({ ...versioned, status: "submitted" }));
+    expect(screen.queryByText(report)).toBeNull();
+    expect(screen.getByText("Ear inspection")).toBeInTheDocument();
   });
 });

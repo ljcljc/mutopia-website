@@ -1570,7 +1570,8 @@ async function uploadFileWithProgress<T = PhotoUploadResponse>(
   onProgress?: (progress: number) => void,
   fields?: Record<string, string>,
   headers?: Record<string, string>,
-  skipAuth = false
+  skipAuth = false,
+  timeoutMs?: number
 ): Promise<T> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
@@ -1620,6 +1621,10 @@ async function uploadFileWithProgress<T = PhotoUploadResponse>(
 
     // 设置请求头（包括认证 token）
     xhr.open("POST", fullUrl);
+    if (timeoutMs) {
+      xhr.timeout = timeoutMs;
+      xhr.addEventListener("timeout", () => reject(new Error("Upload timed out")));
+    }
     Object.entries(headers ?? {}).forEach(([key, value]) => {
       xhr.setRequestHeader(key, value);
     });
@@ -3996,7 +4001,8 @@ export async function uploadStoreVisitPhoto(
     onProgress,
     { area },
     undefined,
-    true
+    true,
+    60000
   );
 }
 
