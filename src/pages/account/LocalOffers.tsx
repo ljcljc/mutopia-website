@@ -115,11 +115,54 @@ function publicListingDate(date: string | null, kind: PublicDiscoveryListingOut[
   });
 }
 
+function DealValue({ listing }: { listing: PublicDiscoveryListingOut }) {
+  const pair = listing.kind === "deal" && listing.value_label.match(/^CA\$(\d{1,6}\.\d{2}) · was CA\$(\d{1,6}\.\d{2})$/);
+  if (pair) {
+    const cents = (value: string) => Number(value.replace(".", ""));
+    const discount = cents(pair[2]) - cents(pair[1]);
+    if (discount > 0 && cents(pair[1]) > 0) {
+      return <div className="flex flex-wrap items-baseline justify-end gap-x-2 gap-y-1 text-right tabular-nums">
+        <strong className="text-lg leading-6 text-[#235137]">CA${pair[1]}</strong>
+        <span className="text-xs text-[#66796A]"><span className="sr-only">Regular price </span><s>CA${pair[2]}</s></span>
+        <span className="rounded-full bg-[#EAF4EA] px-2.5 py-1 text-xs font-bold text-[#315B42]">Save CA${(discount / 100).toFixed(2)}</span>
+      </div>;
+    }
+  }
+  return <span className="rounded-full bg-[#F1F8F1] px-2.5 py-1 text-[10px] font-bold text-[#416B4A]">
+    {listing.kind === "activity" ? "Activity" : listing.value_label || "Public deal"}
+  </span>;
+}
+
+function ListingDates({ listing }: { listing: PublicDiscoveryListingOut }) {
+  const event = listing.kind === "activity";
+  const verified = !event && Number.isFinite(Date.parse(listing.verified_at));
+  return <div className="mt-3 flex items-start gap-1.5 text-[11px] leading-5 text-[#58715D]">
+    <Clock3 aria-hidden className="mt-0.5 size-3.5 shrink-0" />
+    <div>
+      {verified && <p>Price checked <time dateTime={listing.verified_at}>{publicListingDate(listing.verified_at, listing.kind)}</time></p>}
+      <p>{event ? "Starts" : listing.source_name === "DealCanuck" ? "Price check valid until" : "Deal ends"}{" "}
+        {publicListingDate(event ? listing.starts_at : listing.ends_at, listing.kind)}</p>
+    </div>
+  </div>;
+}
+
 export default function LocalOffers({ previewMode = false }: { previewMode?: boolean }) {
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { pets, fetchPets } = useAccountStore();
   const visiblePets = previewMode ? previewPets : pets;
-  const [view, setView] = useState<OfferView>("picks");
+  const requested = searchParams.get("view");
+  const view: OfferView = requested === "discover" || requested === "coupons" ? requested : "picks";
+  const category = view === "discover"
+    ? categories.find(item => item.id === searchParams.get("category"))?.id ?? "all"
+    : "all";
+  function selectView(next: OfferView, filter: OfferCategory = "all") {
+    const params = new URLSearchParams(searchParams);
+    if (next === "picks") params.delete("view");
+    else params.set("view", next);
+    if (next === "discover" && filter !== "all") params.set("category", filter);
+    else params.delete("category");
+    setSearchParams(params, { replace: true });
+  }
   const cycle = searchParams.get("cycle") || undefined;
   const { activePet, choosePet, unavailable } = usePetRoute(visiblePets);
   useEffect(() => { if (!previewMode) void fetchPets(); }, [fetchPets, previewMode]);
@@ -129,20 +172,20 @@ export default function LocalOffers({ previewMode = false }: { previewMode?: boo
   }
   return <PetOffers key={activePet?.id ?? "none"}
     activePet={household ? null : activePet} visiblePets={visiblePets} choosePet={choosePet}
-    previewMode={previewMode} cycle={cycle} view={view} setView={setView} />;
+    previewMode={previewMode} cycle={cycle} view={view} setView={selectView} category={category} />;
 }
 
-function PetOffers({ activePet, visiblePets, choosePet, previewMode, cycle, view, setView }: {
+function PetOffers({ activePet, visiblePets, choosePet, previewMode, cycle, view, setView, category }: {
   activePet: PetOut | null;
   visiblePets: PetOut[];
   choosePet: (id: number) => void;
   previewMode: boolean;
   cycle?: string;
   view: OfferView;
-  setView: (view: OfferView) => void;
+  setView: (view: OfferView, category?: OfferCategory) => void;
+  category: OfferCategory;
 }) {
   const activePetId = activePet?.id;
-  const [category, setCategory] = useState<OfferCategory>("all");
   const [refresh, setRefresh] = useState(0);
   const [lastHidden, setLastHidden] = useState("");
   const [picks, setPicks] = useState<string[]>([]);
@@ -353,12 +396,17 @@ function PetOffers({ activePet, visiblePets, choosePet, previewMode, cycle, view
   const publicDeals = visiblePublicListings.filter((listing) => listing.kind === "deal");
   const publicActivities = visiblePublicListings.filter((listing) => listing.kind === "activity");
   const renderPublicListingCards = (items: PublicDiscoveryListingOut[]) => items.map((listing) => <article key={`public-${listing.id}`} className="rounded-xl border border-[#D8E8D9] bg-white p-4 shadow-sm">
-    <div className="flex items-start justify-between gap-3"><span className="flex size-9 items-center justify-center rounded-full bg-[#EAF4EA] text-[#4F8060]"><BadgePercent className="size-4" /></span><span className="rounded-full bg-[#F1F8F1] px-2.5 py-1 text-[10px] font-bold text-[#416B4A]">{listing.kind === "activity" ? "Activity" : listing.value_label || "Public deal"}</span></div>
+    <div className="flex items-center justify-between gap-2">
+      <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-[#EAF4EA] text-[#4F8060]">
+        <BadgePercent className="size-4" aria-hidden />
+      </span>
+      <DealValue listing={listing} />
+    </div>
     <h3 className="mt-3 font-comfortaa text-sm font-bold text-[#315B42]">{listing.title}</h3><p className="mt-1 text-xs text-[#66796A]">{listing.source_name} · {listing.region_label || (listing.scope === "canada_wide" ? "Canada-wide / online" : "Metro Vancouver")}</p>
-    <p className="mt-3 flex items-center gap-1 text-[11px] text-[#718174]"><Clock3 className="size-3.5" />{listing.kind === "activity" ? "Starts" : "Deal ends"} {publicListingDate(listing.kind === "activity" ? listing.starts_at : listing.ends_at, listing.kind)}</p>
+    <ListingDates listing={listing} />
     {listing.description && <p className="mt-2 line-clamp-3 text-xs leading-5 text-[#66796A]">{listing.description}</p>}
     {(listing.pet_breeds.length > 0 || listing.pet_sizes.length > 0) && <p className="mt-2 text-[10px] text-[#718174]">{[listing.pet_breeds.length ? `For ${listing.pet_breeds.join(", ")}` : "", listing.pet_sizes.length ? `${listing.pet_sizes.join(", ")} pets` : ""].filter(Boolean).join(" · ")}</p>}
-    <a href={listing.action_url} target="_blank" rel="noopener noreferrer" className="mt-4 inline-flex items-center gap-1 rounded-lg border border-[#CFE0D0] px-3 py-2 text-xs font-bold text-[#3F7652] hover:bg-[#F7FBF7]">{listing.kind === "activity" ? "View event" : "View deal"} at {listing.source_name} <ArrowUpRight className="size-3.5" /></a>
+    <a href={listing.action_url} aria-label={`${listing.kind === "activity" ? "View event" : "View deal"} at ${listing.source_name} · ${listing.title}`} target="_blank" rel="noopener noreferrer" className="mt-4 inline-flex items-center gap-1 rounded-lg border border-[#CFE0D0] px-3 py-2 text-xs font-bold text-[#3F7652] hover:bg-[#F7FBF7]">{listing.kind === "activity" ? "View event" : "View deal"} at {listing.source_name} <ArrowUpRight className="size-3.5" /></a>
     <p className="mt-2 text-[11px] text-[#58715D]">Source checked {readableDate(listing.verified_at)} · External link</p>
     <div className="mt-3 flex flex-wrap gap-2 text-xs font-semibold text-[#416B4A]">
       <button disabled={feedbackBusy} onClick={() => void feedback("public-" + listing.id, preferences?.saved_keys.includes("public-" + listing.id) ? "remove" : "save")} className="rounded-lg bg-[#EAF4EA] px-3 py-2">{preferences?.saved_keys.includes("public-" + listing.id) ? "Remove saved link" : "Save to My Coupons"}</button>
@@ -396,7 +444,7 @@ function PetOffers({ activePet, visiblePets, choosePet, previewMode, cycle, view
         </section>
 
         <nav className="mb-5 grid grid-cols-3 gap-1 border-b border-[#E3ECE3] pb-2" aria-label="Offers and coupon wallet">
-          {viewLabels.map(({ id, label, icon: Icon }) => <button key={id} type="button" onClick={() => { setView(id); setWalletPage(0); setNotice(""); setSearch(""); setCategory("all"); setExpandedCoupon(null); }} aria-pressed={view === id} className={`rounded-lg px-1 py-2.5 text-xs font-semibold sm:px-4 sm:text-sm ${view === id ? "bg-[#EAF4EA] text-[#3F7652]" : "text-[#66796A] hover:bg-[#F7FBF7]"}`}><Icon className="mr-2 hidden size-4 sm:inline" />{label}</button>)}
+          {viewLabels.map(({ id, label, icon: Icon }) => <button key={id} type="button" onClick={() => { setView(id); setWalletPage(0); setNotice(""); setSearch(""); setExpandedCoupon(null); }} aria-pressed={view === id} className={`rounded-lg px-1 py-2.5 text-xs font-semibold sm:px-4 sm:text-sm ${view === id ? "bg-[#EAF4EA] text-[#3F7652]" : "text-[#66796A] hover:bg-[#F7FBF7]"}`}><Icon className="mr-2 hidden size-4 sm:inline" />{label}</button>)}
         </nav>
         {view === "picks" && <div className="mb-5">
           <h2 className="font-comfortaa text-lg font-bold text-[#315B42]">{cycle ? "Your two-week picks" : "Picked by Pet Companion"}</h2>
@@ -407,7 +455,7 @@ function PetOffers({ activePet, visiblePets, choosePet, previewMode, cycle, view
         {view === "discover" && <>
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs text-[#58715D]"><p>Partner Coupons · Shopping Deals · Local Activities</p><button disabled={loadingServerData} className="font-bold underline" onClick={() => setRefresh(n => n+1)}>Refresh offers</button></div>
           <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <nav className="flex gap-2 overflow-x-auto" aria-label="Filter local offers">{categories.map((item) => <button key={item.id} type="button" onClick={() => setCategory(item.id)} aria-pressed={category === item.id} className={`shrink-0 rounded-full border px-4 py-2 text-xs font-semibold transition-colors sm:text-sm ${category === item.id ? "border-[#91B69A] bg-[#EAF4EA] text-[#315B42]" : "border-[#D8E8D9] bg-white text-[#66796A] hover:border-[#91B69A]"}`}>{item.label}</button>)}</nav>
+            <nav className="flex gap-2 overflow-x-auto" aria-label="Filter local offers">{categories.map((item) => <button key={item.id} type="button" onClick={() => setView("discover", item.id)} aria-pressed={category === item.id} className={`shrink-0 rounded-full border px-4 py-2 text-xs font-semibold transition-colors sm:text-sm ${category === item.id ? "border-[#91B69A] bg-[#EAF4EA] text-[#315B42]" : "border-[#D8E8D9] bg-white text-[#66796A] hover:border-[#91B69A]"}`}>{item.label}</button>)}</nav>
             <label className="relative block sm:w-64"><Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#7A9080]" /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search offers" className="w-full rounded-lg border border-[#D8E8D9] py-2.5 pl-9 pr-3 text-sm outline-none focus:border-[#82A98A]" /></label>
           </div>
           <div className="mb-4 flex items-start gap-2 rounded-xl bg-[#F7FBF7] p-3 text-xs leading-5 text-[#66796A]"><ShieldCheck className="mt-0.5 size-4 shrink-0 text-[#4F8060]" />Offers use basic details such as pet type and area. Private health records and medical notes are not used for marketing recommendations.</div>
