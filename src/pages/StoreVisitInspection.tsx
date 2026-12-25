@@ -9,7 +9,6 @@ import {
   deleteStoreVisitPhoto,
   getStoreVisit,
   submitStoreVisit,
-  updateStoreVisit,
   updateStoreVisitPhoto,
   uploadStoreVisitPhoto,
   type InspectionArea,
@@ -18,6 +17,7 @@ import {
   type StoreVisitOut,
   type StoreVisitPhotoOut,
 } from "@/lib/api";
+import { useSalonDraft } from "@/hooks/useSalonDraft";
 import { compressInspectionImage } from "@/lib/imageCompression";
 import { InspectionAreaSection } from "@/modules/groomer/components/InspectionAreaSection";
 import { InspectionPhotoReview } from "@/modules/groomer/components/InspectionPhotoReview";
@@ -124,10 +124,14 @@ function InspectionDraft({ token, previewMode }: { token: string | null; preview
   const [attempt, setAttempt] = useState(0);
   const [returnToNotes, setReturnToNotes] = useState(false);
   const [step, setStep] = useState<number>(1);
-  const [overallProfessionalImpression, setOverallProfessionalImpression] = useState<"" | "grade_a" | "grade_b" | "grade_c" | "grade_d">("");
-  const [observationTags, setObservationTags] = useState<string[]>([]);
-  const [overallNote, setOverallNote] = useState("");
-  const [handoverNote, setHandoverNote] = useState("");
+  const draft = useSalonDraft(token);
+  const { restore } = draft;
+  const {
+    overall_professional_impression: overallProfessionalImpression,
+    observation_tags: observationTags,
+    overall_note: overallNote,
+    handover_note: handoverNote,
+  } = draft.fields;
   const [reviewPhotoId, setReviewPhotoId] = useState<number | null>(null);
   const [savingPhoto, setSavingPhoto] = useState(false);
   const photoWrites = useRef(Promise.resolve());
@@ -173,11 +177,7 @@ function InspectionDraft({ token, previewMode }: { token: string | null; preview
       }
       setVisit(result);
       setPhotos(result.photos);
-      setOverallNote(result.overall_note || "");
-      setHandoverNote(result.handover_note || "");
-      setOverallProfessionalImpression(result.overall_professional_impression || "");
-      const storedTags = result.observations?.observation_tags;
-      setObservationTags(Array.isArray(storedTags) ? storedTags : []);
+      restore(result);
       const firstIncompleteStep = STEP_NUMBERS.find((number) => photoIssue(number, result.photos));
       setStep(firstIncompleteStep ?? 6);
       setReturnToNotes(result.photos.length > 0);
@@ -187,7 +187,7 @@ function InspectionDraft({ token, previewMode }: { token: string | null; preview
       if (current) setLoading(false);
     });
     return () => { current = false; };
-  }, [attempt, navigate, previewContext?.previewBusinessName, previewContext?.previewContactEmail, previewContext?.previewPetName, previewMode, token]);
+  }, [attempt, navigate, restore, previewContext?.previewBusinessName, previewContext?.previewContactEmail, previewContext?.previewPetName, previewMode, token]);
 
   const inspectionPhotos = useMemo(() => photos.map(toInspectionPhoto), [photos]);
   const activePhoto = inspectionPhotos.find((photo) => photo.id === reviewPhotoId) ?? null;
@@ -195,7 +195,7 @@ function InspectionDraft({ token, previewMode }: { token: string | null; preview
   const issues = useMemo(() => STEP_NUMBERS.map((number) => photoIssue(number, photos)), [photos]);
   const stepIssue = issues[step - 1];
   const completedStepCount = issues.filter((issue) => !issue).length;
-  const busy = Boolean(uploadingArea) || savingPhoto || removingPhoto || submitting;
+  const busy = Boolean(uploadingArea) || savingPhoto || removingPhoto || submitting || draft.readOnly;
 
   const uploadPhotos = async (area: InspectionArea, files: File[]) => {
     if (files.length === 0 || uploadingArea || removingPhoto || submitting) return;
@@ -286,16 +286,7 @@ function InspectionDraft({ token, previewMode }: { token: string | null; preview
     setPhotos((current) => current.map((photo) => photo.id === photoId ? { ...photo, description } : photo));
   };
 
-  const saveObservationTags = async (nextTags: string[]) => {
-    setObservationTags(nextTags);
-    if (previewMode) return;
-    if (!token) return;
-    try {
-      await updateStoreVisit(token, { observations: { observation_tags: nextTags } });
-    } catch {
-      toast.error("Could not save these observation tags.");
-    }
-  };
+  const saveObservationTags = (tags: string[]) => draft.edit({ observation_tags: tags });
 
   const reviewIssue = (issue: NonNullable<ReturnType<typeof photoIssue>>) => {
     setStep(issue.step);
@@ -334,7 +325,12 @@ function InspectionDraft({ token, previewMode }: { token: string | null; preview
     if (!token) return;
     setSubmitting(true);
     try {
+      if (!(await draft.flush()) || !mounted.current) {
+        if (mounted.current) setSubmitting(false);
+        return;
+      }
       await submitStoreVisit(token, {
+        expected_draft_version: draft.getVersion(),
         observations: {},
         overall_note: overallNote,
         handover_note: handoverNote,
@@ -351,7 +347,9 @@ function InspectionDraft({ token, previewMode }: { token: string | null; preview
       navigate(`/grooming/check-in/complete?token=${encodeURIComponent(token)}`, { replace: true });
     } catch (error) {
       if (!mounted.current) return;
-      toast.error(error instanceof Error ? error.message : "Could not submit the grooming report. Please review each step and try again.");
+      if (!draft.handleConflict(error)) {
+        toast.error(error instanceof Error ? error.message : "Could not submit the grooming report. Please review each step and try again.");
+      }
       setSubmitting(false);
     }
   };
@@ -418,6 +416,10 @@ function InspectionDraft({ token, previewMode }: { token: string | null; preview
           <div className="mt-4 h-2 overflow-hidden rounded-full bg-[#E7F0E7]"><div className="h-full rounded-full bg-[#315B42] transition-all" style={{ width: `${(Math.min(step, 6) / 6) * 100}%` }} /></div>
         </header>
 
+        {token && step !== 6 && draft.status !== "idle" && (
+          <DraftNotice draft={draft} supported={Boolean(visit.draft_version)} submitting={submitting} />
+        )}
+
         {stepConfig ? (
           <div className="mt-5 space-y-5">
             {stepIssue && stepIssue.photoId !== null && (
@@ -480,23 +482,28 @@ function InspectionDraft({ token, previewMode }: { token: string | null; preview
           </div>
         ) : (
           <div className="mt-5 space-y-5">
-            <section className="rounded-2xl bg-white p-5 shadow-lg sm:p-6">
-              <h2 className="font-comfortaa text-xl font-bold text-[#4A3C2A]">Overall professional impression</h2>
-              <p className="mt-2 text-sm leading-6 text-[#6B625D]">This selection and the photo notes help the AI prepare a non-diagnostic grooming report.</p>
-              <div className="mt-5 grid gap-3">
-                {IMPRESSIONS.map(([value, title, detail]) => {
-                  const selected = overallProfessionalImpression === value;
-                  return <button key={value} type="button" aria-pressed={selected} onClick={() => setOverallProfessionalImpression(value)} className={`rounded-xl border-2 p-4 text-left transition-colors ${selected ? "border-[#3F7652] bg-[#EAF4EA]" : "border-[#D8E8D9] bg-white hover:bg-[#F7FBF7]"}`}><span className="block font-comfortaa text-sm font-bold text-[#4A3C2A]">{title}</span><span className="mt-1 block text-xs leading-5 text-[#6B625D]">{detail}</span></button>;
-                })}
-              </div>
-            </section>
-            <section className="rounded-2xl bg-white p-5 shadow-lg sm:p-6">
-              <h2 className="font-comfortaa text-base font-bold text-[#4A3C2A]">After-grooming observations</h2>
-              <p className="mt-1 text-xs leading-5 text-[#6B625D]">Select any behaviour or health alerts noticed during grooming.</p>
-              <div className="mt-4 space-y-4">{OBSERVATION_GROUPS.map((group) => <div key={group.label}><p className="mb-2 text-xs font-bold text-[#315B42]">{group.label}</p><div className="flex flex-wrap gap-2">{group.tags.map((tag) => { const selected = observationTags.includes(tag.value); return <button key={tag.value} type="button" aria-pressed={selected} onClick={() => void saveObservationTags(selected ? observationTags.filter((item) => item !== tag.value) : [...observationTags, tag.value])} className={`rounded-full border px-3 py-1.5 text-xs font-semibold ${selected ? "border-[#315B42] bg-[#EAF4EA] text-[#315B42]" : "border-[#D8E8D9] text-[#6B625D]"}`}>{tag.label}</button>; })}</div></div>)}</div>
-              <label className="mt-5 block text-sm font-semibold text-[#4A3C2A]">Note for the grooming report<textarea value={overallNote} onChange={(event) => setOverallNote(event.target.value)} maxLength={5000} rows={4} placeholder="Add a brief note about the grooming service, coat condition, or anything the owner should know." className="mt-2 w-full resize-y rounded-xl border border-[#D8E8D9] p-3 text-sm font-normal outline-none focus:border-[#315B42]" /></label>
-              <label className="mt-4 block text-sm font-semibold text-[#4A3C2A]">Handover note for the owner <span className="font-normal text-[#6B625D]">(optional)</span><textarea value={handoverNote} onChange={(event) => setHandoverNote(event.target.value)} maxLength={5000} rows={3} placeholder="Care advice or something to keep an eye on after today." className="mt-2 w-full resize-y rounded-xl border border-[#D8E8D9] p-3 text-sm font-normal outline-none focus:border-[#315B42]" /></label>
-            </section>
+            <fieldset disabled={submitting || draft.readOnly} className="min-w-0 space-y-5">
+              <section className="rounded-2xl bg-white p-5 shadow-lg sm:p-6">
+                <h2 className="font-comfortaa text-xl font-bold text-[#4A3C2A]">Overall professional impression</h2>
+                <p className="mt-2 text-sm leading-6 text-[#6B625D]">This selection and the photo notes help the AI prepare a non-diagnostic grooming report.</p>
+                <div className="mt-5 grid gap-3">
+                  {IMPRESSIONS.map(([value, title, detail]) => {
+                    const selected = overallProfessionalImpression === value;
+                    return <button key={value} type="button" aria-pressed={selected} onClick={() => draft.edit({ overall_professional_impression: value })} className={`rounded-xl border-2 p-4 text-left transition-colors ${selected ? "border-[#3F7652] bg-[#EAF4EA]" : "border-[#D8E8D9] bg-white hover:bg-[#F7FBF7]"}`}><span className="block font-comfortaa text-sm font-bold text-[#4A3C2A]">{title}</span><span className="mt-1 block text-xs leading-5 text-[#6B625D]">{detail}</span></button>;
+                  })}
+                </div>
+              </section>
+              <section className="rounded-2xl bg-white p-5 shadow-lg sm:p-6">
+                <h2 className="font-comfortaa text-base font-bold text-[#4A3C2A]">After-grooming observations</h2>
+                <p className="mt-1 text-xs leading-5 text-[#6B625D]">Select any behaviour or health alerts noticed during grooming.</p>
+                <div className="mt-4 space-y-4">{OBSERVATION_GROUPS.map((group) => <div key={group.label}><p className="mb-2 text-xs font-bold text-[#315B42]">{group.label}</p><div className="flex flex-wrap gap-2">{group.tags.map((tag) => { const selected = observationTags.includes(tag.value); return <button key={tag.value} type="button" aria-pressed={selected} onClick={() => void saveObservationTags(selected ? observationTags.filter((item) => item !== tag.value) : [...observationTags, tag.value])} className={`rounded-full border px-3 py-1.5 text-xs font-semibold ${selected ? "border-[#315B42] bg-[#EAF4EA] text-[#315B42]" : "border-[#D8E8D9] text-[#6B625D]"}`}>{tag.label}</button>; })}</div></div>)}</div>
+                <label className="mt-5 block text-sm font-semibold text-[#4A3C2A]">Note for the grooming report<textarea value={overallNote} onChange={(event) => draft.edit({ overall_note: event.target.value })} maxLength={5000} rows={4} placeholder="Add a brief note about the grooming service, coat condition, or anything the owner should know." className="mt-2 w-full resize-y rounded-xl border border-[#D8E8D9] p-3 text-sm font-normal outline-none focus:border-[#315B42]" /></label>
+                <label className="mt-4 block text-sm font-semibold text-[#4A3C2A]">Handover note for the owner <span className="font-normal text-[#6B625D]">(optional)</span><textarea value={handoverNote} onChange={(event) => draft.edit({ handover_note: event.target.value })} maxLength={5000} rows={3} placeholder="Care advice or something to keep an eye on after today." className="mt-2 w-full resize-y rounded-xl border border-[#D8E8D9] p-3 text-sm font-normal outline-none focus:border-[#315B42]" /></label>
+              </section>
+            </fieldset>
+            {token && (
+              <DraftNotice draft={draft} supported={Boolean(visit.draft_version)} submitting={submitting} />
+            )}
             <div className="flex flex-wrap justify-between gap-3 rounded-xl bg-white p-4 shadow-lg"><BrownOutlineButton disabled={busy} onClick={() => setStep(5)}><ArrowLeft className="mr-2 size-4" /> Previous</BrownOutlineButton><OrangeButton className="h-auto min-h-12 max-w-full px-4" disabled={busy} loading={submitting} onClick={() => void submit()}><span className="inline-flex items-center justify-center"><Check className="mr-2 size-4 shrink-0" /> Submit & Generate Grooming Report</span></OrangeButton></div>
           </div>
         )}
@@ -506,7 +513,7 @@ function InspectionDraft({ token, previewMode }: { token: string | null; preview
         photos={inspectionPhotos}
         activePhotoId={reviewPhotoId}
         config={activePhotoConfig}
-        open={reviewPhotoId !== null}
+        open={reviewPhotoId !== null && !draft.readOnly}
         onActivePhotoChange={setReviewPhotoId}
         onClose={() => setReviewPhotoId(null)}
         onChange={(photoId, classification, hints, description) => void updatePhoto(photoId, classification, hints, description)}
@@ -517,5 +524,40 @@ function InspectionDraft({ token, previewMode }: { token: string | null; preview
         petName={visit.pet_name}
       />
     </main>
+  );
+}
+
+function DraftNotice({draft, supported, submitting}: {
+  draft: ReturnType<typeof useSalonDraft>;
+  supported: boolean;
+  submitting: boolean;
+}) {
+  const {status} = draft;
+  const warnings = status === "error" || draft.readOnly;
+  const messages = {
+    idle: supported
+      ? "Notes save to this QR draft. Submit the report to share it with the owner."
+      : "Keep this page open until you submit the report. Autosave is unavailable.",
+    pending: "Unsaved changes",
+    saving: "Saving draft…",
+    saved: "Draft saved. Submit the report when you’re ready.",
+    error: "Couldn’t save the draft. Keep this page open and try again.",
+    conflict: "This draft changed on another screen. Copy any notes you want to keep before reloading.",
+    closed: "This report is no longer editable. Check whether it was submitted or the QR code expired.",
+  };
+  return (
+    <div className="mt-4 flex flex-wrap items-center gap-3 rounded-2xl bg-[#F1F8F1] px-4 py-3 text-sm leading-5 text-[#315B42]">
+      <p className={`flex-[1_1_220px] ${warnings ? "text-[#8F3828]" : ""}`} role={warnings ? "alert" : "status"}>
+        {messages[status]}
+      </p>
+      {supported && status !== "closed" && (
+        <button type="button"
+          disabled={submitting || status === "idle" || status === "saving" || status === "saved"}
+          className="min-h-11 rounded-xl bg-[#315B42] px-4 font-bold text-white disabled:opacity-60"
+          onClick={() => status === "conflict" ? draft.reload() : void draft.flush()}>
+          {status === "conflict" ? "Reload saved draft" : status === "error" ? "Try saving again" : "Save draft"}
+        </button>
+      )}
+    </div>
   );
 }
