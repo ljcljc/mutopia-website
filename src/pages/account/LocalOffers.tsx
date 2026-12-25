@@ -7,6 +7,7 @@ import { useAccountStore } from "@/components/account/accountStore";
 import AccountContentContainer from "@/components/layout/AccountContentContainer";
 import { readPreviewPartnerOffers } from "@/lib/previewPartnerOffers";
 import { buildImageUrl, claimLocalOffer, getDiscoveryFeed, getMyOfferClaims, getMyPoints, recordLocalOfferReach, setOfferFeedback, type OfferAction, type OfferInterests, type LocalOfferOut, type PartnerOfferClaimOut, type PetOut, type PublicDiscoveryListingOut } from "@/lib/api";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import CouponWallet from "./CouponWallet";
 import { useCurrentListings } from "./useCurrentListings";
 import { OfferInterestsPanel } from "./OfferInterests";
@@ -372,7 +373,13 @@ function PetOffers({ activePet, visiblePets, choosePet, previewMode, cycle, view
     setSavedIds((current) => current.filter((id) => id !== offer.id));
     setNotice(`${offer.title} removed from your sample coupon wallet.`);
   };
+  const offerTrigger = useRef<HTMLElement | null>(null);
+  const closeOffer = () => {
+    setSelectedOffer(null);
+    setConfirmingRedemption(false);
+  };
   const openOfferDetails = (offer: LocalOffer) => {
+    offerTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setConfirmingRedemption(false);
     setSelectedOffer(offer);
   };
@@ -502,7 +509,124 @@ function PetOffers({ activePet, visiblePets, choosePet, previewMode, cycle, view
         <div className="mt-5 flex flex-wrap justify-center gap-3"><Link to="/account/companion" className="inline-flex items-center gap-2 rounded-lg bg-[#3F7652] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#315F42]">Open Pet Companion <ArrowRight className="size-4" aria-hidden="true" /></Link><Link to="/grooming" className="inline-flex items-center gap-2 rounded-lg border border-[#CFE0D0] bg-white px-4 py-2.5 text-sm font-bold text-[#3F7652] hover:bg-[#F7FBF7]"><Store className="size-4" aria-hidden="true" /> Browse grooming</Link></div>
       </AccountContentContainer>
 
-      {selectedOffer && <div className="fixed inset-0 z-50 flex items-end justify-center bg-[#183322]/35 p-0 sm:items-center sm:p-4" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) { setSelectedOffer(null); setConfirmingRedemption(false); } }}><section role="dialog" aria-modal="true" aria-labelledby="offer-detail-title" className="max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-t-2xl bg-white p-5 shadow-xl sm:rounded-2xl sm:p-6"><div className="flex items-start justify-between gap-3"><div><p className="text-xs font-bold uppercase tracking-wide text-[#4E8060]">{selectedOffer.partner} · {selectedOffer.region}</p><h2 id="offer-detail-title" className="mt-2 font-comfortaa text-lg font-bold text-[#315B42]">{selectedOffer.title}</h2></div><button type="button" onClick={() => { setSelectedOffer(null); setConfirmingRedemption(false); }} aria-label="Close offer details" className="rounded-full p-2 text-[#718174] hover:bg-[#F1F8F1]"><X className="size-5" /></button></div><p className="mt-4 text-sm leading-6 text-[#66796A]">{selectedOffer.details}</p>{selectedOffer.pointsCost ? <p className="mt-3 rounded-lg bg-[#FFF6E5] p-3 text-xs leading-5 text-[#765A24]">This coupon costs <strong>{selectedOffer.pointsCost} Paw Points</strong>. Your {previewMode ? "preview" : "current"} balance is {samplePointsBalance} points.</p> : null}<p className="mt-3 rounded-lg bg-[#F7FBF7] p-3 text-xs leading-5 text-[#66796A]">{previewMode ? "Sample offer only. Saving or redeeming it here does not contact the partner or reserve a service." : "Check the offer terms and expiry before claiming. At checkout, the partner applies the discount manually and marks your coupon code as used in their Mutopia workspace."}</p>{confirmingRedemption && <div className="mt-3 rounded-lg border border-[#E7D8B6] bg-[#FFFCF5] p-3 text-xs leading-5 text-[#765A24]">{previewMode ? `Confirm using ${selectedOffer.pointsCost} sample Paw Points for this coupon?` : `Confirm using ${selectedOffer.pointsCost} Paw Points? Points are deducted now. If unused, the coupon expires within 30 days or at the offer end date, whichever comes first. Your points are then returned.`}</div>}<div className="mt-5 flex flex-wrap justify-end gap-2"><button type="button" onClick={() => { setSelectedOffer(null); setConfirmingRedemption(false); }} className="rounded-lg border border-[#CFE0D0] px-4 py-2.5 text-sm font-semibold text-[#58715D]">Close</button>{selectedOffer.pointsCost ? confirmingRedemption ? <><button type="button" onClick={() => setConfirmingRedemption(false)} className="rounded-lg border border-[#CFE0D0] px-4 py-2.5 text-sm font-semibold text-[#58715D]">Not now</button><button type="button" onClick={() => redeemOffer(selectedOffer)} disabled={claimBusy || savedIds.includes(selectedOffer.id) || selectedOffer.remainingClaims === 0 || samplePointsBalance < selectedOffer.pointsCost} className="rounded-lg bg-[#3F7652] px-4 py-2.5 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-50">Confirm claim</button></> : <button type="button" onClick={() => setConfirmingRedemption(true)} disabled={claimBusy || selectedOffer.remainingClaims === 0 || savedIds.includes(selectedOffer.id) || samplePointsBalance < selectedOffer.pointsCost} className="rounded-lg bg-[#3F7652] px-4 py-2.5 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-50">{savedIds.includes(selectedOffer.id) ? "Already in wallet" : samplePointsBalance < selectedOffer.pointsCost ? "Not enough Paw Points" : `Claim · ${selectedOffer.pointsCost} points`}</button> : <button type="button" disabled={claimBusy || savedIds.includes(selectedOffer.id) || selectedOffer.remainingClaims === 0} onClick={() => saveOffer(selectedOffer)} className="rounded-lg bg-[#3F7652] px-4 py-2.5 text-sm font-bold text-white">Save coupon</button>}</div></section></div>}
+      {selectedOffer && (
+        <Dialog
+          open
+          onOpenChange={(open) => {
+            if (!open) closeOffer();
+          }}
+        >
+          <DialogContent
+            showCloseButton={false}
+            overlayClassName="z-[60] bg-[#183322]/35"
+            className="pet-care-theme top-auto bottom-0 z-[61] block max-h-[90dvh] w-full max-w-lg translate-y-0 overflow-y-auto overscroll-contain rounded-t-2xl rounded-b-none border-0 bg-white p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] [overflow-wrap:anywhere] sm:bottom-auto sm:top-1/2 sm:-translate-y-1/2 sm:rounded-2xl sm:p-6"
+            onCloseAutoFocus={(event) => {
+              event.preventDefault();
+              offerTrigger.current?.focus({ preventScroll: true });
+            }}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-xs font-bold uppercase tracking-wide text-[#4E8060]">
+                  {selectedOffer.partner} · {selectedOffer.region}
+                </p>
+                <DialogTitle className="mt-2 font-comfortaa text-lg font-bold text-[#315B42]">
+                  {selectedOffer.title}
+                </DialogTitle>
+              </div>
+              <button
+                type="button"
+                onClick={closeOffer}
+                aria-label="Close offer details"
+                className="rounded-full p-2 text-[#718174] hover:bg-[#F1F8F1]"
+              >
+                <X className="size-5" />
+              </button>
+            </div>
+            <DialogDescription className="mt-4 text-sm leading-6 text-[#66796A]">{selectedOffer.details}</DialogDescription>
+            {selectedOffer.pointsCost ? (
+              <p className="mt-3 rounded-lg bg-[#FFF6E5] p-3 text-xs leading-5 text-[#765A24]">
+                This coupon costs <strong>{selectedOffer.pointsCost} Paw Points</strong>. Your{" "}
+                {previewMode ? "preview" : "current"} balance is {samplePointsBalance} points.
+              </p>
+            ) : null}
+            <p className="mt-3 rounded-lg bg-[#F7FBF7] p-3 text-xs leading-5 text-[#66796A]">
+              {previewMode
+                ? "Sample offer only. Saving or redeeming it here does not contact the partner or reserve a service."
+                : "Check the offer terms and expiry before claiming. At checkout, the partner applies the discount manually and marks your coupon code as used in their Mutopia workspace."}
+            </p>
+            {confirmingRedemption && (
+              <div className="mt-3 rounded-lg border border-[#E7D8B6] bg-[#FFFCF5] p-3 text-xs leading-5 text-[#765A24]">
+                {previewMode
+                  ? `Confirm using ${selectedOffer.pointsCost} sample Paw Points for this coupon?`
+                  : `Confirm using ${selectedOffer.pointsCost} Paw Points? Points are deducted now. If unused, the coupon expires within 30 days or at the offer end date, whichever comes first. Your points are then returned.`}
+              </div>
+            )}
+            <div className="mt-5 flex flex-wrap justify-end gap-2">
+              <button
+                type="button"
+                onClick={closeOffer}
+                className="rounded-lg border border-[#CFE0D0] px-4 py-2.5 text-sm font-semibold text-[#58715D]"
+              >
+                Close
+              </button>
+              {selectedOffer.pointsCost ? (
+                confirmingRedemption ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmingRedemption(false)}
+                      className="rounded-lg border border-[#CFE0D0] px-4 py-2.5 text-sm font-semibold text-[#58715D]"
+                    >
+                      Not now
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => redeemOffer(selectedOffer)}
+                      disabled={
+                        claimBusy ||
+                        savedIds.includes(selectedOffer.id) ||
+                        selectedOffer.remainingClaims === 0 ||
+                        samplePointsBalance < selectedOffer.pointsCost
+                      }
+                      className="rounded-lg bg-[#3F7652] px-4 py-2.5 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      Confirm claim
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmingRedemption(true)}
+                    disabled={
+                      claimBusy ||
+                      selectedOffer.remainingClaims === 0 ||
+                      savedIds.includes(selectedOffer.id) ||
+                      samplePointsBalance < selectedOffer.pointsCost
+                    }
+                    className="rounded-lg bg-[#3F7652] px-4 py-2.5 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {savedIds.includes(selectedOffer.id)
+                      ? "Already in wallet"
+                      : samplePointsBalance < selectedOffer.pointsCost
+                        ? "Not enough Paw Points"
+                        : `Claim · ${selectedOffer.pointsCost} points`}
+                  </button>
+                )
+              ) : (
+                <button
+                  type="button"
+                  disabled={claimBusy || savedIds.includes(selectedOffer.id) || selectedOffer.remainingClaims === 0}
+                  onClick={() => saveOffer(selectedOffer)}
+                  className="rounded-lg bg-[#3F7652] px-4 py-2.5 text-sm font-bold text-white"
+                >
+                  Save coupon
+                </button>
+              )}
+            </div>
+          </DialogContent>
+        </Dialog>
+      )}
       <span className="sr-only">Selected category: {category}</span>
     </div>
   );
