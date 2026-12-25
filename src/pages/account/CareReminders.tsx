@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
+import { GroomingFollowUp } from "./GroomingFollowUp";
 import { Link } from "react-router-dom";
 import { CalendarDays } from "lucide-react";
 import { careKind, VetReminderEditor, intervals } from "./VetReminderEditor";
 import {
   getReminders,
+  saveGroomingReminder,
   saveReminders,
   type PetOut,
   type PetReminders,
@@ -53,12 +55,15 @@ export function CareReminderLink({
 export function CareReminders({
   pet,
   focus = false,
+  startGrooming = false,
 }: {
   pet: PetOut;
   focus?: boolean;
+  startGrooming?: boolean;
 }) {
   const [data, setData] = useState<PetReminders>();
   const [draft, setDraft] = useState<ReminderPlan>();
+  const [grooming, setGrooming] = useState(startGrooming);
   const [editing, setEditing] = useState(false);
   const [vetEditor, setVetEditor] = useState<{
     initial: VetDate;
@@ -91,7 +96,7 @@ export function CareReminders({
     if (focus && data)
       document
         .getElementById("care-reminders")
-        ?.scrollIntoView({ block: "start" });
+        ?.scrollIntoView?.({ block: "start" });
   }, [focus, data]);
 
   if (!data || !draft || data.pet_id !== pet.id)
@@ -118,18 +123,23 @@ export function CareReminders({
   const hasCheckup = data.plan.vet_dates.some(
     (item) => item.kind === "wellness"
   );
-  async function save(plan: ReminderPlan) {
+  const save = (plan: ReminderPlan) => commit(() => saveReminders(pet.id, plan));
+  async function commit(request: () => Promise<PetReminders>, groomingOnly = false) {
     setBusy(true);
     setError("");
     setNotice("");
     try {
-      const value = await saveReminders(pet.id, plan);
+      const value = await request();
+      setGrooming(false);
       setData(value);
       setDraft(value.plan);
       setEditing(false);
       setVetEditor(undefined);
       setRemoveIndex(undefined);
-      setNotice("Reminders saved for " + pet.name + ".");
+      const due = value.upcoming.find(item => item.kind === "grooming_due");
+      setNotice(!groomingOnly ? "Reminders saved for " + pet.name + "." : due
+        ? `Grooming reminder saved for ${pet.name}. Next grooming · ${pretty(due.due)}.`
+        : `Grooming reminders are off for ${pet.name}.`);
     } catch (e) {
       setError(
         e instanceof Error
@@ -149,7 +159,7 @@ export function CareReminders({
         <h2 className="font-comfortaa text-lg font-bold">
           Upcoming care for {pet.name}
         </h2>
-        {!editing && !vetEditor && (
+        {!editing && !vetEditor && !grooming && (
           <button
             disabled={busy}
             className={action}
@@ -165,6 +175,12 @@ export function CareReminders({
       <p className="mt-2 text-xs text-[#58715D]">
         These dates stay with your account. We’ll remind you in your inbox.
       </p>
+      {grooming && (
+        <GroomingFollowUp key={data.plan.revision} data={data} petName={pet.name} busy={busy}
+          onSave={change => void commit(() => saveGroomingReminder(pet.id, change), true)}
+          onCancel={() => { setGrooming(false); setError(""); }}
+          onSetDate={() => { setGrooming(false); setEditing(true); }} />
+      )}
       {vetEditor && (
         <VetReminderEditor
           pet={pet}
@@ -188,7 +204,7 @@ export function CareReminders({
           }}
         />
       )}
-      {!editing && !vetEditor && (
+      {!editing && !vetEditor && !grooming && (
         <div className="mt-3 space-y-2">
           <div className="flex flex-wrap gap-2 pb-2">
             {menu
@@ -324,7 +340,14 @@ export function CareReminders({
           {!data.upcoming.length && (
             <p>Add dates for bathing, grooming or a visit to the vet.</p>
           )}
-          {recent?.name && recent.name !== provider && (
+          {(recent || data.plan.last_grooming) && (
+            <button type="button" className={action + " min-h-11"} disabled={busy}
+              onClick={() => { setGrooming(true); setError(""); setNotice(""); }}>
+              Plan next grooming
+            </button>
+          )}
+          {recent?.name && (!data.plan.last_grooming || recent.date >= data.plan.last_grooming)
+            && (recent.name !== provider || recent.kind !== data.plan.favourite_kind) && (
             <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
               Happy with {recent.name} on {pretty(recent.date)}?
               <button
@@ -501,6 +524,7 @@ export function CareReminders({
               setEditing(false);
               setVetEditor(undefined);
               setRemoveIndex(undefined);
+              setData(undefined);
               setRetry((n) => n + 1);
             }}
           >

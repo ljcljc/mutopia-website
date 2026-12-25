@@ -47,7 +47,7 @@ function PetReport({ activePet, pets, isLoadingPets, choosePet, requestedEndDate
   const [history, setHistory] = useState<PetDailyHistoryOut | null>(null);
   const [isLoadingHistory, setIsLoadingHistory] = useState(false);
   const [historyError, setHistoryError] = useState("");
-  const { hash } = useLocation();
+  const { hash, key: navigationKey } = useLocation();
   useEffect(() => {
     if (!history || !hash.startsWith("#check-in-")) return;
     const target = document.getElementById(hash.slice(1));
@@ -138,7 +138,7 @@ function PetReport({ activePet, pets, isLoadingPets, choosePet, requestedEndDate
 
         {!activePet && !isLoadingPets && <div className="mb-5 rounded-xl border border-dashed border-[#C8DCCB] bg-white p-4 text-sm text-[#66796A]">Add a pet profile to keep care history organized by animal.</div>}
 
-        {activePet && searchParams.get("reminders") === "1" && <CareReminders pet={activePet} focus />}
+        {activePet && searchParams.get("reminders") === "1" && <CareReminders key={searchParams.get("grooming") === "1" ? navigationKey : "reminders"} pet={activePet} focus startGrooming={searchParams.get("grooming") === "1"} />}
         {activePet && <section className="mb-6 rounded-2xl border border-[#CFE0D0] bg-white p-5 shadow-sm" aria-labelledby="care-summary-title"><div className="flex flex-wrap items-start justify-between gap-3"><div><p className="mb-1 text-xs font-bold uppercase tracking-wide text-[#4E8060]">Two-week overview</p><h2 id="care-summary-title" className="font-comfortaa text-lg font-bold text-[#315B42]">{activePet.name}’s Care Summary</h2></div><span className="rounded-full bg-[#EDF6ED] px-3 py-1.5 text-[11px] font-semibold text-[#58715D]">From saved records</span></div>
           <SummaryPeriod petId={activePet.id} end={periodEnd} />
           {summaryError && <p role="alert" className="mt-3 rounded-lg bg-[#FFF5F1] px-3 py-2 text-sm text-[#9B4E35]">{summaryError}</p>}{isLoadingSummary ? <p className="mt-4 rounded-xl bg-[#F7FBF7] p-4 text-center text-sm text-[#718174]">Preparing this 14-day summary…</p> : careSummary ? <><p className="mt-4 whitespace-pre-line text-sm leading-6 text-[#526B57]">{careSummary.summary}</p><div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4"><SummaryCount label="Daily check-ins" value={careSummary.source_counts.daily_check_ins} /><SummaryCount label="Medical visits" value={careSummary.source_counts.medical_visits} /><SummaryCount label="Grooming reports" value={careSummary.source_counts.grooming_visits} /><SummaryCount label="Pet expenses" value={careSummary.source_counts.pet_spending_records} /></div></> : null}</section>}

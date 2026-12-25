@@ -4451,6 +4451,16 @@ export type PetReminders = {
   plan: ReminderPlan;
   upcoming: { kind: string; label: string; vet_index?: number; due: string; remind_on: string; note: string }[];
 };
+export type GroomingReminderChange = {
+  revision: string;
+  anchor: string;
+  grooming_days: number;
+  remember_name?: string;
+  remember_kind?: "salon" | "at_home";
+};
+export async function saveGroomingReminder(petId: number, change: GroomingReminderChange) {
+  return (await http.put<PetReminders>(`/api/companion/pets/${petId}/reminders/grooming`, change)).data;
+}
 export async function getReminders(petId: number) {
   return (await http.get<PetReminders>("/api/companion/pets/" + petId + "/reminders")).data;
 }
