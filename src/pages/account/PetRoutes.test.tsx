@@ -17,7 +17,7 @@ const mocks = vi.hoisted(() => ({
   daily: vi.fn().mockResolvedValue(null),
   save: vi.fn().mockImplementation(async (pet_id, data) => ({ pet_id, ...data })),
   summary: vi.fn().mockResolvedValue(null),
-  medical: vi.fn().mockResolvedValue({ items: [] }),
+  medical: vi.fn().mockResolvedValue({ items: [] }), createVisit:vi.fn(),visitFile:vi.fn(),
   visit: vi.fn(), spend: vi.fn(),
   feed: vi.fn().mockResolvedValue({ picks: [], offers: [], listings: [], preferences: { saved_keys: [], hidden_keys: [] } }),
 }));
@@ -39,7 +39,7 @@ vi.mock("./CareReminders", () => ({
 }));
 vi.mock("qrcode", () => ({ toDataURL: async () => "data:image/png;base64,AA==" }));
 vi.mock("@/lib/api", () => ({
-  createPetSpend: mocks.spend, getPetDailyHistory: mocks.history, getPetCareSummary: mocks.summary, getMedicalVisits: mocks.medical,
+  createMedicalVisit: mocks.createVisit, uploadMedicalVisitDocument:mocks.visitFile, createPetSpend: mocks.spend, getPetDailyHistory: mocks.history, getPetCareSummary: mocks.summary, getMedicalVisits: mocks.medical,
   getDiscoveryFeed: mocks.feed, createStoreVisit: mocks.visit, getPetBreeds: async () => [],
   getCompanionChatCapability: async () => ({ enabled: false }), getPetDailyLog: mocks.daily,
   getMessages: mocks.messages, savePetDailyLog: mocks.save,
@@ -203,6 +203,77 @@ describe("Pet identity across notifications and handoffs", () => {
     await screen.findByText("View purchase →");
     expect(mocks.spend).toHaveBeenCalledWith(expect.objectContaining({amount:32.5,description:"Bought 5 toys yesterday",
         spend_date:date,category:"supplies",pet_id:null}));
+  });
+
+  it("guides a visit in chat, keeps each answer in its field and saves only on confirmation",async()=>{
+    mocks.createVisit.mockImplementation(async (pet_id,visit)=>({...visit,id:89,pet_id,documents:[]}));
+    mocks.visitFile.mockRejectedValueOnce(new Error("Upload failed"));
+    openPage(<Companion/>,"?pet_id=2&scenario=medical");
+    const chat=await screen.findByLabelText("Message Pet Companion about Clover");
+    const send=(text:string)=>{
+      fireEvent.change(chat,{target:{value:text}});
+      fireEvent.click(screen.getByRole("button",{name:"Send message"}));
+    };
+    expect(screen.queryByPlaceholderText("Reason for visit (required)")).toBeNull();
+    send("2035-02-31");
+    expect(screen.getByText(/Please choose today/)).toBeTruthy();
+    send("2024-02-29");
+    send("Annual visit");
+    send("Fixture vet clinic");
+    fireEvent.click(screen.getByRole("button",{name:"Skip"}));
+    send("Results pending");
+    send("Clinic instruction 1");
+    send("Call next Tuesday");
+    const file=new File(["fixture"],"visit.png",{type:"image/png"});
+    fireEvent.change(await screen.findByLabelText("Add clinic documents"),{target:{files:[file]}});
+    fireEvent.click(screen.getByRole("button",{name:"Continue"}));
+    send("Ask for a copy");
+    expect(mocks.createVisit).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button",{name:"Save visit"}));
+    expect((await screen.findByText("View visit →")).getAttribute("href")).toBe("/account/reports?pet_id=2#medical-visit-2-89");
+    expect(mocks.createVisit).toHaveBeenCalledWith(2,expect.objectContaining({
+      visit_date:"2024-02-29",reason:"Annual visit",clinic_name:"Fixture vet clinic",observed_signs:"Additional notes · Ask for a copy",
+      clinic_findings:"Results pending",treatment:"Clinic instruction 1",follow_up:"Call next Tuesday",
+    }));
+    expect(screen.getByText(/files didn’t upload/)).toBeTruthy();
+    expect(mocks.visitFile).toHaveBeenCalledWith(89,file);
+    expect(mocks.save).not.toHaveBeenCalled();
+    expect(mocks.spend).not.toHaveBeenCalled();
+  });
+
+  it("finds a specific visit on a later page and retries one attachment without creating a visit",async()=>{
+    const first={pet_id:2,id:121,reason:"Routine visit",summary:"Recent note",visit_date:"2026-02-02",documents:[]};
+    const older={...first,id:24,reason:"Prior visit",treatment:"Archived item",visit_date:"2023-02-02"};
+    mocks.medical.mockResolvedValueOnce({pet_id:2,page:1,total:2,has_more:true,items:[first]})
+      .mockResolvedValueOnce({pet_id:2,page:2,total:2,has_more:false,items:[older]});
+    openPage(<CareReports/>,"?pet_id=2#medical-visit-2-24");
+    await screen.findByText("Prior visit");
+    expect(mocks.medical).toHaveBeenLastCalledWith(2,2);
+    expect(document.activeElement?.id).toBe("medical-visit-2-24");
+    expect(screen.getByRole("link",{name:"Add a visit for Clover"}).getAttribute("href")).toBe("/account/companion?scenario=medical&pet_id=2");
+    fireEvent.change(screen.getByLabelText("Search medical visits"),{target:{value:"Archived item"}});
+    expect(screen.queryByText("Routine visit")).toBeNull();
+    const file=new File(["fixture"],"test.png",{type:"image/png"});
+    mocks.visitFile.mockResolvedValueOnce({id:5,filename:"test.png",size_bytes:7});
+    fireEvent.change(screen.getByLabelText("Choose clinic document"),{target:{files:[file]}});
+    fireEvent.click(screen.getByRole("button",{name:"Attach document"}));
+    await screen.findByText("Download · test.png");
+    expect(mocks.visitFile).toHaveBeenCalledWith(24,file);
+    expect(mocks.createVisit).not.toHaveBeenCalled();
+  });
+
+  it("keeps loaded visits after a later page fails and excludes another pet",async()=>{
+    const first={pet_id:2,id:11,reason:"Current visit",summary:"Note",visit_date:"2025-12-01",documents:[]};
+    mocks.medical.mockResolvedValueOnce({pet_id:2,page:1,total:2,has_more:true,items:[first]})
+      .mockResolvedValueOnce({pet_id:1,page:2,total:2,has_more:false,items:[{...first,id:8,pet_id:1,reason:"Other pet"}]})
+      .mockResolvedValueOnce({pet_id:2,page:2,total:2,has_more:false,items:[{...first,id:10,reason:"Older visit"}]});
+    openPage(<CareReports/>,"?pet_id=2");
+    fireEvent.click(await screen.findByText("Show older visits"));
+    await screen.findByText(/Couldn’t load earlier/);
+    expect(screen.queryByText("Other pet")).toBeNull();
+    expect(screen.getByText("Current visit")).toBeTruthy();
+    fireEvent.click(screen.getByText("Retry"));
+    await screen.findByText("Older visit");
   });
 
   it("asks for details before activity and saves to the date selected after answering", async () => {

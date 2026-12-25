@@ -70,15 +70,8 @@ interface SpendingDraft {
   receiptSourceAmount?: string | null;
 }
 
-interface MedicalDraft {
-  visitDate: string;
-  reason: string;
-  clinic: string;
-  symptoms: string;
-  findings: string;
-  treatment: string;
-  followUp: string;
-}
+import {newVisit, visitPrompt, visitSteps, visitDate, visitSummary, type MedicalDraft, type VisitStep} from "./medicalChat";
+const visitAction="min-h-10 cursor-pointer rounded-full border border-[#CFE0D0] bg-white px-3 py-2 text-xs font-semibold text-[#315B42]";
 
 interface ChatMessage {
   id: number;
@@ -365,6 +358,9 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
   const [spendingSaved, setSpendingSaved] = useState(false);
   const [savedExpense, setSavedExpense] = useState<{ link: string; date: string; missingReceipt: boolean } | null>(null);
   const savingSpend = useRef(false);
+  const [visitStep,setVisitStep] = useState<VisitStep|null>(null);
+  const savingMedical=useRef(false);
+  const [savedVisit,setSavedVisit]=useState<{date:string;link:string;missed:string[]}|null>(null);
   const [medicalDraft, setMedicalDraft] = useState<MedicalDraft | null>(null);
   const [medicalSaved, setMedicalSaved] = useState(false);
 
@@ -596,6 +592,8 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
     spendKeyRef.current = "";
     setSavedExpense(null);
     medicalKeyRef.current = "";
+    setVisitStep(null);
+    setSavedVisit(null);
     speechRef.current?.stop();
     setListening(false);
     setVoiceNotice("");
@@ -712,6 +710,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
       if (daily.extra) parts.push(`Note: ${daily.extra}`);
 
       setSavedExpense(null);
+      setSavedVisit(null);
       setDailySavedInSession(true);
       setTrayExpanded(false);
       setQuickReplies([]);
@@ -772,6 +771,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
       }
       spendKeyRef.current = "";
       setReceiptFile(null);
+      setSavedVisit(null);
       setSpendingSaved(true);
       setTrayExpanded(false);
       setQuickReplies([]);
@@ -787,58 +787,101 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
   };
 
   // Save medical visit summary + optional clinic documents to backend (with graceful fallback)
-  const saveMedicalToBackend = async () => {
-    if (!activePet || !medicalDraft) return;
-    if (!medicalDraft.reason.trim()) {
-      setSaveError("Please add a short reason for the visit before saving.");
-      setDrawerOpen(true);
+  function askVisit(step: VisitStep, draft:MedicalDraft, files=medicalFiles) {
+    setVisitStep(step);
+    setMedicalDraft(draft);
+    setMedicalSaved(false);
+    setSaveError("");
+    setSavedBannerSummary(null);
+    setStarted(true);
+    setTrayExpanded(false);
+    setQuickReplies([]);
+    appendMessage({ role:"assistant", calendarOnly:true, text:visitPrompt(step, activePet?.name ?? "your pet")
+      + (step === "review" ? "\n\n" + visitSummary(draft,files) : "") });
+  }
+
+  function answerVisit(text:string, skip=false){
+    if(!visitStep || !medicalDraft || isSaving)return;
+    const answer=text.trim();
+    if(!skip && !answer)return;
+    const current=visitStep;
+    const plain=answer.toLowerCase().replace(/[.!。！]+$/,"").trim();
+    if(current!=="visitDate" && current!=="reason" && ["skip","skip this","not sure","跳过","不清楚"].includes(plain))skip=true;
+    if(current==="documents" && ["no","none","no documents","continue","没有","没有了","继续"].includes(plain))skip=true;
+    if(current==="extra" && ["no","none","nothing else","没有","没有了","不用"].includes(plain))skip=true;
+    if(current==="review"){
+      setSaveError("Tap Save visit or go back to change an answer.");
       return;
     }
+    if(current==="documents" && !skip){
+      appendMessage({role:"user",calendarOnly:true,text:answer});
+      askVisit("review",{...medicalDraft,extra:answer});
+      return;
+    }
+    const next={...medicalDraft};
+    if(current==="visitDate"){
+      const value=visitDate(answer);
+      if(!value){setSaveError("Please choose today, yesterday or a past date in YYYY-MM-DD format.");return;}
+      next.visitDate=value;
+    }else if(current!=="documents"){
+      if(answer.length>(current==="clinic"?180:5000)){
+        setSaveError(current==="clinic"?"Please shorten the clinic name.":"Please shorten this answer to 5,000 characters.");return;
+      }
+      next[current]=skip?"":answer;
+    }
+    appendMessage({role:"user",calendarOnly:true,text:skip?(current==="documents"?"Continue":"Skip"):answer});
+    askVisit(visitSteps[visitSteps.indexOf(current)+1],next);
+  }
+
+  const saveMedicalToBackend = async () => {
+    if (!activePet || !medicalDraft || isSaving || savingMedical.current) return;
+    if (!medicalDraft.reason.trim()) {
+      askVisit("reason",medicalDraft);
+      return;
+    }
+    const observations=[medicalDraft.symptoms.trim(),medicalDraft.extra?.trim() && "Additional notes · "+medicalDraft.extra.trim()].filter(Boolean).join("\n");
+    if(observations.length>5000){setSaveError("Shorten your observations or additional notes to 5,000 characters combined.");return;}
+    savingMedical.current=true;
     setIsSaving(true);
     setSaveError("");
     try {
       if (!previewMode) {
         const visit = await createMedicalVisit(activePet.id, {
-          visit_date: medicalDraft.visitDate || localDateString(),
+          visit_date: medicalDraft.visitDate || careToday(),
           reason: medicalDraft.reason.trim(),
           clinic_name: medicalDraft.clinic.trim(),
-          observed_signs: medicalDraft.symptoms.trim(),
+          observed_signs: observations,
           clinic_findings: medicalDraft.findings.trim(),
           treatment: medicalDraft.treatment.trim(),
           follow_up: medicalDraft.followUp.trim(),
           cost_amount: null,
           idempotency_key: medicalKeyRef.current || (medicalKeyRef.current = makeIdempotencyKey("medical")),
         });
+        const missed:string[]=[];
         for (const file of medicalFiles) {
-          const alreadyUploaded = visit.documents.some(
-            (doc) => doc.filename === file.name && doc.size_bytes === file.size,
-          );
-          if (!alreadyUploaded) {
-            await uploadMedicalVisitDocument(visit.id, file);
-          }
+          if(visit.documents.some(doc=>doc.filename===file.name && doc.size_bytes===file.size))continue;
+          try { await uploadMedicalVisitDocument(visit.id,file); }
+          catch {missed.push(file.name);}
         }
+        setSavedVisit({date:visit.visit_date, link:"/account/reports?pet_id="+activePet.id+"#medical-visit-"+activePet.id+"-"+visit.id,missed});
       }
+      medicalKeyRef.current="";
+      setMedicalFiles([]);
+      setVisitStep(null);
       setSavedExpense(null);
       setMedicalSaved(true);
+      setDrawerOpen(false);
+      setQuickReplies([]);
       setTrayExpanded(false);
-      setSavedBannerSummary(
-        previewMode
-          ? `Preview only — medical visit draft not saved (${medicalDraft.reason}).`
-          : `Medical visit summary saved to Care History (${medicalDraft.reason}).`,
-      );
+      setSavedBannerSummary(previewMode?"Preview only · visit not saved.":"Visit saved to Care History · "+medicalDraft.reason);
     } catch (error) {
-      const msg = error instanceof Error ? error.message : "";
-      setSaveError(
-        msg
-          ? `Medical saving unavailable right now (${msg}). Your draft remains here in chat for reference.`
-          : "Medical record saving isn’t available on this server yet — your draft remains here for reference.",
-      );
+      setSaveError(error instanceof Error ? error.message : "Couldn’t save this visit. Your draft is still here.");
     } finally {
+      savingMedical.current=false;
       setIsSaving(false);
     }
   };
 
-  // Scan receipt photo via real AI OCR after per-photo user consent
   const scanReceiptWithAI = async () => {
     if (!receiptFile || !activePet) return;
     if (previewMode) {
@@ -1066,6 +1109,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
       return;
     }
 
+    if(visitStep){answerVisit(text);return;}
     const previousMessages = messages;
     const lower = text.toLowerCase();
     const calendarIntent = /remind|when|schedule|due|how often|next|提醒|多久|下次|什么时候|多长时间|几次/.test(lower);
@@ -1105,7 +1149,8 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
       setQuickReplies(replies);
       return;
     }
-    appendMessage({ role: "user", text });
+    const isVisit = /\b(vet|clinic|vaccine|doctor)\b|医院/.test(lower);
+    appendMessage({ role: "user", text, calendarOnly:isVisit });
 
     // A date, weight or item count is not a price. Ask rather than guessing.
     const currentPurchase = spendingSaved ? null : spendingDraft;
@@ -1153,35 +1198,8 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
       return;
     }
 
-    // 2. Medical / Vet visit detection (only surfaced on demand)
-    if (
-      lower.includes("vet")
-      || lower.includes("clinic")
-      || lower.includes("vaccine")
-      || lower.includes("doctor")
-      || lower.includes("医院")
-    ) {
-      const draft: MedicalDraft = {
-        visitDate: localDateString(),
-        reason: text,
-        clinic: "",
-        symptoms: "",
-        findings: "",
-        treatment: "",
-        followUp: "",
-      };
-      setMedicalDraft(draft);
-      setMedicalSaved(false);
-      setTrayExpanded(true);
-      appendMessage({
-        role: "assistant",
-        text: `I’ve started a medical visit note for ${activePet.name} in the tray below. You can attach clinic documents with the + button or open the Record drawer to add clinic details before saving.`,
-        medicalNote: true,
-      });
-      setQuickReplies([
-        { id: "qr-edit-med", label: "Review & save medical note", onSelect: () => setDrawerOpen(true) },
-        { id: "qr-med-checkin", label: "Also log today’s check-in", onSelect: () => startGuidedCheckin() },
-      ]);
+    if (isVisit) {
+      askVisit("visitDate",{...newVisit(),reason:text});
       return;
     }
 
@@ -1305,23 +1323,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
         text: `Ready to log an expense for ${activePet.name}. Tell me what you bought and the CAD total, or tap + to attach a receipt photo.`,
       });
     } else if (requestedScenario === "medical") {
-      setStarted(true);
-      setMedicalDraft({
-        visitDate: localDateString(),
-        reason: "",
-        clinic: "",
-        symptoms: "",
-        findings: "",
-        treatment: "",
-        followUp: "",
-      });
-      setMedicalSaved(false);
-      setDrawerOpen(true);
-      appendMessage({
-        role: "assistant",
-        text: `Tell me what brought ${activePet.name} to the clinic, or attach clinic documents with the + button.`,
-        medicalNote: true,
-      });
+      askVisit("visitDate",newVisit());
     } else if (requestedScenario === "grooming") {
       setStarted(true);
       appendMessage({
@@ -1384,6 +1386,12 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
   const handleReceiptSelected = (files: FileList | null) => {
     const file = files?.[0];
     if (!file || !activePet || savingSpend.current) return;
+    if(visitStep){
+      setSaveError("Use Add clinic documents for this visit. You can record the expense separately in Pet Spending.");
+      setAttachMenuOpen(false);
+      if(receiptInputRef.current)receiptInputRef.current.value="";
+      return;
+    }
     setStarted(true);
     setReceiptFile(file);
     setReceiptConsentOpen(true);
@@ -1393,37 +1401,21 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
     if (receiptInputRef.current) receiptInputRef.current.value = "";
   };
 
-  const handleMedicalDocsSelected = (files: FileList | null) => {
-    if (!files?.length || !activePet) return;
-    const selected = Array.from(files);
-    setStarted(true);
-    setMedicalFiles((prev) => [...prev, ...selected]);
-    setMedicalDraft(
-      (prev) =>
-        prev ?? {
-          visitDate: localDateString(),
-          reason: "",
-          clinic: "",
-          symptoms: "",
-          findings: "",
-          treatment: "",
-          followUp: "",
-        },
-    );
-    setMedicalSaved(false);
-    setTrayExpanded(true);
+  const handleMedicalDocsSelected = (files:FileList|null) => {
+    if(!files?.length || !activePet || savingMedical.current)return;
+    const selected=Array.from(files);
+    if(medicalInputRef.current)medicalInputRef.current.value="";
     setAttachMenuOpen(false);
-    appendMessage({
-      role: "user",
-      text: `Attached ${selected.length === 1 ? selected[0].name : `${selected.length} clinic documents`}`,
-      files: selected.map((f) => f.name),
-    });
-    appendMessage({
-      role: "assistant",
-      text: `Attached to ${activePet.name}’s medical visit draft. Open the Record drawer to add a short visit reason and save.`,
-      medicalNote: true,
-    });
-    if (medicalInputRef.current) medicalInputRef.current.value = "";
+    if(selected.some(file=>file.size>15*1024*1024 || !["application/pdf","image/jpeg","image/png","image/webp"].includes(file.type))){
+      setSaveError("Choose PDF, JPG, PNG or WebP files up to 15 MB each.");
+      return;
+    }
+    const all=[...medicalFiles,...selected];
+    setMedicalFiles(all);
+    setSaveError("");
+    appendMessage({role:"user",calendarOnly:true,text:"Added "+selected.length+" clinic document(s) to this draft."});
+    if(!visitStep || !medicalDraft)askVisit("visitDate",newVisit(),all);
+    else if(visitStep==="review")askVisit("review",medicalDraft,all);
   };
 
   const removeCapturedField = (field: keyof CapturedDaily | "spending" | "medical") => {
@@ -1435,6 +1427,8 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
       return;
     }
     if (field === "medical") {
+      setVisitStep(null);
+      medicalKeyRef.current="";
       setMedicalDraft(null);
       setMedicalSaved(false);
       setMedicalFiles([]);
@@ -1489,13 +1483,16 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
           value={inputText}
           onChange={(e) => setInputText(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey) {
+            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
               e.preventDefault();
               submitComposer();
             }
           }}
           placeholder={
-            started
+            visitStep==="visitDate" ? "Today, yesterday or YYYY-MM-DD"
+              : visitStep==="review" ? "Use Save visit or Edit answers above"
+              : visitStep ? "Reply by voice or text…"
+              : started
               ? `Reply or ask anything about ${petName}…`
               : `Ask anything about ${petName}, or tell me how today is going…`
           }
@@ -2095,11 +2092,14 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                               {savedExpense ? "Saved to Pet Spending" : "Saved to " + petName + "’s record"}
                             </h3>
                             <span className="text-xs px-2 py-0.5 rounded-full bg-white text-[#587538] font-semibold border border-[#D4E2C3]">
-                              {savedExpense?.date ?? (earlier ? recordDate : "Today")}
+                              {savedExpense?.date ?? savedVisit?.date ?? (earlier ? recordDate : "Today")}
                             </span>
                           </div>
                           <p className="text-xs text-[#546741] mt-1 leading-relaxed">{savedBannerSummary}</p>
-                           {savedExpense?.missingReceipt && (
+                           {savedVisit && savedVisit.missed.length>0 && <p role="alert" className="mt-2 break-all text-sm">
+                            Saved the visit. These files didn’t upload: {savedVisit.missed.join(", ")}. Open the visit to attach them.
+                          </p>}
+                          {savedExpense?.missingReceipt && (
                              <p role="alert" className="mt-2 text-sm">The photo didn’t upload. Open this purchase to add the receipt without recording it twice.</p>
                            )}
                           <div className="mt-3 flex flex-col sm:flex-row gap-2">
@@ -2114,10 +2114,10 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                               + Add another note
                             </button>
                             <Link
-                              to={savedExpense?.link ?? (dailySavedInSession ? savedRecordLink : historyLink)}
+                              to={savedExpense?.link ?? savedVisit?.link ?? (dailySavedInSession ? savedRecordLink : historyLink)}
                               className="px-4 py-2 rounded-full bg-white hover:bg-[#FAF7F4] text-[#587538] border border-[#94B46E] text-xs font-semibold text-center transition-colors"
                             >
-                              {savedExpense ? "View purchase →" : "View record →"}
+                              {savedExpense ? "View purchase →" : savedVisit ? "View visit →" : "View record →"}
                             </Link>
                           </div>
                         </div>
@@ -2132,7 +2132,34 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
             {started && (
               <div className="shrink-0 bg-gradient-to-t from-[#FAF7F4] via-[#FAF7F4] to-[#FAF7F4]/90 pt-2 pb-3 px-4 sm:px-6 border-t border-[#DECFC7]/50">
                 <div className="max-w-[680px] mx-auto space-y-2.5">
-                  {quickReplies.length > 0 && (
+                  {visitStep && medicalDraft && <fieldset disabled={isSaving} aria-label="Visit conversation" className="flex min-w-0 flex-wrap items-center gap-2">
+                    {visitStep==="visitDate" && <>
+                      <button type="button" className={visitAction} onClick={()=>answerVisit("Today")}>Today</button>
+                      <button type="button" className={visitAction} onClick={()=>answerVisit("Yesterday")}>Yesterday</button>
+                      <input aria-label="Choose visit date" type="date" max={careToday()}
+                        className="min-h-10 min-w-0 max-w-full rounded-xl border border-[#CFE0D0] bg-white px-2 text-xs"
+                        onChange={e=>{if(e.target.value && isCareDate(e.target.value)) answerVisit(e.target.value)}}/>
+                    </>}
+                    {visitStep==="documents" && <>
+                      <label className={visitAction}>Add clinic documents
+                        <input className="sr-only" type="file" multiple aria-label="Add clinic documents" accept="application/pdf,image/jpeg,image/png,image/webp"
+                          onChange={e=>{handleMedicalDocsSelected(e.target.files);e.target.value=""}}/>
+                      </label>
+                      <button type="button" className={visitAction} onClick={()=>answerVisit("",true)}>{medicalFiles.length?"Continue":"No documents"}</button>
+                    </>}
+                    {visitStep==="review" && <button type="button" className="min-h-11 rounded-full bg-[#315B42] px-4 text-sm font-bold text-white" onClick={()=>void saveMedicalToBackend()}>
+                      {isSaving?"Saving…":"Save visit"}</button>}
+                    {visitStep!=="visitDate" && <button type="button" className={visitAction}
+                      onClick={()=>askVisit(visitSteps[visitSteps.indexOf(visitStep)-1],medicalDraft)}>Back</button>}
+                    {visitStep!=="visitDate" && visitStep!=="reason" && visitStep!=="documents" && visitStep!=="review" &&
+                      <button type="button" className={visitAction} onClick={()=>answerVisit("",true)}>{visitStep==="extra"?"Nothing else":"Skip"}</button>}
+                    {visitStep!=="review" && visitStep!=="visitDate" && medicalDraft.reason && <button className={visitAction} type="button" onClick={()=>askVisit("review",medicalDraft)}>Review now</button>}
+                    {visitStep==="review" && <button type="button" className={visitAction} onClick={()=>askVisit("visitDate",medicalDraft)}>Edit answers</button>}
+                    {visitStep!=="documents" && visitStep!=="review" && !!medicalDraft[visitStep] && visitStep!=="visitDate" &&
+                      <button type="button" className={visitAction} onClick={()=>answerVisit(medicalDraft[visitStep]||"")}>Keep answer</button>}
+                    {visitStep==="documents" && medicalFiles.length>0 && <div className="flex max-h-24 w-full flex-wrap gap-1 overflow-y-auto">{medicalFiles.map((file,i)=><button key={i} type="button" className={visitAction+" max-w-full break-all"} onClick={()=>setMedicalFiles(files=>files.filter((_,n)=>n!==i))}>Remove {file.name}</button>)}</div>}
+                  </fieldset>}
+                  {!visitStep && quickReplies.length > 0 && (
                     <div className="flex flex-wrap items-center gap-2">
                       {quickReplies.map((qr) => (
                         <button
@@ -2148,7 +2175,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                   )}
 
                   {/* COLLAPSIBLE CAPTURED RECORD TRAY */}
-                  {totalCapturedCount > 0 && (
+                  {!visitStep && totalCapturedCount > 0 && (
                     <div className="rounded-2xl bg-white border border-[#D4E2C3] shadow-xs overflow-hidden">
                       <button
                         type="button"
@@ -2592,8 +2619,8 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                   </section>
                 )}
 
-                {/* 3. Medical Visit Draft Card (Only shown on demand) */}
-                {medicalDraft && (
+                {/* Guided drafts stay in the conversation. */}
+                {medicalDraft && !visitStep && (
                   <section className="rounded-2xl bg-[#FFFBEB] border border-[#F3D78B] p-3.5 space-y-2.5">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-xs font-bold text-[#6E470B]">Medical Visit Note</span>
