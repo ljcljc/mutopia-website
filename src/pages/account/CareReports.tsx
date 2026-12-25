@@ -1,16 +1,17 @@
+import { MedicalHistory } from "./MedicalHistory";
 import { ChooseAvailablePet, usePetRoute } from "./usePetRoute";
 import { careDateLabel, careToday, dailyLink, isCareDate, shiftDay } from "./carePeriod";
 import { CheckinCalendar, SummaryPeriod } from "./CheckinCalendar";
 import { CareReminders } from "./CareReminders";
 import { useEffect, useState } from "react";
-import { ArrowRight, CalendarDays, HeartPulse, PawPrint, Sparkles, Trash2 } from "lucide-react";
+import { ArrowRight, CalendarDays, HeartPulse, PawPrint, Sparkles } from "lucide-react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { useAccountStore } from "@/components/account/accountStore";
 import AccountContentContainer from "@/components/layout/AccountContentContainer";
 import { Icon } from "@/components/common/Icon";
 import { StoreVisitHistorySection } from "@/components/common/StoreVisitHistorySection";
 import PetCareSharingSection from "@/pages/account/PetCareSharingSection";
-import { buildImageUrl, deleteMedicalVisitDocument, downloadMedicalVisitDocument, getMedicalVisits, getPetCareSummary, getPetDailyHistory, type MedicalVisitOut, type PetCareSummaryOut, type PetDailyHistoryOut, type PetOut } from "@/lib/api";
+import { buildImageUrl, getPetCareSummary, getPetDailyHistory, type PetCareSummaryOut, type PetDailyHistoryOut, type PetOut } from "@/lib/api";
 
 function PetAvatar({ pet }: { pet: PetOut }) {
   const photo = pet.primary_photo || pet.photos?.[0];
@@ -43,6 +44,7 @@ function PetReport({ activePet, pets, isLoadingPets, choosePet, requestedEndDate
 }) {
   const [searchParams] = useSearchParams();
   const activePetId = activePet?.id;
+  const petName = activePet?.name ?? "your pet";
   const periodEnd = requestedEndDate ?? careToday();
   const [history, setHistory] = useState<PetDailyHistoryOut | null>(null);
   const [isLoadingHistory, setIsLoadingHistory] = useState(false);
@@ -54,10 +56,6 @@ function PetReport({ activePet, pets, isLoadingPets, choosePet, requestedEndDate
     target?.focus({ preventScroll: true });
     target?.scrollIntoView?.({ block: "center" });
   }, [hash, history]);
-  const [medicalVisits, setMedicalVisits] = useState<MedicalVisitOut[]>([]);
-  const [isLoadingMedical, setIsLoadingMedical] = useState(false);
-  const [medicalError, setMedicalError] = useState("");
-  const [deletingDocumentId, setDeletingDocumentId] = useState<number | null>(null);
   const [careSummary, setCareSummary] = useState<PetCareSummaryOut | null>(null);
   const [isLoadingSummary, setIsLoadingSummary] = useState(false);
   const [summaryError, setSummaryError] = useState("");
@@ -87,38 +85,6 @@ function PetReport({ activePet, pets, isLoadingPets, choosePet, requestedEndDate
     return () => { active = false; };
   }, [activePetId, requestedEndDate]);
 
-
-  useEffect(() => {
-    if (!activePetId) { setMedicalVisits([]); return; }
-    let active = true;
-    setMedicalVisits([]);
-    setIsLoadingMedical(true);
-    setMedicalError("");
-    getMedicalVisits(activePetId)
-      .then((result) => { if (active) setMedicalVisits(result.items); })
-      .catch((error) => { if (active) setMedicalError(error instanceof Error ? error.message : "Could not load medical visit records."); })
-      .finally(() => { if (active) setIsLoadingMedical(false); });
-    return () => { active = false; };
-  }, [activePetId]);
-
-  const petName = activePet?.name ?? "your pet";
-
-  const deleteMedicalDocument = async (documentId: number, filename: string) => {
-    if (!window.confirm(`Delete “${filename}” from this medical visit? The visit notes will stay in ${petName}’s history.`)) return;
-    setDeletingDocumentId(documentId);
-    setMedicalError("");
-    try {
-      await deleteMedicalVisitDocument(documentId);
-      setMedicalVisits((current) => current.map((visit) => ({
-        ...visit,
-        documents: visit.documents.filter((document) => document.id !== documentId),
-      })));
-    } catch (error) {
-      setMedicalError(error instanceof Error ? error.message : "Could not delete this document.");
-    } finally {
-      setDeletingDocumentId(null);
-    }
-  };
 
   return (
     <div className="pet-care-theme flex min-h-full w-full flex-col">
@@ -167,11 +133,7 @@ function PetReport({ activePet, pets, isLoadingPets, choosePet, requestedEndDate
 
         {activePet && <PetCareSharingSection petId={activePet.id} petName={activePet.name} />}
 
-        <section id="medical-visits" className="mt-7 rounded-2xl border border-[#D8E8D9] bg-white p-4 shadow-sm sm:p-5" aria-labelledby="medical-visits-title">
-          <div className="flex flex-wrap items-start justify-between gap-3"><div><p className="mb-1 flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-[#4E8060]"><HeartPulse className="size-4" aria-hidden="true" /> {activePet?.name ?? "Pet-specific"} care record</p><h2 id="medical-visits-title" className="font-comfortaa text-base font-bold text-[#315B42]">Medical visit history</h2><p className="mt-2 max-w-2xl text-sm leading-6 text-[#66796A]">Each appointment will have its own dated summary with the clinic, your observations, the clinic’s findings, treatment instructions, documents, and optional cost.</p></div><span className="rounded-full bg-[#F1F8F1] px-3 py-1.5 text-[11px] font-bold text-[#58715D]">{medicalVisits.length} saved</span></div>
-          {medicalError && <p role="alert" className="mt-3 rounded-lg bg-[#FFF5F1] px-3 py-2 text-sm text-[#9B4E35]">{medicalError}</p>}
-          {isLoadingMedical ? <p className="mt-4 rounded-xl bg-[#F7FBF7] p-5 text-center text-sm text-[#718174]">Loading medical visits…</p> : medicalVisits.length ? <div className="mt-4 space-y-3">{medicalVisits.map((visit) => <article key={visit.id} className="rounded-xl border border-[#E7EEE7] p-4"><div className="flex flex-wrap items-start justify-between gap-2"><div><h3 className="font-comfortaa text-sm font-bold text-[#315B42]">{new Date(`${visit.visit_date}T12:00:00`).toLocaleDateString("en-CA", { weekday: "long", month: "short", day: "numeric", year: "numeric" })} · {visit.reason}</h3><p className="mt-1 text-xs text-[#718174]">{visit.clinic_name || "Clinic not recorded"}{visit.cost_amount ? ` · $${visit.cost_amount} CAD` : ""}</p></div><span className="rounded-full bg-[#F1F8F1] px-2.5 py-1 text-[10px] font-semibold text-[#58715D]">Owner summary</span></div><p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-[#526B57]">{visit.summary}</p>{visit.documents.length > 0 && <ul className="mt-3 flex flex-wrap gap-2">{visit.documents.map((document) => <li key={document.id} className="flex items-center gap-1 rounded-lg border border-[#CFE0D0] px-2 py-1"><button type="button" onClick={() => void downloadMedicalVisitDocument(document.id, document.filename)} className="px-1 py-1 text-xs font-semibold text-[#3F7652]">Download · {document.filename}</button><button type="button" disabled={deletingDocumentId === document.id} onClick={() => void deleteMedicalDocument(document.id, document.filename)} aria-label={`Delete ${document.filename}`} title="Delete this uploaded file" className="rounded-md p-1.5 text-[#8B5D50] hover:bg-[#FFF5F1] disabled:opacity-50"><Trash2 className="size-3.5" aria-hidden="true" /></button></li>)}</ul>}</article>)}</div> : <div className="mt-4 rounded-xl border border-dashed border-[#D8E8D9] bg-[#F9FCF9] p-4"><p className="text-sm font-semibold text-[#526B57]">No medical visit reports saved for {activePet?.name ?? "this pet"} yet.</p><p className="mt-1 text-xs leading-5 text-[#718174]">A saved visit appears here and can later be included in a two-week Care Summary.</p><Link to="/account/companion?scenario=medical" className="mt-3 inline-flex items-center gap-1 text-sm font-bold text-[#3F7652]">Start a medical visit record <ArrowRight className="size-4" aria-hidden="true" /></Link></div>}
-        </section>
+        {activePet && <MedicalHistory key={activePet.id} pet={activePet} />}
       </AccountContentContainer>
     </div>
   );
