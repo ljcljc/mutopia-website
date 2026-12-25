@@ -3442,6 +3442,7 @@ export interface PartnerProfileOut {
   created_at: string;
   invite_code?: string;
   referral_points_awarded?: boolean;
+  linked_visit_id?: number | null;
 }
 
 export interface PartnerProfileCreateIn {
@@ -3696,6 +3697,7 @@ export interface PartnerWorkspaceOut {
         handover_note: string;
         analysis_status: string;
         analysis_summary: string;
+        analysis_results?: StoreVisitOut["analysis_results"];
         photos: Array<{ area: string; url: string; description: string }>;
       }>;
     }>;
@@ -3725,9 +3727,10 @@ export async function updatePetCareSharing(petId: number, partnerId: number, all
   return response.data;
 }
 
-export async function getPartnerWorkspace(search = "", page = 1, pageSize = 25): Promise<PartnerWorkspaceOut> {
+export async function getPartnerWorkspace(search = "", page = 1, pageSize = 25, visitId?: number): Promise<PartnerWorkspaceOut> {
   const params = new URLSearchParams({ page: String(page), page_size: String(pageSize) });
   if (search) params.set("search", search);
+  if (visitId) params.set("visit_id", String(visitId));
   const query = `?${params.toString()}`;
   const response = await http.get<PartnerWorkspaceOut>(`/api/partners/workspace${query}`);
   return response.data;
