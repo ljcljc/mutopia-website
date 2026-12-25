@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import {
   ArrowRight,
   ArrowUp,
+  CalendarDays,
   Camera,
   Check,
   ChevronDown,
@@ -301,6 +302,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
   const historyLink = previewMode ? "/preview/care-history" : `/account/reports${petQuery}`;
   const groomingHistoryLink = previewMode ? "/preview/care-history?tab=grooming" : `${historyLink}#grooming-history`;
   const storeCodeLink = `/grooming/store-qr${petQuery}`;
+  const groomingReminderLink = `/account/reports?pet_id=${activePet?.id}&reminders=1&grooming=1`;
   const [petMenuOpen, setPetMenuOpen] = useState(false);
 
   // Live backend pet state
@@ -1179,7 +1181,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
           : `You can book At-Your-Door Grooming or check in at a partner salon right from here.`;
       appendMessage({
         role: "assistant",
-        text: nextGrooming ? lastInfo + " Your grooming date is " + nextGrooming.due + ". " + nextGrooming.note : lastInfo + " Would you like to book grooming or set a reminder?",
+        text: nextGrooming ? lastInfo + " Your grooming reminder is for " + nextGrooming.due + ". " + nextGrooming.note : lastInfo + " Would you like to book grooming or set a reminder?",
         bookingCta: true,
       });
       setQuickReplies([
@@ -1935,6 +1937,11 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                                 >
                                   <span>I’m at a salon now</span>
                                 </button>
+                                {activePet && !previewMode && (
+                                  <Link to={groomingReminderLink} className="inline-flex min-h-11 items-center gap-2 rounded-full border border-[#CFE0D0] bg-[#F1F8F1] px-3.5 text-xs font-semibold text-[#315B42]">
+                                    <CalendarDays className="size-4" aria-hidden="true" />Plan next grooming
+                                  </Link>
+                                )}
                               </div>
                             )}
                           </div>

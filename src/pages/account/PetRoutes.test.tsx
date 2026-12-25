@@ -249,6 +249,8 @@ describe("Pet identity across notifications and handoffs", () => {
         </Routes>
       </MemoryRouter>);
       expect(await screen.findByText(/Clover’s grooming/)).toBeTruthy();
+      expect(screen.getByRole("link", { name: "Plan next grooming" }).getAttribute("href"))
+        .toBe("/account/reports?pet_id=2&reminders=1&grooming=1");
       fireEvent.click(screen.getByRole("button", { name: /at a salon now/ }));
       expect((await screen.findByRole("combobox") as HTMLSelectElement).value).toBe("2");
       mocks.visit.mockResolvedValueOnce({ pet_id: 2, pet_name: "Clover", visit_token: "fixture" });

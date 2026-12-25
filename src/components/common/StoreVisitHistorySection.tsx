@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { buildImageUrl, listMyStoreVisits, retryMyStoreVisitAnalysis, type StoreVisitOut } from "@/lib/api";
 
 import { AREA_LABELS } from "@/lib/salonReport";
@@ -53,6 +54,12 @@ export function StoreVisitHistorySection({ petId, petName }: { petId: number; pe
       <div className="mb-4">
         <h2 className="font-['Comfortaa:SemiBold',sans-serif] text-[16px] font-semibold text-[#4A3C2A]">In-Store Grooming History</h2>
         <p className="mt-1 text-[13px] text-[#64748B]">Reports and photos recorded by salons for {petName}.</p>
+        {visits.length > 0 && (
+          <Link className="mt-2 inline-flex min-h-11 items-center rounded-xl bg-[#ECF6EC] px-3 text-sm font-bold text-[#315B42]"
+            to={`/account/reports?pet_id=${petId}&reminders=1&grooming=1`}>
+            Plan next grooming for {petName} →
+          </Link>
+        )}
       </div>
 
       {loadError && (
