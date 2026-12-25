@@ -10,7 +10,7 @@ vi.mock("./AccountSidebar", () => ({
 }));
 
 vi.mock("./HeaderApp", () => ({
-  default: () => <div>Header</div>,
+  default: ({ compactMobile }: { compactMobile?: boolean }) => <div data-compact={!!compactMobile}>Header</div>,
 }));
 
 vi.mock("./Footer", () => ({
@@ -65,6 +65,23 @@ describe("AccountLayout guard", () => {
 
     expect(screen.getByText("Home Page")).toBeInTheDocument();
     expect(screen.queryByText("Private Dashboard")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["/account/reports?pet_id=2#grooming-visit-44", true],
+    ["/account/orders", false],
+  ] as const)("limits the compact report header to the care page at %s", (path, compact) => {
+    window.localStorage.setItem(STORAGE_KEYS.ACCESS_TOKEN, "fixture");
+    render(
+      <MemoryRouter initialEntries={[path]}>
+        <Routes>
+          <Route path="/account" element={<AccountLayout />}>
+            <Route path="*" element={<div>Account content</div>} />
+          </Route>
+        </Routes>
+      </MemoryRouter>
+    );
+    expect(screen.getByText("Header")).toHaveAttribute("data-compact", String(compact));
   });
 
   it("renders account content when an access token is present", () => {

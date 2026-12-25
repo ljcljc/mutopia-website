@@ -4078,9 +4078,10 @@ export async function retryMyStoreVisitAnalysis(visitId: number) {
 }
 
 /** Owner-only report history for the currently selected pet. */
-export async function listMyStoreVisits(petId: number): Promise<StoreVisitOut[]> {
+export async function listMyStoreVisits(petId: number, signal?: AbortSignal): Promise<StoreVisitOut[]> {
   const response = await http.get<StoreVisitOut[]>(
-    `/api/store-visits/mine?pet_id=${encodeURIComponent(petId)}`
+    `/api/store-visits/mine?pet_id=${encodeURIComponent(petId)}`,
+    { signal, cache: "no-store" }
   );
   return response.data;
 }

@@ -1,11 +1,13 @@
 import { usePetRoute } from "./account/usePetRoute";
-import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { useNavigate } from "react-router-dom";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { HttpError } from "@/lib/http";
+import { useVisibleVisitRefresh } from "@/hooks/useVisibleVisitRefresh";
+import { Link, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { useAuthStore } from "@/components/auth/authStore";
 import { useAccountStore } from "@/components/account/accountStore";
 import { OrangeButton, BrownOutlineButton } from "@/components/common";
-import { createPet, createStoreVisit, getPetBreeds, type PetBreedOut, type StoreVisitOut } from "@/lib/api";
+import { createPet, createStoreVisit, getStoreVisit, getPetBreeds, type PetBreedOut, type StoreVisitOut } from "@/lib/api";
 import type { Gender, PetType } from "@/components/booking/bookingStore";
 import { getPetBreedOptions } from "@/lib/petBreeds";
 
@@ -35,6 +37,11 @@ async function generateQRDataURI(text: string): Promise<string> {
 }
 
 export default function StoreQR() {
+  const owner = useAuthStore((state) => state.userInfo);
+  return <OwnerStoreQR key={owner?.id} />;
+}
+
+function OwnerStoreQR() {
   const navigate = useNavigate();
   const userInfo = useAuthStore((state) => state.userInfo);
   const { pets, isLoadingPets, fetchPets } = useAccountStore();
@@ -42,7 +49,6 @@ export default function StoreQR() {
   const selectedPetId = activePet?.id ?? "";
   const [issuedVisit, setVisit] = useState<StoreVisitOut | null>(null);
   const visit = issuedVisit?.pet_id === selectedPetId ? issuedVisit : null;
-  const [qr, setQr] = useState<{ url: string; image: string } | null>(null);
   const [isCreating, setIsCreating] = useState(false);
   const [showAddPet, setShowAddPet] = useState(false);
   const [newPetName, setNewPetName] = useState("");
@@ -56,7 +62,6 @@ export default function StoreQR() {
   const [petBreeds, setPetBreeds] = useState<PetBreedOut[]>([]);
   const [isLoadingBreeds, setIsLoadingBreeds] = useState(false);
   const [breedLoadError, setBreedLoadError] = useState(false);
-  const [copied, setCopied] = useState(false);
 
   const breedOptions = useMemo(() => getPetBreedOptions(newPetType, petBreeds), [newPetType, petBreeds]);
 
@@ -83,34 +88,8 @@ export default function StoreQR() {
     return () => { cancelled = true; };
   }, []);
 
-  const visitURL = useMemo(() => {
-    if (!visit?.visit_token) return "";
-    const url = new URL("/grooming/check-in", getShareableAppOrigin());
-    url.searchParams.set("token", visit.visit_token);
-    return url.toString();
-  }, [visit?.visit_token]);
-
-  useEffect(() => {
-    if (!visitURL) {
-      setQr(null);
-      return;
-    }
-    let cancelled = false;
-    generateQRDataURI(visitURL)
-      .then((uri) => {
-        if (!cancelled) setQr({ url: visitURL, image: uri });
-      })
-      .catch(() => toast.error("Could not generate the QR code."));
-    return () => {
-      cancelled = true;
-    };
-  }, [visitURL]);
-
-  const qrDataURI = qr?.url === visitURL ? qr.image : null;
-
   const createVisitCode = async () => {
     if (typeof selectedPetId !== "number") return;
-    setCopied(false);
     setIsCreating(true);
     setVisit(null);
     try {
@@ -155,17 +134,6 @@ export default function StoreQR() {
     }
   };
 
-  const copyLink = async () => {
-    if (!visitURL) return;
-    try {
-      await navigator.clipboard.writeText(visitURL);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2000);
-    } catch {
-      toast.error("Could not copy the link.");
-    }
-  };
-
   if (!userInfo?.id) {
     return (
       <div className="flex min-h-[60vh] flex-col items-center justify-center gap-6 px-4">
@@ -199,7 +167,6 @@ export default function StoreQR() {
                   value={selectedPetId}
                   onChange={(event) => {
                     choosePet(Number(event.target.value));
-                    setCopied(false);
                     setVisit(null);
                   }}
                   className="w-full rounded-[10px] border border-[rgba(0,0,0,0.15)] bg-white px-4 py-3 text-[15px] outline-none focus:border-[#82AA7B]"
@@ -273,26 +240,127 @@ export default function StoreQR() {
               Create Store QR Code
             </OrangeButton>
           ) : pets.length > 0 && !showAddPet && visit ? (
-            <>
-              <div className="flex flex-col items-center gap-3 rounded-[16px] border border-[rgba(0,0,0,0.1)] bg-white p-6 shadow-sm">
-                {qrDataURI ? (
-                  <img src={qrDataURI} alt={`Store visit QR code for ${visit.pet_name}`} className="h-[280px] w-[280px]" />
-                ) : (
-                  <div className="h-[280px] w-[280px] animate-pulse rounded-[8px] bg-[#f4f2ec]" />
-                )}
-                <p className="text-[14px] text-[#64748B]">
-                  This code is linked to <span className="font-semibold text-[#4a3c2a]">{visit.pet_name}</span> and expires in 24 hours.
-                </p>
-              </div>
-              <div className="flex flex-wrap justify-center gap-3">
-                <BrownOutlineButton onClick={() => void copyLink()}>{copied ? "Copied!" : "Copy Link"}</BrownOutlineButton>
-                <BrownOutlineButton onClick={() => void createVisitCode()} loading={isCreating}>Create New Code</BrownOutlineButton>
-                <OrangeButton onClick={() => navigate("/account/dashboard")}>Back to Dashboard</OrangeButton>
-              </div>
-            </>
+            <OwnerVisitCode key={visit.id} visit={visit} createNew={() => void createVisitCode()} />
           ) : null}
         </div>
       )}
     </div>
   );
+}
+
+function OwnerVisitCode({ visit, createNew }: { visit: StoreVisitOut; createNew: () => void }) {
+  const navigate = useNavigate();
+  const [image, setImage] = useState("");
+  const [qrError, setQrError] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const [state, setState] = useState<"waiting" | "draft" | "offline" | "submitted" | "inactive">("waiting");
+  const read = useRef<AbortController | null>(null);
+  const [started] = useState(Date.now);
+  const created = Date.parse(visit.created_at);
+  const expires = (Number.isFinite(created) ? created : started) + 24 * 60 * 60 * 1000;
+  const token = visit.visit_token ?? "";
+  const active = state !== "inactive" && state !== "submitted";
+  const history = `/account/reports?pet_id=${visit.pet_id}`;
+  const visitURL = useMemo(() => {
+    const url = new URL("/grooming/check-in", getShareableAppOrigin());
+    url.searchParams.set("token", token);
+    return url.toString();
+  }, [token]);
+
+  useEffect(() => {
+    if (!active) return;
+    let cancelled = false;
+    void generateQRDataURI(visitURL).then(uri => {
+      if (!cancelled) setImage(uri);
+    }).catch(() => { if (!cancelled) setQrError(true); });
+    return () => { cancelled = true; };
+  }, [active, visitURL]);
+
+  useEffect(() => {
+    if (!active) return;
+    const timer = window.setTimeout(() => {
+      read.current?.abort();
+      setState("inactive");
+    }, Math.max(0, expires - Date.now()));
+    return () => { window.clearTimeout(timer); read.current?.abort(); };
+  }, [active, expires]);
+
+  const check = useCallback(async () => {
+    if (read.current || !active || !token) return;
+    if (Date.now() >= expires) { setState("inactive"); return; }
+    const controller = new AbortController();
+    read.current = controller;
+    setChecking(true);
+    try {
+      const result = await getStoreVisit(token, controller.signal);
+      if (controller.signal.aborted) return;
+      if (result.id !== visit.id || result.pet_id !== visit.pet_id ||
+          (result.status !== "draft" && result.status !== "submitted")) {
+        setState("inactive");
+      } else {
+        setState(result.status);
+      }
+    } catch (error) {
+      if (!controller.signal.aborted) {
+        setState(error instanceof HttpError && [403, 404, 410].includes(error.status) ? "inactive" : "offline");
+      }
+    } finally {
+      read.current = null;
+      if (!controller.signal.aborted) setChecking(false);
+    }
+  }, [active, expires, token, visit.id, visit.pet_id]);
+
+  // A handoff normally takes minutes. Don't poll an unattended code all day.
+  const [watching, setWatching] = useState(true);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setWatching(false), 10 * 60 * 1000);
+    return () => window.clearTimeout(timer);
+  }, []);
+  useVisibleVisitRefresh(active ? check : null, watching && !checking ? (state === "offline" ? 30000 : 15000) : null);
+
+  useEffect(() => {
+    if (!copied) return;
+    const timer = window.setTimeout(() => setCopied(false), 2000);
+    return () => window.clearTimeout(timer);
+  }, [copied]);
+  const copyLink = async () => {
+    if (!active || Date.now() >= expires) { setState("inactive"); return; }
+    try {
+      await navigator.clipboard.writeText(visitURL);
+      setCopied(true);
+    } catch { toast.error("Could not copy the link."); }
+  };
+
+  return <>
+    <section className="flex max-w-full flex-col items-center gap-3 break-words rounded-2xl border border-[#D8E8D9] bg-white p-4 text-center text-sm leading-6 text-[#45634D] shadow-sm">
+      {state === "submitted" ? <>
+        <h3 role="status" className="font-comfortaa text-lg font-bold text-[#315B42]">Report received for {visit.pet_name}</h3>
+        <p>The salon’s notes and photos are in Care History. You can view them while the AI summary is being prepared.</p>
+        <Link to={`${history}#grooming-visit-${visit.id}`} className="rounded-lg bg-[#3F7652] px-4 py-3 font-semibold text-white">View grooming report</Link>
+      </> : state === "inactive" ? <>
+        <p role="alert">This code is no longer active. Check Care History before creating a new one.</p>
+        <Link className="font-semibold underline" to={`${history}#grooming-history`}>Care History</Link>
+      </> : <>
+        {image ? <img src={image} alt={`Store visit QR code for ${visit.pet_name}`} className="aspect-square h-auto w-full max-w-[280px]" />
+          : qrError ? <p role="alert">The QR image couldn’t load. Copy the link to share this visit with your salon.</p>
+          : <div className="aspect-square w-full max-w-[280px] animate-pulse rounded-lg bg-[#F4F2EC]" />}
+        <p>Show this code to {visit.pet_name}’s groomer. It expires 24 hours after creation.</p>
+        <p role="status" className="text-xs">
+          {state === "offline" ? "We couldn’t check for a report. Keep this code and check again when connected."
+            : state === "draft" ? "The salon hasn’t submitted this report yet."
+            : watching ? "We’ll check for the report while this page is open for the next 10 minutes."
+            : "Check here when the salon finishes the report."}
+        </p>
+        <button type="button" className="min-h-11 font-bold underline disabled:opacity-60" disabled={checking} onClick={() => void check()}>
+          {checking ? "Checking…" : "Check for report"}
+        </button>
+      </>}
+    </section>
+    <div className="flex flex-wrap justify-center gap-3">
+      {active && <BrownOutlineButton onClick={() => void copyLink()}>{copied ? "Copied!" : "Copy Link"}</BrownOutlineButton>}
+      <BrownOutlineButton onClick={createNew}>Create New Code</BrownOutlineButton>
+      <OrangeButton onClick={() => navigate("/account/dashboard")}>Back to Dashboard</OrangeButton>
+    </div>
+  </>;
 }

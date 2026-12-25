@@ -13,7 +13,8 @@ export default function Layout() {
   const isPetHome = location.pathname === "/";
   const isCompanionPreview = location.pathname === "/preview/pet-companion";
   // The booked groomer flow has an extra booking ID in its path.
-  const compactNav = /^\/partner\/(?:setup|join|workspace)\/?$/.test(location.pathname)
+  const compactNav = /^\/grooming\/store-qr\/?$/.test(location.pathname)
+    || /^\/partner\/(?:setup|join|workspace)\/?$/.test(location.pathname)
     || /^\/grooming\/check-in(?:\/(?:inspection|complete))?\/?$/.test(location.pathname);
   const usesOwnChrome = isPetHome || isCompanionPreview;
 

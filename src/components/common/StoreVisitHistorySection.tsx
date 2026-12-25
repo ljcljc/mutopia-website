@@ -1,59 +1,109 @@
-import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useAuthStore } from "@/components/auth/authStore";
+import { useVisibleVisitRefresh } from "@/hooks/useVisibleVisitRefresh";
+import { HttpError } from "@/lib/http";
+import { Link, useLocation } from "react-router-dom";
 import { buildImageUrl, listMyStoreVisits, retryMyStoreVisitAnalysis, type StoreVisitOut } from "@/lib/api";
 
 import { AREA_LABELS } from "@/lib/salonReport";
 
 export function StoreVisitHistorySection({ petId, petName }: { petId: number; petName: string }) {
+  const owner = useAuthStore(state => state.userInfo);
+  return <PetGroomingHistory key={JSON.stringify([owner?.id, petId])} petId={petId} petName={petName} />;
+}
+
+function PetGroomingHistory({ petId, petName }: { petId: number; petName: string }) {
+  const { hash, key } = useLocation();
+  const requested = /^#grooming-visit-([1-9]\d*)$/.exec(hash)?.[1];
+  const section = useRef<HTMLElement>(null);
+  const read = useRef<AbortController | null>(null);
+  const active = useRef(false);
   const [visits, setVisits] = useState<StoreVisitOut[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
-  const [refresh, setRefresh] = useState(0);
+  const [refreshing, setRefreshing] = useState(false);
   const [retrying, setRetrying] = useState<number | null>(null);
   const [retryError, setRetryError] = useState<number | null>(null);
 
-  useEffect(() => {
-    let current = true;
-    let timer: number | undefined;
-    const load = async () => {
-      try {
-        const result = await listMyStoreVisits(petId);
-        if (!current) return;
-        setVisits(result);
-        setLoadError(false);
-        const pending = result.filter((item) => ["pending", "running"].includes(item.analysis_status));
-        if (pending.length) {
-          timer = window.setTimeout(load, pending.every((item) => item.analysis_retry_at) ? 30000 : 8000);
-        }
-      } catch {
-        if (current) setLoadError(true);
-      } finally {
-        if (current) setLoading(false);
+  const load = useCallback(async (afterRetry = false) => {
+    if (!active.current || (read.current && !afterRetry)) return;
+    read.current?.abort();
+    const current = new AbortController();
+    read.current = current;
+    setRefreshing(true);
+    try {
+      const result = await listMyStoreVisits(petId, current.signal);
+      if (current.signal.aborted) return;
+      const records = result.filter(item => item.pet_id === petId && item.status === "submitted");
+      setVisits(records);
+      setLoadError(false);
+      setRetryError(id => records.some(item => item.id === id && item.analysis_status === "failed") ? id : null);
+    } catch (reason) {
+      if (current.signal.aborted) return;
+      if (reason instanceof HttpError && [401, 403, 404].includes(reason.status)) setVisits([]);
+      setLoadError(true);
+    } finally {
+      if (read.current === current) {
+        read.current = null;
+        setRefreshing(false);
+        setLoading(false);
       }
-    };
+    }
+  }, [petId]);
+
+  useEffect(() => {
+    active.current = true;
     void load();
-    return () => { current = false; window.clearTimeout(timer); };
-  }, [petId, refresh]);
+    return () => { active.current = false; read.current?.abort(); read.current = null; };
+  }, [load]);
+
+  const pending = visits.filter(item => ["pending", "running"].includes(item.analysis_status));
+  const delay = !pending.length || refreshing ? null
+    : loadError || pending.every(item => item.analysis_retry_at) ? 30000 : 8000;
+  useVisibleVisitRefresh(load, delay);
+
+  const target = requested && visits.some(item => String(item.id) === requested) ? requested : null;
+  const handled = useRef<string | null>(null);
+  useEffect(() => {
+    if (loading || !section.current || handled.current === key) return;
+    const report = target ? section.current.querySelector<HTMLDetailsElement>(`#grooming-visit-${target}`) : null;
+    if (report) report.open = true;
+    if (!report && hash !== "#grooming-history" && !requested) return;
+    if (!requested || report) handled.current = key;
+    const destination = report ?? section.current;
+    destination.focus({ preventScroll: true });
+    destination.scrollIntoView?.({ block: "start", behavior: "instant" });
+  }, [hash, key, loading, requested, target]);
 
   const retry = async (visitId: number) => {
+    if (retrying !== null) return;
     setRetrying(visitId);
     setRetryError(null);
     try {
       const result = await retryMyStoreVisitAnalysis(visitId);
       if (result.status === "failed") setRetryError(visitId);
-      setRefresh((value) => value + 1);
     } catch {
       setRetryError(visitId);
     } finally {
+      // A dropped POST response doesn't tell us whether the job was accepted.
+      await load(true);
       setRetrying(null);
     }
   };
 
   return (
-    <section className="rounded-[12px] border border-[#E5E7EB] bg-white p-4 shadow-[0px_8px_12px_0px_rgba(0,0,0,0.06)] sm:p-5">
+    <section ref={section} tabIndex={-1} className="scroll-mt-24 break-words rounded-[12px] border border-[#E5E7EB] bg-white p-4 shadow-[0px_8px_12px_0px_rgba(0,0,0,0.06)] sm:p-5">
       <div className="mb-4">
         <h2 className="font-['Comfortaa:SemiBold',sans-serif] text-[16px] font-semibold text-[#4A3C2A]">In-Store Grooming History</h2>
         <p className="mt-1 text-[13px] text-[#64748B]">Reports and photos recorded by salons for {petName}.</p>
+        {!loading && !loadError && (
+          <button type="button" disabled={refreshing} onClick={() => void load()} className="mr-3 min-h-11 text-sm font-semibold text-[#315B42] underline disabled:opacity-60">
+            {refreshing ? "Refreshing…" : "Refresh reports"}
+          </button>
+        )}
+        {!loading && !loadError && requested && !target && (
+          <p role="status" className="text-sm text-[#84512F]">We couldn’t find this visit for {petName}. Check the selected pet or refresh reports.</p>
+        )}
         {visits.length > 0 && (
           <Link className="mt-2 inline-flex min-h-11 items-center rounded-xl bg-[#ECF6EC] px-3 text-sm font-bold text-[#315B42]"
             to={`/account/reports?pet_id=${petId}&reminders=1&grooming=1`}>
@@ -65,7 +115,7 @@ export function StoreVisitHistorySection({ petId, petName }: { petId: number; pe
       {loadError && (
         <p role="alert" className="mb-3 text-sm text-[#84512F]">
           We couldn’t refresh these reports.{" "}
-          <button type="button" className="font-semibold underline" onClick={() => setRefresh((v) => v + 1)}>Try again</button>
+          <button type="button" className="font-semibold underline" disabled={refreshing} onClick={() => void load()}>Try again</button>
         </p>
       )}
       {loading ? (
@@ -75,13 +125,15 @@ export function StoreVisitHistorySection({ petId, petName }: { petId: number; pe
       ) : (
         <div className="flex flex-col gap-3">
           {visits.map((visit) => (
-            <details key={visit.id} className="group rounded-[10px] border border-[#E8ECE6]">
+            <details key={visit.id} id={`grooming-visit-${visit.id}`} tabIndex={-1} className="group scroll-mt-24 rounded-[10px] border border-[#E8ECE6]">
               <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-2 px-4 py-3 [&::-webkit-details-marker]:hidden">
-                <span>
+                <span className="min-w-0">
                   <span className="block text-[14px] font-semibold text-[#4A3C2A]">{visit.store_name}</span>
                   {visit.store_address && <span className="mt-0.5 block text-[12px] text-[#64748B]">{visit.store_address}</span>}
                 </span>
-                <span className="flex items-center gap-3 text-[12px] text-[#64748B]">
+                <span className="flex flex-wrap items-center gap-3 text-[12px] text-[#64748B]">
+                  {["pending", "running"].includes(visit.analysis_status) && <span>Preparing AI summary</span>}
+                  {visit.analysis_status === "succeeded" && visit.analysis_summary && <span className="text-[#315B42]">AI summary ready</span>}
                   {visit.analysis_status === "failed" && <span className="text-[#84512F]">Summary unavailable</span>}
                   {visit.submitted_at ? new Date(visit.submitted_at).toLocaleDateString("en-CA", { timeZone: "America/Vancouver" }) : "Submitted"}
                   <span className="text-[16px] text-[#6A9B6D] group-open:rotate-180">⌄</span>
@@ -109,7 +161,7 @@ export function StoreVisitHistorySection({ petId, petName }: { petId: number; pe
                         </button>
                       </>
                     )}
-                    {retryError === visit.id && <p className="mt-2 text-[#84512F]" role="alert">We couldn’t restart the summary. Try again later or contact support.</p>}
+                    {retryError === visit.id && <p className="mt-2 text-[#84512F]" role="alert">We couldn’t confirm the retry. Refresh reports before trying again or contact support.</p>}
                   </div>
                 )}
                 <div className="grid gap-3 sm:grid-cols-2">

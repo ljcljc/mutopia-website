@@ -1,0 +1,235 @@
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { HttpError } from "@/lib/http";
+import { StoreVisitHistorySection } from "@/components/common/StoreVisitHistorySection";
+import StoreQR from "./StoreQR";
+
+const mocks = vi.hoisted(() => ({
+  user: { id: "owner" }, fetchPets: vi.fn(), create: vi.fn(), check: vi.fn(),
+  reports: vi.fn(), retry: vi.fn(), qr: vi.fn(),
+}));
+vi.mock("@/components/auth/authStore", () => ({ useAuthStore: () => mocks.user }));
+vi.mock("@/components/account/accountStore", () => ({
+  useAccountStore: () => ({
+    pets: [{ id: 1, name: "Clover" }, { id: 2, name: "Maple" }],
+    fetchPets: mocks.fetchPets, isLoadingPets: false,
+  }),
+}));
+vi.mock("@/components/common", () => {
+  const Button = ({ children, onClick }: React.ComponentProps<"button">) => <button onClick={onClick}>{children}</button>;
+  return { OrangeButton: Button, BrownOutlineButton: Button };
+});
+vi.mock("@/lib/api", () => ({
+  createStoreVisit: mocks.create, getStoreVisit: mocks.check, listMyStoreVisits: mocks.reports,
+  retryMyStoreVisitAnalysis: mocks.retry, getPetBreeds: async () => [], buildImageUrl: (url: string) => url,
+}));
+vi.mock("qrcode", () => ({ toDataURL: mocks.qr }));
+const draft = {
+  id: 44, pet_id: 2, pet_name: "Maple", visit_token: "fixture", status: "draft",
+  store_name: "Test Studio", created_at: new Date().toISOString(),
+};
+const submitted = {
+  ...draft, visit_token: undefined, status: "submitted", photos: [],
+  handover_note: "Brushed coat", analysis_status: "pending", submitted_at: draft.created_at,
+};
+const finished = { ...submitted, analysis_status: "succeeded", analysis_summary: "Test summary" };
+const failed = { ...submitted, analysis_status: "failed", can_retry_analysis: true };
+const history = <StoreVisitHistorySection petId={2} petName="Maple" />;
+const url = "/account/reports?pet_id=2#grooming-visit-44";
+function open(path = "/grooming/store-qr?pet_id=2") {
+  const tree = () => <MemoryRouter initialEntries={[path]}>
+    <Routes>
+      <Route path="/grooming/store-qr" element={<StoreQR />} />
+      <Route path="/account/reports" element={history} />
+    </Routes>
+  </MemoryRouter>;
+  const view = render(tree());
+  return () => view.rerender(tree());
+}
+async function issue() {
+  mocks.create.mockResolvedValueOnce(draft);
+  mocks.qr.mockResolvedValueOnce("data:image/png;base64,AA==");
+  const update = open();
+  fireEvent.click(screen.getByText("Create Store QR Code"));
+  await screen.findByAltText(/QR code for Maple/);
+  return update;
+}
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  vi.resetAllMocks();
+  mocks.user = { id: "owner" };
+});
+
+describe("Owner handoff", () => {
+  it("replaces the finished QR with the exact report even while its AI summary is pending", async () => {
+    mocks.check.mockResolvedValueOnce(submitted);
+    mocks.reports.mockResolvedValueOnce([{ ...finished, id: 40, store_name: "Previous salon" }, submitted]);
+    await issue();
+    fireEvent.focus(window);
+    const link = await screen.findByText("View grooming report");
+    expect(link.closest("a")).toHaveAttribute("href", url);
+    expect(screen.queryByText("Copy Link")).toBeNull();
+    expect(screen.queryByRole("img")).toBeNull();
+    fireEvent.click(link);
+    expect((await screen.findByText("Brushed coat", { selector: "#grooming-visit-44 p" })).closest("details")).toHaveAttribute("open");
+    expect(screen.getByText("Previous salon").closest("details")).not.toHaveAttribute("open");
+    expect(mocks.create).toHaveBeenCalledTimes(1);
+  });
+  it("recovers a missed submission after reconnect without issuing another QR", async () => {
+    mocks.check.mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce(finished);
+    await issue();
+    fireEvent.click(screen.getByText("Check for report"));
+    await screen.findByText(/couldn’t check/i);
+    expect(screen.getByText("Copy Link")).toBeInTheDocument();
+    fireEvent(window, new Event("online"));
+    await screen.findByText("View grooming report");
+    expect(mocks.create).toHaveBeenCalledTimes(1);
+  });
+  it("stops showing invalid codes without discarding access to older reports", async () => {
+    mocks.check.mockRejectedValueOnce(new HttpError("Expired", 404, ""));
+    await issue();
+    fireEvent.focus(window);
+    await screen.findByText(/no longer active/i);
+    expect(screen.queryByText("Copy Link")).toBeNull();
+    expect(screen.queryByRole("img")).toBeNull();
+    expect(screen.getByText("Care History").closest("a")).toHaveAttribute("href", "/account/reports?pet_id=2#grooming-history");
+    fireEvent.focus(window);
+    expect(mocks.check).toHaveBeenCalledTimes(1);
+  });
+  it("refuses another pet’s response even if the visit ID matches", async () => {
+    mocks.check.mockResolvedValueOnce({ ...finished, pet_id: 1 });
+    await issue();
+    fireEvent.focus(window);
+    await screen.findByText(/no longer active/i);
+    expect(screen.queryByText("View grooming report")).toBeNull();
+  });
+  it("checks while visible, sleeps in the background and cancels an old read on pet change", async () => {
+    await issue();
+    vi.useFakeTimers();
+    let complete!: (value: unknown) => void;
+    const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+    mocks.check.mockReturnValueOnce(new Promise(resolve => { complete = resolve; }));
+    fireEvent(document, new Event("visibilitychange"));
+    await act(async () => { await vi.advanceTimersByTimeAsync(31000); });
+    expect(mocks.check).not.toHaveBeenCalled();
+    hidden.mockReturnValue(false);
+    fireEvent(document, new Event("visibilitychange"));
+    fireEvent.focus(window);
+    await act(async () => { await vi.advanceTimersByTimeAsync(31000); });
+    expect(mocks.check).toHaveBeenCalledTimes(1);
+    const signal = mocks.check.mock.calls[0][1];
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "1" } });
+    expect(signal.aborted).toBe(true);
+    await act(async () => { complete(finished); });
+    expect(screen.queryByText("View grooming report")).toBeNull();
+    expect(screen.getByText("Create Store QR Code")).toBeInTheDocument();
+  });
+  it("automatically detects submission and stops polling", async () => {
+    vi.useFakeTimers();
+    mocks.create.mockResolvedValueOnce({ ...draft, created_at: new Date().toISOString() });
+    mocks.qr.mockResolvedValue("data:image/png;base64,AA==");
+    mocks.check.mockResolvedValueOnce(draft).mockResolvedValueOnce(draft).mockResolvedValueOnce(finished);
+    open();
+    await act(async () => { fireEvent.click(screen.getByText("Create Store QR Code")); });
+    for (let i = 0; i < 5; i++) {
+      await act(async () => { await vi.advanceTimersByTimeAsync(15000); });
+    }
+    expect(mocks.check).toHaveBeenCalledTimes(3);
+    expect(screen.getByText("View grooming report")).toBeInTheDocument();
+  });
+  it("limits unattended checks but keeps a manual read after ten minutes", async () => {
+    vi.useFakeTimers();
+    mocks.create.mockResolvedValueOnce({ ...draft, created_at: new Date().toISOString() });
+    mocks.qr.mockResolvedValue("data:image/png;base64,AA==");
+    mocks.check.mockResolvedValue(draft);
+    open();
+    await act(async () => { fireEvent.click(screen.getByText("Create Store QR Code")); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(601000); });
+    const count = mocks.check.mock.calls.length;
+    expect(count).toBeGreaterThan(0);
+    await act(async () => { await vi.advanceTimersByTimeAsync(60000); });
+    expect(mocks.check).toHaveBeenCalledTimes(count);
+    mocks.check.mockResolvedValueOnce(finished);
+    await act(async () => { fireEvent.click(screen.getByText("Check for report")); });
+    expect(screen.getByText("View grooming report")).toBeInTheDocument();
+  });
+  it("retires a QR at its original lifetime even when no network response arrives", async () => {
+    vi.useFakeTimers();
+    const created_at = new Date(Date.now() - 86400000 + 1100).toISOString();
+    mocks.create.mockResolvedValueOnce({ ...draft, created_at });
+    mocks.qr.mockResolvedValueOnce("data:image/png;base64,AA==");
+    open();
+    await act(async () => { fireEvent.click(screen.getByText("Create Store QR Code")); });
+    expect(screen.getByText("Copy Link")).toBeInTheDocument();
+    await act(async () => { await vi.advanceTimersByTimeAsync(1200); });
+    expect(screen.queryByText("Copy Link")).toBeNull();
+    expect(screen.getByText(/no longer active/i)).toBeInTheDocument();
+    expect(mocks.check).not.toHaveBeenCalled();
+  });
+  it("filters drafts and other pets out of an owner response", async () => {
+    mocks.reports.mockResolvedValueOnce([draft, { ...submitted, pet_id: 1 }]);
+    open(url);
+    await screen.findByText(/couldn’t find this visit/i);
+    expect(screen.queryByText("Test Studio")).toBeNull();
+  });
+  it("retains the last report on a brief outage then updates the summary after reconnect", async () => {
+    mocks.reports.mockResolvedValueOnce([submitted]).mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce([finished]);
+    open(url);
+    fireEvent.click(await screen.findByText("Refresh reports"));
+    await screen.findByText("Try again");
+    expect(screen.getByText("Brushed coat")).toBeInTheDocument();
+    fireEvent(window, new Event("online"));
+    await screen.findByText("Test summary");
+    expect(screen.queryByText("Try again")).toBeNull();
+  });
+  it("never keeps a QR when the owner changes", async () => {
+    const update = await issue();
+    mocks.user = { id: "other" };
+    update();
+    expect(screen.queryByText("Copy Link")).toBeNull();
+    expect(screen.queryByRole("img")).toBeNull();
+  });
+  it("does not open a different report while the requested one is missing", async () => {
+    mocks.reports.mockResolvedValueOnce([{ ...finished, id: 43 }]).mockResolvedValueOnce([finished]);
+    open(url);
+    await screen.findByText(/couldn’t find this visit/i);
+    expect(screen.getByText("Test Studio").closest("details")).not.toHaveAttribute("open");
+    fireEvent.click(screen.getByText("Refresh reports"));
+    await screen.findByText("Brushed coat");
+    expect(screen.getByText("Test Studio").closest("details")).toHaveAttribute("open");
+  });
+  it("updates an empty history on focus and respects a closed report on further refreshes", async () => {
+    mocks.reports.mockResolvedValueOnce([]).mockResolvedValueOnce([submitted]).mockResolvedValueOnce([finished]);
+    open(url);
+    await screen.findByText(/couldn’t find this visit/i);
+    fireEvent.focus(window);
+    const item = (await screen.findByText("Test Studio")).closest("details")!;
+    expect(item.open).toBe(true);
+    fireEvent.click(item.querySelector("summary")!);
+    expect(item.open).toBe(false);
+    fireEvent.click(screen.getByText("Refresh reports"));
+    await screen.findByText("Test summary");
+    expect(item.open).toBe(false);
+  });
+  it("reconciles a lost retry response by reading the saved job without posting again", async () => {
+    mocks.reports.mockResolvedValueOnce([failed]).mockResolvedValueOnce([finished]);
+    mocks.retry.mockRejectedValueOnce(new Error("lost"));
+    open(url);
+    fireEvent.click(await screen.findByText("Retry AI summary"));
+    await screen.findByText("Test summary");
+    expect(mocks.retry).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("Retry AI summary")).toBeNull();
+  });
+  it("drops stale owner details when access is refused", async () => {
+    mocks.reports.mockResolvedValueOnce([finished]).mockRejectedValueOnce(new HttpError("Forbidden", 403, ""));
+    open(url);
+    await screen.findByText("Test summary");
+    fireEvent.focus(window);
+    await screen.findByRole("alert");
+    expect(screen.queryByText("Test summary")).toBeNull();
+    expect(screen.queryByText("Test Studio")).toBeNull();
+  });
+});
