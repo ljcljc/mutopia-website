@@ -1,3 +1,4 @@
+import { ChooseAvailablePet, usePetRoute } from "./usePetRoute";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowRight, ArrowUpRight, BadgePercent, Check, CheckCircle2, Clock3, Gift, MapPin, PawPrint, Search, ShieldCheck, Sparkles, Store, X } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
@@ -118,9 +119,30 @@ export default function LocalOffers({ previewMode = false }: { previewMode?: boo
   const [searchParams] = useSearchParams();
   const { pets, fetchPets } = useAccountStore();
   const visiblePets = previewMode ? previewPets : pets;
-  const [category, setCategory] = useState<OfferCategory>("all");
   const [view, setView] = useState<OfferView>("picks");
   const cycle = searchParams.get("cycle") || undefined;
+  const { activePet, choosePet, unavailable } = usePetRoute(visiblePets);
+  useEffect(() => { if (!previewMode) void fetchPets(); }, [fetchPets, previewMode]);
+  const household = view === "coupons" || (view === "picks" && !!cycle);
+  if (!household && unavailable && visiblePets.length) {
+    return <ChooseAvailablePet pets={visiblePets} choosePet={choosePet} />;
+  }
+  return <PetOffers key={activePet?.id ?? "none"}
+    activePet={household ? null : activePet} visiblePets={visiblePets} choosePet={choosePet}
+    previewMode={previewMode} cycle={cycle} view={view} setView={setView} />;
+}
+
+function PetOffers({ activePet, visiblePets, choosePet, previewMode, cycle, view, setView }: {
+  activePet: PetOut | null;
+  visiblePets: PetOut[];
+  choosePet: (id: number) => void;
+  previewMode: boolean;
+  cycle?: string;
+  view: OfferView;
+  setView: (view: OfferView) => void;
+}) {
+  const activePetId = activePet?.id;
+  const [category, setCategory] = useState<OfferCategory>("all");
   const [refresh, setRefresh] = useState(0);
   const [lastHidden, setLastHidden] = useState("");
   const [picks, setPicks] = useState<string[]>([]);
@@ -128,7 +150,6 @@ export default function LocalOffers({ previewMode = false }: { previewMode?: boo
   const [feedbackBusy, setFeedbackBusy] = useState(false);
   const [expandedCoupon, setExpandedCoupon] = useState<string | null>(null);
   const [selectedOffer, setSelectedOffer] = useState<LocalOffer | null>(null);
-  const [activePetId, setActivePetId] = useState<number | null>(() => Number(searchParams.get("pet_id")) || null);
   const [savedIds, setSavedIds] = useState<string[]>(previewMode ? initialSavedIds : []);
   const [redeemedIds, setRedeemedIds] = useState<string[]>([]);
   const [samplePointsBalance, setSamplePointsBalance] = useState(previewMode ? 120 : 0);
@@ -150,22 +171,6 @@ export default function LocalOffers({ previewMode = false }: { previewMode?: boo
   const [search, setSearch] = useState("");
   const [notice, setNotice] = useState("");
   const [confirmingRedemption, setConfirmingRedemption] = useState(false);
-  const activePet = useMemo(() => visiblePets.find((pet) => pet.id === activePetId) ?? null, [visiblePets, activePetId]);
-
-  useEffect(() => { if (!previewMode) void fetchPets(); }, [fetchPets, previewMode]);
-
-  useEffect(() => {
-    const requestedPetId = Number(searchParams.get("pet_id")) || null;
-    if (requestedPetId && visiblePets.some((pet) => pet.id === requestedPetId)) setActivePetId(requestedPetId);
-  }, [searchParams, visiblePets]);
-  useEffect(() => {
-    if ((!cycle || view !== "picks") && !activePetId && visiblePets.length > 0) {
-      const requestedPetId = Number(searchParams.get("pet_id")) || null;
-      setActivePetId(requestedPetId && visiblePets.some((pet) => pet.id === requestedPetId) ? requestedPetId : visiblePets[0].id);
-    }
-    if (visiblePets.length && activePetId && !visiblePets.some((pet) => pet.id === activePetId)) setActivePetId(visiblePets[0]?.id ?? null);
-  }, [visiblePets, activePetId, searchParams, cycle, view]);
-
   const feedPetId = view === "coupons" || (cycle && view === "picks") ? undefined : activePet?.id;
   const selectedCycle = view === "picks" ? cycle : undefined;
 
@@ -381,7 +386,7 @@ export default function LocalOffers({ previewMode = false }: { previewMode?: boo
 
         {view !== "coupons" && !selectedCycle && <section className="mb-5 grid gap-3 rounded-2xl border border-[#D8E8D9] bg-white p-4 shadow-sm sm:grid-cols-[1fr_auto] sm:items-center sm:p-5">
           <div className="flex items-center gap-3"><span className="flex size-10 items-center justify-center rounded-full bg-[#EAF4EA] text-[#4F8060]"><PawPrint className="size-5" /></span><div><p className="text-xs font-semibold uppercase tracking-wide text-[#718174]">Personalized for</p><p className="mt-1 font-comfortaa text-sm font-bold text-[#315B42]">{activePet?.name ?? "Your household"}</p></div></div>
-          {visiblePets.length > 1 && <label className="text-sm font-semibold text-[#58715D]">Change pet<select value={activePetId ?? ""} onChange={(event) => setActivePetId(Number(event.target.value))} className="ml-2 rounded-lg border border-[#D8E8D9] bg-white px-3 py-2 font-normal">{visiblePets.map((pet) => <option key={pet.id} value={pet.id}>{pet.name}</option>)}</select></label>}
+          {visiblePets.length > 1 && <label className="text-sm font-semibold text-[#58715D]">Change pet<select value={activePetId ?? ""} onChange={(event) => choosePet(Number(event.target.value))} className="ml-2 rounded-lg border border-[#D8E8D9] bg-white px-3 py-2 font-normal">{visiblePets.map((pet) => <option key={pet.id} value={pet.id}>{pet.name}</option>)}</select></label>}
           <div className="flex items-center gap-2 text-xs text-[#66796A] sm:justify-end"><MapPin className="size-4 text-[#4F8060]" />{previewMode ? <>Metro Vancouver <span className="text-[#829184]">· sample area</span></> : "Matched to your saved pet and account area"}</div>
         </section>}
 

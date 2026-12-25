@@ -1,7 +1,8 @@
+import { ChooseAvailablePet, usePetRoute } from "./usePetRoute";
 import { VetReminderEditor, careKind } from "./VetReminderEditor";
 import { CareReminderLink } from "./CareReminders";
 import { OfferInterestsPanel } from "./OfferInterests";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ArrowRight,
   ArrowUp,
@@ -257,14 +258,51 @@ export default function Companion({
   previewMode?: boolean;
   initialScenario?: CompanionScenario;
 }) {
-  const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const { pets: accountPets, isLoadingPets: accountIsLoadingPets, fetchPets } = useAccountStore();
+  const { pets: accountPets, isLoadingPets, fetchPets } = useAccountStore();
   const pets = previewMode ? previewPets : accountPets;
-  const isLoadingPets = previewMode ? false : accountIsLoadingPets;
-
-  const [activePetId, setActivePetId] = useState<number | null>(null);
+  const { activePet, unavailable, choosePet } = usePetRoute(pets);
   const [hasCheckedPets, setHasCheckedPets] = useState(false);
+  const routeScenario = searchParams.get("scenario");
+  const requestedScenario = initialScenarioProp
+    ?? (validScenarios.includes(routeScenario as CompanionScenario) ? routeScenario as CompanionScenario : null);
+
+  // Fetch user pets
+  useEffect(() => {
+    if (previewMode) {
+      setHasCheckedPets(true);
+      return;
+    }
+    let active = true;
+    void fetchPets().finally(() => {
+      if (active) setHasCheckedPets(true);
+    });
+    return () => {
+      active = false;
+    };
+  }, [fetchPets, previewMode]);
+
+  if (unavailable && pets.length) return <ChooseAvailablePet pets={pets} choosePet={choosePet} />;
+  return <PetSession key={`${activePet?.id}:${requestedScenario}`} activePet={activePet} pets={pets}
+    choosePet={choosePet} requestedScenario={requestedScenario} previewMode={previewMode}
+    isLoadingPets={!previewMode && isLoadingPets} hasCheckedPets={hasCheckedPets} />;
+}
+
+function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode, isLoadingPets, hasCheckedPets }: {
+  activePet: PetOut | null;
+  pets: PetOut[];
+  choosePet: (id: number) => void;
+  requestedScenario: CompanionScenario | null;
+  previewMode: boolean;
+  isLoadingPets: boolean;
+  hasCheckedPets: boolean;
+}) {
+  const navigate = useNavigate();
+  const activePetId = activePet?.id ?? null;
+  const petQuery = activePetId && !previewMode ? `?pet_id=${activePetId}` : "";
+  const historyLink = previewMode ? "/preview/care-history" : `/account/reports${petQuery}`;
+  const groomingHistoryLink = previewMode ? "/preview/care-history?tab=grooming" : `${historyLink}#grooming-history`;
+  const storeCodeLink = `/grooming/store-qr${petQuery}`;
   const [petMenuOpen, setPetMenuOpen] = useState(false);
 
   // Live backend pet state
@@ -338,41 +376,6 @@ export default function Companion({
   const aiRequestIdRef = useRef(0);
   const msgCounterRef = useRef(1);
   const appliedScenarioKeyRef = useRef<string | null>(null);
-
-  const activePet = useMemo(() => pets.find((pet) => pet.id === activePetId) ?? null, [pets, activePetId]);
-  const routeScenario = searchParams.get("scenario");
-  const requestedPetId = Number(searchParams.get("pet_id")) || null;
-  const requestedScenario =
-    initialScenarioProp
-    ?? (validScenarios.includes(routeScenario as CompanionScenario) ? (routeScenario as CompanionScenario) : null);
-
-  // Fetch user pets
-  useEffect(() => {
-    if (previewMode) {
-      setHasCheckedPets(true);
-      return;
-    }
-    let active = true;
-    void fetchPets().finally(() => {
-      if (active) setHasCheckedPets(true);
-    });
-    return () => {
-      active = false;
-    };
-  }, [fetchPets, previewMode]);
-
-  useEffect(() => {
-    if (requestedPetId && pets.some((pet) => pet.id === requestedPetId)) setActivePetId(requestedPetId);
-  }, [requestedPetId, pets]);
-
-  useEffect(() => {
-    if (!activePetId && pets.length > 0) {
-      setActivePetId(requestedPetId && pets.some((pet) => pet.id === requestedPetId) ? requestedPetId : pets[0].id);
-    }
-    if (activePetId && !pets.some((pet) => pet.id === activePetId)) {
-      setActivePetId(pets[0]?.id ?? null);
-    }
-  }, [pets, activePetId, requestedPetId]);
 
   // Check AI chat capability once
   useEffect(() => {
@@ -569,11 +572,10 @@ export default function Companion({
     }
   };
 
-  const resetConversation = (nextPetId?: number) => {
+  const resetConversation = () => {
     calendarVersion.current += 1;
     setCalendarDraft(undefined);
     setCalendarSaving(false);
-    if (nextPetId !== undefined) setActivePetId(nextPetId);
     aiRequestIdRef.current += 1;
     spendKeyRef.current = "";
     medicalKeyRef.current = "";
@@ -1150,7 +1152,7 @@ export default function Companion({
       setQuickReplies([
         { id: "qr-groom-reminders", label: "Care reminders", onSelect: () => navigate("/account/reports?reminders=1&pet_id=" + activePet.id) },
         { id: "qr-groom-checkin", label: "Start today’s check-in", onSelect: () => startGuidedCheckin() },
-        { id: "qr-groom-history", label: "See grooming history", onSelect: () => navigate(previewMode ? "/preview/care-history?tab=grooming" : "/account/reports#grooming-history") },
+        { id: "qr-groom-history", label: "See grooming history", onSelect: () => navigate(groomingHistoryLink) },
       ]);
       return;
     }
@@ -1651,7 +1653,7 @@ export default function Companion({
                       type="button"
                       onClick={() => {
                         setPetMenuOpen(false);
-                        if (pet.id !== activePetId) resetConversation(pet.id);
+                        if (pet.id !== activePetId) choosePet(pet.id);
                       }}
                       className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-left cursor-pointer mt-0.5 ${
                         selected ? "bg-[#F1F6EB]" : "hover:bg-[#FAF7F4]"
@@ -1815,7 +1817,7 @@ export default function Companion({
                     <OfferInterestsPanel onSaved={() => setInterestRevision(n => n + 1)} />
                   </>}
                   <p className="mt-7 text-center text-[11px] text-[#9D8B83]">
-                    <Link to={previewMode ? "/preview/care-history" : "/account/reports"} className="underline hover:text-[#587538]">
+                    <Link to={historyLink} className="underline hover:text-[#587538]">
                       Care History
                     </Link>
                     {" · "}
@@ -1885,7 +1887,7 @@ export default function Companion({
                                 </button>
                                 <button
                                   type="button"
-                                  onClick={() => navigate("/grooming/store-qr")}
+                                  onClick={() => navigate(storeCodeLink)}
                                   className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white border border-[#DECFC7] hover:border-[#8B6357] text-[#8B6357] text-xs font-semibold cursor-pointer"
                                 >
                                   <span>I’m at a salon now</span>
@@ -2040,7 +2042,7 @@ export default function Companion({
                               + Add another note
                             </button>
                             <Link
-                              to={previewMode ? "/preview/care-history" : "/account/reports"}
+                              to={historyLink}
                               className="px-4 py-2 rounded-full bg-white hover:bg-[#FAF7F4] text-[#587538] border border-[#94B46E] text-xs font-semibold text-center transition-colors"
                             >
                               View record →
@@ -2587,7 +2589,7 @@ export default function Companion({
                     </summary>
                     <div className="px-3.5 pb-3 pt-2 border-t border-[#F3EAE4] space-y-2 text-xs">
                       <Link
-                        to={previewMode ? "/preview/care-history" : "/account/reports"}
+                        to={historyLink}
                         className="flex items-center justify-between py-1 font-semibold text-[#587538] hover:underline"
                       >
                         <span>Open Care History</span>
@@ -2666,11 +2668,11 @@ export default function Companion({
                         <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                       </button>
                       <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px]">
-                        <Link to="/grooming/store-qr" className="font-semibold text-[#8B6357] hover:text-[#352D2A]">
+                        <Link to={storeCodeLink} className="font-semibold text-[#8B6357] hover:text-[#352D2A]">
                           I’m at a salon now →
                         </Link>
                         <Link
-                          to={previewMode ? "/preview/care-history?tab=grooming" : "/account/reports#grooming-history"}
+                          to={groomingHistoryLink}
                           className="font-semibold text-[#587538] hover:underline"
                         >
                           Past summaries →
