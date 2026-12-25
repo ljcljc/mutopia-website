@@ -13,6 +13,9 @@ const mocks = vi.hoisted(() => ({
     isLoadingPets: false, fetchPets: vi.fn().mockResolvedValue(undefined),
   },
   history: vi.fn().mockResolvedValue({ items: [], summary: { log_count: 0 } }),
+  messages: vi.fn().mockResolvedValue({ items: [] }),
+  daily: vi.fn().mockResolvedValue(null),
+  save: vi.fn().mockImplementation(async (pet_id, data) => ({ pet_id, ...data })),
   summary: vi.fn().mockResolvedValue(null),
   medical: vi.fn().mockResolvedValue({ items: [] }),
   visit: vi.fn(),
@@ -38,7 +41,8 @@ vi.mock("qrcode", () => ({ toDataURL: async () => "data:image/png;base64,AA==" }
 vi.mock("@/lib/api", () => ({
   getPetDailyHistory: mocks.history, getPetCareSummary: mocks.summary, getMedicalVisits: mocks.medical,
   getDiscoveryFeed: mocks.feed, createStoreVisit: mocks.visit, getPetBreeds: async () => [],
-  getCompanionChatCapability: async () => ({ enabled: false }), getPetDailyLog: async () => null,
+  getCompanionChatCapability: async () => ({ enabled: false }), getPetDailyLog: mocks.daily,
+  getMessages: mocks.messages, savePetDailyLog: mocks.save,
   getPetCareGoals: async () => ({ goal_keys: [], notes: "" }), getReminders: async () => undefined,
   getPetSupplyItems: async () => [], getMyOfferClaims: async () => ({ items: [], balance: 0 }),
 }));
@@ -87,6 +91,38 @@ describe("Pet identity across notifications and handoffs", () => {
     await act(async () => reject(new Error("Mochi-only notice")));
     expect(screen.queryByText("Mochi-only notice")).toBeNull();
     expect(mocks.medical).toHaveBeenLastCalledWith(2);
+  });
+
+  it("offers the unread two-week report for the selected pet only and can dismiss it", async () => {
+    const end = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+    const to = (id: number) => `/account/reports?pet_id=${id}&end_date=${end}`;
+    mocks.messages.mockResolvedValueOnce({ items: [1, 2].map(id => ({
+      channel: "in_app", type: "benefit", is_read: false, sent_at: new Date().toISOString(), link_uri: to(id),
+    })) });
+    openPage(<Companion />, "?pet_id=2");
+    expect((await screen.findByRole("link", { name: "Read summary" })).getAttribute("href")).toBe(to(2));
+    fireEvent.click(screen.getByRole("button", { name: "Hide this suggestion for now" }));
+    expect(screen.queryByRole("link", { name: "Read summary" })).toBeNull();
+  });
+
+  it("asks for details before activity and saves to the date selected after answering", async () => {
+    openPage(<Companion />, "?pet_id=2&scenario=daily");
+    for (const name of ["Ate less / changed", "Skipped a meal", "Softer / changed", "Harder than usual", "Different today", "More restless"]) {
+      fireEvent.click(await screen.findByRole("button", { name }));
+    }
+    const message = await screen.findByLabelText("Message Pet Companion about Clover");
+    fireEvent.change(message, { target: { value: "30 minutes, 2.5 km" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+    fireEvent.click(screen.getByRole("button", { name: "Open pet record and history" }));
+    const date = await screen.findByLabelText("Date");
+    fireEvent.change(date, { target: { value: "2025-11-11" } });
+    fireEvent.click(screen.getAllByRole("button", { name: "Save to Clover’s record" })[0]);
+    await waitFor(() => expect(mocks.save).toHaveBeenCalledWith(2, expect.objectContaining({
+      log_date: "2025-11-11", appetite_details: "Skipped a meal", stool_details: "Harder than usual",
+      mood_details: "More restless", activity_minutes: 30, activity_distance_km: 2.5,
+    })));
+    expect(mocks.daily).toHaveBeenLastCalledWith(2, "2025-11-11");
+    expect(screen.queryByText("Logged today ✓")).toBeNull();
   });
 
   it("resets a Companion draft when the pet changes without dropping the scenario", async () => {
