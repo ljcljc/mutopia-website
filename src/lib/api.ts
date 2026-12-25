@@ -3548,8 +3548,8 @@ export async function sendStoreVisitPartnerInvite(visitToken: string): Promise<{
   return response.data;
 }
 
-export async function getMyPartnerProfile(): Promise<PartnerProfileOut> {
-  const response = await http.get<PartnerProfileOut>("/api/partners/me");
+export async function getMyPartnerProfile(signal?: AbortSignal): Promise<PartnerProfileOut> {
+  const response = await http.get<PartnerProfileOut>("/api/partners/me", signal ? { signal, cache: "no-store" } : undefined);
   return response.data;
 }
 

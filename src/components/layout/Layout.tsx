@@ -13,7 +13,8 @@ export default function Layout() {
   const isPetHome = location.pathname === "/";
   const isCompanionPreview = location.pathname === "/preview/pet-companion";
   // The booked groomer flow has an extra booking ID in its path.
-  const salonHandoff = /^\/grooming\/check-in(?:\/(?:inspection|complete))?\/?$/.test(location.pathname);
+  const compactNav = /^\/partner\/(?:setup|join|workspace)\/?$/.test(location.pathname)
+    || /^\/grooming\/check-in(?:\/(?:inspection|complete))?\/?$/.test(location.pathname);
   const usesOwnChrome = isPetHome || isCompanionPreview;
 
   useEffect(() => {
@@ -27,11 +28,11 @@ export default function Layout() {
       <HealthReportDeepLinkHandler />
       <AutoLoginGate />
       {/* The mirrored mutopia.pet homepage and full-height companion preview ship their own chrome. */}
-      {usesOwnChrome ? null : location.pathname === "/grooming" ? <Header /> : <HeaderApp compactMobile={salonHandoff} />}
+      {usesOwnChrome ? null : location.pathname === "/grooming" ? <Header /> : <HeaderApp compactMobile={compactNav} />}
       <main className="flex-1">
         <Outlet />
       </main>
-      {usesOwnChrome ? null : <Footer compactMobile={salonHandoff} />}
+      {usesOwnChrome ? null : <Footer compactMobile={compactNav} />}
       {isCompanionPreview ? null : <ScrollToTop />}
       <Toaster />
     </div>
