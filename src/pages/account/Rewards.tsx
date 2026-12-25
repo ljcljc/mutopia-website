@@ -1,11 +1,90 @@
 import RewardReviews from "@/components/common/RewardReviews";
-import { ArrowRight, Check, Gift, HeartPulse, ShieldCheck, Sparkles, Users, X } from "lucide-react";
+import { ArrowRight, Check, Gift, HeartPulse, ShieldCheck, Sparkles, Users } from "lucide-react";
 import { useEffect, useState } from "react";
+import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Link } from "react-router-dom";
 import AccountContentContainer from "@/components/layout/AccountContentContainer";
 import { getCurrentUser, getMyPoints, getMyReferralProgress, type PointsBalanceOut, type ReferralProgressItemOut } from "@/lib/api";
 
-type InvitePreview = "friend" | "partner" | null;
+type InviteKind = "friend" | "partner";
+
+function InviteButton({ kind }: { kind: InviteKind }) {
+  const friend = kind === "friend";
+  return (
+    <Dialog>
+      <DialogTrigger className="inline-flex items-center gap-1 rounded-lg border border-[#CFE0D0] px-3 py-2 text-xs font-bold text-[#3F7652]">
+        {friend ? "Invite a pet parent" : "Invite a pet service"} <ArrowRight className="size-3.5" />
+      </DialogTrigger>
+      <DialogContent
+        overlayClassName="z-[60] bg-[#183322]/35"
+        className="pet-care-theme z-[61] block max-h-[90dvh] overflow-y-auto overscroll-contain rounded-2xl bg-white p-5 [overflow-wrap:anywhere] sm:max-w-md"
+      >
+        <DialogTitle className="pr-7 font-comfortaa text-lg font-bold text-[#315B42]">
+          {friend ? "Invite a pet parent" : "Invite a local pet service"}
+        </DialogTitle>
+        <DialogDescription className="mt-3 text-sm leading-6 text-[#66796A]">
+          {friend
+            ? "Share your link with a friend. You earn Paw Points when they verify their account, add a pet and save their first care record within 30 days."
+            : "Share your partner onboarding link. You earn Paw Points after a groomer submits their first report or another pet service redeems its first customer coupon."}
+        </DialogDescription>
+        <InviteLink kind={kind} />
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// Each dialog owns its pending request and copy status, including when switching invite types.
+function InviteLink({ kind }: { kind: InviteKind }) {
+  const [code, setCode] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const [copy, setCopy] = useState<"ready" | "copied" | "manual">("ready");
+
+  useEffect(() => {
+    let active = true;
+    void getCurrentUser()
+      .then(user => { if (active) setCode(user.invite_code?.trim() ?? ""); })
+      .catch(() => { if (active) setCode(""); });
+    return () => { active = false; };
+  }, [attempt]);
+
+  if (code === null) return <p role="status" className="mt-3 text-sm">Loading your personal invite link…</p>;
+  if (!code) return (
+    <p role="alert" className="mt-3 text-sm text-[#9B4E35]">
+      Your invite link is temporarily unavailable.{" "}
+      <button type="button" className="font-semibold underline" onClick={() => {
+        setCode(null);
+        setAttempt(n => n + 1);
+      }}>Retry</button>
+    </p>
+  );
+
+  const prefix = kind === "friend" ? "/?invite_code=" : "/partner/join?owner_invite_code=";
+  const link = window.location.origin + prefix + encodeURIComponent(code);
+  async function copyLink() {
+    try {
+      await navigator.clipboard.writeText(link);
+      setCopy("copied");
+    } catch {
+      setCopy("manual");
+    }
+  }
+
+  return (
+    <>
+      <p className="mt-3 rounded-lg bg-[#F7FBF7] p-3 text-xs text-[#526B57]">Your invite code is {code}</p>
+      {copy === "manual" && (
+        <p role="alert" className="mt-2 text-xs leading-5 text-[#9B4E35]">
+          Clipboard access is blocked. Select and copy the link below.
+          <code className="mt-1 block select-all break-all text-[#66796A]">{link}</code>
+        </p>
+      )}
+      <button type="button" onClick={() => void copyLink()} aria-live="polite"
+        className="mt-5 inline-flex items-center gap-2 rounded-lg bg-[#3F7652] px-4 py-2.5 text-sm font-bold text-white">
+        {copy === "copied" ? <><Check className="size-4" /> Link copied</> : "Copy invite link"}
+      </button>
+    </>
+  );
+}
 
 const rewardGroups = [
   {
@@ -40,10 +119,6 @@ export default function Rewards() {
   const [points, setPoints] = useState<PointsBalanceOut | null>(null);
   const [loadingPoints, setLoadingPoints] = useState(true);
   const [pointsError, setPointsError] = useState("");
-  const [invitePreview, setInvitePreview] = useState<InvitePreview>(null);
-  const [inviteCode, setInviteCode] = useState("");
-  const [inviteError, setInviteError] = useState("");
-  const [inviteCopied, setInviteCopied] = useState(false);
   const [referrals, setReferrals] = useState<ReferralProgressItemOut[]>([]);
   const [referralsLoading, setReferralsLoading] = useState(true);
   const [referralsError, setReferralsError] = useState("");
@@ -71,31 +146,6 @@ export default function Rewards() {
       .finally(() => { if (active) setReferralsLoading(false); });
     return () => { active = false; };
   }, []);
-
-  useEffect(() => {
-    let active = true;
-    void getCurrentUser()
-      .then((user) => { if (active) setInviteCode(user.invite_code?.trim() ?? ""); })
-      .catch(() => { if (active) setInviteError("Your invite link is temporarily unavailable."); });
-    return () => { active = false; };
-  }, []);
-
-  async function copyInviteLink() {
-    if (!inviteCode || !invitePreview) {
-      setInviteError("Your invite link is temporarily unavailable.");
-      return;
-    }
-    const url = invitePreview === "friend"
-      ? `${window.location.origin}/?invite_code=${encodeURIComponent(inviteCode)}`
-      : `${window.location.origin}/partner/join?owner_invite_code=${encodeURIComponent(inviteCode)}`;
-    try {
-      await navigator.clipboard.writeText(url);
-      setInviteCopied(true);
-      setInviteError("");
-    } catch {
-      setInviteError("Clipboard access is blocked. Copy this link manually:");
-    }
-  }
 
   return (
     <div className="pet-care-theme flex min-h-full w-full flex-col">
@@ -128,8 +178,8 @@ export default function Rewards() {
               <p className="mt-2 text-xs leading-5 text-[#66796A]">Points do not depend on sharing medical details, diagnoses, or private care notes with a business.</p>
             </div>
             <div className="mt-4 flex flex-wrap gap-2">
-              <button type="button" onClick={() => { setInviteCopied(false); setInviteError(""); setInvitePreview("friend"); }} className="inline-flex items-center gap-1 rounded-lg border border-[#CFE0D0] px-3 py-2 text-xs font-bold text-[#3F7652]">Invite a pet parent <ArrowRight className="size-3.5" /></button>
-              <button type="button" onClick={() => { setInviteCopied(false); setInviteError(""); setInvitePreview("partner"); }} className="inline-flex items-center gap-1 rounded-lg border border-[#CFE0D0] px-3 py-2 text-xs font-bold text-[#3F7652]">Invite a pet service <ArrowRight className="size-3.5" /></button>
+              <InviteButton kind="friend" />
+              <InviteButton kind="partner" />
             </div>
           </section>
 
@@ -159,8 +209,6 @@ export default function Rewards() {
           </div>
         </section>
       </AccountContentContainer>
-
-      {invitePreview && <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#183322]/35 p-4" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setInvitePreview(null); }}><section role="dialog" aria-modal="true" aria-labelledby="reward-invite-title" className="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl"><div className="flex items-start justify-between gap-3"><h2 id="reward-invite-title" className="font-comfortaa text-lg font-bold text-[#315B42]">{invitePreview === "friend" ? "Invite a pet parent" : "Invite a local pet service"}</h2><button type="button" onClick={() => setInvitePreview(null)} aria-label="Close invitation" className="rounded-full p-2 text-[#718174] hover:bg-[#F1F8F1]"><X className="size-5" /></button></div><p className="mt-3 text-sm leading-6 text-[#66796A]">{invitePreview === "friend" ? "Share your link. Your friend earns a Paw Points invitation reward after joining and saving their first eligible pet care record." : "Share your partner onboarding link. You earn Paw Points after the partner completes its first qualifying milestone: a grooming report for a grooming business, or a first coupon redemption for another pet service."}</p><p className="mt-3 rounded-lg bg-[#F7FBF7] p-3 text-xs text-[#526B57]">{inviteCode ? `Your invite code: ${inviteCode}` : "Loading your personal invite code…"}</p>{inviteError && <p role="alert" className="mt-2 text-xs leading-5 text-[#9B4E35]">{inviteError}{inviteError.startsWith("Clipboard") && inviteCode ? <code className="mt-1 block break-all text-[#66796A]">{invitePreview === "friend" ? `${window.location.origin}/?invite_code=${inviteCode}` : `${window.location.origin}/partner/join?owner_invite_code=${inviteCode}`}</code> : null}</p>}<button type="button" onClick={() => void copyInviteLink()} disabled={!inviteCode} className="mt-5 inline-flex items-center gap-2 rounded-lg bg-[#3F7652] px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50">{inviteCopied ? <><Check className="size-4" /> Link copied</> : "Copy invite link"}</button></section></div>}
     </div>
   );
 }
