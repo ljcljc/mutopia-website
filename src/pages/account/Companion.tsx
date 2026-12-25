@@ -363,6 +363,8 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
   const [dailySavedInSession, setDailySavedInSession] = useState(false);
   const [spendingDraft, setSpendingDraft] = useState<SpendingDraft | null>(null);
   const [spendingSaved, setSpendingSaved] = useState(false);
+  const [savedExpense, setSavedExpense] = useState<{ link: string; date: string; missingReceipt: boolean } | null>(null);
+  const savingSpend = useRef(false);
   const [medicalDraft, setMedicalDraft] = useState<MedicalDraft | null>(null);
   const [medicalSaved, setMedicalSaved] = useState(false);
 
@@ -592,6 +594,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
     setCalendarSaving(false);
     aiRequestIdRef.current += 1;
     spendKeyRef.current = "";
+    setSavedExpense(null);
     medicalKeyRef.current = "";
     speechRef.current?.stop();
     setListening(false);
@@ -708,6 +711,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
       if (daily.medication) parts.push(`Medication: ${daily.medication}`);
       if (daily.extra) parts.push(`Note: ${daily.extra}`);
 
+      setSavedExpense(null);
       setDailySavedInSession(true);
       setTrayExpanded(false);
       setQuickReplies([]);
@@ -725,16 +729,21 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
   };
 
   // Save spending record + optional receipt photo to real backend
-  const saveSpendingToBackend = async (overrideSpend?: SpendingDraft | null) => {
-    const spend = overrideSpend !== undefined ? overrideSpend : spendingDraft;
-    if (!spend) return;
+  const saveSpendingToBackend = async () => {
+    const spend = spendingDraft;
+    if (!spend || spendingSaved || savingSpend.current || isSaving || receiptConsentOpen) return;
     const amount = Number(spend.amount);
-    if (!Number.isFinite(amount) || amount <= 0) {
-      setSaveError("Enter a valid CAD amount before saving this expense.");
+    if (!spend.spendDate || spend.spendDate > localDateString()) {
+      setSaveError("Choose a purchase date up to today.");
       setTrayExpanded(true);
       return;
     }
-
+    if (!Number.isFinite(amount) || amount <= 0 || amount > 99999999.99 || !/^(?:[0-9]+(?:[.][0-9]{0,2})?|[.][0-9]{1,2})$/.test(spend.amount.trim())) {
+      setSaveError("Enter a positive CAD total with up to two decimal places.");
+      setTrayExpanded(true);
+      return;
+    }
+    savingSpend.current = true;
     setIsSaving(true);
     setSaveError("");
     try {
@@ -746,29 +755,33 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
           idempotency_key: spendKeyRef.current || (spendKeyRef.current = makeIdempotencyKey("spend")),
           pet_id: spend.petId,
           merchant: spend.merchant.trim(),
-          description: spend.description.trim() || "Receipt attached",
+          description: spend.description.trim(),
         });
+        let missingReceipt = false;
         if (receiptFile) {
           try {
-            await uploadPetSpendReceipt(saved.id, receiptFile);
+            await uploadPetSpendReceipt(saved.id, receiptFile, saved.revision);
           } catch {
-            setSaveError(
-              "The spending record was saved, but its receipt photo could not be uploaded. Retry saving to try uploading the photo again.",
-            );
-            setIsSaving(false);
-            return;
+            missingReceipt = true;
           }
         }
+        setSavedExpense({
+          date: saved.spend_date, missingReceipt,
+          link: '/account/expenses?month=' + saved.spend_date.slice(0, 7) + '&expense=' + saved.id,
+        });
       }
+      spendKeyRef.current = "";
+      setReceiptFile(null);
       setSpendingSaved(true);
       setTrayExpanded(false);
       setQuickReplies([]);
       setSavedBannerSummary(
-        `Expense saved: ${spend.description || spend.merchant || "Pet purchase"} ($${amount.toFixed(2)} CAD)`,
+        'Expense saved · ' + (spend.description || spend.merchant || "Pet purchase") + ' ($' + amount.toFixed(2) + ' CAD)',
       );
     } catch (error) {
       setSaveError(error instanceof Error ? error.message : "Could not save this spending record.");
     } finally {
+      savingSpend.current = false;
       setIsSaving(false);
     }
   };
@@ -805,6 +818,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
           }
         }
       }
+      setSavedExpense(null);
       setMedicalSaved(true);
       setTrayExpanded(false);
       setSavedBannerSummary(
@@ -839,11 +853,11 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
       const sourceAmount = extracted.amount?.trim() || null;
       const draft: SpendingDraft = {
         merchant: extracted.merchant || "",
-        description: extracted.description || receiptFile.name,
+        description: extracted.description || "",
         amount: currency === "CAD" ? sourceAmount ?? "" : "",
         spendDate: extracted.spend_date || localDateString(),
         category: extracted.category || "other",
-        petId: activePet.id,
+        petId: pets.length > 1 ? null : activePet.id,
         receiptCurrency: currency,
         receiptSourceAmount: sourceAmount,
       };
@@ -1093,43 +1107,47 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
     }
     appendMessage({ role: "user", text });
 
-    // 1. Spending detection
-    const priceMatch = text.match(/\$?\s*(\d+(?:\.\d{1,2})?)/);
-    if (
-      lower.includes("bought")
-      || lower.includes("spent")
-      || lower.includes("paid")
-      || lower.includes("$")
-      || (lower.includes("kibble") && Boolean(priceMatch))
-    ) {
-      const amount = priceMatch ? Number(priceMatch[1]).toFixed(2) : "";
-      const category: PetSpendingCategory = lower.includes("groom")
-        ? "grooming"
-        : lower.includes("vet") || lower.includes("clinic")
-          ? "medical"
-          : lower.includes("toy") || lower.includes("shampoo") || lower.includes("leash")
-            ? "supplies"
-            : "food";
-      const draft: SpendingDraft = {
-        merchant: "",
-        description: text,
-        amount,
-        spendDate: localDateString(),
-        category,
-        petId: activePet.id,
-      };
+    // A date, weight or item count is not a price. Ask rather than guessing.
+    const currentPurchase = spendingSaved ? null : spendingDraft;
+    const priced = text.match(/(?:[$]|\bCAD\s*)\s*(\d{1,3}(?:,\d{3})+|\d+)(?:[.](\d{1,2}))?(?!\d|[.,]\d)/i)
+      ?? text.match(/(?:^|\s)(\d+)(?:[.](\d{1,2}))?\s*(?:CAD\b|dollars?\b|加元|刀)/i)
+      ?? text.match(/(?:\b(?:spent|paid)\s+|花了?\s*)(\d+)(?:[.](\d{1,2}))?(?!\d|[.,]\d)/i);
+    const onlyAmount = (requestedScenario === "spending" || currentPurchase)
+      ? text.match(/^(?:(?:CAD|[$])\s*)?(\d+)(?:[.](\d{1,2}))?\s*(?:CAD|dollars?|刀|加元)?$/i) : null;
+    const price = priced ?? onlyAmount;
+    if (/\b(bought|spent|paid)\b|[$]|买了|花了/.test(lower) || price ||
+        (requestedScenario === "spending" && !spendingSaved)) {
+      if (savingSpend.current || isReadingReceipt || receiptConsentOpen) return;
+      const manualCurrency = /\b(USD|EUR|GBP|CNY)\b|US[$]|[€£¥]|美元|美金/i.test(text);
+      const amount = price && !manualCurrency
+        ? Number(price[1].replace(/,/g, "") + "." + (price[2] || "00")).toFixed(2) : "";
+      const category: PetSpendingCategory = /groom|洗护|美容/.test(lower) ? "grooming"
+        : /vet|clinic|医院|看病/.test(lower) ? "medical"
+        : /toy|shampoo|leash|玩具|用品/.test(lower) ? "supplies"
+        : /daycare|training|训练|日托/.test(lower) ? "daycare_training"
+        : /food|treat|kibble|狗粮|猫粮|零食/.test(lower) ? "food" : "other";
+      const today = localDateString();
+      const explicit = text.match(/\b\d{4}-\d{2}-\d{2}\b/)?.[0] ?? null;
+      const purchaseDate = isCareDate(explicit) && explicit <= today ? explicit :
+        /yesterday|昨天/.test(lower) ? shiftDay(today, -1) : today;
+      const draft: SpendingDraft = onlyAmount && currentPurchase
+        ? { ...currentPurchase, amount }
+        : {
+            merchant: "", description: onlyAmount ? "" : text, amount, spendDate: purchaseDate, category,
+            petId: pets.length > 1 ? null : activePet.id,
+          };
       setSpendingDraft(draft);
       setSpendingSaved(false);
       setTrayExpanded(true);
       appendMessage({
         role: "assistant",
         text: amount
-          ? `I captured a $${amount} CAD expense for ${activePet.name} in the tray below. Review the category or date and tap Save when ready.`
-          : `I started a spending draft for ${activePet.name} below — add the CAD total in the tray to save it.`,
-        capturedTags: [amount ? `Expense: $${amount} CAD` : "Spending draft"],
+          ? "I have $" + amount + " CAD for " + careDateLabel(draft.spendDate) + ". Check the details below, then tap Save expense."
+          : manualCurrency ? "What was the final amount in Canadian dollars? I’ll keep the original note."
+          : "What did you pay in Canadian dollars? You can just say the amount.",
+        capturedTags: [amount ? "Expense · $" + amount + " CAD" : "Spending draft"],
       });
       setQuickReplies([
-        ...(amount ? [{ id: "qr-save-spend", label: "Save expense", onSelect: () => void saveSpendingToBackend(draft) }] : []),
         { id: "qr-open-spend-drawer", label: "Edit details", onSelect: () => setDrawerOpen(true) },
       ]);
       return;
@@ -1277,8 +1295,8 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
         description: "",
         amount: "",
         spendDate: localDateString(),
-        category: "food",
-        petId: activePet.id,
+        category: "other",
+        petId: pets.length > 1 ? null : activePet.id,
       });
       setSpendingSaved(false);
       setTrayExpanded(true);
@@ -1365,7 +1383,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
 
   const handleReceiptSelected = (files: FileList | null) => {
     const file = files?.[0];
-    if (!file || !activePet) return;
+    if (!file || !activePet || savingSpend.current) return;
     setStarted(true);
     setReceiptFile(file);
     setReceiptConsentOpen(true);
@@ -1410,9 +1428,10 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
 
   const removeCapturedField = (field: keyof CapturedDaily | "spending" | "medical") => {
     if (field === "spending") {
-      setSpendingDraft(null);
-      setSpendingSaved(false);
-      setReceiptFile(null);
+      spendKeyRef.current = "";
+       setSpendingDraft(null);
+       setSpendingSaved(false);
+       setReceiptFile(null);
       return;
     }
     if (field === "medical") {
@@ -2031,11 +2050,11 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                             setReceiptConsentOpen(false);
                             setSpendingDraft({
                               merchant: "",
-                              description: receiptFile.name,
+                              description: "",
                               amount: "",
                               spendDate: localDateString(),
                               category: "other",
-                              petId: activePet?.id ?? null,
+                              petId: pets.length > 1 ? null : activePet?.id ?? null,
                             });
                             setSpendingSaved(false);
                             setTrayExpanded(true);
@@ -2073,13 +2092,16 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                         <div className="flex-1 min-w-0">
                           <div className="flex flex-wrap items-center gap-2">
                             <h3 className="cmp-brand-font text-sm font-bold text-[#352D2A]">
-                              Saved to {petName}’s record
+                              {savedExpense ? "Saved to Pet Spending" : "Saved to " + petName + "’s record"}
                             </h3>
                             <span className="text-xs px-2 py-0.5 rounded-full bg-white text-[#587538] font-semibold border border-[#D4E2C3]">
-                              {earlier ? recordDate : "Today"}
+                              {savedExpense?.date ?? (earlier ? recordDate : "Today")}
                             </span>
                           </div>
                           <p className="text-xs text-[#546741] mt-1 leading-relaxed">{savedBannerSummary}</p>
+                           {savedExpense?.missingReceipt && (
+                             <p role="alert" className="mt-2 text-sm">The photo didn’t upload. Open this purchase to add the receipt without recording it twice.</p>
+                           )}
                           <div className="mt-3 flex flex-col sm:flex-row gap-2">
                             <button
                               type="button"
@@ -2092,10 +2114,10 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                               + Add another note
                             </button>
                             <Link
-                              to={dailySavedInSession ? savedRecordLink : historyLink}
+                              to={savedExpense?.link ?? (dailySavedInSession ? savedRecordLink : historyLink)}
                               className="px-4 py-2 rounded-full bg-white hover:bg-[#FAF7F4] text-[#587538] border border-[#94B46E] text-xs font-semibold text-center transition-colors"
                             >
-                              View record →
+                              {savedExpense ? "View purchase →" : "View record →"}
                             </Link>
                           </div>
                         </div>
@@ -2218,8 +2240,8 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                                     type="number"
                                     min="0.01"
                                     step="0.01"
-                                    placeholder="CAD amount"
-                                    disabled={spendingSaved}
+                                    aria-label="Expense amount in CAD" placeholder="CAD amount"
+                                    disabled={spendingSaved || isSaving}
                                     value={spendingDraft.amount}
                                     onChange={(e) =>
                                       setSpendingDraft((prev) => (prev ? { ...prev, amount: e.target.value } : prev))
@@ -2227,7 +2249,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                                     className="rounded-lg border border-[#DECFC7] bg-white px-2.5 py-1.5 text-xs text-[#352D2A]"
                                   />
                                   <select
-                                    disabled={spendingSaved}
+                                    disabled={spendingSaved || isSaving}
                                     value={spendingDraft.category}
                                     onChange={(e) =>
                                       setSpendingDraft((prev) =>
@@ -2242,6 +2264,19 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                                       </option>
                                     ))}
                                   </select>
+                               </div>
+                               <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                                 <input type="date" aria-label="Purchase date" max={localDateString()}
+                                   className="min-h-10 w-full min-w-0 rounded-lg border border-[#D8E8D9] bg-white px-2 text-xs"
+                                   disabled={spendingSaved || isSaving} value={spendingDraft.spendDate}
+                                   onChange={e => setSpendingDraft({ ...spendingDraft, spendDate: e.target.value })} />
+                                 <select aria-label="Purchase for" disabled={spendingSaved || isSaving}
+                                   className="min-h-10 w-full min-w-0 rounded-lg border border-[#D8E8D9] bg-white px-2 text-xs"
+                                   value={spendingDraft.petId ?? ""}
+                                   onChange={e => setSpendingDraft({ ...spendingDraft, petId: Number(e.target.value) || null })}>
+                                   <option value="">Household / multiple pets</option>
+                                   {pets.map(pet => <option key={pet.id} value={pet.id}>{pet.name}</option>)}
+                                 </select>
                                 </div>
                               </div>
                             )}
@@ -2292,7 +2327,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                               {hasSavableSpend && (
                                 <button
                                   type="button"
-                                  disabled={isSaving}
+                                  disabled={isSaving || isReadingReceipt || receiptConsentOpen}
                                   onClick={() => void saveSpendingToBackend()}
                                   className="px-4 py-1.5 rounded-full bg-[#587538] hover:bg-[#47602C] text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
                                 >
@@ -2481,7 +2516,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                     <div className="space-y-2 text-xs">
                       <input
                         placeholder="Merchant (optional)"
-                        disabled={spendingSaved}
+                        disabled={spendingSaved || isSaving}
                         value={spendingDraft.merchant}
                         onChange={(e) =>
                           setSpendingDraft((prev) => (prev ? { ...prev, merchant: e.target.value } : prev))
@@ -2490,7 +2525,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                       />
                       <input
                         placeholder="Item or description"
-                        disabled={spendingSaved}
+                        disabled={spendingSaved || isSaving}
                         value={spendingDraft.description}
                         onChange={(e) =>
                           setSpendingDraft((prev) => (prev ? { ...prev, description: e.target.value } : prev))
@@ -2503,7 +2538,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                           min="0.01"
                           step="0.01"
                           placeholder="Total CAD"
-                          disabled={spendingSaved}
+                          disabled={spendingSaved || isSaving}
                           value={spendingDraft.amount}
                           onChange={(e) =>
                             setSpendingDraft((prev) => (prev ? { ...prev, amount: e.target.value } : prev))
@@ -2513,7 +2548,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                         <input
                           type="date"
                           max={localDateString()}
-                          disabled={spendingSaved}
+                          disabled={spendingSaved || isSaving}
                           value={spendingDraft.spendDate}
                           onChange={(e) =>
                             setSpendingDraft((prev) => (prev ? { ...prev, spendDate: e.target.value } : prev))
@@ -2522,7 +2557,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                         />
                       </div>
                       <select
-                        disabled={spendingSaved}
+                        disabled={spendingSaved || isSaving}
                         value={spendingDraft.category}
                         onChange={(e) =>
                           setSpendingDraft((prev) =>
@@ -2547,7 +2582,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                     {!spendingSaved && (
                       <button
                         type="button"
-                        disabled={isSaving}
+                        disabled={isSaving || isReadingReceipt || receiptConsentOpen}
                         onClick={() => void saveSpendingToBackend()}
                         className="w-full py-2 rounded-full bg-[#587538] hover:bg-[#47602C] text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
                       >
