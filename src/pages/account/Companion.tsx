@@ -81,7 +81,6 @@ interface ChatMessage {
   capturedTags?: string[];
   medicalNote?: boolean;
   bookingCta?: boolean;
-  calendarOnly?: boolean;
 }
 
 interface QuickReply {
@@ -380,6 +379,9 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
   const spendKeyRef = useRef("");
   const medicalKeyRef = useRef("");
   const aiRequestIdRef = useRef(0);
+  // Only successful AI turns belong here. The visible timeline also contains
+  // guided answers, receipts and notes kept out of AI by the owner.
+  const aiContext = useRef<Parameters<typeof sendCompanionChat>[0]["messages"]>([]);
   const msgCounterRef = useRef(1);
   const appliedScenarioKeyRef = useRef<string | null>(null);
 
@@ -576,7 +578,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
       if (version !== calendarVersion.current) return;
       setReminders(updated);
       setCalendarDraft(undefined);
-      appendMessage({role:"assistant", calendarOnly:true, text:"Saved for " + activePet?.name + " · " + (entry.review_only ? "Ask your vet" : careKind[entry.kind]) + " · " + entry.due + ". You can change this in Care History."});
+      appendMessage({role:"assistant", text:"Saved for " + activePet?.name + " · " + (entry.review_only ? "Ask your vet" : careKind[entry.kind]) + " · " + entry.due + ". You can change this in Care History."});
     } catch (error) {
       if (version === calendarVersion.current) setSaveError(error instanceof Error ? error.message : "Couldn't save the reminder.");
     } finally {
@@ -584,11 +586,24 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
     }
   };
 
+  const dismissAiPrompt = () => {
+    setChatConsentChecked(false);
+    setPendingAiPrompt(null);
+  };
+
+  const turnOffAi = () => {
+    aiRequestIdRef.current += 1;
+    aiContext.current = [];
+    setIsSendingAi(false);
+    setChatConsentAccepted(false);
+    dismissAiPrompt();
+  };
+
   const resetConversation = () => {
     calendarVersion.current += 1;
     setCalendarDraft(undefined);
     setCalendarSaving(false);
-    aiRequestIdRef.current += 1;
+    turnOffAi();
     spendKeyRef.current = "";
     setSavedExpense(null);
     medicalKeyRef.current = "";
@@ -604,8 +619,6 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
     setQuickReplies([]);
     setInputText("");
     setAttachMenuOpen(false);
-    setPendingAiPrompt(null);
-    setIsSendingAi(false);
     setReceiptFile(null);
     setReceiptConsentOpen(false);
     setIsReadingReceipt(false);
@@ -640,22 +653,25 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
   };
 
   // Call real backend AI chat (only after per-session privacy consent)
-  const callBackendAiChat = async (userText: string, existingHistory: ChatMessage[]) => {
+  const callBackendAiChat = async (userText: string) => {
     if (!activePet || previewMode || !chatAvailable) return;
     setIsSendingAi(true);
     setSaveError("");
     const reqId = ++aiRequestIdRef.current;
     try {
-      const historyPayload = [
-        ...existingHistory.filter(m => !m.calendarOnly).map((m) => ({ role: m.role, content: m.text })),
-        { role: "user" as const, content: userText },
-      ].slice(-12);
+      const historyPayload = [...aiContext.current, { role: "user" as const, content: userText }];
       const response = await sendCompanionChat({
         petId: activePet.id,
         messages: historyPayload,
         externalAiConsent: true,
       });
       if (aiRequestIdRef.current === reqId) {
+        // Django accepts 12 messages of up to 1,500 characters each but can
+        // return longer replies. Keep five complete turns and display the full reply.
+        aiContext.current = [
+          ...historyPayload,
+          { role: "assistant" as const, content: Array.from(response.reply).slice(0, 1500).join("") },
+        ].slice(-10);
         appendMessage({ role: "assistant", text: response.reply });
       }
     } catch (error) {
@@ -788,6 +804,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
 
   // Save medical visit summary + optional clinic documents to backend (with graceful fallback)
   function askVisit(step: VisitStep, draft:MedicalDraft, files=medicalFiles) {
+    dismissAiPrompt();
     setVisitStep(step);
     setMedicalDraft(draft);
     setMedicalSaved(false);
@@ -796,7 +813,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
     setStarted(true);
     setTrayExpanded(false);
     setQuickReplies([]);
-    appendMessage({ role:"assistant", calendarOnly:true, text:visitPrompt(step, activePet?.name ?? "your pet")
+    appendMessage({ role:"assistant", text:visitPrompt(step, activePet?.name ?? "your pet")
       + (step === "review" ? "\n\n" + visitSummary(draft,files) : "") });
   }
 
@@ -814,7 +831,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
       return;
     }
     if(current==="documents" && !skip){
-      appendMessage({role:"user",calendarOnly:true,text:answer});
+      appendMessage({role:"user",text:answer});
       askVisit("review",{...medicalDraft,extra:answer});
       return;
     }
@@ -829,7 +846,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
       }
       next[current]=skip?"":answer;
     }
-    appendMessage({role:"user",calendarOnly:true,text:skip?(current==="documents"?"Continue":"Skip"):answer});
+    appendMessage({role:"user",text:skip?(current==="documents"?"Continue":"Skip"):answer});
     askVisit(visitSteps[visitSteps.indexOf(current)+1],next);
   }
 
@@ -925,6 +942,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
     const target = petOverride ?? activePet;
     if (!target) return;
     setStarted(true);
+    dismissAiPrompt();
     setMode("checkin");
     setCheckinStep(1);
     setSavedBannerSummary(null);
@@ -1110,7 +1128,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
     }
 
     if(visitStep){answerVisit(text);return;}
-    const previousMessages = messages;
+    dismissAiPrompt();
     const lower = text.toLowerCase();
     const calendarIntent = /remind|when|schedule|due|how often|next|提醒|多久|下次|什么时候|多长时间|几次/.test(lower);
     const requestedCare: VetDate["kind"] | undefined =
@@ -1118,7 +1136,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
       : /check[ -]?up|wellness exam|physical exam|体检/.test(lower) ? "wellness"
       : /vaccin|疫苗/.test(lower) ? "vaccine" : undefined;
     if (!previewMode && calendarIntent && requestedCare && !/\$|paid|spent|bought/.test(lower)) {
-      appendMessage({ role: "user", text, calendarOnly:true });
+      appendMessage({ role: "user", text });
       const petId = activePet.id;
       const link = "/account/reports?reminders=1&pet_id=" + petId;
       const entries = schedule?.plan.vet_dates ?? [];
@@ -1132,7 +1150,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
         ? schedule.upcoming.filter(item => item.kind === requestedCare)
           .map(item => item.label + " · " + item.due + ". " + item.note).join("\n")
         : schedule ? guidance : "Open Care History to check the latest saved dates.";
-      appendMessage({role: "assistant", calendarOnly:true, text:dateLine});
+      appendMessage({role: "assistant", text:dateLine});
       const replies: QuickReply[] = [{ id:"care-history",label:"See care reminders",onSelect:() => navigate(link) }];
       if (schedule && (requestedCare !== "wellness" || !matching.length)) {
         replies.unshift({id:"care-add",label:"Set reminder",onSelect:()=>{
@@ -1150,7 +1168,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
       return;
     }
     const isVisit = /\b(vet|clinic|vaccine|doctor)\b|医院/.test(lower);
-    appendMessage({ role: "user", text, calendarOnly:isVisit });
+    appendMessage({ role: "user", text });
 
     // A date, weight or item count is not a price. Ask rather than guessing.
     const currentPurchase = spendingSaved ? null : spendingDraft;
@@ -1270,7 +1288,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
     // If backend AI chat is available: ask consent once (or call immediately if already consented)
     if (chatAvailable && !previewMode) {
       if (chatConsentAccepted) {
-        void callBackendAiChat(text, previousMessages);
+        void callBackendAiChat(text);
         setQuickReplies([
           { id: "qr-save-extracted", label: `Save captured note`, onSelect: () => void saveDailyToBackend() },
         ]);
@@ -1393,6 +1411,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
       return;
     }
     setStarted(true);
+    dismissAiPrompt();
     setReceiptFile(file);
     setReceiptConsentOpen(true);
     setAttachMenuOpen(false);
@@ -1413,7 +1432,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
     const all=[...medicalFiles,...selected];
     setMedicalFiles(all);
     setSaveError("");
-    appendMessage({role:"user",calendarOnly:true,text:"Added "+selected.length+" clinic document(s) to this draft."});
+    appendMessage({role:"user",text:"Added "+selected.length+" clinic document(s) to this draft."});
     if(!visitStep || !medicalDraft)askVisit("visitDate",newVisit(),all);
     else if(visitStep==="review")askVisit("review",medicalDraft,all);
   };
@@ -1985,9 +2004,10 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                     <div className="cmp-msg-enter rounded-2xl bg-white border border-[#D4E2C3] p-4 space-y-2.5 shadow-2xs">
                       <p className="text-xs font-bold text-[#352D2A]">Enable AI replies for this chat?</p>
                       <p className="text-xs leading-5 text-[#7B665D]">
-                        Your messages and {activePet.name}’s name, type, and breed are sent to Mutopia’s AI service.
-                        Care history, medical records, photos, and spending are not attached automatically. Pet
-                        Companion is not a veterinarian.
+                        Mutopia’s AI service will receive this message, your follow-up chat messages and
+                        {" "}{activePet.name}’s name, type and breed. It uses up to five recent AI exchanges for context.
+                        Guided records, spending and attachments aren’t included automatically.
+                        Pet Companion is not a veterinarian.
                       </p>
                       <label className="flex items-start gap-2 text-xs text-[#352D2A] cursor-pointer">
                         <input
@@ -1996,7 +2016,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                           onChange={(e) => setChatConsentChecked(e.target.checked)}
                           className="mt-0.5 accent-[#587538]"
                         />
-                        <span>I agree to send this chat and basic pet details to the AI service.</span>
+                        <span>I agree to send these messages and basic pet details to the AI service.</span>
                       </label>
                       <div className="flex flex-wrap gap-2 pt-1">
                         <button
@@ -2005,8 +2025,8 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                           onClick={() => {
                             const promptToSend = pendingAiPrompt;
                             setChatConsentAccepted(true);
-                            setPendingAiPrompt(null);
-                            void callBackendAiChat(promptToSend, messages.slice(0, -1));
+                            dismissAiPrompt();
+                            void callBackendAiChat(promptToSend);
                           }}
                           className="px-4 py-1.5 rounded-full bg-[#587538] hover:bg-[#47602C] text-white text-xs font-semibold disabled:opacity-40 cursor-pointer"
                         >
@@ -2014,7 +2034,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                         </button>
                         <button
                           type="button"
-                          onClick={() => setPendingAiPrompt(null)}
+                          onClick={dismissAiPrompt}
                           className="px-3.5 py-1.5 rounded-full border border-[#DECFC7] text-xs font-medium text-[#8B6357] cursor-pointer"
                         >
                           No thanks, just keep my note
@@ -2381,7 +2401,12 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                   {composerElement}
 
                   <p className="text-center text-[11px] text-[#9D8B83] pt-0.5">
-                    Chat messages aren’t saved until you tap Save ·{" "}
+                    {chatConsentAccepted && <>
+                      <button type="button" onClick={turnOffAi} className="font-semibold text-[#47602C] underline cursor-pointer">
+                        Turn off AI replies
+                      </button>{" · "}
+                    </>}
+                    Tap Save to add a record ·{" "}
                     <button
                       type="button"
                       onClick={() => resetConversation()}

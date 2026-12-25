@@ -19,6 +19,7 @@ const mocks = vi.hoisted(() => ({
   summary: vi.fn().mockResolvedValue(null),
   medical: vi.fn().mockResolvedValue({ items: [] }), createVisit:vi.fn(),visitFile:vi.fn(),
   visit: vi.fn(), spend: vi.fn(),
+  capability: vi.fn().mockResolvedValue({ enabled: false }), chat: vi.fn(),
   feed: vi.fn().mockResolvedValue({ picks: [], offers: [], listings: [], preferences: { saved_keys: [], hidden_keys: [] } }),
 }));
 vi.mock("@/components/account/accountStore", () => ({ useAccountStore: () => mocks.account }));
@@ -41,7 +42,7 @@ vi.mock("qrcode", () => ({ toDataURL: async () => "data:image/png;base64,AA==" }
 vi.mock("@/lib/api", () => ({
   createMedicalVisit: mocks.createVisit, uploadMedicalVisitDocument:mocks.visitFile, createPetSpend: mocks.spend, getPetDailyHistory: mocks.history, getPetCareSummary: mocks.summary, getMedicalVisits: mocks.medical,
   getDiscoveryFeed: mocks.feed, createStoreVisit: mocks.visit, getPetBreeds: async () => [],
-  getCompanionChatCapability: async () => ({ enabled: false }), getPetDailyLog: mocks.daily,
+  getCompanionChatCapability: mocks.capability, sendCompanionChat: mocks.chat, getPetDailyLog: mocks.daily,
   getMessages: mocks.messages, savePetDailyLog: mocks.save,
   getPetCareGoals: async () => ({ goal_keys: [], notes: "" }), getReminders: async () => undefined,
   getPetSupplyItems: async () => [], getMyOfferClaims: async () => ({ items: [], balance: 0 }),
@@ -203,6 +204,137 @@ describe("Pet identity across notifications and handoffs", () => {
     await screen.findByText("View purchase →");
     expect(mocks.spend).toHaveBeenCalledWith(expect.objectContaining({amount:32.5,description:"Bought 5 toys yesterday",
         spend_date:date,category:"supplies",pet_id:null}));
+  });
+
+  describe("AI chat consent and history", () => {
+    const question = "What indoor games can we try?";
+    const reply = "Try a puzzle toy.";
+    const user = (content: string) => ({ role: "user", content });
+    const assistant = (content: string) => ({ role: "assistant", content });
+    const click = (name: string | RegExp) => fireEvent.click(screen.getByRole("button", { name }));
+    const consent = () => screen.getByRole("checkbox", { name: /I agree to send/ }) as HTMLInputElement;
+    const allow = () => {
+      fireEvent.click(consent());
+      click("Allow & get AI reply");
+    };
+    const send = (value: string) => {
+      fireEvent.change(screen.getByLabelText("Message Pet Companion about Clover"), { target: { value } });
+      click("Send message");
+    };
+
+    beforeEach(async () => {
+      mocks.capability.mockResolvedValueOnce({ enabled: true });
+      mocks.chat.mockResolvedValue({ reply, saved: false });
+      await act(async () => openPage(<Companion />, "?pet_id=2&scenario=chat"));
+    });
+
+    it("sends the approved question once, without declined notes, receipt filenames or expenses", async () => {
+      send("This note stays with me");
+      click("No thanks, just keep my note");
+      click("Add receipt photo or clinic document");
+      const input = document.querySelector('input[type=file][capture="environment"]')!;
+      fireEvent.change(input, { target: { files: [new File(["fixture"], "private-receipt.png", { type: "image/png" })] } });
+      click("Continue manually");
+      send("Bought a toy for $33.10");
+      send(question);
+      expect(mocks.chat).not.toHaveBeenCalled();
+      allow();
+      await screen.findByText(reply);
+      expect(mocks.chat.mock.calls).toEqual([[{
+        petId: 2, externalAiConsent: true, messages: [user(question)],
+      }]]);
+      send("I paid $84 for supplies");
+      send("What else?");
+      await waitFor(() => expect(mocks.chat).toHaveBeenCalledTimes(2));
+      expect(mocks.chat.mock.calls[1][0].messages).toEqual([user(question), assistant(reply), user("What else?")]);
+    });
+
+    it("requires a fresh choice for a replacement prompt and for a new chat", async () => {
+      send("First draft");
+      fireEvent.click(consent());
+      send(question);
+      expect(consent().checked).toBe(false);
+      allow();
+      await screen.findByText(reply);
+      expect(mocks.chat.mock.calls[0][0].messages).toEqual([user(question)]);
+      fireEvent.click(screen.getAllByRole("button", { name: "New chat" })[0]);
+      send("A new question");
+      expect(consent().checked).toBe(false);
+      expect(mocks.chat).toHaveBeenCalledTimes(1);
+    });
+
+    it("lets the owner pause AI replies without losing the visible chat and starts fresh on re-enabling", async () => {
+      send(question);
+      allow();
+      await screen.findByText(reply);
+      click("Turn off AI replies");
+      expect(screen.getByText(reply)).toBeTruthy();
+      send("New topic");
+      expect(mocks.chat).toHaveBeenCalledTimes(1);
+      allow();
+      await waitFor(() => expect(mocks.chat).toHaveBeenCalledTimes(2));
+      expect(mocks.chat.mock.calls[1][0].messages).toEqual([user("New topic")]);
+    });
+
+    it("ignores a late reply after turning off AI and forgets the previous pet on switch", async () => {
+      let finish!: (result: { reply: string }) => void;
+      mocks.chat.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+      send("A question about Clover");
+      allow();
+      click("Turn off AI replies");
+      await act(async () => finish({ reply: "Late reply" }));
+      expect(screen.queryByText("Late reply")).toBeNull();
+      send(question);
+      allow();
+      await screen.findByText(reply);
+      expect(mocks.chat.mock.calls[1][0].messages).toEqual([user(question)]);
+      mocks.capability.mockResolvedValueOnce({ enabled: true });
+      click(/^Clover/);
+      await act(async () => { click(/^Mochi/); });
+      const input = await screen.findByLabelText("Message Pet Companion about Mochi");
+      fireEvent.change(input, { target: { value: "A question about Mochi" } });
+      click("Send message");
+      expect(consent().checked).toBe(false);
+      allow();
+      await screen.findByText(reply);
+      expect(mocks.chat.mock.calls[2][0]).toEqual({
+        petId: 1, externalAiConsent: true, messages: [user("A question about Mochi")],
+      });
+    });
+
+    it("keeps at most five complete exchanges, excluding local grooming and reminder replies", async () => {
+      for (let i = 1; i <= 7; i++) {
+        mocks.chat.mockResolvedValueOnce({ reply: "Reply " + i });
+        send("Question " + i);
+        if (i === 1) allow();
+        await screen.findByText("Reply " + i);
+        if (i === 6) {
+          send("When is my vaccine due?");
+          send("Grooming");
+        }
+      }
+      expect(mocks.chat).toHaveBeenCalledTimes(7);
+      expect(mocks.chat.mock.calls[6][0].messages).toEqual([
+        ...[2, 3, 4, 5, 6].flatMap(i => [user("Question " + i), assistant("Reply " + i)]),
+        user("Question 7"),
+      ]);
+    });
+
+    it("does not replay failed turns and keeps long replies within the API input limit", async () => {
+      const longReply = "Long reply " + "A".repeat(2000);
+      mocks.chat.mockRejectedValueOnce(new Error("Temporarily offline")).mockResolvedValueOnce({ reply: longReply });
+      send("First question");
+      allow();
+      await screen.findByText("Temporarily offline");
+      send(question);
+      await screen.findByText(longReply);
+      expect(mocks.chat.mock.calls[1][0].messages).toEqual([user(question)]);
+      send("Please explain");
+      await screen.findByText(reply);
+      expect(mocks.chat.mock.calls[2][0].messages).toEqual([
+        user(question), assistant(longReply.slice(0, 1500)), user("Please explain"),
+      ]);
+    });
   });
 
   it("guides a visit in chat, keeps each answer in its field and saves only on confirmation",async()=>{
