@@ -8,6 +8,21 @@ import { getCurrentUser, getMyPoints, getMyReferralProgress, type PointsBalanceO
 
 type InviteKind = "friend" | "partner";
 
+const referralLabels = {
+  rewarded: "Rewarded", pending: "In progress", expired: "Window ended", not_credited: "No reward",
+} satisfies Record<ReferralProgressItemOut["status"], string>;
+
+const invitationRules = {
+  friend: {
+    points: 25,
+    detail: "Your friend must verify their account, add a pet and save their first eligible record within 30 days of joining through your link. Up to 5 pet parent referrals earn points each month.",
+  },
+  partner: {
+    points: 50,
+    detail: "A salon or independent groomer must submit its first report. Other pet services must redeem their first customer coupon. Up to 3 pet service referrals earn points each month.",
+  },
+};
+
 function InviteButton({ kind }: { kind: InviteKind }) {
   const friend = kind === "friend";
   return (
@@ -23,9 +38,7 @@ function InviteButton({ kind }: { kind: InviteKind }) {
           {friend ? "Invite a pet parent" : "Invite a local pet service"}
         </DialogTitle>
         <DialogDescription className="mt-3 text-sm leading-6 text-[#66796A]">
-          {friend
-            ? "Share your link with a friend. You earn Paw Points when they verify their account, add a pet and save their first care record within 30 days."
-            : "Share your partner onboarding link. You earn Paw Points after a groomer submits their first report or another pet service redeems its first customer coupon."}
+          Earn {invitationRules[kind].points} Paw Points. {invitationRules[kind].detail}
         </DialogDescription>
         <InviteLink kind={kind} />
       </DialogContent>
@@ -108,8 +121,8 @@ const rewardGroups = [
     title: "Grow the pet community",
     icon: Users,
     items: [
-      { title: "Invite a new pet parent", reward: "+25 points", detail: "After they verify their account, create a pet profile, and save their first care record within 30 days." },
-      { title: "Invite a pet-service partner", reward: "+50 points", detail: "After the partner’s first qualifying milestone: a salon or independent groomer submits its first report, or another service partner completes its first customer coupon redemption. Up to 3 partner referrals per month earn points." },
+      { title: "Invite a new pet parent", reward: "+" + invitationRules.friend.points + " points", detail: invitationRules.friend.detail },
+      { title: "Invite a pet-service partner", reward: "+" + invitationRules.partner.points + " points", detail: invitationRules.partner.detail },
       { title: "Attend a partner pet event", reward: "+3 points", detail: "The event partner confirms your in-person check-in by redeeming your event coupon code. Each event code earns once." },
     ],
   },
@@ -198,8 +211,8 @@ export default function Rewards() {
         </div>
 
         <section className="mt-5 rounded-2xl border border-[#D8E8D9] bg-white p-5 shadow-sm sm:p-6">
-          <div className="flex flex-wrap items-end justify-between gap-2"><div><p className="text-[10px] font-bold uppercase tracking-wide text-[#4E8060]">Referral progress</p><h2 className="mt-1 font-comfortaa text-lg font-bold text-[#315B42]">Your invitations</h2><p className="mt-1 text-xs leading-5 text-[#718174]">Progress shows whether an invite has completed its first eligible milestone. We do not reveal invited users’ private profile details.</p></div><span className="text-xs font-semibold text-[#58715D]">{referrals.filter((item) => item.status === "rewarded").length} rewarded</span></div>
-          {referralsError ? <p role="alert" className="mt-4 rounded-lg bg-[#FFF6F2] p-3 text-xs text-[#9B4E35]">{referralsError}</p> : referralsLoading ? <p className="mt-4 text-sm text-[#829184]">Loading invitation progress…</p> : referrals.length ? <ul className="mt-4 divide-y divide-[#E8EFE8]">{referrals.map((item) => <li key={item.id} className="flex flex-col gap-2 py-3 first:pt-0 sm:flex-row sm:items-center sm:justify-between"><div><p className="text-sm font-semibold text-[#45634D]">{item.title}</p><p className="mt-1 text-[11px] text-[#829184]">{new Date(item.created_at).toLocaleDateString()} · {item.reward}</p></div><span className={`self-start rounded-full px-2.5 py-1 text-[10px] font-bold capitalize ${item.status === "rewarded" ? "bg-[#EAF4EA] text-[#3F7652]" : item.status === "expired" ? "bg-[#F2F0ED] text-[#786E62]" : "bg-[#FFF7E8] text-[#8C6529]"}`}>{item.status === "rewarded" ? "Rewarded" : item.status === "expired" ? "Window ended" : "In progress"}</span></li>)}</ul> : <p className="mt-4 rounded-xl border border-dashed border-[#D8E8D9] bg-[#FBFDFB] p-4 text-sm text-[#829184]">Your friend and partner invitations will appear here after they join using your link.</p>}
+          <div className="flex flex-wrap items-end justify-between gap-2"><div><p className="text-[10px] font-bold uppercase tracking-wide text-[#4E8060]">Referral progress</p><h2 className="mt-1 font-comfortaa text-lg font-bold text-[#315B42]">Your invitations</h2><p className="mt-1 text-xs leading-5 text-[#718174]">Rewarded means points were added to your account. A partner can complete its first milestone without earning you points, for example if you reached your monthly limit.</p></div><span className="text-xs font-semibold text-[#58715D]">{referrals.filter((item) => item.status === "rewarded").length} rewarded</span></div>
+          {referralsError ? <p role="alert" className="mt-4 rounded-lg bg-[#FFF6F2] p-3 text-xs text-[#9B4E35]">{referralsError}</p> : referralsLoading ? <p className="mt-4 text-sm text-[#829184]">Loading invitation progress…</p> : referrals.length ? <ul className="mt-4 divide-y divide-[#E8EFE8]">{referrals.map((item) => <li key={item.id} className="flex flex-col gap-2 py-3 first:pt-0 sm:flex-row sm:items-center sm:justify-between"><div><p className="text-sm font-semibold text-[#45634D]">{item.title}</p><p className="mt-1 text-[11px] text-[#829184]">{new Date(item.created_at).toLocaleDateString()} · {item.reward}</p></div><span className={`self-start rounded-full px-2.5 py-1 text-[10px] font-bold capitalize ${item.status === "rewarded" ? "bg-[#EAF4EA] text-[#3F7652]" : item.status === "expired" ? "bg-[#F2F0ED] text-[#786E62]" : "bg-[#FFF7E8] text-[#8C6529]"}`}>{referralLabels[item.status]}</span></li>)}</ul> : <p className="mt-4 rounded-xl border border-dashed border-[#D8E8D9] bg-[#FBFDFB] p-4 text-sm text-[#829184]">Your friend and partner invitations will appear here after they join using your link.</p>}
         </section>
 
         <section className="mt-5 rounded-2xl border border-[#D8E8D9] bg-[#F7FBF7] p-5 sm:p-6">

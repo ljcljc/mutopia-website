@@ -3627,7 +3627,7 @@ export interface ReferralProgressItemOut {
   id: string;
   kind: "pet_parent" | "pet_service" | "partner_pet_parent" | "partner_service";
   title: string;
-  status: "pending" | "rewarded" | "expired";
+  status: "pending" | "rewarded" | "expired" | "not_credited";
   reward: string;
   created_at: string;
 }
