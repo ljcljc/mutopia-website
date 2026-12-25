@@ -35,6 +35,8 @@ import {
   type PetReminders,
   getPetCareGoals,
   getPetCareSummary,
+  getMessages,
+  type MessageOut,
   getPetDailyLog,
   getPetSupplyItems,
   recordLocalOfferReach,
@@ -52,22 +54,8 @@ import {
   type PetSupplyItemOut,
 } from "@/lib/api";
 import type { CompanionScenario } from "./CompanionConversation";
+import { dailyUpdate, movementTotals, nextCareStep, type CapturedDaily, type CapturedField } from "./companionDaily";
 import "./Companion.css";
-
-interface CapturedField {
-  status: string;
-  note?: string;
-}
-
-interface CapturedDaily {
-  appetite: CapturedField | null;
-  stool: CapturedField | null;
-  mood: CapturedField | null;
-  activity: CapturedField | null;
-  water: string | null;
-  medication: string | null;
-  extra: string | null;
-}
 
 interface SpendingDraft {
   merchant: string;
@@ -311,6 +299,8 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
   );
   const [todayLog, setTodayLog] = useState<PetDailyLogOut | null>(null);
   const [careSummary, setCareSummary] = useState<PetCareSummaryOut | null>(null);
+  const [recentUpdates, setRecentUpdates] = useState<MessageOut[]>([]);
+  const [suggestionHidden, setSuggestionHidden] = useState(false);
   const [lowSupplyItems, setLowSupplyItems] = useState<PetSupplyItemOut[]>([]);
   const [interestRevision, setInterestRevision] = useState(0);
   const [matchedOffers, setMatchedOffers] = useState<LocalOfferOut[]>([]);
@@ -432,6 +422,10 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
         if (active) setLowSupplyItems([]);
       });
 
+    getMessages({ channel: "in_app", scope: "user", page_size: 20 })
+      .then(page => { if (active) setRecentUpdates(page.items); })
+      .catch(() => { if (active) setRecentUpdates([]); });
+
     getPetCareSummary(activePetId)
       .then((summary) => {
         if (active) setCareSummary(summary);
@@ -491,7 +485,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
   useEffect(() => {
     const el = stageScrollRef.current;
     if (el && started) {
-      el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+      el.scrollTo?.({ top: el.scrollHeight, behavior: "smooth" });
     }
   }, [messages, savedBannerSummary, pendingAiPrompt, receiptConsentOpen, started, calendarDraft]);
 
@@ -524,6 +518,8 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
     return () => { active = false; };
   }, [activePetId, previewMode]);
   const schedule = reminders?.pet_id === activePetId ? reminders : undefined;
+  const suggestion = activePet && !previewMode && !suggestionHidden
+    ? nextCareStep(activePet, schedule, lowSupplyItems, recentUpdates) : undefined;
   const nextGrooming = schedule?.upcoming.find(item => item.kind === "grooming_due");
   const groomingDue = Boolean(nextGrooming && schedule && nextGrooming.remind_on <= schedule.today);
   const lastGrooming = schedule
@@ -655,44 +651,37 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
   };
 
   // Save daily check-in to real backend
-  const saveDailyToBackend = async (overrideCaptured?: CapturedDaily) => {
-    if (!activePet) return;
-    const daily = overrideCaptured ?? captured;
+  // Quick replies outlive the render in which they were created.
+  const latestDraft = useRef({ captured, recordDate });
+  const savingDaily = useRef(false);
+  useEffect(() => { latestDraft.current = { captured, recordDate }; }, [captured, recordDate]);
+
+  const saveDailyToBackend = async () => {
+    if (!activePet || savingDaily.current) return;
+    const { captured: daily, recordDate: date } = latestDraft.current;
     const hasDaily = (["appetite", "stool", "mood", "activity", "water", "medication", "extra"] as const).some((k) =>
       Boolean(daily[k]),
     );
     if (!hasDaily) return;
 
+    savingDaily.current = true;
     setIsSaving(true);
     setSaveError("");
     try {
       if (!previewMode) {
-        const noteLines = [
-          daily.activity ? `Movement today: ${daily.activity.status}${daily.activity.note ? ` (${daily.activity.note})` : ""}` : "",
-          daily.extra ?? "",
-        ].filter(Boolean);
-
-        const saved = await savePetDailyLog(activePet.id, {
-          log_date: recordDate || localDateString(),
-          appetite_status: daily.appetite?.status === "Changed" ? "changed" : "normal",
-          appetite_details: daily.appetite?.note ?? "",
-          mood_status: daily.mood?.status === "Different" ? "different" : "good",
-          mood_details: daily.mood?.note ?? "",
-          stool_status: daily.stool?.status === "Changed" ? "changed" : "normal",
-          stool_details: daily.stool?.note ?? "",
-          activity_minutes: null,
-          activity_distance_km: null,
-          water_note: daily.water ?? "",
-          medication_note: daily.medication ?? "",
-          notes: noteLines.join("\n"),
-        });
-        if (recordDate === localDateString()) {
+        const previous = await getPetDailyLog(activePet.id, date);
+        if (previous && (previous.pet_id !== activePet.id || previous.log_date !== date)) {
+          throw new Error("Please reopen the record for this pet and date.");
+        }
+        const saved = await savePetDailyLog(activePet.id, dailyUpdate(daily, date, previous));
+        if (date === localDateString()) {
           setTodayLog(saved);
           setTodayCheckIn("saved");
         }
       }
 
-      const parts: string[] = [];
+      if (latestDraft.current.captured !== daily || latestDraft.current.recordDate !== date) return;
+      const parts: string[] = [date];
       if (daily.appetite) parts.push(`Appetite: ${daily.appetite.status}`);
       if (daily.stool) parts.push(`Stool: ${daily.stool.status}`);
       if (daily.mood) parts.push(`Mood: ${daily.mood.status}`);
@@ -712,6 +701,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
     } catch (error) {
       setSaveError(error instanceof Error ? error.message : "Could not save this check-in.");
     } finally {
+      savingDaily.current = false;
       setIsSaving(false);
     }
   };
@@ -898,13 +888,14 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
 
     if (step === 1) {
       const changed =
-        lower.includes("less") || lower.includes("change") || lower.includes("skip") || lower.includes("not");
+        !/\b(?:no change|unchanged|not changed)\b/.test(lower)
+        && /less|change|skip|not|refused|more than|不吃|没吃|食欲差/.test(lower);
       const nextAppetite: CapturedField = changed ? { status: "Changed", note: answer } : { status: "Normal" };
       const nextCaptured: CapturedDaily = { ...base, appetite: nextAppetite };
       setCaptured(nextCaptured);
       setDailySavedInSession(false);
 
-      if (changed && answer === "Ate less / changed") {
+      if (changed && /^(ate less \/ changed|changed)$/i.test(answer)) {
         setCheckinStep(11);
         appendMessage({
           role: "assistant",
@@ -948,35 +939,55 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
       return;
     }
 
-    if (step === 2) {
-      let nextCaptured = base;
-      const tags: string[] = [];
-      if (lower !== "skip") {
-        const changed = lower.includes("soft") || lower.includes("change") || lower.includes("loose");
-        const nextStool: CapturedField = changed ? { status: "Changed", note: answer } : { status: "Normal" };
-        nextCaptured = { ...base, stool: nextStool };
-        setCaptured(nextCaptured);
-        setDailySavedInSession(false);
-        tags.push(`Stool: ${nextStool.status}`);
+    if (step === 2 || step === 21) {
+      if (step === 2 && /^(softer \/ changed|changed|different)$/i.test(answer)) {
+        setCheckinStep(21);
+        appendMessage({ role: "assistant", text: `What was different about ${target.name}’s stool? You can describe it in your own words.` });
+        setQuickReplies(["Softer than usual", "Harder than usual", "Skip"].map(label => ({
+          id: "stool-" + label, label, onSelect: () => handleCheckinReply(label, 21, base, target),
+        })));
+        return;
       }
+      const changed = step === 21 || /soft|change|loose|hard|different|diarr|blood|异常|软便|腹泻/i.test(answer);
+      const stool = lower === "skip" ? null : changed ? { status: "Changed", note: answer } : { status: "Normal" };
+      const next = { ...base, stool };
+      setCaptured(next);
       setCheckinStep(3);
-      appendMessage({
-        role: "assistant",
-        text: `And how are ${target.name}’s mood and activity today?`,
-        capturedTags: tags.length ? tags : undefined,
-      });
-      setQuickReplies([
-        { id: "qr-mood-good", label: "Happy & walked / played", onSelect: () => handleCheckinReply("Happy & walked / played", 3, nextCaptured, target) },
-        { id: "qr-mood-low", label: "Quieter / less active", onSelect: () => handleCheckinReply("Quieter / less active", 3, nextCaptured, target) },
-      ]);
+      appendMessage({ role: "assistant", text: `How was ${target.name}’s mood?`,
+        capturedTags: stool ? [`Stool: ${stool.status}`] : undefined });
+      setQuickReplies(["Happy as usual", "Different today", "Skip"].map(label => ({
+        id: "mood-" + label, label, onSelect: () => handleCheckinReply(label, 3, next, target),
+      })));
       return;
     }
 
-    if (step === 3) {
-      const low = lower.includes("quiet") || lower.includes("less") || lower.includes("tired");
-      const nextMood: CapturedField = low ? { status: "Different", note: answer } : { status: "Good" };
-      const nextActivity: CapturedField = low ? { status: "Less active", note: answer } : { status: "Walked / played" };
-      const nextCaptured: CapturedDaily = { ...base, mood: nextMood, activity: nextActivity };
+    if (step === 3 || step === 31) {
+      if (step === 3 && /^(different( today)?|changed)$/i.test(answer)) {
+        setCheckinStep(31);
+        appendMessage({ role: "assistant", text: `What did you notice about ${target.name}’s mood?` });
+        setQuickReplies(["Quieter than usual", "More restless", "Skip"].map(label => ({
+          id: "mood-detail-" + label, label, onSelect: () => handleCheckinReply(label, 31, base, target),
+        })));
+        return;
+      }
+      const different = step === 31 || /quiet|less|tired|anxious|restless|different|low|sad|没精神|焦虑/i.test(answer);
+      const mood = lower === "skip" ? null : different ? { status: "Different", note: answer } : { status: "Good" };
+      const next = { ...base, mood };
+      setCaptured(next);
+      setCheckinStep(4);
+      appendMessage({ role: "assistant", text: `About how much time did ${target.name} spend walking or playing? You can say “30 minutes” or “30 min, 2 km”, or skip this.`,
+        capturedTags: mood ? [`Mood: ${mood.status}`] : undefined });
+      setQuickReplies(["0 min", "15 min", "30 min", "60 min", "Skip"].map(label => ({
+        id: "movement-" + label, label, onSelect: () => handleCheckinReply(label, 4, next, target),
+      })));
+      return;
+    }
+
+    if (step === 4) {
+      const { minutes, km } = movementTotals(answer, true);
+      const measure = [minutes != null ? minutes + " min" : "", km != null ? km + " km" : ""].filter(Boolean).join(", ");
+      const activity = lower === "skip" ? base.activity : { status: measure ? "Movement" : "Activity note", note: measure || answer };
+      const nextCaptured: CapturedDaily = { ...base, activity };
       setCaptured(nextCaptured);
       setDailySavedInSession(false);
       setMode("free");
@@ -985,11 +996,11 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
 
       appendMessage({
         role: "assistant",
-        text: `All set! I’ve organized today’s check-in for ${target.name} in the tray below. Review it and tap Save whenever it looks right.`,
-        capturedTags: [`Mood: ${nextMood.status}`, `Activity: ${nextActivity.status}`],
+        text: `${!measure && lower !== "skip" ? "I kept that as a note without estimating minutes. " : ""}Review ${target.name}’s check-in below, then save when you’re ready.`,
+        capturedTags: activity ? [`Activity: ${activity.note || activity.status}`] : undefined,
       });
       setQuickReplies([
-        { id: "qr-save-checkin", label: `Save to ${target.name}’s record`, onSelect: () => void saveDailyToBackend(nextCaptured) },
+        { id: "qr-save-checkin", label: `Save to ${target.name}’s record`, onSelect: () => void saveDailyToBackend() },
         {
           id: "qr-add-more",
           label: "Add water / meds / note",
@@ -1161,32 +1172,22 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
     const nextCaptured: CapturedDaily = { ...captured };
     const tags: string[] = [];
 
-    if (
-      lower.includes("breakfast")
-      || lower.includes("skip")
-      || lower.includes("ate")
-      || lower.includes("eat")
-      || lower.includes("appetite")
-      || lower.includes("饭")
-    ) {
+    // A mention of water, food or a normal stool is not evidence of a change.
+    if (/\b(?:breakfast|lunch|dinner|meal|ate|eat|eating|appetite)\b|食欲|吃饭/.test(lower)
+      && /\b(?:skipped|less|more|poor|lost|refused|changed|not eating|didn't eat|didn’t eat)\b|不吃|没吃|食欲差/.test(lower)) {
       nextCaptured.appetite = { status: "Changed", note: text };
       tags.push("Appetite: Changed");
     }
-    if (lower.includes("stool") || lower.includes("poop") || lower.includes("diarrhea") || lower.includes("soft")) {
+    if (/\b(?:diarrhea|diarrhoea)\b|腹泻|软便/.test(lower)
+      || (/\b(?:stool|poop)\b/.test(lower) && /\b(?:soft|hard|loose|changed|different)\b/.test(lower))) {
       nextCaptured.stool = { status: "Changed", note: text };
       tags.push("Stool: Changed");
     }
-    if (
-      lower.includes("tired")
-      || lower.includes("sleep")
-      || lower.includes("quiet")
-      || lower.includes("lethargic")
-      || lower.includes("anxious")
-    ) {
+    if (/\b(?:tired|quieter|lethargic|anxious|restless)\b|没精神|焦虑/.test(lower)) {
       nextCaptured.mood = { status: "Different", note: text };
       tags.push("Mood: Different");
     }
-    if (lower.includes("walk") || lower.includes("park") || lower.includes("play")) {
+    if (lower.includes("walk") || lower.includes("park") || lower.includes("play") || /散步|运动|走了/.test(text)) {
       nextCaptured.activity = { status: "Walked / played", note: text };
       tags.push("Activity: Walked / played");
     }
@@ -1194,7 +1195,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
       nextCaptured.water = text;
       tags.push("Water note");
     }
-    if (lower.includes("pill") || lower.includes("dose") || lower.includes("heartworm") || lower.includes("med")) {
+    if (/\b(?:pills?|dose|heartworm|meds?|medicine|medication)\b/.test(lower)) {
       nextCaptured.medication = text;
       tags.push("Medication note");
     }
@@ -1211,7 +1212,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
       if (chatConsentAccepted) {
         void callBackendAiChat(text, previousMessages);
         setQuickReplies([
-          { id: "qr-save-extracted", label: `Save captured note`, onSelect: () => void saveDailyToBackend(nextCaptured) },
+          { id: "qr-save-extracted", label: `Save captured note`, onSelect: () => void saveDailyToBackend() },
         ]);
       } else {
         setPendingAiPrompt(text);
@@ -1231,7 +1232,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
       capturedTags: tags,
     });
     setQuickReplies([
-      { id: "qr-save-now-local", label: `Save to ${activePet.name}’s record`, onSelect: () => void saveDailyToBackend(nextCaptured) },
+      { id: "qr-save-now-local", label: `Save to ${activePet.name}’s record`, onSelect: () => void saveDailyToBackend() },
       { id: "qr-more-checkin", label: "Finish today’s check-in", onSelect: () => startGuidedCheckin() },
     ]);
   };
@@ -1607,7 +1608,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
               {activePet && (
                 <span
                   className={`hidden sm:inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-full shrink-0 ${
-                    todayCheckIn === "saved" || dailySavedInSession
+                    todayCheckIn === "saved"
                       ? "bg-[#F1F6EB] text-[#587538] border border-[#D4E2C3] font-semibold"
                       : dailyCount > 0
                         ? "bg-[#F1F6EB] text-[#587538]"
@@ -1616,7 +1617,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                 >
                   <span
                     className={`w-1.5 h-1.5 rounded-full ${
-                      todayCheckIn === "saved" || dailySavedInSession
+                      todayCheckIn === "saved"
                         ? "bg-[#587538]"
                         : dailyCount > 0
                           ? "bg-[#94B46E]"
@@ -1624,13 +1625,13 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                     }`}
                   />
                   <span>
-                    {todayCheckIn === "saved" || dailySavedInSession
+                    {todayCheckIn === "saved"
                       ? "Logged today ✓"
-                      : dailyCount > 0
+                      : dailyCount > 0 && recordDate === localDateString()
                         ? `${dailyCount} captured · unsaved`
                         : todayCheckIn === "loading"
                           ? "Checking…"
-                          : "Not logged today"}
+                          : todayCheckIn === "unavailable" ? "Record unavailable" : "Not logged today"}
                   </span>
                 </span>
               )}
@@ -1741,7 +1742,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                             }`}
                           />
                           <span>
-                            {todayCheckIn === "saved" ? "Logged today ✓" : "Today’s record not logged yet"}
+                            {todayCheckIn === "saved" ? "Logged today ✓" : todayCheckIn === "loading" ? "Checking…" : todayCheckIn === "unavailable" ? "Record unavailable" : "Today’s record not logged yet"}
                           </span>
                         </span>
                       </div>
@@ -1757,6 +1758,22 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                       how today is going — I’ll ask one thing at a time and organize key details into your record.
                     </p>
                   </div>
+
+                  {suggestion && (
+                    <aside aria-label="Companion reminder" className="mb-4 flex items-start gap-2 rounded-2xl bg-[#EAF3E6] px-4 py-3 text-sm text-[#315B42]">
+                      <Sparkles className="mt-0.5 size-4 shrink-0" aria-hidden />
+                      <div className="min-w-0 flex-1 break-words">
+                        <p>{suggestion.text}</p>
+                        <Link className="mt-1 inline-flex items-center gap-1 font-semibold underline underline-offset-2" to={suggestion.to}>
+                          {suggestion.label} <ArrowRight className="size-3.5" aria-hidden />
+                        </Link>
+                      </div>
+                      <button type="button" className="-m-2 flex size-10 shrink-0 items-center justify-center rounded-full hover:bg-white/60"
+                        aria-label="Hide this suggestion for now" onClick={() => setSuggestionHidden(true)}>
+                        <X className="size-4" aria-hidden />
+                      </button>
+                    </aside>
+                  )}
 
                   {/* PRIMARY FOCAL POINT: FREE-CHAT COMPOSER */}
                   {composerElement}
@@ -1813,7 +1830,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                   </div>
 
                   {!previewMode && activePet && <>
-                    <CareReminderLink pet={activePet} data={schedule} />
+                    {suggestion?.label !== "Review reminder" && <CareReminderLink pet={activePet} data={schedule} />}
                     <OfferInterestsPanel onSaved={() => setInterestRevision(n => n + 1)} />
                   </>}
                   <p className="mt-7 text-center text-[11px] text-[#9D8B83]">
@@ -2345,7 +2362,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                       type="date"
                       max={localDateString()}
                       value={recordDate}
-                      disabled={dailySavedInSession}
+                      disabled={dailySavedInSession || isSaving}
                       onChange={(e) => {
                         if (e.target.value) setRecordDate(e.target.value);
                       }}
