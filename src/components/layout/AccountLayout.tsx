@@ -26,7 +26,7 @@ export default function AccountLayout() {
       themeColor="#FFFBEB"
       contentContainerClassName="w-full max-w-[1248px] mx-auto flex flex-1 overflow-hidden gap-6 my-6 lg:my-14"
       sidebar={<AccountSidebar className="hidden lg:block" />}
-      header={<HeaderApp />}
+      header={<HeaderApp compactMobile={/^\/account\/reports\/?$/.test(location.pathname)} />}
       footer={<Footer />}
       footerClassName="hidden md:block"
       bottomNav={<AccountBottomNav />}

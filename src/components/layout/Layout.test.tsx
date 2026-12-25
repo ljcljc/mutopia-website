@@ -33,6 +33,7 @@ it.each([
   ["/partner/workspace?tab=visits", true],
   ["/partner/join", true],
   ["/partner/other", false],
+  ["/grooming/store-qr?pet_id=2", true],
   ["/booking", false],
 ] as const)("scopes compact salon navigation for %s", (path, compact) => {
   render(

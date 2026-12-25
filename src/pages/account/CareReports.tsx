@@ -86,6 +86,15 @@ function PetReport({ activePet, pets, isLoadingPets, choosePet, requestedEndDate
   }, [activePetId, requestedEndDate]);
 
 
+  // A direct visit link must not shift out of view as the longer care sections load.
+  const groomingFirst = searchParams.get("reminders") !== "1"
+    && (hash === "#grooming-history" || /^#grooming-visit-[1-9][0-9]*$/.test(hash));
+  const groomingHistory = activePet && (
+    <div id="grooming-history" className={groomingFirst ? "mb-6" : undefined}>
+      <StoreVisitHistorySection petId={activePet.id} petName={activePet.name || "your pet"} />
+    </div>
+  );
+
   return (
     <div className="pet-care-theme flex min-h-full w-full flex-col">
       <AccountContentContainer className="flex-1 px-5 pb-8 sm:px-6 sm:pb-10">
@@ -104,6 +113,7 @@ function PetReport({ activePet, pets, isLoadingPets, choosePet, requestedEndDate
 
         {!activePet && !isLoadingPets && <div className="mb-5 rounded-xl border border-dashed border-[#C8DCCB] bg-white p-4 text-sm text-[#66796A]">Add a pet profile to keep care history organized by animal.</div>}
 
+        {groomingFirst && groomingHistory}
         {activePet && searchParams.get("reminders") === "1" && <CareReminders key={searchParams.get("grooming") === "1" ? navigationKey : "reminders"} pet={activePet} focus startGrooming={searchParams.get("grooming") === "1"} />}
         {activePet && <section className="mb-6 rounded-2xl border border-[#CFE0D0] bg-white p-5 shadow-sm" aria-labelledby="care-summary-title"><div className="flex flex-wrap items-start justify-between gap-3"><div><p className="mb-1 text-xs font-bold uppercase tracking-wide text-[#4E8060]">Two-week overview</p><h2 id="care-summary-title" className="font-comfortaa text-lg font-bold text-[#315B42]">{activePet.name}’s Care Summary</h2></div><span className="rounded-full bg-[#EDF6ED] px-3 py-1.5 text-[11px] font-semibold text-[#58715D]">From saved records</span></div>
           <SummaryPeriod petId={activePet.id} end={periodEnd} />
@@ -129,7 +139,7 @@ function PetReport({ activePet, pets, isLoadingPets, choosePet, requestedEndDate
         </section>
 
         {activePet && searchParams.get("reminders") !== "1" && <CareReminders pet={activePet} focus={false} />}
-        {activePet && <div id="grooming-history"><StoreVisitHistorySection petId={activePet.id} petName={activePet.name || "your pet"} /></div>}
+        {!groomingFirst && groomingHistory}
 
         {activePet && <PetCareSharingSection petId={activePet.id} petName={activePet.name} />}
 

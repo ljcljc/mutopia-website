@@ -15,7 +15,8 @@ export function usePetRoute(pets: PetOut[]) {
     if (!Number.isSafeInteger(id)) return;
     const next = new URLSearchParams(params);
     next.set("pet_id", String(id));
-    navigate({ search: next.toString(), hash }, { replace: true });
+    const target = activePet?.id !== id && hash.startsWith("#grooming-visit-") ? "#grooming-history" : hash;
+    navigate({ search: next.toString(), hash: target }, { replace: true });
   }
   return { activePet, choosePet, unavailable: ids.length > 0 && !activePet };
 }

@@ -621,6 +621,24 @@ describe("Pet identity across notifications and handoffs", () => {
     expect(mocks.summary).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["#grooming-visit-44", true],
+    ["#grooming-history", true],
+    ["", false],
+  ])("keeps a visit link above the expanding summary without changing ordinary Care History (%s)", async (hash, first) => {
+    openPage(<CareReports />, "?pet_id=2" + hash);
+    const heading = await screen.findByText("Clover’s Care Summary");
+    const section = document.querySelectorAll("#grooming-history");
+    expect(section).toHaveLength(1);
+    expect(Boolean(section[0].compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(first);
+  });
+
+  it("keeps the grooming section but drops a previous pet's visit when switching pets", async () => {
+    openPage(<CareReports />, "?pet_id=2#grooming-visit-44");
+    fireEvent.click(await screen.findByRole("button", { name: /Mochi/ }));
+    expect(screen.getByTestId("route").textContent).toBe("?pet_id=1#grooming-history");
+  });
+
   it("blocks an unavailable QR target until a specific pet is chosen", async () => {
     openPage(<StoreQR />, "?pet_id=42");
     expect(screen.queryByText("Create Store QR Code")).toBeNull();
