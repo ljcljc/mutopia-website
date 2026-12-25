@@ -1,3 +1,4 @@
+import RewardReviews from "@/components/common/RewardReviews";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { ArrowLeft, Copy, Gift, Megaphone, Plus, RefreshCw } from "lucide-react";
 import { Link } from "react-router-dom";
@@ -229,6 +230,7 @@ export default function GroomerPromotionsPage() {
                 <div className="mt-4 flex flex-wrap gap-2"><button type="button" onClick={() => void copyInvite("owners")} className="inline-flex items-center gap-2 rounded-lg border border-[#D9CDE1] px-3 py-2 text-xs font-bold text-[#633479]"><Copy className="size-4" />Invite pet parents</button><button type="button" onClick={() => void copyInvite("partners")} className="inline-flex items-center gap-2 rounded-lg border border-[#D9CDE1] px-3 py-2 text-xs font-bold text-[#633479]"><Copy className="size-4" />Invite a partner</button></div>
                 <PartnerBoostPurchasePanel balance={boost} onPaid={async () => setBoost(await getPartnerBoostBalance())} />
                 <PartnerReferralProgress theme="purple" />
+                {boost && <RewardReviews wallet="boost" entries={boost.items} />}
                 <p className="mt-3 text-[11px] text-[#847A88]">{profile?.business_name}</p>
               </article>
               <form onSubmit={(event) => void publishOffer(event)} className="space-y-3 rounded-2xl border border-white/15 bg-white p-5">

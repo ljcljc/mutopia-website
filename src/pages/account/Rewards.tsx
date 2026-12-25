@@ -1,3 +1,4 @@
+import RewardReviews from "@/components/common/RewardReviews";
 import { ArrowRight, Check, Gift, HeartPulse, ShieldCheck, Sparkles, Users, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
@@ -116,6 +117,7 @@ export default function Rewards() {
             <p className="mt-5 text-sm font-semibold text-[#75685D]">Connected balance</p>
             <p className="mt-1 font-comfortaa text-3xl font-bold text-[#4A3C2A]">{loadingPoints ? "Loading…" : pointsError ? "Unavailable" : `${points?.balance ?? 0} points`}</p>
             {pointsError && <p role="alert" className="mt-2 text-xs text-[#9B4E35]">{pointsError}</p>}
+            {points && !pointsError && <RewardReviews wallet="points" entries={points.items} />}
             {!loadingPoints && !pointsError && points?.items?.length ? (
               <ul className="mt-4 space-y-2">
                 {points.items.map((entry) => <li key={entry.id} className="flex items-start justify-between gap-3 rounded-lg bg-[#F7FBF7] px-3 py-2 text-xs"><span className="text-[#66796A]">{entry.description}<span className="mt-1 block text-[10px] text-[#829184]">{new Date(entry.created_at).toLocaleDateString()}</span></span><strong className="shrink-0 text-[#315B42]">{entry.points_delta > 0 ? "+" : ""}{entry.points_delta}</strong></li>)}
