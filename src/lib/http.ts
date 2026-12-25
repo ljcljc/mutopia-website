@@ -227,11 +227,10 @@ const request = async <T = unknown>(
       }
     }
 
-    debugLog("Request:", {
+    if (!url.startsWith("/api/local-offers")) debugLog("Request:", {
       method: config.method || "GET",
       url: fullUrl,
-      headers: requestHeaders,
-      body: fetchConfig.body,
+      hasBody: !!fetchConfig.body,
     });
 
     // 在生产环境也记录关键请求信息（用于调试连接问题）
@@ -357,7 +356,7 @@ const request = async <T = unknown>(
               }
               // 解析重试后的响应
               const retryData = await parseResponse(retryResponse);
-              debugResponse("Response data (after token refresh):", retryData);
+              if (!url.startsWith("/api/local-offers")) debugResponse("Response data (after token refresh):", retryData);
               return {
                 data: retryData as T,
                 status: retryResponse.status,
@@ -391,7 +390,7 @@ const request = async <T = unknown>(
 
       // 解析成功响应
       const data = await parseResponse(response);
-      debugResponse("Response data:", data);
+      if (!url.startsWith("/api/local-offers")) debugResponse("Response data:", data);
 
       return {
         data: data as T,

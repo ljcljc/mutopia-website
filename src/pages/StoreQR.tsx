@@ -1,3 +1,4 @@
+import { usePetRoute } from "./account/usePetRoute";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
@@ -37,9 +38,11 @@ export default function StoreQR() {
   const navigate = useNavigate();
   const userInfo = useAuthStore((state) => state.userInfo);
   const { pets, isLoadingPets, fetchPets } = useAccountStore();
-  const [selectedPetId, setSelectedPetId] = useState<number | "">("");
-  const [visit, setVisit] = useState<StoreVisitOut | null>(null);
-  const [qrDataURI, setQrDataURI] = useState<string | null>(null);
+  const { activePet, unavailable, choosePet } = usePetRoute(pets);
+  const selectedPetId = activePet?.id ?? "";
+  const [issuedVisit, setVisit] = useState<StoreVisitOut | null>(null);
+  const visit = issuedVisit?.pet_id === selectedPetId ? issuedVisit : null;
+  const [qr, setQr] = useState<{ url: string; image: string } | null>(null);
   const [isCreating, setIsCreating] = useState(false);
   const [showAddPet, setShowAddPet] = useState(false);
   const [newPetName, setNewPetName] = useState("");
@@ -80,12 +83,6 @@ export default function StoreQR() {
     return () => { cancelled = true; };
   }, []);
 
-  useEffect(() => {
-    if (pets.length && (selectedPetId === "" || !pets.some((pet) => pet.id === selectedPetId))) {
-      setSelectedPetId(pets[0].id);
-    }
-  }, [pets, selectedPetId]);
-
   const visitURL = useMemo(() => {
     if (!visit?.visit_token) return "";
     const url = new URL("/grooming/check-in", getShareableAppOrigin());
@@ -95,13 +92,13 @@ export default function StoreQR() {
 
   useEffect(() => {
     if (!visitURL) {
-      setQrDataURI(null);
+      setQr(null);
       return;
     }
     let cancelled = false;
     generateQRDataURI(visitURL)
       .then((uri) => {
-        if (!cancelled) setQrDataURI(uri);
+        if (!cancelled) setQr({ url: visitURL, image: uri });
       })
       .catch(() => toast.error("Could not generate the QR code."));
     return () => {
@@ -109,12 +106,16 @@ export default function StoreQR() {
     };
   }, [visitURL]);
 
+  const qrDataURI = qr?.url === visitURL ? qr.image : null;
+
   const createVisitCode = async () => {
     if (typeof selectedPetId !== "number") return;
+    setCopied(false);
     setIsCreating(true);
     setVisit(null);
     try {
       const created = await createStoreVisit({ pet_id: selectedPetId });
+      if (created.pet_id !== selectedPetId || !created.visit_token) throw new Error("Invalid visit");
       setVisit(created);
     } catch {
       toast.error("Could not create a store visit code. Please try again.");
@@ -143,7 +144,7 @@ export default function StoreQR() {
         birthday: newPetBirthday || null,
       });
       await fetchPets({ force: true });
-      setSelectedPetId(pet.id);
+      choosePet(pet.id);
       setShowAddPet(false);
       setVisit(null);
       toast.success("Pet profile saved. You can add more details later in My Pets.");
@@ -197,16 +198,19 @@ export default function StoreQR() {
                 <select
                   value={selectedPetId}
                   onChange={(event) => {
-                    setSelectedPetId(Number(event.target.value));
+                    choosePet(Number(event.target.value));
+                    setCopied(false);
                     setVisit(null);
                   }}
                   className="w-full rounded-[10px] border border-[rgba(0,0,0,0.15)] bg-white px-4 py-3 text-[15px] outline-none focus:border-[#82AA7B]"
                 >
+                  {unavailable && <option value="" disabled>Choose another pet</option>}
                   {pets.map((pet) => (
                     <option key={pet.id} value={pet.id}>{pet.name}</option>
                   ))}
                 </select>
               </label>
+              {unavailable && <p role="alert" className="text-sm text-[#9B4E35]">This pet profile is unavailable. Choose another pet or add a new one.</p>}
               <button type="button" onClick={() => setShowAddPet(true)} className="self-start text-sm font-semibold text-[#3F7652] hover:underline">
                 + Add a new pet
               </button>
@@ -264,7 +268,7 @@ export default function StoreQR() {
             </form>
           )}
 
-          {pets.length > 0 && !showAddPet && !visit ? (
+          {activePet && !showAddPet && !visit ? (
             <OrangeButton onClick={() => void createVisitCode()} loading={isCreating}>
               Create Store QR Code
             </OrangeButton>

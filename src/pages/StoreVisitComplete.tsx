@@ -50,7 +50,9 @@ export default function StoreVisitComplete() {
   }, [visit]);
   useEffect(() => {
     if (!token || !visit || !["pending", "running"].includes(visit.analysis_status)) return;
-    const timer = window.setInterval(() => void refresh(), 2500);
+    const scheduled = visit.analysis_retry_at ? Date.parse(visit.analysis_retry_at) : NaN;
+    const interval = Number.isFinite(scheduled) ? Math.max(2500, Math.min(30000, scheduled - Date.now())) : 2500;
+    const timer = window.setInterval(() => void refresh(), interval);
     return () => window.clearInterval(timer);
   }, [refresh, token, visit]);
 
@@ -120,7 +122,17 @@ export default function StoreVisitComplete() {
       {loading && <div role="status" className="flex items-center gap-2 rounded-xl bg-[#F7FAF6] px-4 py-3 text-sm text-[#64748B]"><LoaderCircle className="size-4 animate-spin" /> Loading the report…</div>}
       {error && <p role="alert" className="w-full rounded-xl bg-[#FFF5F1] px-4 py-3 text-sm text-[#9B4E35]">{error}</p>}
 
-      {!loading && isGenerating && <div role="status" className="flex w-full items-center gap-3 rounded-xl border border-[#D8E8D9] bg-[#F7FBF7] px-4 py-4 text-sm leading-6 text-[#315B42]"><LoaderCircle className="size-5 shrink-0 animate-spin" /><span>The AI grooming summary is being prepared. The salon can close this page; the owner can view the saved report in Care History.</span></div>}
+      {!loading && isGenerating && (
+        <div role="status" className="flex w-full items-center gap-3 rounded-xl border border-[#D8E8D9] bg-[#F7FBF7] px-4 py-4 text-sm leading-6 text-[#315B42]">
+          <LoaderCircle className="size-5 shrink-0 animate-spin" />
+          <span>
+            {visit?.analysis_retry_at
+              ? "Your report and photos are saved. The AI service is busy, so we’ll retry automatically."
+              : "Your report is saved. We’re preparing the AI grooming summary."}
+            {" "}You can close this page. The owner can find the report in Care History.
+          </span>
+        </div>
+      )}
 
       {!loading && analysisStatus === "succeeded" && visit && <section className="w-full rounded-2xl border border-[#E5E7EB] bg-white p-5 shadow-sm"><div className="flex items-center gap-2"><Check className="size-5 text-[#548454]" /><h2 className="font-comfortaa text-lg font-bold text-[#4a3c2a]">AI-assisted grooming summary</h2></div><p className="mt-3 text-sm leading-6 text-[#64748B]">{visit.analysis_summary}</p>{Object.keys(visit.analysis_results ?? {}).length > 0 && <div className="mt-4 space-y-3">{Object.entries(visit.analysis_results).map(([area, result]) => <article key={area} className="rounded-xl bg-[#F7FAF6] p-3"><p className="text-xs font-bold uppercase tracking-wide text-[#548454]">{AREA_LABELS[area] ?? area} · {result.status === "attention_needed" ? "Follow up" : "No concern flagged"}</p><p className="mt-1 text-sm leading-5 text-[#526B57]">{result.description}</p></article>)}</div>}<p className="mt-4 text-xs leading-5 text-[#7B897D]">This is a visual grooming screening, not a veterinary diagnosis. If you remain concerned, contact a veterinarian.</p></section>}
 

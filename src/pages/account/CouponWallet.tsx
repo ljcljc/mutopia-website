@@ -1,0 +1,182 @@
+import { useEffect, useState } from "react";
+import { CheckCircle2, ChevronDown, Clock3, Ticket } from "lucide-react";
+import type { PartnerOfferClaimOut } from "@/lib/api";
+
+type Props = {
+  claims: PartnerOfferClaimOut[];
+  loading: boolean;
+  onRefresh: () => void;
+  page: number;
+  hasMore: boolean;
+  onPage: (page: number) => void;
+};
+
+function when(value: string) {
+  return new Date(value).toLocaleString("en-CA", {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    timeZoneName: "short",
+  });
+}
+
+export default function CouponWallet({ claims, loading, onRefresh, page, hasMore, onPage }: Props) {
+  const [open, setOpen] = useState<number | null>(null);
+  const [now, setNow] = useState(Date.now);
+  const shown = claims.find((item) => item.id === open);
+  const tracking = shown?.status === "active" && Date.parse(shown.expires_at) > now;
+
+  // Remove an expired code even if the customer has left this screen open.
+  useEffect(() => {
+    const next = Math.min(
+      ...claims
+        .filter((item) => item.status === "active")
+        .map((item) => Date.parse(item.expires_at))
+        .filter((end) => end > now)
+    );
+    if (!Number.isFinite(next)) return;
+    const update = () => setNow(Date.now());
+    const timer = window.setTimeout(update, Math.min(Math.max(next - Date.now(), 0) + 50, 2147483647));
+    document.addEventListener("visibilitychange", update);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", update);
+    };
+  }, [claims, now]);
+
+  useEffect(() => {
+    if (!tracking) return;
+    const timer = window.setInterval(() => {
+      if (!document.hidden) onRefresh();
+    }, 15000);
+    return () => window.clearInterval(timer);
+  }, [tracking, onRefresh]);
+
+  return (
+    <section aria-label="Partner coupons" className="mb-5 text-[#315B42]">
+      <div className="mb-3 flex items-center justify-between gap-2">
+        <h2 className="font-comfortaa text-base font-bold">Partner coupons</h2>
+        <button
+          type="button"
+          onClick={onRefresh}
+          disabled={loading}
+          className="min-h-10 rounded-lg px-3 text-xs font-semibold hover:bg-[#F1F8F1] disabled:opacity-60"
+        >
+          {loading ? "Updating…" : "Refresh"}
+        </button>
+      </div>
+      {!claims.length && !loading && (
+        <p className="rounded-xl border border-dashed border-[#CFE0D0] p-4 text-sm">
+          Claim a partner coupon in Browse All to use it at checkout.
+        </p>
+      )}
+      <div className="grid items-start gap-3 md:grid-cols-2">
+        {claims.map((item) => {
+          const active = item.status === "active" && Date.parse(item.expires_at) > now;
+          const used = item.status === "redeemed";
+          const expanded = open === item.id;
+          const cost = item.points_charged;
+          return (
+            <article
+              key={item.id}
+              className="min-w-0 overflow-hidden rounded-2xl border border-[#D8E8D9] bg-white shadow-sm"
+            >
+              <div className="p-4">
+                <div className="flex items-start justify-between gap-2">
+                  <span className="break-words text-sm font-semibold">{item.partner_name}</span>
+                  <span
+                    role="status"
+                    className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold ${active ? "bg-[#E1F4E6] text-[#275837]" : "bg-[#EFF1EF] text-[#58665E]"}`}
+                  >
+                    {active ? "Ready to use" : used ? "Used" : "Expired"}
+                  </span>
+                </div>
+                <p className="mt-3 break-words font-comfortaa text-xl font-bold">{item.discount_label}</p>
+                <h3 className="mt-1 break-words text-sm">{item.offer_title}</h3>
+                {item.region && <p className="mt-1 break-words text-xs text-[#526B5B]">{item.region}</p>}
+                {Number(item.minimum_spend) > 0 && (
+                  <p className="mt-1 text-sm font-semibold">Minimum spend ${item.minimum_spend} CAD</p>
+                )}
+                <p className="mt-3 flex items-start gap-1.5 text-xs leading-5 text-[#526B5B]">
+                  {used ? (
+                    <CheckCircle2 className="mt-0.5 size-4 shrink-0" />
+                  ) : (
+                    <Clock3 className="mt-0.5 size-4 shrink-0" />
+                  )}
+                  {used
+                    ? item.redeemed_at
+                      ? "Used " + when(item.redeemed_at)
+                      : "Used in store"
+                    : (active ? "Expires " : "Expired ") + when(item.expires_at)}
+                </p>
+                <p className="mt-1 text-xs leading-5 text-[#526B5B]">
+                  {cost
+                    ? item.status === "expired"
+                      ? `${cost} Paw Points returned`
+                      : active || used
+                        ? `${cost} Paw Points spent`
+                        : "Refresh to check the points return."
+                    : "Free coupon"}
+                </p>
+                {active && item.claim_code && (
+                  <button
+                    type="button"
+                    aria-expanded={expanded}
+                    onClick={() => {
+                      setOpen(expanded ? null : item.id);
+                      if (!expanded) onRefresh();
+                    }}
+                    className="mt-4 flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#356648] px-3 py-2 text-sm font-bold text-white hover:bg-[#264E36]"
+                  >
+                    <Ticket className="size-4" />
+                    {expanded ? "Hide code" : "Show code at checkout"}
+                    <ChevronDown className={`size-4 ${expanded ? "rotate-180" : ""}`} />
+                  </button>
+                )}
+              </div>
+              {active && expanded && item.claim_code && (
+                <div className="border-t border-dashed border-[#AECBB3] bg-[#F1F8F1] p-4 text-center">
+                  <p className="text-xs font-semibold">Show this code to {item.partner_name}</p>
+                  <p className="my-3 select-all break-all font-mono text-xl font-bold tracking-wider sm:text-2xl">
+                    {item.claim_code}
+                  </p>
+                  <p className="text-xs leading-5">
+                    The partner applies the discount and marks this coupon used. Your wallet updates
+                    automatically.
+                  </p>
+                </div>
+              )}
+              {item.description && (
+                <details className="border-t border-[#E3ECE3] px-4 py-3 text-xs leading-5">
+                  <summary className="cursor-pointer font-semibold">Offer terms</summary>
+                  <p className="mt-2 whitespace-pre-wrap break-words">{item.description}</p>
+                </details>
+              )}
+            </article>
+          );
+        })}
+      </div>
+      {(page > 0 || hasMore) && (
+        <nav className="mt-3 flex items-center justify-center gap-3 text-sm" aria-label="Coupon pages">
+          <button
+            className="min-h-11 px-3 disabled:opacity-50"
+            disabled={!page || loading}
+            onClick={() => onPage(page - 1)}
+          >
+            Previous
+          </button>
+          <span>Page {page + 1}</span>
+          <button
+            className="min-h-11 px-3 disabled:opacity-50"
+            disabled={!hasMore || loading}
+            onClick={() => onPage(page + 1)}
+          >
+            Next
+          </button>
+        </nav>
+      )}
+    </section>
+  );
+}

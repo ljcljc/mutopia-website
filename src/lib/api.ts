@@ -3418,6 +3418,8 @@ export interface StoreVisitOut {
   handover_note: string;
   overall_professional_impression: "" | "grade_a" | "grade_b" | "grade_c" | "grade_d";
   analysis_status: "not_started" | "pending" | "running" | "succeeded" | "failed";
+  analysis_retry_at?: string | null;
+  can_retry_analysis?: boolean;
   analysis_error_code?: "provider_not_configured" | "provider_auth_failed" | "provider_unavailable" | "provider_rate_limited" | "analysis_failed" | null;
   analysis_results: Record<string, { status: string; description: string }>;
   analysis_summary: string;
@@ -3697,6 +3699,7 @@ export async function getPartnerWorkspace(search = "", page = 1, pageSize = 25):
 }
 
 export interface LocalOfferOut {
+  updated_at?: string;
   id: number;
   partner_id: number;
   partner_name: string;
@@ -3765,12 +3768,23 @@ export async function updatePartnerOffer(offerId: number, data: PartnerOfferCrea
   return response.data;
 }
 
-export async function redeemPartnerOfferCode(code: string): Promise<PartnerOfferClaimOut> {
-  const response = await http.post<PartnerOfferClaimOut>(`/api/local-offers/partner/claims/${encodeURIComponent(code)}/redeem`, {});
+export type PartnerCouponReview = Omit<PartnerOfferClaimOut, "pet_id" | "points_charged" | "claim_code" | "claimed_at">;
+
+export async function checkPartnerOfferCode(code: string): Promise<PartnerCouponReview> {
+  const response = await http.post<PartnerCouponReview>("/api/local-offers/partner/claims/check", { code });
+  return response.data;
+}
+
+export async function redeemPartnerOfferCode(code: string, claimId: number): Promise<PartnerCouponReview> {
+  const response = await http.post<PartnerCouponReview>("/api/local-offers/partner/claims/redeem",
+    { code, claim_id: claimId }, { retry: 0 });
   return response.data;
 }
 
 export interface PartnerOfferClaimOut {
+  description?: string;
+  region?: string;
+  category?: string;
   id: number;
   offer_id: number;
   pet_id: number | null;
@@ -3796,6 +3810,34 @@ export async function getLocalOffers(petType?: string, petId?: number): Promise<
   return response.data;
 }
 
+export interface PublicDiscoveryListingOut {
+  id: number;
+  kind: "deal" | "activity";
+  title: string;
+  description: string;
+  category: string;
+  value_label: string;
+  source_name: string;
+  source_url: string;
+  action_url: string;
+  scope: "metro_vancouver" | "canada_wide";
+  region_label: string;
+  pet_types: string[];
+  pet_breeds: string[];
+  pet_sizes: string[];
+  pet_life_stages: string[];
+  starts_at: string | null;
+  ends_at: string | null;
+  visible_until?: string;
+  verified_at: string;
+}
+
+export async function getPublicDiscoveryListings(petId?: number): Promise<{ items: PublicDiscoveryListingOut[] }> {
+  const query = petId ? `?pet_id=${encodeURIComponent(String(petId))}` : "";
+  const response = await http.get<{ items: PublicDiscoveryListingOut[] }>(`/api/local-offers/public${query}`);
+  return response.data;
+}
+
 export async function getOwnerOfferPreferences(): Promise<OwnerOfferPreferencesOut> {
   const response = await http.get<OwnerOfferPreferencesOut>("/api/local-offers/preferences");
   return response.data;
@@ -3813,13 +3855,21 @@ export async function recordLocalOfferReach(offerId: number, petId?: number): Pr
   return response.data;
 }
 
-export async function claimLocalOffer(offerId: number, petId?: number): Promise<PartnerOfferClaimOut> {
-  const response = await http.post<PartnerOfferClaimOut>(`/api/local-offers/${offerId}/claim`, { pet_id: petId ?? null });
+export async function claimLocalOffer(offerId: number, petId: number | undefined, cost: number, updatedAt?: string): Promise<PartnerOfferClaimOut> {
+  const response = await http.post<PartnerOfferClaimOut>(`/api/local-offers/${offerId}/claim`, {
+    pet_id: petId ?? null, expected_points_cost: cost, offer_updated_at: updatedAt,
+  }, { retry: 0 });
   return response.data;
 }
 
-export async function getMyOfferClaims(): Promise<{ items: PartnerOfferClaimOut[] }> {
-  const response = await http.get<{ items: PartnerOfferClaimOut[] }>("/api/local-offers/my-claims");
+export interface CouponWalletOut {
+  items: PartnerOfferClaimOut[];
+  balance?: number;
+  has_more?: boolean;
+}
+
+export async function getMyOfferClaims(offset = 0): Promise<CouponWalletOut> {
+  const response = await http.get<CouponWalletOut>(`/api/local-offers/my-claims?offset=${offset}`, { cache: "no-store" });
   return response.data;
 }
 
@@ -3972,6 +4022,13 @@ export async function retryStoreVisitAnalysis(
     `/api/store-visits/${visitToken}/analysis/retry`,
     {},
     { skipAuth: true }
+  );
+  return response.data;
+}
+
+export async function retryMyStoreVisitAnalysis(visitId: number) {
+  const response = await http.post<{ status: string; queued: boolean }>(
+    `/api/store-visits/mine/${visitId}/analysis/retry`, {}
   );
   return response.data;
 }
@@ -4273,4 +4330,92 @@ export async function updatePetSupplyItem(itemId: number, data: Partial<PetSuppl
 export async function archivePetSupplyItem(itemId: number): Promise<{ ok: boolean }> {
   const response = await http.delete<{ ok: boolean }>(`/api/companion/supplies/${itemId}`);
   return response.data;
+}
+
+export interface OfferInterests extends OwnerOfferPreferencesOut {
+  topics: string[];
+  reviewed: boolean;
+  saved_keys: string[];
+  hidden_keys: string[];
+}
+
+export interface DiscoveryFeed {
+  offers: LocalOfferOut[];
+  listings: PublicDiscoveryListingOut[];
+  preferences: OfferInterests;
+  picks: string[];
+}
+
+export async function getDiscoveryFeed(petId?: number, cycle?: string) {
+  const params = new URLSearchParams();
+  if (petId) params.set("pet_id", String(petId));
+  if (cycle) params.set("cycle", cycle);
+  return (await http.get<DiscoveryFeed>("/api/local-offers/feed?" + params)).data;
+}
+
+export async function getOfferInterests() {
+  return (await http.get<OfferInterests>("/api/local-offers/interests")).data;
+}
+
+export async function setOfferInterests(topics: string[], preferred_categories: string[]) {
+  return (await http.put<OfferInterests>("/api/local-offers/interests", { topics, preferred_categories })).data;
+}
+
+export type OfferAction = "hide" | "undo" | "restore_all" | "save" | "remove";
+export async function setOfferFeedback(key: string, action: OfferAction) {
+  return (await http.post<OfferInterests>("/api/local-offers/feedback", { key, action })).data;
+}
+
+export type VetCycle = "annual" | "senior" | "monthly" | "4w" | "8w" | "12w";
+export type PreventionProduct = {
+  code: string;
+  name: string;
+  earliest: string | null;
+  source: string;
+  packages: { label: string; matches: boolean }[];
+  cycles: VetCycle[];
+  note: string;
+};
+export type VetGuide = {
+  young: boolean;
+  wellness_options: boolean;
+  has_weight: boolean;
+  products: PreventionProduct[];
+};
+export type VetDate = {
+  kind: "vaccine" | "parasite" | "wellness";
+  product?: string;
+  spec?: string;
+  cycle?: VetCycle;
+  review_only?: boolean;
+  name: string;
+  last: string | null;
+  due: string;
+};
+export type ReminderPlan = {
+  revision?: string;
+  advance_index?: number;
+  last_bath: string | null;
+  bath_days: number | null;
+  last_grooming: string | null;
+  grooming_days: number | null;
+  favourite_name: string;
+  favourite_kind: "salon" | "at_home" | "";
+  vet_dates: VetDate[];
+};
+export type PetReminders = {
+  guide: VetGuide;
+  vet_history: VetDate[];
+  pet_id: number;
+  today: string;
+  default_grooming_days: number | null;
+  last_service: { date: string; name: string; kind: "salon" | "at_home" } | null;
+  plan: ReminderPlan;
+  upcoming: { kind: string; label: string; vet_index?: number; due: string; remind_on: string; note: string }[];
+};
+export async function getReminders(petId: number) {
+  return (await http.get<PetReminders>("/api/companion/pets/" + petId + "/reminders")).data;
+}
+export async function saveReminders(petId: number, plan: ReminderPlan) {
+  return (await http.put<PetReminders>("/api/companion/pets/" + petId + "/reminders", plan)).data;
 }

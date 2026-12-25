@@ -1,0 +1,160 @@
+import { useState, type FormEvent } from "react";
+import { BadgeCheck, CheckCircle2, TicketCheck } from "lucide-react";
+import { checkPartnerOfferCode, redeemPartnerOfferCode, type PartnerCouponReview } from "@/lib/api";
+
+const action =
+  "min-h-11 rounded-xl bg-[#356648] px-4 py-2 text-sm font-bold text-white disabled:opacity-55 hover:bg-[#274F37]";
+const secondary =
+  "min-h-11 rounded-xl border border-[#CFE0D0] px-4 py-2 text-sm font-semibold text-[#315B42]";
+
+function localTime(value: string) {
+  return new Date(value).toLocaleString("en-CA", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    timeZoneName: "short",
+  });
+}
+
+export default function PartnerCouponCheckout({ onRedeemed }: { onRedeemed: () => void }) {
+  const [input, setInput] = useState("");
+  const [review, setReview] = useState<PartnerCouponReview | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const code = input.replace(/\s/g, "").toUpperCase();
+
+  function clear() {
+    setInput("");
+    setReview(null);
+    setError("");
+  }
+
+  async function check(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy || !code || review) return;
+    setBusy(true);
+    setError("");
+    try {
+      const result = await checkPartnerOfferCode(code);
+      if (result.status !== "active") throw new Error("This coupon is no longer available.");
+      setReview(result);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not check the coupon. Please try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function redeem() {
+    if (busy || review?.status !== "active") return;
+    setBusy(true);
+    setError("");
+    try {
+      const result = await redeemPartnerOfferCode(code, review.id);
+      if (result.status !== "redeemed")
+        throw new Error("Check this coupon again before applying the discount.");
+      setReview(result);
+      setInput("");
+      onRedeemed();
+    } catch (err) {
+      setReview(null);
+      setError(
+        err instanceof Error ? err.message : "Could not confirm. Check the code again before retrying."
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section
+      aria-label="Coupon checkout"
+      className="min-w-0 rounded-2xl border border-[#CFE0D0] bg-white p-4 text-[#315B42] sm:p-5"
+    >
+      <h3 className="flex items-center gap-2 font-comfortaa text-base font-bold">
+        <TicketCheck className="size-5" /> Redeem a customer coupon
+      </h3>
+      {!review ? (
+        <form className="mt-3" onSubmit={check}>
+          <label htmlFor="checkout-code" className="text-sm font-semibold">
+            Customer coupon code
+          </label>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <input
+              id="checkout-code"
+              autoComplete="off"
+              autoCapitalize="characters"
+              spellCheck={false}
+              value={input}
+              disabled={busy}
+              maxLength={36}
+              placeholder="Enter the code"
+              onChange={(event) => {
+                setInput(event.target.value);
+                setError("");
+              }}
+              className="min-h-11 min-w-0 flex-[1_1_9rem] rounded-xl border border-[#B7D1BC] px-3 font-mono text-base uppercase"
+            />
+            <button type="submit" disabled={busy || !code} className={action}>
+              {busy ? "Checking…" : "Check code"}
+            </button>
+          </div>
+          <p className="mt-3 text-xs leading-5 text-[#58715D]">
+            Check the discount and minimum spend first. The coupon stays available until you confirm.
+          </p>
+        </form>
+      ) : review.status === "redeemed" ? (
+        <div className="mt-4" role="status">
+          <p className="flex items-center gap-2 font-bold">
+            <CheckCircle2 className="size-5" /> Coupon redeemed
+          </p>
+          <p className="my-2 break-words text-sm">
+            {review.offer_title} · {review.discount_label}
+          </p>
+          {review.redeemed_at && <p className="mb-4 text-xs">{localTime(review.redeemed_at)}</p>}
+          <button type="button" className={secondary} onClick={clear}>
+            Check another coupon
+          </button>
+        </div>
+      ) : (
+        <div className="mt-4">
+          <div className="rounded-xl bg-[#F1F8F1] p-4 text-sm">
+            <div className="flex items-center gap-1.5 text-xs font-semibold">
+              <BadgeCheck className="size-4" /> Valid coupon · ending in {code.slice(-4)}
+            </div>
+            <div className="my-2 break-words text-xl font-bold">{review.discount_label}</div>
+            <p className="break-words font-semibold">{review.offer_title}</p>
+            {review.region && <p className="mt-1 break-words text-xs">{review.region}</p>}
+            {review.description && (
+              <p className="mt-1 whitespace-pre-wrap break-words">{review.description}</p>
+            )}
+            <p className="my-2 font-semibold">
+              {Number(review.minimum_spend) > 0
+                ? `Minimum spend $${review.minimum_spend} CAD`
+                : "No minimum spend"}
+            </p>
+            <p className="text-xs">Expires {localTime(review.expires_at)}</p>
+          </div>
+          <p className="my-3 text-sm leading-5">
+            Apply the discount at checkout, then confirm below. Mutopia won’t change the bill or take payment.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className={action} disabled={busy} onClick={() => void redeem()}>
+              {busy ? "Confirming…" : "Discount applied · mark used"}
+            </button>
+            <button type="button" className={secondary} disabled={busy} onClick={clear}>
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
+      {error && (
+        <p role="alert" className="mt-3 text-sm text-[#9B402F]">
+          {error}
+        </p>
+      )}
+    </section>
+  );
+}
