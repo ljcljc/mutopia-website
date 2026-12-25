@@ -64,6 +64,10 @@ function recentDate(value: string, now: number) {
     && day <= now && now - day < 15 * 86400000;
 }
 
+export function supplyLink(item: Pick<PetSupplyItemOut, "id">, petId?: number | null) {
+  return "/account/supplies?item=" + item.id + (petId ? "&pet_id=" + petId : "");
+}
+
 // No message text, arbitrary URLs or other pets' dates are shown or sent to the chat provider.
 export function nextCareStep(
   pet: { id: number; name: string }, plan: PetReminders | undefined,
@@ -92,6 +96,6 @@ export function nextCareStep(
     }
   }
   const low = supplies.find(item => item.is_low && item.remind_when_low && (item.pet_id === pet.id || item.pet_id === null));
-  if (low) return { text: `Your last count for ${low.name} was low. Is it time to restock?`, label: "Check supplies", to: "/account/supplies" };
+  if (low) return { text: `Your last count for ${low.name} was low. Is it time to restock?`, label: "Check supplies", to: supplyLink(low, pet.id) };
   return undefined;
 }

@@ -58,7 +58,7 @@ import {
 } from "@/lib/api";
 import type { CompanionScenario } from "./CompanionConversation";
 import { careDateLabel, careToday, isCareDate, shiftDay } from "./carePeriod";
-import { dailyUpdate, movementTotals, nextCareStep, type CapturedDaily, type CapturedField } from "./companionDaily";
+import { dailyUpdate, movementTotals, nextCareStep, supplyLink, type CapturedDaily, type CapturedField } from "./companionDaily";
 import "./Companion.css";
 
 interface SpendingDraft {
@@ -439,7 +439,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
     getPetSupplyItems()
       .then((items) => {
         if (active) {
-          setLowSupplyItems(items.filter((item) => item.is_low && (item.pet_id === null || item.pet_id === activePetId)));
+          setLowSupplyItems(items.filter((item) => item.is_low && item.remind_when_low && (item.pet_id === null || item.pet_id === activePetId)));
         }
       })
       .catch(() => {
@@ -2874,12 +2874,13 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                       {lowSupplyItems.length > 0 && (
                         <div className="rounded-xl bg-[#FFFDF6] border border-[#E7DDBE] p-2.5 text-[#74664C]">
                           <p className="font-semibold text-[#5D4A2E]">Supplies running low</p>
-                          <p className="mt-0.5 text-[11px]">
-                            {lowSupplyItems
-                              .slice(0, 3)
-                              .map((i) => `${i.name} (${i.quantity} ${i.unit})`)
-                              .join(" · ")}
-                          </p>
+                          {lowSupplyItems.slice(0, 3).map(item => (
+                            <Link key={item.id} to={supplyLink(item, activePetId)}
+                              className="mt-1 flex min-h-10 items-center justify-between gap-2 font-semibold underline">
+                              <span className="break-all">{item.name} · {item.quantity} {item.unit} · {item.pet_name || "Household"}</span>
+                              <ArrowRight className="size-4 shrink-0" aria-hidden />
+                            </Link>
+                          ))}
                         </div>
                       )}
                       <Link

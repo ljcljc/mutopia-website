@@ -7,7 +7,7 @@ const pet = { id: 7, name: "Clover" };
 const now = Date.parse("2026-12-24T18:00:00Z");
 const notice = { type: "benefit", channel: "in_app", is_read: false, sent_at: "2026-12-21T16:00:00Z",
   link_uri: "/account/reports?pet_id=7&end_date=2026-12-20" };
-const low = { name: "Kibble", is_low: true, remind_when_low: true, pet_id: 7 } as PetSupplyItemOut;
+const low = { id: 23, name: "Kibble", is_low: true, remind_when_low: true, pet_id: 7 } as PetSupplyItemOut;
 const draft: CapturedDaily = { appetite: null, stool: null, mood: null, activity: null, water: null, medication: null, extra: null };
 
 describe("Companion suggestions", () => {
@@ -34,7 +34,8 @@ describe("Companion suggestions", () => {
   });
 
   it("respects supply reminder preferences and pet boundaries", () => {
-    expect(nextCareStep(pet, undefined, [low], [], now)?.to).toBe("/account/supplies");
+    expect(nextCareStep(pet, undefined, [low], [], now)?.to).toBe("/account/supplies?item=23&pet_id=7");
+    expect(nextCareStep(pet, undefined, [{ ...low, pet_id: null }], [], now)?.to).toBe("/account/supplies?item=23&pet_id=7");
     expect(nextCareStep(pet, undefined, [{ ...low, pet_id: 9 }, { ...low, remind_when_low: false }], [], now)).toBeUndefined();
   });
 });
