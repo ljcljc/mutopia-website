@@ -340,7 +340,10 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
 
   // Real receipt & medical files
   const [receiptFile, setReceiptFile] = useState<File | null>(null);
-  const [receiptConsentOpen, setReceiptConsentOpen] = useState(false);
+  // The candidate image isn't part of the expense until this specific choice is confirmed.
+  const [pendingReceipt, setPendingReceipt] = useState<File | null>(null);
+  const receiptConsentOpen = pendingReceipt !== null;
+  const receiptVersion = useRef(0);
   const [isReadingReceipt, setIsReadingReceipt] = useState(false);
   const [medicalFiles, setMedicalFiles] = useState<File[]>([]);
 
@@ -375,6 +378,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
   const stageScrollRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const receiptInputRef = useRef<HTMLInputElement | null>(null);
+  const receiptLibraryRef = useRef<HTMLInputElement | null>(null);
   const medicalInputRef = useRef<HTMLInputElement | null>(null);
   const speechRef = useRef<SpeechRecognitionLike | null>(null);
   const spendKeyRef = useRef("");
@@ -475,14 +479,14 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
   }, [activePetId, previewMode]);
 
   useEffect(() => {
-    if (!activePet || previewMode) {
+    if (!activePetId || previewMode) {
       setMatchedOffers([]);
       setLoadingOffers(false);
       return;
     }
     let active = true;
     setLoadingOffers(true);
-    getDiscoveryFeed(activePet.id)
+    getDiscoveryFeed(activePetId)
       .then((result) => {
         if (!active) return;
         setMatchedOffers(
@@ -499,7 +503,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
     return () => {
       active = false;
     };
-  }, [activePet?.id, activePet?.pet_type, previewMode, interestRevision]);
+  }, [activePetId, previewMode, interestRevision]);
 
   useEffect(() => {
     const el = stageScrollRef.current;
@@ -621,8 +625,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
     setInputText("");
     setAttachMenuOpen(false);
     setReceiptFile(null);
-    setReceiptConsentOpen(false);
-    setIsReadingReceipt(false);
+    changePendingReceipt(null);
     setMedicalFiles([]);
     setCaptured(EMPTY_CAPTURED);
     setRecordDate(careToday());
@@ -749,7 +752,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
     const spend = spendingDraft;
     if (!spend || spendingSaved || savingSpend.current || isSaving || receiptConsentOpen) return;
     const amount = Number(spend.amount);
-    if (!spend.spendDate || spend.spendDate > localDateString()) {
+    if (!isCareDate(spend.spendDate, localDateString())) {
       setSaveError("Choose a purchase date up to today.");
       setTrayExpanded(true);
       return;
@@ -900,41 +903,60 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
     }
   };
 
+  function changePendingReceipt(file: File | null) {
+    // Replacement, cancellation and New chat must all invalidate a delayed response.
+    receiptVersion.current += 1;
+    setPendingReceipt(file);
+    setIsReadingReceipt(false);
+    setSaveError("");
+  }
+
+  function acceptReceipt(file: File, draft: SpendingDraft) {
+    changePendingReceipt(null);
+    setReceiptFile(file);
+    setSpendingDraft(draft);
+    setSpendingSaved(false);
+    setTrayExpanded(true);
+    setSavedBannerSummary(null);
+    setSavedExpense(null);
+    appendMessage({ role: "user", text: "Receipt attached", files: [file.name] });
+  }
+
   const scanReceiptWithAI = async () => {
-    if (!receiptFile || !activePet) return;
+    if (!pendingReceipt || !activePet || isReadingReceipt) return;
     if (previewMode) {
       setSaveError("Preview mode does not send receipt photos to AI. Continue manually instead.");
       return;
     }
+    const version = ++receiptVersion.current;
     setIsReadingReceipt(true);
     setSaveError("");
     try {
-      const extracted = await extractPetSpendReceipt(receiptFile, true);
+      const extracted = await extractPetSpendReceipt(pendingReceipt, true);
+      if (version !== receiptVersion.current) return;
       const currency = extracted.currency?.trim().toUpperCase() || null;
       const sourceAmount = extracted.amount?.trim() || null;
       const draft: SpendingDraft = {
         merchant: extracted.merchant || "",
         description: extracted.description || "",
         amount: currency === "CAD" ? sourceAmount ?? "" : "",
-        spendDate: extracted.spend_date || localDateString(),
+        spendDate: isCareDate(extracted.spend_date, localDateString()) ? extracted.spend_date : "",
         category: extracted.category || "other",
-        petId: pets.length > 1 ? null : activePet.id,
+        petId: spendingDraft && !spendingSaved ? spendingDraft.petId : pets.length > 1 ? null : activePet.id,
         receiptCurrency: currency,
         receiptSourceAmount: sourceAmount,
       };
-      setSpendingDraft(draft);
-      setSpendingSaved(false);
-      setReceiptConsentOpen(false);
-      setTrayExpanded(true);
+      acceptReceipt(pendingReceipt, draft);
       appendMessage({
         role: "assistant",
-        text: "I’ve read the receipt and placed the details in your captured tray below. Check the CAD amount and details before saving.",
+        text: "I’ve read the receipt. Check the items, purchase date and CAD total before saving.",
         capturedTags: [draft.amount ? `Expense: $${draft.amount} CAD` : "Receipt extracted"],
       });
     } catch (error) {
+      if (version !== receiptVersion.current) return;
       setSaveError(error instanceof Error ? error.message : "Could not read this receipt. You can enter the details manually.");
     } finally {
-      setIsReadingReceipt(false);
+      if (version === receiptVersion.current) setIsReadingReceipt(false);
     }
   };
 
@@ -1206,7 +1228,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
       appendMessage({
         role: "assistant",
         text: amount
-          ? "I have $" + amount + " CAD for " + careDateLabel(draft.spendDate) + ". Check the details below, then tap Save expense."
+          ? "I have $" + amount + " CAD" + (draft.spendDate ? " for " + careDateLabel(draft.spendDate) : "") + ". Check the details below, then tap Save expense."
           : manualCurrency ? "What was the final amount in Canadian dollars? I’ll keep the original note."
           : "What did you pay in Canadian dollars? You can just say the amount.",
         capturedTags: [amount ? "Expense · $" + amount + " CAD" : "Spending draft"],
@@ -1356,7 +1378,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
 
   const submitComposer = () => {
     const val = inputText.trim();
-    if (!val || isSendingAi) return;
+    if (!val || isSendingAi || receiptConsentOpen) return;
     setInputText("");
     handleFreeInput(val);
   };
@@ -1404,21 +1426,24 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
 
   const handleReceiptSelected = (files: FileList | null) => {
     const file = files?.[0];
+    if (receiptInputRef.current) receiptInputRef.current.value = "";
+    if (receiptLibraryRef.current) receiptLibraryRef.current.value = "";
     if (!file || !activePet || savingSpend.current) return;
+    if (file.size > 10 * 1024 * 1024 || !["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+      changePendingReceipt(null);
+      setAttachMenuOpen(false);
+      setSaveError("Choose a JPG, PNG or WebP receipt image up to 10 MB.");
+      return;
+    }
     if(visitStep){
       setSaveError("Use Add clinic documents for this visit. You can record the expense separately in Pet Spending.");
       setAttachMenuOpen(false);
-      if(receiptInputRef.current)receiptInputRef.current.value="";
       return;
     }
     setStarted(true);
     dismissAiPrompt();
-    setReceiptFile(file);
-    setReceiptConsentOpen(true);
+    changePendingReceipt(file);
     setAttachMenuOpen(false);
-    setSaveError("");
-    appendMessage({ role: "user", text: `Attached receipt: ${file.name}`, files: [file.name] });
-    if (receiptInputRef.current) receiptInputRef.current.value = "";
   };
 
   const handleMedicalDocsSelected = (files:FileList|null) => {
@@ -1440,10 +1465,12 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
 
   const removeCapturedField = (field: keyof CapturedDaily | "spending" | "medical") => {
     if (field === "spending") {
+      if (savingSpend.current) return;
       spendKeyRef.current = "";
-       setSpendingDraft(null);
-       setSpendingSaved(false);
-       setReceiptFile(null);
+      changePendingReceipt(null);
+      setSpendingDraft(null);
+      setSpendingSaved(false);
+      setReceiptFile(null);
       return;
     }
     if (field === "medical") {
@@ -1509,7 +1536,8 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
             }
           }}
           placeholder={
-            visitStep==="visitDate" ? "Today, yesterday or YYYY-MM-DD"
+            receiptConsentOpen ? "Choose how to attach your receipt above…"
+              : visitStep==="visitDate" ? "Today, yesterday or YYYY-MM-DD"
               : visitStep==="review" ? "Use Save visit or Edit answers above"
               : visitStep ? "Reply by voice or text…"
               : started
@@ -1547,6 +1575,15 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                   type="file"
                   accept="image/jpeg,image/png,image/webp"
                   capture="environment"
+                  aria-label="Take a receipt photo"
+                  className="hidden"
+                  onChange={(e) => handleReceiptSelected(e.target.files)}
+                />
+                <input
+                  ref={receiptLibraryRef}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  aria-label="Choose a receipt photo or screenshot"
                   className="hidden"
                   onChange={(e) => handleReceiptSelected(e.target.files)}
                 />
@@ -1565,7 +1602,18 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                 >
                   <Camera className="w-4 h-4 text-[#8B6357] shrink-0" aria-hidden="true" />
                   <div>
-                    <div className="font-semibold">Receipt photo</div>
+                    <div className="font-semibold">Take a receipt photo</div>
+                    <div className="text-[11px] text-[#8B6357]">Use your camera</div>
+                  </div>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => receiptLibraryRef.current?.click()}
+                  className="w-full px-3 py-2 rounded-xl hover:bg-[#FAF7F4] text-left flex items-center gap-2.5 text-xs text-[#352D2A] cursor-pointer"
+                >
+                  <Paperclip className="w-4 h-4 text-[#8B6357] shrink-0" aria-hidden="true" />
+                  <div>
+                    <div className="font-semibold">Receipt or order screenshot</div>
                     <div className="text-[11px] text-[#8B6357]">Read with AI or enter manually</div>
                   </div>
                 </button>
@@ -1602,7 +1650,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
           <button
             type="button"
             onClick={submitComposer}
-            disabled={!inputText.trim() || isSendingAi}
+            disabled={!inputText.trim() || isSendingAi || receiptConsentOpen}
             aria-label="Send message"
             className="w-9 h-9 rounded-full bg-[#587538] hover:bg-[#47602C] disabled:opacity-40 text-white flex items-center justify-center shadow-xs transition-all cursor-pointer disabled:cursor-not-allowed"
           >
@@ -1987,7 +2035,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                           {m.files && m.files.length > 0 && (
                             <div className="mb-1.5 text-xs text-white/85 flex items-center gap-1">
                               <Paperclip className="w-3.5 h-3.5" aria-hidden="true" />
-                              <span>{m.files.join(" · ")}</span>
+                              <span className="min-w-0 break-all">{m.files.join(" · ")}</span>
                             </div>
                           )}
                           <div>{m.text}</div>
@@ -2045,12 +2093,12 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                   )}
 
                   {/* Per-photo Receipt AI OCR Consent Card */}
-                  {receiptConsentOpen && receiptFile && (
+                  {pendingReceipt && (
                     <div className="cmp-msg-enter rounded-2xl bg-white border border-[#D4E2C3] p-4 space-y-2.5 shadow-2xs">
-                      <p className="text-xs font-bold text-[#352D2A]">Receipt attached: {receiptFile.name}</p>
+                      <p className="break-all text-xs font-bold text-[#352D2A]">Selected receipt: {pendingReceipt.name}</p>
                       <p className="text-xs leading-5 text-[#7B665D]">
                         If you choose AI reading, this receipt photo will be sent to Mutopia’s AI service to extract the
-                        merchant, CAD total, date, and items. You review everything before saving.
+                        merchant, total, date and items. Check the details before saving. Choose manual entry to keep the photo out of AI.
                       </p>
                       <div className="flex flex-wrap gap-2">
                         <button
@@ -2065,21 +2113,19 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                           type="button"
                           disabled={isReadingReceipt}
                           onClick={() => {
-                            setReceiptConsentOpen(false);
-                            setSpendingDraft({
-                              merchant: "",
-                              description: "",
-                              amount: "",
-                              spendDate: localDateString(),
-                              category: "other",
+                            acceptReceipt(pendingReceipt, spendingDraft && !spendingSaved ? spendingDraft : {
+                              merchant: "", description: "", amount: "",
+                              spendDate: localDateString(), category: "other",
                               petId: pets.length > 1 ? null : activePet?.id ?? null,
                             });
-                            setSpendingSaved(false);
-                            setTrayExpanded(true);
                           }}
                           className="px-3.5 py-1.5 rounded-full border border-[#DECFC7] text-xs font-semibold text-[#587538] cursor-pointer"
                         >
                           Continue manually
+                        </button>
+                        <button type="button" className="px-2 py-1.5 text-xs text-[#587538] underline"
+                          onClick={() => changePendingReceipt(null)}>
+                          {isReadingReceipt ? "Discard result" : "Cancel attachment"}
                         </button>
                       </div>
                     </div>
@@ -2199,7 +2245,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                   )}
 
                   {/* COLLAPSIBLE CAPTURED RECORD TRAY */}
-                  {!visitStep && totalCapturedCount > 0 && (
+                  {!visitStep && !receiptConsentOpen && totalCapturedCount > 0 && (
                     <div className="rounded-2xl bg-white border border-[#D4E2C3] shadow-xs overflow-hidden">
                       <button
                         type="button"
@@ -2280,6 +2326,24 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                                     </button>
                                   )}
                                 </div>
+                                {receiptFile && (
+                                  <div className="space-y-2 text-xs">
+                                    <p className="break-all text-[#58715D]">{receiptFile.name}</p>
+                                    <div className="grid min-w-0 gap-2 sm:grid-cols-2">
+                                      <input aria-label="Receipt merchant" placeholder="Merchant (optional)" maxLength={160}
+                                        className="min-h-10 w-full min-w-0 rounded-lg border border-[#D8E8D9] bg-white px-2"
+                                        disabled={isSaving} value={spendingDraft.merchant}
+                                        onChange={e => setSpendingDraft({ ...spendingDraft, merchant: e.target.value })} />
+                                      <input aria-label="Receipt items" placeholder="What did you buy?" maxLength={1000}
+                                        className="min-h-10 w-full min-w-0 rounded-lg border border-[#D8E8D9] bg-white px-2"
+                                        disabled={isSaving} value={spendingDraft.description}
+                                        onChange={e => setSpendingDraft({ ...spendingDraft, description: e.target.value })} />
+                                    </div>
+                                    {!spendingDraft.spendDate && <p>Choose the purchase date shown on the receipt.</p>}
+                                    {spendingDraft.receiptCurrency === null && !spendingDraft.amount &&
+                                      <p>I couldn’t confirm the currency. Enter the final total in CAD.</p>}
+                                  </div>
+                                )}
                                 {spendingDraft.receiptCurrency && spendingDraft.receiptCurrency !== "CAD" && (
                                   <p className="text-[11px] text-[#9A630F]">
                                     Receipt appears to be {spendingDraft.receiptSourceAmount ?? ""}{" "}
@@ -2631,7 +2695,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                       {receiptFile && (
                         <p className="text-[11px] text-[#7B665D] flex items-center gap-1">
                           <Paperclip className="w-3 h-3" aria-hidden="true" />
-                          <span>{receiptFile.name}</span>
+                          <span className="min-w-0 break-all">{receiptFile.name}</span>
                         </p>
                       )}
                     </div>

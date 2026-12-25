@@ -20,7 +20,7 @@ const mocks = vi.hoisted(() => ({
   medical: vi.fn().mockResolvedValue({ items: [] }), createVisit:vi.fn(),visitFile:vi.fn(),
   sharing: vi.fn().mockImplementation(async (pet_id) => ({ pet_id, partners: [] })),
   grant: vi.fn(),
-  visit: vi.fn(), spend: vi.fn(),
+  visit: vi.fn(), spend: vi.fn(), extract: vi.fn(), uploadReceipt: vi.fn(),
   capability: vi.fn().mockResolvedValue({ enabled: false }), chat: vi.fn(),
   feed: vi.fn().mockResolvedValue({ picks: [], offers: [], listings: [], preferences: { saved_keys: [], hidden_keys: [] } }),
 }));
@@ -41,6 +41,7 @@ vi.mock("./CareReminders", () => ({
 }));
 vi.mock("qrcode", () => ({ toDataURL: async () => "data:image/png;base64,AA==" }));
 vi.mock("@/lib/api", () => ({
+  extractPetSpendReceipt: mocks.extract, uploadPetSpendReceipt: mocks.uploadReceipt,
   createMedicalVisit: mocks.createVisit, uploadMedicalVisitDocument:mocks.visitFile, createPetSpend: mocks.spend, getPetDailyHistory: mocks.history, getPetCareSummary: mocks.summary, getMedicalVisits: mocks.medical,
   getDiscoveryFeed: mocks.feed, createStoreVisit: mocks.visit, getPetBreeds: async () => [],
   getCompanionChatCapability: mocks.capability, sendCompanionChat: mocks.chat, getPetDailyLog: mocks.daily,
@@ -206,6 +207,104 @@ describe("Pet identity across notifications and handoffs", () => {
     await screen.findByText("View purchase →");
     expect(mocks.spend).toHaveBeenCalledWith(expect.objectContaining({amount:32.5,description:"Bought 5 toys yesterday",
         spend_date:date,category:"supplies",pet_id:null}));
+  });
+
+  describe("Receipt review", () => {
+    const sample = {
+      merchant: "Test Pets", description: "Dry food", amount: "23.45",
+      currency: "CAD", category: "food", spend_date: "2025-12-10",
+    };
+    const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+    const scan = "Send photo for AI reading";
+    function selectReceipt(name: string) {
+      click("Add receipt photo or clinic document");
+      const file = new File(["fixture"], name, { type: "image/png" });
+      const input = screen.getByLabelText("Choose a receipt photo or screenshot");
+      expect(input.hasAttribute("capture")).toBe(false);
+      fireEvent.change(input, { target: { files: [file] } });
+      return file;
+    }
+    beforeEach(async () => {
+      mocks.spend.mockImplementation(async data => ({ ...data, id: 66, revision: "r1" }));
+      openPage(<Companion />, "?pet_id=2&scenario=spending");
+      await screen.findByLabelText("Purchase date");
+    });
+
+    it("ignores an earlier scan when a different image needs its own consent", async () => {
+      let finish!: (result: typeof sample) => void;
+      mocks.extract.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+      const first = selectReceipt("old.png");
+      expect(mocks.extract).not.toHaveBeenCalled();
+      click(scan);
+      expect(mocks.extract).toHaveBeenCalledWith(first, true);
+      const second = selectReceipt("new.png");
+      await act(async () => finish(sample));
+      expect(screen.queryByText(/I’ve read the receipt/)).toBeNull();
+      expect(mocks.extract).toHaveBeenCalledTimes(1);
+      mocks.extract.mockResolvedValueOnce({ ...sample, merchant: "New Shop" });
+      click(scan);
+      const merchant = await screen.findByLabelText("Receipt merchant");
+      expect((merchant as HTMLInputElement).value).toBe("New Shop");
+      expect(mocks.extract).toHaveBeenLastCalledWith(second, true);
+      expect(mocks.spend).not.toHaveBeenCalled();
+      fireEvent.change(merchant, { target: { value: "Corrected shop" } });
+      fireEvent.change(screen.getByLabelText("Receipt items"), { target: { value: "Cat food" } });
+      fireEvent.change(screen.getByLabelText("Purchase for"), { target: { value: "2" } });
+      click("Save expense");
+      await screen.findByText("View purchase →");
+      expect(mocks.spend).toHaveBeenCalledWith(expect.objectContaining({
+        merchant: "Corrected shop", description: "Cat food", amount: 23.45,
+        pet_id: 2, spend_date: "2025-12-10", category: "food",
+      }));
+      expect(mocks.uploadReceipt).toHaveBeenCalledWith(66, second, "r1");
+    });
+
+    it("does not assume today or a CAD total when the receipt is incomplete", async () => {
+      mocks.extract.mockResolvedValueOnce({ ...sample, spend_date: null, currency: "USD" });
+      selectReceipt("undated.png");
+      click(scan);
+      const date = await screen.findByLabelText("Purchase date") as HTMLInputElement;
+      const amount = screen.getByLabelText("Expense amount in CAD") as HTMLInputElement;
+      expect(date.value).toBe("");
+      expect(amount.value).toBe("");
+      click("Save expense");
+      expect(mocks.spend).not.toHaveBeenCalled();
+      fireEvent.change(date, { target: { value: "2025-11-05" } });
+      click("Save expense");
+      expect(mocks.spend).not.toHaveBeenCalled();
+      fireEvent.change(amount, { target: { value: "30.25" } });
+      click("Save expense");
+      await screen.findByText("View purchase →");
+      expect(mocks.spend).toHaveBeenCalledWith(expect.objectContaining({
+        amount: 30.25, spend_date: "2025-11-05", pet_id: null,
+      }));
+    });
+
+    it("keeps manual purchase details and the original photo when a replacement is dismissed", async () => {
+      fireEvent.change(screen.getByLabelText("Expense amount in CAD"), { target: { value: "15.70" } });
+      fireEvent.change(screen.getByLabelText("Purchase date"), { target: { value: "2025-10-05" } });
+      const first = selectReceipt("first.png");
+      click("Continue manually");
+      selectReceipt("replacement.png");
+      click("Cancel attachment");
+      click("Save expense");
+      await screen.findByText("View purchase →");
+      expect(mocks.spend).toHaveBeenCalledWith(expect.objectContaining({ amount: 15.7, spend_date: "2025-10-05" }));
+      expect(mocks.uploadReceipt).toHaveBeenCalledWith(66, first, "r1");
+      expect(mocks.extract).not.toHaveBeenCalled();
+    });
+
+    it("does not revive an expense or an error after New chat", async () => {
+      let fail!: (error: Error) => void;
+      mocks.extract.mockImplementationOnce(() => new Promise((_, reject) => { fail = reject; }));
+      selectReceipt("discard.png");
+      click(scan);
+      fireEvent.click(screen.getAllByRole("button", { name: "New chat" })[0]);
+      await act(async () => fail(new Error("Old scan failed")));
+      expect(screen.queryByText("Old scan failed")).toBeNull();
+      expect(screen.queryByLabelText("Purchase date")).toBeNull();
+      expect(mocks.spend).not.toHaveBeenCalled();
+    });
   });
 
   describe("AI chat consent and history", () => {
