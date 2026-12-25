@@ -1,0 +1,136 @@
+import { useRef, useState } from "react";
+import { ChevronLeft, ChevronRight, Expand, X, ZoomIn, ZoomOut } from "lucide-react";
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { buildImageUrl } from "@/lib/api";
+import { AREA_LABELS } from "@/lib/salonReport";
+
+type Photo = { area: string; url: string; description?: string };
+type Props = {
+  pet: string;
+  photos: Photo[];
+  compact?: boolean;
+  onRefresh: () => void;
+};
+
+// The server issues a new short-lived link on every read. Only these
+// immutable photo resources can retain their current image across reads.
+function identity(url: string) {
+  const path = url.split("?")[0];
+  return /\/api\/store-visits\/photos\/[1-9]\d*\/content$/.test(path) ? path : url;
+}
+
+function PhotoButton({ url, alt, label, className, imageClass, refresh, onOpen, children }: {
+  url: string;
+  alt: string;
+  label: string;
+  className: string;
+  imageClass: string;
+  refresh: () => void;
+  onOpen: () => void;
+  children?: React.ReactNode;
+}) {
+  const [source, setSource] = useState(url);
+  const [failed, setFailed] = useState<string | null>(null);
+  const [retrying, setRetrying] = useState(false);
+  const current = retrying ? url : source;
+  if (failed === current) return (
+    <button type="button" className={`${className} border border-[#D8E8D9] bg-[#F2F7F0] text-xs font-semibold leading-4 text-[#315B42]`}
+      aria-label={`Retry ${label.replace(/^Open /, "")}`} onClick={() => {
+        setFailed(null);
+        setRetrying(true);
+        refresh();
+      }}>
+      Retry photo
+    </button>
+  );
+  return (
+    <button type="button" aria-label={label} onClick={onOpen} className={className}>
+      <img alt={alt} loading="lazy" src={current} className={imageClass} onLoad={() => {
+        if (retrying) { setSource(current); setRetrying(false); }
+      }} onError={() => {
+        if (current !== url) setSource(url);
+        else setFailed(current);
+      }} />
+      {children}
+    </button>
+  );
+}
+
+export function GroomingPhotos({ pet, photos, compact = false, onRefresh }: Props) {
+  const [selected, setSelected] = useState<string | null>(null);
+  const [zoom, setZoom] = useState(false);
+  const trigger = useRef<HTMLButtonElement | null>(null);
+  const items = photos.map((photo, index) => {
+    const src = buildImageUrl(photo.url);
+    const label = AREA_LABELS[photo.area] ?? photo.area;
+    return { ...photo, src, label, key: identity(src), position: index + 1 };
+  });
+  const current = items.find(item => item.key === selected);
+  const show = (index: number) => {
+    if (!items[index]) return;
+    setZoom(false);
+    setSelected(items[index].key);
+  };
+  const photoButton = "relative block shrink-0 overflow-hidden rounded-lg bg-[#EDF4EC] focus-visible:outline-2 focus-visible:outline-[#315B42]";
+  return (
+    <Dialog open={!!current} onOpenChange={open => { if (!open) setSelected(null); }}>
+      <div className={compact ? "grid gap-3 sm:grid-cols-2" : "grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4"}>
+        {items.map(({ src, key, label, position, description }) => (
+          <figure key={key} className={compact ? "flex min-w-0 gap-3 rounded-lg bg-[#FAFBF9] p-2.5" : "min-w-0"}>
+            <PhotoButton url={src} alt={compact ? label : `${pet} · ${label}`}
+              label={`Open ${label} photo ${position}`} refresh={onRefresh}
+              className={`${photoButton} ${compact ? "size-16" : "aspect-square w-full"}`}
+              imageClass="size-full object-cover"
+              onOpen={() => {
+                trigger.current = document.activeElement instanceof HTMLButtonElement ? document.activeElement : null;
+                show(position - 1);
+              }}>
+              <span className="absolute bottom-1 right-1 rounded bg-black/60 p-1 text-white"><Expand className="size-3" aria-hidden /></span>
+            </PhotoButton>
+            <figcaption className="mt-1 min-w-0 break-words text-xs leading-5 text-[#526B57]">
+              <strong className="block text-[#315B42]">{label}</strong>
+              <span className="whitespace-pre-wrap">{description}</span>
+            </figcaption>
+          </figure>
+        ))}
+      </div>
+      {current && (
+        <DialogContent showCloseButton={false}
+          onCloseAutoFocus={event => { event.preventDefault(); trigger.current?.focus({ preventScroll: true }); }}
+          onKeyDown={event => {
+            if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+              if (zoom) return;
+              event.preventDefault();
+              show(event.key === "ArrowLeft" ? current.position - 2 : current.position);
+            }
+          }}
+          className="grid-cols-[minmax(0,1fr)] max-h-[92dvh] max-w-[calc(100%-1rem)] gap-3 overflow-y-auto rounded-2xl border-0 bg-white p-3 text-[#315B42] sm:max-w-3xl sm:p-5">
+          <div className="flex min-w-0 items-center justify-between gap-2">
+            <DialogTitle className="min-w-0 break-words font-comfortaa text-base">{pet} · {current.label}</DialogTitle>
+            <DialogClose className="grid size-11 shrink-0 place-items-center rounded-full bg-[#F2F7F0]" aria-label="Close photo"><X className="size-5" /></DialogClose>
+          </div>
+          <div key={current.key} className="min-w-0 overflow-auto rounded-xl bg-[#142C22]">
+            <PhotoButton url={current.src} alt={`${pet} · ${current.label}`} label={zoom ? "Fit photo" : "Zoom in"}
+              refresh={onRefresh} onOpen={() => setZoom(!zoom)}
+              className={zoom ? "relative block h-[102dvh] w-[200%] cursor-zoom-out" : "relative block h-[51dvh] w-full cursor-zoom-in"}
+              imageClass="size-full object-contain">
+              <span className="absolute bottom-2 right-2 rounded-lg bg-black/60 p-2 text-white">
+                {zoom ? <ZoomOut className="size-5" /> : <ZoomIn className="size-5" />}
+              </span>
+            </PhotoButton>
+          </div>
+          <div className="flex items-center justify-between gap-2 text-sm">
+            <button type="button" aria-label="Previous photo" disabled={current.position === 1}
+              onClick={() => show(current.position - 2)} className="grid size-11 place-items-center rounded-full bg-[#EAF4EA] disabled:opacity-40"><ChevronLeft /></button>
+            <span aria-live="polite">{current.position} of {items.length}</span>
+            <button type="button" aria-label="Next photo" disabled={current.position === items.length}
+              onClick={() => show(current.position)} className="grid size-11 place-items-center rounded-full bg-[#EAF4EA] disabled:opacity-40"><ChevronRight /></button>
+          </div>
+          <DialogDescription className="whitespace-pre-wrap break-words text-sm text-[#526B57]">
+            {current.description || "No additional observation recorded."}
+          </DialogDescription>
+        </DialogContent>
+      )}
+    </Dialog>
+  );
+}

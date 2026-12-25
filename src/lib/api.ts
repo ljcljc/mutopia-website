@@ -3743,7 +3743,7 @@ export async function getPartnerWorkspace(search = "", page = 1, pageSize = 25, 
   if (search) params.set("search", search);
   if (visitId) params.set("visit_id", String(visitId));
   const query = `?${params.toString()}`;
-  const response = await http.get<PartnerWorkspaceOut>(`/api/partners/workspace${query}`);
+  const response = await http.get<PartnerWorkspaceOut>(`/api/partners/workspace${query}`, { cache: "no-store" });
   return response.data;
 }
 

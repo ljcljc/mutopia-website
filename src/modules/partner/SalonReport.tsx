@@ -1,11 +1,12 @@
-import { buildImageUrl, type PartnerWorkspaceOut } from "@/lib/api";
+import { GroomingPhotos } from "@/components/common/GroomingPhotos";
+import { type PartnerWorkspaceOut } from "@/lib/api";
 import { AREA_LABELS } from "@/lib/salonReport";
 
 type Customer = PartnerWorkspaceOut["customers"][number];
 type Pet = Customer["pets"][number];
 type Visit = Pet["visits"][number];
 
-export function SalonReport({ customer, pet, visit }: { customer: Customer; pet: Pet; visit: Visit }) {
+export function SalonReport({ customer, pet, visit, onRefresh }: { customer: Customer; pet: Pet; visit: Visit; onRefresh?: () => void }) {
   const ready = visit.analysis_status === "succeeded" && Boolean(visit.analysis_summary);
   const preparing = ["pending", "running"].includes(visit.analysis_status);
   const notes = [
@@ -43,22 +44,7 @@ export function SalonReport({ customer, pet, visit }: { customer: Customer; pet:
       {visit.photos.length > 0 && (
         <section>
           <h3 className="mb-2 text-sm font-bold text-[#315B42]">Inspection photos ({visit.photos.length})</h3>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-            {visit.photos.map((photo, index) => {
-              const label = AREA_LABELS[photo.area] ?? photo.area;
-              const src = buildImageUrl(photo.url);
-              return (
-                <figure key={`${photo.area}-${index}`} className="min-w-0">
-                  <a href={src} target="_blank" rel="noopener noreferrer" aria-label={`Open ${label} photo ${index + 1}`}>
-                    <img src={src} alt={`${pet.name} · ${label}`} className="aspect-square w-full rounded-xl object-cover" />
-                  </a>
-                  <figcaption className="mt-1 text-xs leading-5 text-[#526B57]">
-                    <strong className="block">{label}</strong>{photo.description}
-                  </figcaption>
-                </figure>
-              );
-            })}
-          </div>
+          <GroomingPhotos key={pet.id} pet={pet.name} photos={visit.photos} onRefresh={onRefresh ?? (() => {})} />
         </section>
       )}
     </article>

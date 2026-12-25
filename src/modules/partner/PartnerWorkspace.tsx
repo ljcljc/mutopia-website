@@ -148,7 +148,7 @@ export default function PartnerWorkspace() {
     return () => { active = false; };
   }, [profile, tab, toolsAttempt]);
 
-  const { workspace, reportRows, loadMoreReports, refreshRecords, loadingRecords, loadingMore, recordsError } =
+  const { workspace, sharing, reportRows, loadMoreReports, refreshRecords, loadingRecords, loadingMore, recordsError } =
     useSalonRecords(isSalonPartner ? profile.id : undefined, tab, search, focusId);
 
   const saveOffer = async (event: FormEvent<HTMLFormElement>) => {
@@ -309,6 +309,11 @@ export default function PartnerWorkspace() {
               </div>
           )}
 
+          {isSalonPartner && tab === "pets" && workspace && sharing !== "ready" && (
+            <p className="mb-4 rounded-lg bg-[#F1F8F1] px-4 py-3 text-sm text-[#416B4A]" role="status">
+              {sharing === "checking" ? "Checking owner permissions…" : "We couldn’t verify sharing. Care notes are hidden. Refresh records when connected."}
+            </p>
+          )}
           {isSalonPartner && tab === "pets" && workspace && <section className="space-y-4">
             {workspace.customers.length ? workspace.customers.map((customer) => <article key={customer.owner_id} className="rounded-2xl border border-[#D8E8D9] bg-white p-4 shadow-sm sm:p-5">
               <div className="flex flex-wrap items-start justify-between gap-2"><div className="min-w-0 [overflow-wrap:anywhere]"><h2 className="font-comfortaa text-base font-bold text-[#315B42]">{customer.owner_name}</h2><p className="mt-1 text-xs text-[#718174]">{customer.owner_email}</p></div><span className="rounded-full bg-[#F1F8F1] px-3 py-1 text-[10px] font-bold text-[#58715D]">{customer.pets.length} pets shared with your salon</span></div>
@@ -321,7 +326,7 @@ export default function PartnerWorkspace() {
                     setSearchParams({ tab: "visits", visit_id: String(visit.id) }, { replace: true });
                   }}>View {visit.visit_date} report · {visit.analysis_status === "succeeded" ? "AI summary ready" : "Report submitted"}</button>
                 ))}
-                <SharedCareNotes notes={pet.medical_history} />
+                {sharing === "ready" && <SharedCareNotes notes={pet.medical_history} />}
               </div>)}</div>
             </article>) : <div className="rounded-2xl border border-dashed border-[#CFE0D0] bg-white p-8 text-center"><PawPrint className="mx-auto size-7 text-[#6B9573]" /><h2 className="mt-3 font-comfortaa font-bold text-[#315B42]">{search.trim() ? "No matching pets or owners" : "No grooming customers yet"}</h2><p className="mt-2 text-sm text-[#718174]">{search.trim() ? "Try a different name or email." : "Reports linked to your salon will create pet profiles here."}</p></div>}
           </section>}
@@ -330,7 +335,7 @@ export default function PartnerWorkspace() {
             <section className="space-y-3">
               {focusId && <button type="button" onClick={() => showTab("visits")} className="text-sm font-bold text-[#315B42] underline">All grooming records</button>}
               {reportRows.length ? reportRows.map(({ customer, pet, visit }) => (
-                <SalonReport key={visit.id} customer={customer} pet={pet} visit={visit} />
+                <SalonReport onRefresh={refreshRecords} key={visit.id} customer={customer} pet={pet} visit={visit} />
               )) : <p className="rounded-xl bg-white p-8 text-center text-sm text-[#526B57]">{focusId ? "This report is unavailable in this salon account." : "Submitted grooming reports will appear here."}</p>}
             </section>
           )}

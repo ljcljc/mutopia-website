@@ -34,6 +34,17 @@ function appendPage(current: Records, next: Records): Records {
   return { ...next, customers: Array.from(customers.values()) };
 }
 
+class UnexpectedWorkspace extends Error {}
+
+function isDenied(error: unknown) {
+  return error instanceof UnexpectedWorkspace ||
+    [401, 403, 404].includes((error as { status?: number } | null)?.status ?? 0);
+}
+
+function unavailable(query: PageQuery): Result {
+  return { query, records: null, error: "Couldn’t load the latest salon records." };
+}
+
 async function fetchPage(
   { salonId, search, focusId }: PageQuery,
   page: number
@@ -44,7 +55,7 @@ async function fetchPage(
     data.partner.partner_type !== "salon" ||
     data.page !== page
   ) {
-    throw new Error("Could not confirm the salon for these records.");
+    throw new UnexpectedWorkspace("Could not confirm the salon for these records.");
   }
   if (
     focusId &&
@@ -52,7 +63,7 @@ async function fetchPage(
       owner.pets.some((pet) => pet.visits.some((visit) => visit.id !== focusId))
     )
   )
-    throw new Error("Could not confirm this grooming report.");
+    throw new UnexpectedWorkspace("Could not confirm this grooming report.");
   return data;
 }
 
@@ -71,6 +82,9 @@ export function useSalonRecords(
   const [result, setResult] = useState<Result>();
   const [moreFor, setMoreFor] = useState<PageQuery>();
   const active = useRef<PageQuery | null>(null);
+  const generation = useRef(0);
+  const lastRecords = useRef<Records | null>(null);
+  const [sharing, setSharing] = useState<"ready" | "checking" | "unverified">("ready");
   const refreshRecords = () => setRevision((value) => value + 1);
 
   // A new query owns all responses including pagination and AI polling.
@@ -79,7 +93,7 @@ export function useSalonRecords(
     if (
       !salonId ||
       (tab !== "pets" && tab !== "visits") ||
-      (tab === "pets" && hidden)
+      hidden
     )
       return null;
     return {
@@ -91,7 +105,7 @@ export function useSalonRecords(
   }, [salonId, tab, search, focusId, hidden, revision]);
 
   useEffect(() => {
-    if (!salonId || tab !== "pets") return;
+    if (!salonId || (tab !== "pets" && tab !== "visits")) return;
     const onVisibility = () => setHidden(document.hidden);
     const onFocus = () => {
       if (!document.hidden) {
@@ -101,15 +115,21 @@ export function useSalonRecords(
     };
     onVisibility();
     document.addEventListener("visibilitychange", onVisibility);
-    window.addEventListener("focus", onFocus);
+    if (tab === "pets") {
+      window.addEventListener("focus", onFocus);
+      window.addEventListener("online", onFocus);
+    }
     return () => {
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("focus", onFocus);
+      window.removeEventListener("online", onFocus);
     };
   }, [salonId, tab]);
 
   useEffect(() => {
     active.current = query;
+    generation.current++;
+    setSharing("ready");
     setResult(undefined);
     setMoreFor(undefined);
     if (!query) return;
@@ -119,12 +139,7 @@ export function useSalonRecords(
         const records = await fetchPage(query, 1);
         if (current) setResult({ query, records });
       } catch {
-        if (current)
-          setResult({
-            query,
-            records: null,
-            error: "Couldn’t load the latest salon records.",
-          });
+        if (current) setResult(unavailable(query));
       }
     };
     const timer = query.search ? window.setTimeout(load, 220) : undefined;
@@ -138,6 +153,45 @@ export function useSalonRecords(
 
   const current = result?.query === query ? result : undefined;
   const workspace = current?.records;
+  useEffect(() => { lastRecords.current = workspace ?? null; }, [workspace]);
+
+  // A salon may leave the same list open throughout a service. Renew only
+  // when shared notes are on screen. Pagination must not extend their life.
+  const hasNotes = tab === "pets" && Boolean(workspace?.customers.some(owner =>
+    owner.pets.some(pet => pet.medical_history)
+  ));
+  useEffect(() => {
+    if (!query || !hasNotes) return;
+    const verify = async () => {
+      const previous = lastRecords.current;
+      if (!previous || active.current !== query) return;
+      const request = ++generation.current;
+      setMoreFor(undefined);
+      setSharing("checking");
+      try {
+        let records = await fetchPage(query, 1);
+        for (let page = 2; page <= previous.page && records.has_more; page++) {
+          if (active.current !== query || request !== generation.current) return;
+          records = appendPage(records, await fetchPage(query, page));
+        }
+        if (active.current !== query || request !== generation.current) return;
+        setResult({ query, records });
+        setSharing("ready");
+      } catch (error) {
+        if (active.current !== query || request !== generation.current) return;
+        if (isDenied(error)) {
+          setResult(unavailable(query));
+          setSharing("ready");
+        } else {
+          setSharing("unverified");
+        }
+      }
+    };
+    if (sharing !== "ready") return;
+    const timer = window.setTimeout(verify, 60_000);
+    return () => window.clearTimeout(timer);
+  }, [query, hasNotes, sharing]);
+
   const reportRows = useMemo(
     () =>
       (workspace?.customers ?? []).flatMap((customer) =>
@@ -168,7 +222,12 @@ export function useSalonRecords(
         const latest = records.customers[0]?.pets[0]?.visits[0];
         if (!latest || !["running", "pending"].includes(latest.analysis_status))
           return;
-      } catch {
+      } catch (error) {
+        if (stopped) return;
+        if (isDenied(error)) {
+          setResult(unavailable(query));
+          return;
+        }
         // Preserve the saved report during a short connection interruption.
       }
       if (!stopped) timer = window.setTimeout(poll, 6000);
@@ -181,32 +240,34 @@ export function useSalonRecords(
   }, [query, focusedStatus]);
 
   const loadMoreReports = async () => {
-    if (!query || !workspace?.has_more || moreFor === query || query.focusId)
+    if (!query || !workspace?.has_more || moreFor === query || query.focusId || sharing !== "ready")
       return;
+    const request = ++generation.current;
     setMoreFor(query);
     try {
       const next = await fetchPage(query, workspace.page + 1);
-      if (active.current === query)
+      if (active.current === query && request === generation.current)
         setResult({ query, records: appendPage(workspace, next) });
-    } catch {
-      if (active.current === query)
-        setResult({
+    } catch (error) {
+      if (active.current === query && request === generation.current)
+        setResult(isDenied(error) ? unavailable(query) : {
           query,
           records: workspace,
           error: "Couldn’t load more grooming records.",
         });
     } finally {
-      if (active.current === query) setMoreFor(undefined);
+      if (active.current === query && request === generation.current) setMoreFor(undefined);
     }
   };
 
   return {
     workspace,
+    sharing,
     reportRows,
     loadMoreReports,
     refreshRecords,
     recordsError: current?.error,
     loadingRecords: !current,
-    loadingMore: moreFor === query,
+    loadingMore: moreFor === query || sharing !== "ready",
   };
 }
