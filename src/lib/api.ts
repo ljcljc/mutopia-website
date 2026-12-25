@@ -3575,6 +3575,41 @@ export async function getMyPoints(): Promise<PointsBalanceOut> {
   return response.data;
 }
 
+export type RewardWallet = "points" | "boost";
+export interface RewardReviewRequest {
+  request_id: string;
+  reason: "missing" | "amount" | "unknown";
+  details: string;
+  activity_date?: string;
+  entry_id?: number;
+}
+
+export interface RewardReview {
+  id: number;
+  reason: RewardReviewRequest["reason"];
+  entry_id: number | null;
+  activity_date: string;
+  details: string;
+  status: "submitted" | "reviewing" | "resolved" | "declined";
+  reply: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export async function getRewardReviews(wallet: RewardWallet, before?: number) {
+  const response = await http.get<{ items: RewardReview[]; has_more: boolean }>(
+    `/api/rewards/reviews/${wallet}${before ? "?before=" + before : ""}`
+  );
+  return response.data;
+}
+
+export async function submitRewardReview(wallet: RewardWallet, data: RewardReviewRequest) {
+  const response = await http.post<{ item: RewardReview; created: boolean }>(
+    `/api/rewards/reviews/${wallet}`, data
+  );
+  return response.data;
+}
+
 export interface ReferralProgressItemOut {
   id: string;
   kind: "pet_parent" | "pet_service" | "partner_pet_parent" | "partner_service";

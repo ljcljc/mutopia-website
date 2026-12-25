@@ -215,6 +215,7 @@ const request = async <T = unknown>(
   }
 
   // 请求函数
+  const privateResponse = url.startsWith("/api/local-offers") || url.startsWith("/api/rewards/reviews/");
   const makeRequest = async (): Promise<Response> => {
     // 动态构建请求头，每次都获取最新的 token
     const requestHeaders: Record<string, string> = { ...baseHeaders };
@@ -227,7 +228,7 @@ const request = async <T = unknown>(
       }
     }
 
-    if (!url.startsWith("/api/local-offers")) debugLog("Request:", {
+    if (!privateResponse) debugLog("Request:", {
       method: config.method || "GET",
       url: fullUrl,
       hasBody: !!fetchConfig.body,
@@ -356,7 +357,7 @@ const request = async <T = unknown>(
               }
               // 解析重试后的响应
               const retryData = await parseResponse(retryResponse);
-              if (!url.startsWith("/api/local-offers")) debugResponse("Response data (after token refresh):", retryData);
+              if (!privateResponse) debugResponse("Response data (after token refresh):", retryData);
               return {
                 data: retryData as T,
                 status: retryResponse.status,
@@ -390,7 +391,7 @@ const request = async <T = unknown>(
 
       // 解析成功响应
       const data = await parseResponse(response);
-      if (!url.startsWith("/api/local-offers")) debugResponse("Response data:", data);
+      if (!privateResponse) debugResponse("Response data:", data);
 
       return {
         data: data as T,
