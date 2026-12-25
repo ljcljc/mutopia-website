@@ -536,7 +536,7 @@ function DraftNotice({draft, supported, submitting}: {
   const warnings = status === "error" || draft.readOnly;
   const messages = {
     idle: supported
-      ? "Notes save to this QR draft. Submit the report to share it with the owner."
+      ? "Wait for Draft saved before leaving. Submit to add the report to the pet’s care history."
       : "Keep this page open until you submit the report. Autosave is unavailable.",
     pending: "Unsaved changes",
     saving: "Saving draft…",
@@ -546,8 +546,12 @@ function DraftNotice({draft, supported, submitting}: {
     closed: "This report is no longer editable. Check whether it was submitted or the QR code expired.",
   };
   return (
-    <div className="mt-4 flex flex-wrap items-center gap-3 rounded-2xl bg-[#F1F8F1] px-4 py-3 text-sm leading-5 text-[#315B42]">
-      <p className={`flex-[1_1_220px] ${warnings ? "text-[#8F3828]" : ""}`} role={warnings ? "alert" : "status"}>
+    <div className={`mt-4 grid grid-cols-1 items-center gap-3 rounded-2xl border px-4 py-3 text-sm leading-5 sm:grid-cols-[minmax(0,1fr)_auto] ${
+      warnings
+        ? "border-[#EDC9B8] bg-[#FFF5EE] text-[#8F3828]"
+        : "border-[#CDE2D1] bg-[#F1F8F1] text-[#315B42]"
+    }`}>
+      <p className="min-w-0 break-words" role={warnings ? "alert" : "status"}>
         {messages[status]}
       </p>
       {supported && status !== "closed" && (
