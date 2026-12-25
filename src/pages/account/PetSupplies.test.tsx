@@ -45,7 +45,7 @@ describe("Companion low supply handoff", () => {
     fireEvent.change(field, { target: { value: "3.5" } });
     fireEvent.click(byName("Save amount"));
     await screen.findByText(/Amount updated/);
-    expect(api.save.mock.calls).toEqual([[15, { quantity: 3.5 }]]);
+    expect(api.save.mock.calls).toEqual([[15, { quantity: 3.5 }, "v1"]]);
     expect(screen.getByRole("link", { name: "Back to Pet Companion" }).getAttribute("href")).toBe("/account/companion?pet_id=2");
     expect(screen.getAllByText("Low")).toHaveLength(1);
   });
@@ -71,7 +71,7 @@ describe("Companion low supply handoff", () => {
     }
     fireEvent.change(field, { target: { value: "0" } });
     fireEvent.click(byName("Save amount"));
-    await waitFor(() => expect(api.save.mock.calls).toEqual([[15, { quantity: 0 }]]));
+    await waitFor(() => expect(api.save.mock.calls).toEqual([[15, { quantity: 0 }, "v1"]]));
     expect(api.create).not.toHaveBeenCalled();
   });
 
@@ -108,6 +108,89 @@ describe("Companion low supply handoff", () => {
     expect(screen.getByText(/5 bags left/)).toBeTruthy();
   });
 
+  it("keeps the single-field draft on a conflict after reading and retries with the latest version", async () => {
+    const recent = { ...item, quantity: "8", updated_at: "v2" };
+    api.load.mockResolvedValueOnce([item]).mockResolvedValueOnce([item]).mockResolvedValue([recent]);
+    api.save.mockRejectedValueOnce({ status: 409 }).mockResolvedValueOnce({ ...recent, quantity: "4", updated_at: "v3" });
+    open();
+    fireEvent.change(await input(), { target: { value: "3" } });
+    fireEvent.click(byName("Save amount"));
+    const comparison = within(await screen.findByRole("region", { name: "Review supply changes" }));
+    expect(comparison.getByText(/3 bags/)).toBeTruthy();
+    expect(comparison.getByText(/8 bags/)).toBeTruthy();
+    expect((await input()).value).toBe("8");
+    fireEvent.change(await input(), { target: { value: "4" } });
+    fireEvent.click(byName("Save amount"));
+    await screen.findByText(/Amount updated/);
+    expect(api.save.mock.calls).toEqual([[15, { quantity: 3 }, "v1"], [15, { quantity: 4 }, "v2"]]);
+    expect(screen.queryByText("Your draft")).toBeNull();
+  });
+
+  it("preserves a detail edit for review instead of resetting a concurrent restock", async () => {
+    const recent = { ...item, quantity: "8", updated_at: "v2" };
+    api.load.mockResolvedValueOnce([item]).mockResolvedValueOnce([item]).mockResolvedValue([recent]);
+    api.save.mockRejectedValueOnce({ status: 409 });
+    open("");
+    fireEvent.click(await screen.findByRole("button", { name: "Update" }));
+    fireEvent.change(screen.getByLabelText("Item name"), { target: { value: "New name" } });
+    fireEvent.click(byName("Save changes"));
+    const panel = within(await screen.findByRole("region", { name: "Review supply changes" }));
+    expect(panel.getByText(/New name/)).toBeTruthy();
+    expect(panel.getByText(/8 bags/)).toBeTruthy();
+    expect(api.save).toHaveBeenCalledWith(15, expect.objectContaining({ name: "New name" }), "v1");
+    fireEvent.click(byName("Update"));
+    expect((screen.getByLabelText("Amount left") as HTMLInputElement).value).toBe("8");
+    expect(screen.getByText("Your draft")).toBeTruthy();
+  });
+
+  it("closes the old removal prompt and requires a new decision after a concurrent change", async () => {
+    api.load.mockResolvedValueOnce([item]).mockResolvedValueOnce([item])
+      .mockResolvedValue([{ ...item, quantity: "8", updated_at: "v2" }]);
+    api.archive.mockRejectedValueOnce({ status: 409 }).mockResolvedValueOnce({ ok: true });
+    open("");
+    fireEvent.click(await screen.findByRole("button", { name: "Remove Kibble for Plum" }));
+    fireEvent.click(byName("Confirm removal"));
+    await screen.findByText(/Nothing was removed/);
+    expect(screen.queryByText("Confirm removal")).toBeNull();
+    expect(api.archive).toHaveBeenCalledTimes(1);
+    fireEvent.click(byName("Remove Kibble for Plum"));
+    expect(screen.getByText(/Remove Kibble for Plum.*8 bags/)).toBeTruthy();
+    fireEvent.click(byName("Confirm removal"));
+    await screen.findByText(/removed from your supply list/);
+    expect(api.archive.mock.calls).toEqual([[15, "v1"], [15, "v2"]]);
+  });
+
+  it("blocks stale removal before the request and handles an item removed after the recheck", async () => {
+    api.load.mockResolvedValueOnce([item]).mockResolvedValueOnce([{ ...item, updated_at: "v2" }])
+      .mockResolvedValueOnce([{ ...item, updated_at: "v2" }]).mockResolvedValue([]);
+    api.archive.mockRejectedValueOnce({ status: 404 });
+    open("");
+    fireEvent.click(await screen.findByRole("button", { name: "Remove Kibble for Plum" }));
+    fireEvent.click(byName("Confirm removal"));
+    await screen.findByText(/Nothing was removed/);
+    expect(api.archive).not.toHaveBeenCalled();
+    fireEvent.click(byName("Remove Kibble for Plum"));
+    fireEvent.click(byName("Confirm removal"));
+    await screen.findByText(/no longer available/);
+    expect(screen.queryByText("Confirm removal")).toBeNull();
+    expect(api.archive.mock.calls).toEqual([[15, "v2"]]);
+  });
+
+  it("keeps the amount after a lost reply and checks again before a manual retry", async () => {
+    api.load.mockResolvedValueOnce([item]).mockResolvedValueOnce([item])
+      .mockResolvedValue([{ ...item, updated_at: "v3", quantity: "4" }]);
+    api.save.mockRejectedValueOnce({ status: 0 });
+    open();
+    fireEvent.change(await input(), { target: { value: "8" } });
+    fireEvent.click(byName("Save amount"));
+    await screen.findByText(/Couldn’t confirm/);
+    expect((await input()).value).toBe("8");
+    fireEvent.click(byName("Save amount"));
+    await screen.findByText(/changed since you opened/);
+    expect((await input()).value).toBe("4");
+    expect(api.save).toHaveBeenCalledTimes(1);
+  });
+
   it("requires confirmation before removing an item and identifies the pet", async () => {
     open("");
     fireEvent.click(await screen.findByRole("button", { name: "Remove Kibble for Plum" }));
@@ -117,6 +200,6 @@ describe("Companion low supply handoff", () => {
     fireEvent.click(byName("Remove Kibble for Plum"));
     fireEvent.click(byName("Confirm removal"));
     await screen.findByText(/removed from your supply list/);
-    expect(api.archive.mock.calls).toEqual([[15]]);
+    expect(api.archive.mock.calls).toEqual([[15, "v1"]]);
   });
 });

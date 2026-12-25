@@ -29,6 +29,12 @@ function positiveId(query: URLSearchParams, key: string) {
   return Number.isSafeInteger(id) ? id : null;
 }
 
+function supplyDetails(item: PetSupplyItemIn, pet: string) {
+  const category = categories.find(entry => entry.value === item.category)?.label || "Care supplies";
+  const reminder = item.remind_when_low ? "Remind at " + item.low_stock_at : "Reminders off";
+  return [item.name, pet, category, item.quantity + " " + item.unit, reminder].join(" · ");
+}
+
 function StockCheck({ item, petId, saving, onSave }: {
   item: PetSupplyItemOut;
   petId: number | null;
@@ -71,7 +77,8 @@ export default function PetSupplies() {
   const linkedPet = positiveId(query, "pet_id");
   const target = items.find(item => item.id === linkedItem && (!query.has("pet_id") ||
     (linkedPet !== null && (item.pet_id === null || item.pet_id === linkedPet))));
-  const [removingId, setRemovingId] = useState<number | null>(null);
+  const [removing, setRemoving] = useState<PetSupplyItemOut | null>(null);
+  const [comparison, setComparison] = useState<{ id: number; draft: string; latest: string } | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [form, setForm] = useState<PetSupplyItemIn>(emptyForm);
   const [editingId, setEditingId] = useState<number | null>(null);
@@ -99,41 +106,77 @@ export default function PetSupplies() {
   useEffect(() => { void loadItems(); }, [loadItems]);
 
   const lowItems = useMemo(() => items.filter((item) => item.is_low), [items]);
+  // Recheck before retrying even when a network error hid the response.
+  // The server also checks the original revision inside the write transaction.
+  const recheck = async (item: PetSupplyItemOut, draft: string | null) => {
+    const latest = await getPetSupplyItems();
+    const current = latest.find(entry => entry.id === item.id);
+    setItems(latest);
+    if (current && current.updated_at === item.updated_at) return true;
+    setRemoving(null);
+    setFormOpen(false);
+    setEditingId(null);
+    if (!current) {
+      setError("This supply is no longer available. Your list has been refreshed.");
+    } else {
+      const details = supplyDetails({ ...current, quantity: Number(current.quantity), low_stock_at: Number(current.low_stock_at) }, current.pet_name || "Household");
+      if (draft) setComparison({ id: item.id, draft, latest: details });
+      setError(draft
+        ? "This supply changed since you opened it. Review the latest details before saving."
+        : "This supply changed since you opened it. Nothing was removed. Review the latest amount before confirming again.");
+    }
+    return false;
+  };
+
+  const handleWriteError = async (err: unknown, item: PetSupplyItemOut, draft: string | null) => {
+    const status = (err as { status?: number } | null)?.status;
+    setRemoving(null);
+    if (status === 409 || status === 404) {
+      try {
+        if (!await recheck(item, draft)) return;
+      } catch {
+        setError("Couldn’t refresh this supply. Reconnect and check your list before trying again.");
+        return;
+      }
+    }
+    setError(!status || status === 408 || status >= 500
+      ? "Couldn’t confirm this change. Reconnect and check the latest amount before trying again."
+      : err instanceof Error ? err.message : "Could not update this supply.");
+  };
+
   const saveAmount = async (item: PetSupplyItemOut, quantity: number) => {
     if (saving) return;
     setSaving(true);
     setError("");
     setNotice("");
+    setRemoving(null);
+    setComparison(null);
+    const draft = [item.name, item.pet_name || "Household", quantity + " " + item.unit].join(" · ");
     try {
-      // Recheck the linked item after a tab has been left open. Only PATCH the count.
-      const latest = await getPetSupplyItems();
-      const current = latest.find(entry => entry.id === item.id);
-      if (!current || current.updated_at !== item.updated_at) {
-        setItems(latest);
-        setError("This supply changed since you opened it. Review the latest count before saving.");
-        return;
-      }
-      const saved = await updatePetSupplyItem(item.id, { quantity });
-      setItems(latest.map(entry => entry.id === saved.id ? saved : entry));
+      if (!await recheck(item, draft)) return;
+      const saved = await updatePetSupplyItem(item.id, { quantity }, item.updated_at);
+      setItems(rows => rows.map(entry => entry.id === saved.id ? saved : entry));
       setNotice("Amount updated · " + saved.name + " · " + saved.quantity + " " + saved.unit);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not update the amount. Please try again.");
+      await handleWriteError(err, item, draft);
     } finally {
       setSaving(false);
     }
   };
 
   const openNewForm = () => {
-    setRemovingId(null);
+    setRemoving(null);
     setEditingId(null);
+    setComparison(null);
     setForm({ ...emptyForm, pet_id: null });
     setError("");
     setNotice("");
     setFormOpen(true);
   };
   const editItem = (item: PetSupplyItemOut) => {
-    setRemovingId(null);
+    setRemoving(null);
     setEditingId(item.id);
+    if (comparison?.id !== item.id) setComparison(null);
     setForm({
       name: item.name,
       category: item.category,
@@ -158,43 +201,44 @@ export default function PetSupplies() {
     }
     setSaving(true);
     setError("");
+    const original = items.find(entry => entry.id === editingId);
+    const draft = supplyDetails(payload, pets.find(pet => pet.id === payload.pet_id)?.name || "Household");
     try {
-      if (editingId) {
-        const latest = await getPetSupplyItems();
-        const before = items.find(entry => entry.id === editingId);
-        const current = latest.find(entry => entry.id === editingId);
-        setItems(latest);
-        if (!current || current.updated_at !== before?.updated_at) {
-          setFormOpen(false);
-          setError("This supply changed since you opened it. Review the latest details before editing.");
-          return;
-        }
+      if (editingId && !original) {
+        setError("This supply is unavailable. Close the editor and refresh your list.");
+        return;
       }
-      const saved = editingId ? await updatePetSupplyItem(editingId, payload) : await createPetSupplyItem(payload);
+      if (original && !await recheck(original, draft)) return;
+      const saved = original ? await updatePetSupplyItem(original.id, payload, original.updated_at) : await createPetSupplyItem(payload);
+      setComparison(null);
       setItems(current => editingId ? current.map(entry => entry.id === saved.id ? saved : entry) : [saved, ...current]);
       setFormOpen(false);
       setNotice(editingId ? "Supply details updated." : "Supply added to your list.");
       setEditingId(null);
       setForm({ ...emptyForm });
     } catch (saveError) {
-      setError(saveError instanceof Error ? saveError.message : "Could not save this supply.");
+      if (original) await handleWriteError(saveError, original, draft);
+      else setError(saveError instanceof Error ? saveError.message : "Could not save this supply.");
     } finally {
       setSaving(false);
     }
   };
 
   const removeItem = async (item: PetSupplyItemOut) => {
-    if (saving || removingId !== item.id) return;
+    if (saving || removing?.id !== item.id) return;
+    setNotice("");
+    setComparison(null);
     setError("");
     setSaving(true);
     try {
-      await archivePetSupplyItem(item.id);
-      setRemovingId(null);
+      if (!await recheck(item, null)) return;
+      await archivePetSupplyItem(item.id, item.updated_at);
+      setRemoving(null);
       if (linkedItem === item.id) setQuery({}, { replace: true });
       setItems((current) => current.filter((entry) => entry.id !== item.id));
       setNotice(`${item.name} removed from your supply list.`);
     } catch (removeError) {
-      setError(removeError instanceof Error ? removeError.message : "Could not remove this supply.");
+      await handleWriteError(removeError, item, null);
     } finally {
       setSaving(false);
     }
@@ -216,6 +260,11 @@ export default function PetSupplies() {
         {notice && <div role="status" className="mb-4 flex break-all items-center gap-2 rounded-lg border border-[#D8E8D9] bg-white px-3 py-2 text-sm text-[#4F7156]"><Check className="size-4" aria-hidden="true" />{notice}</div>}
         {error && !formOpen && <div role="alert" className="mb-4 rounded-lg bg-[#FFF5F1] px-3 py-2 text-sm text-[#9B4E35]">{error}</div>}
 
+        {comparison && <section aria-label="Review supply changes" className="mb-4 space-y-2 rounded-xl border border-[#D8E8D9] bg-white p-4 text-sm text-[#315B42] [overflow-wrap:anywhere]">
+          <p><strong>Latest on file</strong><br />{comparison.latest}</p>
+          <p><strong>Your draft</strong><br />{comparison.draft}</p>
+          <button type="button" className="text-xs font-bold underline" onClick={() => setComparison(null)}>Dismiss draft</button>
+        </section>}
         {loadFailed && <button type="button" onClick={() => void loadItems()} className="mb-4 text-sm font-bold underline">Retry</button>}
         {!formOpen && !loading && !loadFailed && query.has("item") && (
           target ? <StockCheck key={target.id + ":" + target.updated_at} item={target} petId={linkedPet ?? target.pet_id}
@@ -242,24 +291,24 @@ export default function PetSupplies() {
         {!formOpen && !loading && !loadFailed && lowItems.length > 0 && <section className="mb-5 rounded-2xl border border-[#E9D4A7] bg-[#FFF9EB] p-4"><div className="flex items-start gap-3"><AlertTriangle className="mt-0.5 size-5 shrink-0 text-[#A66A19]" aria-hidden="true" /><div><h2 className="text-sm font-bold text-[#76511F]">Running low</h2><p className="mt-1 flex flex-wrap gap-2 text-xs leading-5 text-[#80683F]">
             {lowItems.map(item => <Link key={item.id} to={supplyLink(item, item.pet_id)}
               className="inline-flex min-h-10 max-w-full items-center break-all font-semibold underline"
-              onClick={() => { setError(""); setNotice(""); setRemovingId(null); }}>
+              onClick={() => { setError(""); setNotice(""); setRemoving(null); setComparison(null); }}>
               {item.name} · {item.pet_name || "Household"} · {item.quantity} {item.unit}
             </Link>)}
           </p></div></div></section>}
 
         <section className="rounded-2xl border border-[#D8E8D9] bg-white p-4 shadow-sm sm:p-5"><div className="mb-4"><h2 className="font-comfortaa text-base font-bold text-[#315B42]">Your supply list</h2><p className="mt-1 text-xs text-[#718174]">Stock levels belong to your household and are private to your account.</p></div>
           {loadFailed ? null : loading ? <p className="rounded-xl bg-[#F7FBF7] p-8 text-center text-sm text-[#718174]">Loading supplies…</p> : items.length ? <div className="space-y-2">{items.map((item) => <article key={item.id} className="flex flex-wrap items-center gap-3 rounded-xl border border-[#E7EEE7] p-3 sm:p-4"><span className={`flex size-10 shrink-0 items-center justify-center rounded-xl ${item.is_low ? "bg-[#FFF2D8] text-[#A66A19]" : "bg-[#F2F8F2] text-[#4E8060]"}`}><Package className="size-5" aria-hidden="true" /></span><div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><h3 className="break-all text-sm font-bold text-[#385A42]">{item.name}</h3><span className="rounded-full bg-[#F1F8F1] px-2 py-0.5 text-[10px] font-semibold text-[#5C765F]">{categories.find((category) => category.value === item.category)?.label ?? item.category}</span>{item.is_low && <span className="rounded-full bg-[#FFF2D8] px-2 py-0.5 text-[10px] font-semibold text-[#8C5D19]">Low</span>}</div><p className="mt-1 break-words text-xs text-[#718174]">{item.quantity} {item.unit} left · reminder at {item.low_stock_at} {item.unit}{item.pet_name ? ` · ${item.pet_name}` : " · Household"}{item.remind_when_low ? " · weekly reminder on" : " · reminders off"}</p></div>
-            {removingId === item.id ? (
+            {removing?.id === item.id ? (
               <div className="flex w-full flex-wrap items-center gap-3 text-sm">
-                <p className="break-all">Remove {item.name} for {item.pet_name || "Household"}?</p>
-                <button type="button" disabled={saving} onClick={() => setRemovingId(null)} className="min-h-10 underline">Keep item</button>
-                <button type="button" disabled={saving} onClick={() => void removeItem(item)} className="min-h-10 font-bold text-[#9B4E35]">Confirm removal</button>
+                <p className="break-all">Remove {removing.name} for {removing.pet_name || "Household"}? · {removing.quantity} {removing.unit} left</p>
+                <button type="button" disabled={saving} onClick={() => setRemoving(null)} className="min-h-10 underline">Keep item</button>
+                <button type="button" disabled={saving} onClick={() => void removeItem(removing)} className="min-h-10 font-bold text-[#9B4E35]">Confirm removal</button>
               </div>
             ) : (
               <div className="flex w-full items-center justify-end gap-1 sm:w-auto">
                 <button type="button" disabled={saving || formOpen} onClick={() => editItem(item)}
                   className="rounded-lg border border-[#CFE0D0] px-3 py-2 text-xs font-semibold text-[#3F7652]">Update</button>
-                <button type="button" disabled={saving || formOpen} onClick={() => setRemovingId(item.id)}
+                <button type="button" disabled={saving || formOpen} onClick={() => { setRemoving(item); setComparison(null); setError(""); setNotice(""); }}
                   aria-label={"Remove " + item.name + " for " + (item.pet_name || "Household")}
                   className="flex size-10 items-center justify-center rounded-lg text-[#8B6B60]"><Trash2 className="size-4" aria-hidden="true" /></button>
               </div>
