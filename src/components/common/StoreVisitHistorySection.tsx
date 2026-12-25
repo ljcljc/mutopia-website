@@ -3,7 +3,8 @@ import { useAuthStore } from "@/components/auth/authStore";
 import { useVisibleVisitRefresh } from "@/hooks/useVisibleVisitRefresh";
 import { HttpError } from "@/lib/http";
 import { Link, useLocation } from "react-router-dom";
-import { buildImageUrl, listMyStoreVisits, retryMyStoreVisitAnalysis, type StoreVisitOut } from "@/lib/api";
+import { GroomingPhotos } from "./GroomingPhotos";
+import { listMyStoreVisits, retryMyStoreVisitAnalysis, type StoreVisitOut } from "@/lib/api";
 
 import { AREA_LABELS } from "@/lib/salonReport";
 
@@ -164,17 +165,12 @@ function PetGroomingHistory({ petId, petName }: { petId: number; petName: string
                     {retryError === visit.id && <p className="mt-2 text-[#84512F]" role="alert">We couldn’t confirm the retry. Refresh reports before trying again or contact support.</p>}
                   </div>
                 )}
-                <div className="grid gap-3 sm:grid-cols-2">
-                  {visit.photos.map((photo) => (
-                    <article key={photo.id} className="flex gap-3 rounded-[8px] bg-[#FAFBF9] p-2.5">
-                      <img loading="lazy" src={buildImageUrl(photo.url)} alt={AREA_LABELS[photo.area] || photo.area} className="h-16 w-16 shrink-0 rounded-[7px] object-cover" />
-                      <div className="min-w-0">
-                        <h3 className="text-[12px] font-semibold text-[#4A3C2A]">{AREA_LABELS[photo.area] || photo.area}</h3>
-                        <p className="mt-1 whitespace-pre-wrap text-[12px] leading-5 text-[#64748B]">{photo.description || String(visit.observations?.[photo.area] ?? "") || (photo.classification === "ai_scan" ? "Selected for AI screening." : "No additional observation recorded.")}</p>
-                      </div>
-                    </article>
-                  ))}
-                </div>
+                <GroomingPhotos compact pet={petName} onRefresh={() => void load()}
+                  photos={visit.photos.map(photo => ({
+                    ...photo,
+                    description: photo.description || String(visit.observations?.[photo.area] ?? "") ||
+                      (photo.classification === "ai_scan" ? "Selected for AI screening." : "No additional observation recorded."),
+                  }))} />
                 {visit.overall_note && (
                   <div className="mt-3 rounded-[8px] bg-[#F2F7F0] p-3">
                     <p className="text-[12px] font-semibold text-[#4A3C2A]">Grooming summary</p>

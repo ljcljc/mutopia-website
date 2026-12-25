@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => ({
   records: vi.fn(),
 }));
 vi.mock("@/lib/api", () => ({
+  buildImageUrl: (url: string) => url,
   getMyPartnerProfile: mocks.profile,
   getPartnerOffers: mocks.offers,
   getPartnerBoostBalance: mocks.balance,
@@ -99,6 +100,86 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("Salon records", () => {
+  it("hides a revoked share on an open pet list without needing a visit or tab switch", async () => {
+    vi.useFakeTimers();
+    try {
+      mocks.records.mockResolvedValueOnce(page()).mockResolvedValueOnce(page("Maple", false));
+      await act(async () => start());
+      expect(sharedNote()).toBeTruthy();
+      await act(async () => { await vi.advanceTimersByTimeAsync(60000); });
+      expect(sharedNote()).toBeNull();
+      expect(screen.getByText("Maple")).toBeTruthy();
+      await act(async () => { await vi.advanceTimersByTimeAsync(60000); });
+      expect(mocks.records).toHaveBeenCalledTimes(2);
+    } finally { vi.useRealTimers(); }
+  });
+  it("hides shared information while rechecking, including on an offline device", async () => {
+    vi.useFakeTimers();
+    try {
+      let fail!: () => void;
+      mocks.records.mockResolvedValueOnce(page()).mockReturnValueOnce(new Promise((_,reject) => { fail = () => reject(new Error("offline")); }));
+      await act(async () => start());
+      expect(sharedNote()).toBeTruthy();
+      await act(async () => { await vi.advanceTimersByTimeAsync(60000); });
+      expect(sharedNote()).toBeNull();
+      await act(async () => fail());
+      expect(sharedNote()).toBeNull();
+      expect(screen.getByText("Maple")).toBeTruthy();
+      expect(screen.getByText(/couldn’t verify sharing/i)).toBeTruthy();
+      await act(async () => { fireEvent(window, new Event("online")); });
+      expect(sharedNote()).toBeTruthy();
+    } finally { vi.useRealTimers(); }
+  });
+  it("rechecks every loaded page, retains both pets and hides access that has been withdrawn", async () => {
+    vi.useFakeTimers();
+    try {
+      mocks.records.mockResolvedValueOnce(page("Maple", false)).mockResolvedValueOnce(page("Plum", true, 2))
+        .mockResolvedValueOnce(page("Maple",false)).mockResolvedValueOnce(page("Plum", false, 2));
+      await act(async () => start());
+      await act(async () => { press(/Load more records/); });
+      expect(sharedNote()).toBeTruthy();
+      await act(async () => { await vi.advanceTimersByTimeAsync(60000); });
+      expect(sharedNote()).toBeNull();
+      expect(screen.getByText("Plum")).toBeTruthy();
+      expect(screen.getByText("Maple")).toBeTruthy();
+      expect(mocks.records).toHaveBeenCalledTimes(4);
+    } finally { vi.useRealTimers(); }
+  });
+  it("removes the report when access is denied during an AI status update", async () => {
+    vi.useFakeTimers();
+    try {
+      const pending = page();
+      pending.customers[0].pets[0].visits[0].analysis_status = "pending";
+      mocks.records.mockResolvedValueOnce(pending).mockRejectedValueOnce({status:403});
+      await act(async () => start("?tab=visits&visit_id=49"));
+      expect(screen.getByText(/Preparing AI summary/)).toBeTruthy();
+      await act(async () => { await vi.advanceTimersByTimeAsync(3500); });
+      expect(screen.queryByText(/Preparing AI summary/)).toBeNull();
+      expect(screen.getByRole("alert")).toBeTruthy();
+    } finally { vi.useRealTimers(); }
+  });
+  it("keeps a salon photo displayed while the summary finishes and supports enlargement", async () => {
+    vi.useFakeTimers();
+    try {
+      const withImage = (revision: string, status: string) => {
+        const data = page();
+        Object.assign(data.customers[0].pets[0].visits[0], {
+          analysis_status: status,
+          photos: [{area:"skin",url:"/api/store-visits/photos/6/content?revision="+revision,description:"Coat brushed"}],
+        });
+        return data;
+      };
+      mocks.records.mockResolvedValueOnce(withImage("a","pending")).mockResolvedValueOnce(withImage("b","succeeded"));
+      await act(async () => start("?tab=visits&visit_id=49"));
+      const before=screen.getByRole("img").getAttribute("src");
+      await act(async () => { await vi.advanceTimersByTimeAsync(3500); });
+      expect(screen.getByText("Final summary")).toBeTruthy();
+      expect(screen.getByRole("img")).toHaveAttribute("src",before);
+      press("Open Coat and skin photo 1");
+      expect(screen.getByRole("dialog")).toHaveTextContent("Coat brushed");
+    } finally { vi.useRealTimers(); }
+  });
+
   it("keeps search focused and does not reload offers and credits per keystroke", async () => {
     start();
     await screen.findByText("Maple");

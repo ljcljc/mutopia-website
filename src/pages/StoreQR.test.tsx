@@ -233,3 +233,63 @@ describe("Owner handoff", () => {
     expect(screen.queryByText("Test Studio")).toBeNull();
   });
 });
+
+describe("Owner inspection photos", () => {
+  function withPhotos(revision: string, first = 91) {
+    return {
+      ...finished,
+      photos: [first, 92].map((id, i) => ({
+        id, area: i === 0 ? "left_ear" : "right_eye",
+        description: i === 0 ? "Left ear note" : "Right eye note",
+        url: "/api/store-visits/photos/" + id + "/content?revision=" + revision,
+      })),
+    };
+  }
+  it("keeps an in-flight photo through a report update but switches when the photo itself changes", async () => {
+    mocks.reports.mockResolvedValueOnce([withPhotos("a")])
+      .mockResolvedValueOnce([{...withPhotos("b"), analysis_summary: "Updated summary"}])
+      .mockResolvedValueOnce([{...withPhotos("c", 93), analysis_summary: "Third summary"}]);
+    open(url);
+    const before = (await screen.findByAltText("Left ear")).getAttribute("src");
+    fireEvent.click(screen.getByText("Refresh reports"));
+    await screen.findByText("Updated summary");
+    expect(screen.getByAltText("Left ear")).toHaveAttribute("src", before);
+    fireEvent.click(screen.getByText("Refresh reports"));
+    await screen.findByText("Third summary");
+    expect(screen.getByAltText("Left ear").getAttribute("src")).toContain("/photos/93/");
+  });
+  it("uses a fresh link if an older thumbnail fails, without cycling on another error", async () => {
+    mocks.reports.mockResolvedValueOnce([withPhotos("a")])
+      .mockResolvedValueOnce([{...withPhotos("b"), analysis_summary:"Updated summary"}])
+      .mockResolvedValueOnce([{...withPhotos("c"), analysis_summary:"After retry"}]);
+    open(url);
+    await screen.findByAltText("Left ear");
+    fireEvent.click(screen.getByText("Refresh reports"));
+    await screen.findByText("Updated summary");
+    fireEvent.error(screen.getByAltText("Left ear"));
+    expect(screen.getByAltText("Left ear").getAttribute("src")).toContain("revision=b");
+    fireEvent.error(screen.getByAltText("Left ear"));
+    expect(mocks.reports).toHaveBeenCalledTimes(2);
+    fireEvent.click(screen.getByRole("button", {name:/Retry Left ear photo/}));
+    await screen.findByText("After retry");
+    expect(screen.getByAltText("Left ear").getAttribute("src")).toContain("revision=c");
+    expect(mocks.retry).not.toHaveBeenCalled();
+  });
+  it("shows the caption with a larger image, supports navigation and closes on lost access", async () => {
+    mocks.reports.mockResolvedValueOnce([withPhotos("a")]).mockRejectedValueOnce(new HttpError("Forbidden",403,""));
+    open(url);
+    fireEvent.click(await screen.findByRole("button", {name:"Open Left ear photo 1"}));
+    const modal = await screen.findByRole("dialog");
+    expect(modal).toHaveTextContent("Left ear note");
+    fireEvent.click(screen.getByRole("button", {name:"Next photo"}));
+    expect(modal).toHaveTextContent("Right eye note");
+    fireEvent.keyDown(modal, {key:"ArrowLeft"});
+    expect(modal).toHaveTextContent("Left ear note");
+    fireEvent.click(screen.getByRole("button", {name:"Zoom in"}));
+    expect(screen.getByRole("button", {name:"Fit photo"})).toBeTruthy();
+    fireEvent.focus(window);
+    await screen.findByRole("alert");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.queryByText("Left ear note")).toBeNull();
+  });
+});
