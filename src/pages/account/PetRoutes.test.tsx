@@ -137,6 +137,38 @@ describe("Pet identity across notifications and handoffs", () => {
     expect(mocks.feed).toHaveBeenLastCalledWith(1);
   });
 
+  it("opens Shopping Deals directly, displays CAD savings and keeps the filter when changing pets", async () => {
+    const now = Date.now();
+    const deal = {
+      id: 8, kind: "deal", category: "supplies", title: "Treat dispenser", source_name: "PetMax Canada",
+      value_label: "CA$6.39 · was CA$7.99", source_url: "https://shop.example.invalid/item",
+      action_url: "https://shop.example.invalid/item", pet_types: ["cat"], pet_sizes: [], pet_breeds: [],
+      description: "Check shipping.", verified_at: new Date(now - 60000).toISOString(),
+      visible_until: new Date(now + 3600000).toISOString(), ends_at: new Date(now + 86400000).toISOString(),
+    };
+    const listings = [
+      deal,
+      { ...deal, id: 9, title: "Expired offer", visible_until: new Date(now - 1000).toISOString() },
+      { ...deal, id: 10, title: "Play date", kind: "activity", category: "activity", starts_at: deal.ends_at },
+      { ...deal, id: 11, title: "Multi-pack", source_name: "DealCanuck", value_label: "Buy one, get one free" },
+    ];
+    mocks.feed.mockResolvedValueOnce({ picks: [], offers: [], listings, preferences: { saved_keys: [], hidden_keys: [] } });
+    openPage(<LocalOffers />, "?view=discover&category=products&pet_id=2");
+    expect(await screen.findByText("Save CA$1.60")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Products" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByText("Buy one, get one free")).toBeTruthy();
+    expect(screen.getAllByText(/Price checked/)).toHaveLength(2);
+    expect(screen.getByText(/Price check valid until/)).toBeTruthy();
+    expect(screen.queryByText("Expired offer")).toBeNull();
+    expect(screen.queryByText("Play date")).toBeNull();
+    expect(screen.getByRole("link", { name: /View deal at PetMax Canada/ }).getAttribute("href")).toBe(deal.action_url);
+    fireEvent.change(screen.getByRole("combobox", { name: /Change pet/ }), { target: { value: "1" } });
+    await waitFor(() => expect(mocks.feed).toHaveBeenLastCalledWith(1, undefined));
+    expect(screen.getByTestId("route").textContent).toBe("?view=discover&category=products&pet_id=1");
+    fireEvent.click(screen.getByRole("button", { name: "For You" }));
+    expect(screen.getByTestId("route").textContent).toBe("?pet_id=1");
+  });
+
   it("switches live offers by pet and leaves a household digest unfiltered", async () => {
     openPage(<LocalOffers />, "?pet_id=2");
     await waitFor(() => expect(mocks.feed).toHaveBeenCalledWith(2, undefined));
