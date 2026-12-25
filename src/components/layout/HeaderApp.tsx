@@ -45,7 +45,7 @@ function Logo() {
   );
 }
 
-export default function HeaderApp() {
+export default function HeaderApp({ compactMobile = false }: { compactMobile?: boolean }) {
   const user = useAuthStore((state) => state.user);
   const [isScrolled, setIsScrolled] = useState(false);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
@@ -194,6 +194,7 @@ export default function HeaderApp() {
           <Link
             to="/"
             onClick={handleBackClick}
+            aria-label={compactMobile ? "Back to home" : undefined}
             className="relative shrink-0 cursor-pointer hover:opacity-80 transition-opacity"
             data-name="Button tertiary"
           >
@@ -205,7 +206,7 @@ export default function HeaderApp() {
                   </div>
                 </div>
               </div>
-              <p className="font-comfortaa font-medium leading-[17.5px] relative shrink-0 text-[#8b6357] text-[12px]">
+              <p className={`font-comfortaa font-medium leading-[17.5px] relative shrink-0 text-[#8b6357] text-[12px] ${compactMobile ? "max-[400px]:hidden" : ""}`}>
                 Back to home
               </p>
             </div>

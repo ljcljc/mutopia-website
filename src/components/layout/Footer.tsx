@@ -2,7 +2,7 @@ import { Link } from "react-router-dom";
 import { useAuthStore } from "@/components/auth/authStore";
 import { Icon } from "@/components/common/Icon";
 
-export default function Footer() {
+export default function Footer({ compactMobile = false }: { compactMobile?: boolean }) {
   const user = useAuthStore((state) => state.user);
   const userInfo = useAuthStore((state) => state.userInfo);
   const isResolvingUserInfo = useAuthStore((state) => state.isResolvingUserInfo);
@@ -203,8 +203,8 @@ export default function Footer() {
               <p className="flex-[1_0_0] font-comfortaa font-normal min-h-px min-w-px leading-[17.5px] text-[12.25px] text-center md:text-left text-white whitespace-pre-wrap order-1 md:order-1">
                 © 2026 Mutopia. All rights reserved.
               </p>
-              <div className="h-[17.5px] relative shrink-0 order-2 md:order-2">
-                <div className="flex font-comfortaa font-normal gap-[24px] h-[17.5px] items-start leading-[17.5px] text-[12.25px] text-white">
+              <div className={compactMobile ? "relative order-2 w-full md:w-auto" : "h-[17.5px] relative shrink-0 order-2 md:order-2"}>
+                <div className={`flex font-comfortaa font-normal gap-[24px] items-start leading-[17.5px] text-[12.25px] text-white ${compactMobile ? "flex-wrap justify-center gap-y-3" : "h-[17.5px]"}`}>
                   <a
                     href="#"
                     className="relative shrink-0 hover:text-[#de6a07] transition-colors duration-200 cursor-pointer"
