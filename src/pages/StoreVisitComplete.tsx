@@ -6,21 +6,20 @@ import { useAuthStore } from "@/components/auth/authStore";
 import { HttpError } from "@/lib/http";
 import { claimStoreVisitAsPartner, getMyPartnerProfile, getStoreVisit, retryStoreVisitAnalysis, sendStoreVisitPartnerInvite, type StoreVisitOut } from "@/lib/api";
 
-const AREA_LABELS: Record<string, string> = {
-  skin: "Skin and coat",
-  ear: "Ears",
-  eye: "Eyes",
-  mouth: "Mouth",
-  mobility: "Posture and mobility",
-};
+import { AREA_LABELS } from "@/lib/salonReport";
 
 export default function StoreVisitComplete() {
   const [searchParams] = useSearchParams();
-  const token = searchParams.get("token");
+  const token = searchParams.get("token")?.trim() || "";
+  return <VisitReceipt key={token} token={token} />;
+}
+
+function VisitReceipt({ token }: { token: string }) {
   const navigate = useNavigate();
   const userInfo = useAuthStore((state) => state.userInfo);
   const [visit, setVisit] = useState<StoreVisitOut | null>(null);
   const [loading, setLoading] = useState(true);
+  const [connecting, setConnecting] = useState(false);
   const [retrying, setRetrying] = useState(false);
   const [error, setError] = useState("");
   const [partnerName, setPartnerName] = useState("");
@@ -70,7 +69,8 @@ export default function StoreVisitComplete() {
   };
 
   const beginPartnerSetup = async () => {
-    if (!token) return;
+    if (!token || connecting) return;
+    setConnecting(true);
     setPartnerMessage("");
     if (userInfo?.id) {
       try {
@@ -78,11 +78,13 @@ export default function StoreVisitComplete() {
         if (profile.partner_type === "salon") {
           await claimStoreVisitAsPartner(token);
           setPartnerLinked(true);
+          setConnecting(false);
           setPartnerName(profile.business_name);
           return;
         }
       } catch (requestError) {
         if (!(requestError instanceof HttpError && requestError.status === 404)) {
+          setConnecting(false);
           setPartnerMessage(requestError instanceof Error ? requestError.message : "Could not check the partner account.");
           return;
         }
@@ -107,7 +109,27 @@ export default function StoreVisitComplete() {
     }
   };
 
-  const analysisStatus = visit?.analysis_status;
+  if (token && loading) {
+    return <main role="status" className="mx-auto flex min-h-[55vh] items-center justify-center gap-2 text-[#315B42]">
+      <LoaderCircle className="size-5 animate-spin" /> Checking the grooming report…
+    </main>;
+  }
+  if (!visit || visit.status !== "submitted") {
+    const draft = visit?.status === "draft";
+    return (
+      <main className="mx-auto flex min-h-[55vh] max-w-lg flex-col items-center justify-center gap-4 px-5 text-center">
+        <AlertCircle className="size-8 text-[#81643B]" />
+        <h1 className="font-comfortaa text-xl font-bold text-[#315B42]">{draft ? "Finish the grooming check" : "Report unavailable"}</h1>
+        <p role="alert" className="text-sm leading-6 text-[#526B57]">
+          {draft ? "This visit is still a draft. Continue the check to submit the report." :
+            "We couldn’t verify this report. Check the QR link or ask the pet owner to check Care History."}
+        </p>
+        {draft ? <Link to={`/grooming/check-in?token=${encodeURIComponent(token)}`} className="font-bold text-[#315B42]">Continue grooming check</Link>
+          : token && <button type="button" onClick={() => { setLoading(true); void refresh(); }} className="font-bold text-[#315B42]">Check again</button>}
+      </main>
+    );
+  }
+  const analysisStatus = visit.analysis_status;
   const isGenerating = analysisStatus === "pending" || analysisStatus === "running";
 
   return (
@@ -119,7 +141,6 @@ export default function StoreVisitComplete() {
         <p className="max-w-[540px] text-[14px] leading-6 text-[#64748B]">The photos, observations, salon name, and contact details are saved to {visit?.pet_name ? `${visit.pet_name}’s` : "the pet’s"} Mutopia care record. No salon account is needed to complete this handoff.</p>
       </div>
 
-      {loading && <div role="status" className="flex items-center gap-2 rounded-xl bg-[#F7FAF6] px-4 py-3 text-sm text-[#64748B]"><LoaderCircle className="size-4 animate-spin" /> Loading the report…</div>}
       {error && <p role="alert" className="w-full rounded-xl bg-[#FFF5F1] px-4 py-3 text-sm text-[#9B4E35]">{error}</p>}
 
       {!loading && isGenerating && (
@@ -134,39 +155,43 @@ export default function StoreVisitComplete() {
         </div>
       )}
 
+      <section className="w-full rounded-2xl border border-[#D8E8D9] bg-[#F7FBF7] p-5 shadow-sm">
+        {partnerLinked ? (
+          <>
+            <h2 className="flex items-center gap-2 font-comfortaa text-lg font-bold text-[#315B42]"><Check className="size-5" />Salon account linked</h2>
+            <p className="mt-2 text-sm leading-6 text-[#526B57]">This visit is saved in {partnerName || visit.store_name}’s records for {visit.pet_name}.</p>
+            <Link to={`/partner/workspace?tab=visits&visit_id=${visit.id}`} className="mt-4 inline-flex rounded-lg bg-[#3F7652] px-4 py-3 text-sm font-bold text-white">Open salon report</Link>
+          </>
+        ) : (
+          <>
+            <h2 className="flex items-center gap-2 font-comfortaa text-lg font-bold text-[#315B42]"><Store className="size-5 shrink-0" />Keep this visit for your salon</h2>
+            <div className="mt-3 space-y-2 text-sm leading-6 text-[#526B57]">
+              <p className="flex gap-2"><Users className="mt-1 size-4 shrink-0" />Save {visit.pet_name}’s profile, photos and report for the next visit.</p>
+              <p className="flex gap-2"><Megaphone className="mt-1 size-4 shrink-0" />Reach new local pet families and promote your services and products.</p>
+            </div>
+            <button type="button" disabled={connecting || inviteSending} onClick={() => void beginPartnerSetup()} className="mt-4 w-full rounded-lg bg-[#3F7652] px-4 py-3 text-sm font-bold text-white disabled:opacity-60">
+              {connecting ? "Checking salon…" : userInfo?.id ? "Link to my salon" : "Register or sign in to link this report"}
+            </button>
+            {partnerMessage && <p role="alert" className="mt-3 text-xs leading-5 text-[#8A4E3D]">{partnerMessage}</p>}
+            {visit.store_email && (
+              <div className="mt-4 border-t border-[#D8E8D9] pt-4">
+                <h3 className="text-sm font-semibold text-[#315B42]">Working on behalf of the salon owner?</h3>
+                <p className="mt-1 break-words text-xs leading-5 text-[#526B57]">Send a one-time setup link to {visit.store_email}. It expires in 14 days.</p>
+                <button type="button" onClick={() => void sendOwnerInvite()} disabled={connecting || inviteSending || Boolean(inviteSentTo)} className="mt-2 min-h-11 rounded-lg border border-[#BDD4C0] bg-white px-3 text-sm font-bold text-[#315B42] disabled:opacity-60">
+                  {inviteSending ? "Sending…" : inviteSentTo ? "Link sent" : "Email the salon owner"}
+                </button>
+                {inviteSentTo && <p role="status" className="mt-2 text-xs text-[#416B4A]">The salon owner can finish setup by email.</p>}
+                {inviteError && <p role="alert" className="mt-2 text-xs text-[#9B4E35]">{inviteError}</p>}
+              </div>
+            )}
+          </>
+        )}
+      </section>
+
       {!loading && analysisStatus === "succeeded" && visit && <section className="w-full rounded-2xl border border-[#E5E7EB] bg-white p-5 shadow-sm"><div className="flex items-center gap-2"><Check className="size-5 text-[#548454]" /><h2 className="font-comfortaa text-lg font-bold text-[#4a3c2a]">AI-assisted grooming summary</h2></div><p className="mt-3 text-sm leading-6 text-[#64748B]">{visit.analysis_summary}</p>{Object.keys(visit.analysis_results ?? {}).length > 0 && <div className="mt-4 space-y-3">{Object.entries(visit.analysis_results).map(([area, result]) => <article key={area} className="rounded-xl bg-[#F7FAF6] p-3"><p className="text-xs font-bold uppercase tracking-wide text-[#548454]">{AREA_LABELS[area] ?? area} · {result.status === "attention_needed" ? "Follow up" : "No concern flagged"}</p><p className="mt-1 text-sm leading-5 text-[#526B57]">{result.description}</p></article>)}</div>}<p className="mt-4 text-xs leading-5 text-[#7B897D]">This is a visual grooming screening, not a veterinary diagnosis. If you remain concerned, contact a veterinarian.</p></section>}
 
       {!loading && analysisStatus === "failed" && <section className="w-full rounded-xl border border-[#F3D4CA] bg-[#FFF8F5] p-4"><div className="flex items-center gap-2 text-sm font-bold text-[#8A4E3D]"><AlertCircle className="size-4" /> The report was saved, but AI summary generation did not finish.</div><p className="mt-2 text-xs leading-5 text-[#8A6257]">{visit?.analysis_error_code === "provider_not_configured" ? "The AI service is not fully configured yet. Your report and photos are saved; Mutopia support can finish setup and retry the summary." : visit?.analysis_error_code === "provider_auth_failed" ? "The AI service could not authorize this request. Your report and photos are saved; Mutopia support needs to check the service configuration." : visit?.analysis_error_code === "provider_unavailable" ? "The configured AI service is temporarily unavailable. Your report and photos are saved; please retry in a few minutes." : visit?.analysis_error_code === "provider_rate_limited" ? "The configured AI service is receiving too many requests. Your report and photos are saved; please retry shortly." : "Your report and photos are saved. Mutopia support can review the failure and retry the AI summary."}</p>{visit?.analysis_error_code !== "provider_not_configured" && visit?.analysis_error_code !== "provider_auth_failed" && <button type="button" disabled={retrying} onClick={() => void retry()} className="mt-3 inline-flex items-center gap-2 rounded-lg bg-[#3F7652] px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60"><RefreshCw className={`size-4 ${retrying ? "animate-spin" : ""}`} />{retrying ? "Retrying…" : "Retry AI summary"}</button>}</section>}
 
-      {!loading && visit && (
-        <section className="w-full rounded-2xl border border-[#D8E8D9] bg-[#F7FBF7] p-5 shadow-sm">
-          {partnerLinked ? (
-            <>
-              <div className="flex items-center gap-2 text-[#315B42]"><Check className="size-5" /><h2 className="font-comfortaa text-lg font-bold">Salon account linked</h2></div>
-              <p className="mt-2 text-sm leading-6 text-[#66796A]">{partnerName || visit.store_name} is now linked to this visit. The pet owner who shared this QR is recorded as the salon’s referral source.</p>
-              <Link to="/partner/workspace?tab=visits" className="mt-4 inline-flex rounded-lg bg-[#3F7652] px-4 py-2.5 text-sm font-bold text-white">Open salon workspace</Link>
-            </>
-          ) : (
-            <>
-              <p className="mb-2 flex items-center gap-2 text-xs font-bold uppercase tracking-[0.12em] text-[#4E8060]"><Store className="size-4" /> Grow your salon with Mutopia</p>
-              <h2 className="font-comfortaa text-lg font-bold text-[#315B42]">Turn this first visit into a lasting partnership</h2>
-              <div className="mt-3 space-y-2 text-sm leading-6 text-[#66796A]">
-                <p className="flex gap-2"><Users className="mt-1 size-4 shrink-0 text-[#4E8060]" />Keep the pets you serve and their salon visit records together, so repeat care is easier to manage.</p>
-                <p className="flex gap-2"><PawPrint className="mt-1 size-4 shrink-0 text-[#4E8060]" />Give existing clients a useful care history and reach new local pet families through Mutopia.</p>
-                <p className="flex gap-2"><Megaphone className="mt-1 size-4 shrink-0 text-[#4E8060]" />Share your salon services and products with local pet owners using promotion tools, free during the launch phase.</p>
-                <p className="flex gap-2"><PawPrint className="mt-1 size-4 shrink-0 text-[#4E8060]" />The pet owner who invited your salon earns 50 Paw Points after your first completed salon report is linked to your partner account.</p>
-              </div>
-              <div className="mt-4">
-                {visit.store_email && <div className="mb-4 rounded-xl border border-[#E3ECE3] bg-white p-4"><h3 className="text-sm font-bold text-[#315B42]">Are you filling this report for the owner?</h3><p className="mt-1 text-xs leading-5 text-[#718174]">Send the one-time salon setup link to the contact email so the owner can open the same workspace and claim this report.</p><button type="button" onClick={() => void sendOwnerInvite()} disabled={inviteSending || Boolean(inviteSentTo)} className="mt-3 rounded-lg border border-[#CFE0D0] px-3 py-2 text-xs font-bold text-[#3F7652] disabled:opacity-60">{inviteSending ? "Sending…" : inviteSentTo ? `Link sent to ${inviteSentTo}` : `Email setup link to ${visit.store_email}`}</button>{inviteSentTo && <p role="status" className="mt-2 text-[11px] leading-5 text-[#416B4A]">The claim link expires in 14 days. It contains no pet photos or medical details.</p>}{inviteError && <p role="alert" className="mt-2 text-[11px] leading-5 text-[#9B4E35]">{inviteError}</p>}</div>}
-                <button type="button" onClick={() => void beginPartnerSetup()} className="rounded-lg bg-[#3F7652] px-4 py-2.5 text-sm font-bold text-white">{userInfo?.id ? "Open or set up the salon workspace" : "Set up this salon workspace"}</button>
-                {partnerMessage && <p role="alert" className="mt-3 text-xs leading-5 text-[#8A4E3D]">{partnerMessage}</p>}
-              </div>
-            </>
-          )}
-        </section>
-      )}
-
-      {!loading && !visit && !error && <p className="text-sm text-[#64748B]">The report has been submitted. The pet owner can find it in Care History.</p>}
       <p className="text-center text-[13px] text-[#64748B]">The pet owner can find this visit under Care History.</p>
       <OrangeButton onClick={() => navigate("/")}>Done</OrangeButton>
     </main>

@@ -96,6 +96,7 @@ export default function StoreVisitInspection({ previewMode = false }: { previewM
   const [handoverNote, setHandoverNote] = useState("");
   const [reviewPhotoId, setReviewPhotoId] = useState<number | null>(null);
   const [savingPhoto, setSavingPhoto] = useState(false);
+  const photoWrites = useRef(Promise.resolve());
   const [submitting, setSubmitting] = useState(false);
   const [previewSubmitted, setPreviewSubmitted] = useState(false);
   const previewPhotoId = useRef(-1);
@@ -181,12 +182,11 @@ export default function StoreVisitInspection({ previewMode = false }: { previewM
     const storeArea = toStoreArea(area);
     setUploadingArea(storeArea);
     try {
-      const uploaded: StoreVisitPhotoOut[] = [];
       for (const selectedFile of files) {
         const compressed = await compressInspectionImage(selectedFile);
-        uploaded.push(await uploadStoreVisitPhoto(token, storeArea, compressed));
+        const uploaded = await uploadStoreVisitPhoto(token, storeArea, compressed);
+        setPhotos((current) => [...current, uploaded]);
       }
-      setPhotos((current) => [...current, ...uploaded]);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Could not upload the inspection photo. Please try again.");
     } finally {
@@ -219,29 +219,22 @@ export default function StoreVisitInspection({ previewMode = false }: { previewM
     hints: string[],
     description: string
   ) => {
-    if (previewMode) {
-      setPhotos((current) => current.map((photo) => photo.id === photoId ? {
-        ...photo,
-        classification,
-        finding_hints: hints,
-        description,
-      } : photo));
-      return;
-    }
-    if (!token) return;
+    // A response to selecting AI Check can arrive after typing starts.
+    // Keep the current draft and send changes in the order they were made.
+    const changes = { classification, finding_hints: hints, description };
+    setPhotos((current) => current.map((photo) => photo.id === photoId ? { ...photo, ...changes } : photo));
+    if (previewMode || !token) return;
     setSavingPhoto(true);
-    try {
-      const saved = await updateStoreVisitPhoto(token, photoId, {
-        classification,
-        finding_hints: hints,
-        description,
-      });
-      setPhotos((current) => current.map((photo) => photo.id === photoId ? saved : photo));
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Could not save this photo’s notes.");
-    } finally {
-      setSavingPhoto(false);
-    }
+    const write = photoWrites.current.then(async () => {
+      try {
+        await updateStoreVisitPhoto(token, photoId, changes);
+      } catch {
+        toast.error("Could not save this photo’s notes. Your edits are still here. Check them before submitting.");
+      }
+    });
+    photoWrites.current = write;
+    await write;
+    if (photoWrites.current === write) setSavingPhoto(false);
   };
 
   const updatePhotoDescription = (photoId: number, description: string) => {
@@ -397,7 +390,7 @@ export default function StoreVisitInspection({ previewMode = false }: { previewM
                             </div>
                           ))}
                           <label className={`flex aspect-square cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-[#A7C5AA] bg-white p-2 text-center text-xs font-semibold text-[#315B42] ${uploadingArea === toStoreArea(config.area) ? "pointer-events-none opacity-60" : ""}`}>
-                            <input type="file" accept="image/jpeg,image/png,image/webp" capture="environment" multiple className="sr-only" disabled={uploadingArea === toStoreArea(config.area)} onChange={(event) => { const files = Array.from(event.currentTarget.files ?? []); event.currentTarget.value = ""; void uploadPhotos(config.area, files); }} />
+                            <input type="file" accept="image/jpeg,image/png,image/webp" capture="environment" multiple className="sr-only" disabled={Boolean(uploadingArea)} onChange={(event) => { const files = Array.from(event.currentTarget.files ?? []); event.currentTarget.value = ""; void uploadPhotos(config.area, files); }} />
                             <Camera className="size-5" />{uploadingArea === toStoreArea(config.area) ? "Uploading…" : "Take / add photo"}
                           </label>
                         </div>
@@ -411,7 +404,7 @@ export default function StoreVisitInspection({ previewMode = false }: { previewM
                 key={config.area}
                 config={config}
                 photos={inspectionPhotos.filter((photo) => photo.area === config.area)}
-                disabled={uploadingArea === toStoreArea(config.area) || savingPhoto || submitting}
+                disabled={Boolean(uploadingArea) || savingPhoto || submitting}
                 onFilesSelected={(files) => void uploadPhotos(config.area, files)}
                 onRemove={(photo) => void removePhoto(photo.id)}
                 onOpen={(photo) => setReviewPhotoId(photo.id)}
@@ -419,7 +412,7 @@ export default function StoreVisitInspection({ previewMode = false }: { previewM
             ))}
             <div className="flex flex-wrap justify-between gap-3 rounded-xl bg-white p-4 shadow-lg">
               <BrownOutlineButton disabled={step === 1} onClick={() => setStep((current) => Math.max(1, current - 1))}><ArrowLeft className="mr-2 size-4" /> Previous</BrownOutlineButton>
-              <OrangeButton onClick={goToNextStep}>{step === 5 ? "Add Notes & Generate Report" : "Next step"}<ArrowRight className="ml-2 size-4" /></OrangeButton>
+              <OrangeButton disabled={Boolean(uploadingArea) || savingPhoto} onClick={goToNextStep}>{uploadingArea ? "Uploading…" : step === 5 ? "Add Notes & Generate Report" : "Next step"}<ArrowRight className="ml-2 size-4" /></OrangeButton>
             </div>
           </div>
         ) : (
@@ -441,7 +434,7 @@ export default function StoreVisitInspection({ previewMode = false }: { previewM
               <label className="mt-5 block text-sm font-semibold text-[#4A3C2A]">Note for the grooming report<textarea value={overallNote} onChange={(event) => setOverallNote(event.target.value)} maxLength={5000} rows={4} placeholder="Add a brief note about the grooming service, coat condition, or anything the owner should know." className="mt-2 w-full resize-y rounded-xl border border-[#D8E8D9] p-3 text-sm font-normal outline-none focus:border-[#315B42]" /></label>
               <label className="mt-4 block text-sm font-semibold text-[#4A3C2A]">Handover note for the owner <span className="font-normal text-[#6B625D]">(optional)</span><textarea value={handoverNote} onChange={(event) => setHandoverNote(event.target.value)} maxLength={5000} rows={3} placeholder="Care advice or something to keep an eye on after today." className="mt-2 w-full resize-y rounded-xl border border-[#D8E8D9] p-3 text-sm font-normal outline-none focus:border-[#315B42]" /></label>
             </section>
-            <div className="flex flex-wrap justify-between gap-3 rounded-xl bg-white p-4 shadow-lg"><BrownOutlineButton onClick={() => setStep(5)}><ArrowLeft className="mr-2 size-4" /> Previous</BrownOutlineButton><OrangeButton loading={submitting} onClick={() => void submit()}><Check className="mr-2 size-4" /> Submit & Generate Grooming Report</OrangeButton></div>
+            <div className="flex flex-wrap justify-between gap-3 rounded-xl bg-white p-4 shadow-lg"><BrownOutlineButton onClick={() => setStep(5)}><ArrowLeft className="mr-2 size-4" /> Previous</BrownOutlineButton><OrangeButton disabled={Boolean(uploadingArea) || savingPhoto} loading={submitting} onClick={() => void submit()}><Check className="mr-2 size-4" /> Submit & Generate Grooming Report</OrangeButton></div>
           </div>
         )}
       </AccountContentContainer>
