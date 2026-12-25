@@ -4182,6 +4182,7 @@ export type PetSpendingCategory =
 
 export interface PetSpendOut {
   id: number;
+  revision?: string;
   pet_id: number | null;
   spend_date: string;
   category: PetSpendingCategory;
@@ -4203,6 +4204,7 @@ export interface PetSpendCreateIn {
 }
 
 export interface PetSpendingSummaryOut {
+  total_count?: number;
   month: string;
   total_amount: number | string;
   category_totals: Array<{
@@ -4299,10 +4301,12 @@ export async function getPetCareSummary(petId: number, endDate?: string | null):
 
 export async function getPetSpending(params: {
   month: string;
+  offset?: number;
   petId?: number | null;
 }): Promise<PetSpendingSummaryOut> {
   const query = new URLSearchParams({ month: params.month });
   if (params.petId) query.set("pet_id", String(params.petId));
+  if (params.offset) query.set("offset", String(params.offset));
   const response = await http.get<PetSpendingSummaryOut>(`/api/companion/spending?${query.toString()}`);
   return response.data;
 }
@@ -4312,15 +4316,33 @@ export async function createPetSpend(data: PetSpendCreateIn): Promise<PetSpendOu
   return response.data;
 }
 
-export async function uploadPetSpendReceipt(spendId: number, file: File): Promise<{ receipt_url: string }> {
-  return uploadFileWithProgress<{ receipt_url: string }>(
-    `/api/companion/spending/${spendId}/receipt`,
-    file
+export async function updatePetSpend(
+  id: number, data: Partial<Omit<PetSpendCreateIn, "idempotency_key">> & { revision?: string }
+): Promise<PetSpendOut> {
+  return (await http.put<PetSpendOut>('/api/companion/spending/' + id, data)).data;
+}
+
+function spendReceiptUrl(spendId: number, revision?: string) {
+  return '/api/companion/spending/' + spendId + '/receipt'
+    + (revision ? '?revision=' + encodeURIComponent(revision) : '');
+}
+
+export async function readPetSpendReceipt(spendId: number): Promise<Blob> {
+  const { data } = await http.get<Blob>(spendReceiptUrl(spendId));
+  if (!["image/jpeg", "image/png", "image/webp"].includes(data.type)) {
+    throw new Error("This receipt could not be opened.");
+  }
+  return data;
+}
+
+export async function uploadPetSpendReceipt(spendId: number, file: File, revision?: string) {
+  return uploadFileWithProgress<{ receipt_url: string; revision?: string }>(
+    spendReceiptUrl(spendId, revision), file
   );
 }
 
-export async function deletePetSpendReceipt(spendId: number): Promise<void> {
-  await http.delete(`/api/companion/spending/${spendId}/receipt`);
+export async function deletePetSpendReceipt(spendId: number, revision?: string) {
+  return (await http.delete<{receipt_url: null; revision?: string}>(spendReceiptUrl(spendId, revision))).data;
 }
 
 export async function extractPetSpendReceipt(file: File, externalAiConsent: boolean): Promise<{

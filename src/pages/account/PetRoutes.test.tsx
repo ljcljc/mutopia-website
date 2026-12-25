@@ -18,7 +18,7 @@ const mocks = vi.hoisted(() => ({
   save: vi.fn().mockImplementation(async (pet_id, data) => ({ pet_id, ...data })),
   summary: vi.fn().mockResolvedValue(null),
   medical: vi.fn().mockResolvedValue({ items: [] }),
-  visit: vi.fn(),
+  visit: vi.fn(), spend: vi.fn(),
   feed: vi.fn().mockResolvedValue({ picks: [], offers: [], listings: [], preferences: { saved_keys: [], hidden_keys: [] } }),
 }));
 vi.mock("@/components/account/accountStore", () => ({ useAccountStore: () => mocks.account }));
@@ -39,7 +39,7 @@ vi.mock("./CareReminders", () => ({
 }));
 vi.mock("qrcode", () => ({ toDataURL: async () => "data:image/png;base64,AA==" }));
 vi.mock("@/lib/api", () => ({
-  getPetDailyHistory: mocks.history, getPetCareSummary: mocks.summary, getMedicalVisits: mocks.medical,
+  createPetSpend: mocks.spend, getPetDailyHistory: mocks.history, getPetCareSummary: mocks.summary, getMedicalVisits: mocks.medical,
   getDiscoveryFeed: mocks.feed, createStoreVisit: mocks.visit, getPetBreeds: async () => [],
   getCompanionChatCapability: async () => ({ enabled: false }), getPetDailyLog: mocks.daily,
   getMessages: mocks.messages, savePetDailyLog: mocks.save,
@@ -161,6 +161,48 @@ describe("Pet identity across notifications and handoffs", () => {
     expect((await screen.findByRole("link", { name: "Read summary" })).getAttribute("href")).toBe(to(2));
     fireEvent.click(screen.getByRole("button", { name: "Hide this suggestion for now" }));
     expect(screen.queryByRole("link", { name: "Read summary" })).toBeNull();
+  });
+
+  it("saves the corrected CAD amount and household scope, then starts a second distinct purchase",async()=>{
+    mocks.spend.mockImplementation(async data=>({...data,id:90}));
+    openPage(<Companion/>, "?pet_id=2&scenario=spending");
+    const input=await screen.findByLabelText("Message Pet Companion about Clover");
+    const send=(value:string)=>{
+      fireEvent.change(input,{target:{value}});
+      fireEvent.click(screen.getByRole("button",{name:"Send message"}));
+    };
+    send("Bought 2 bags of treats for $27.60");
+    const amount=await screen.findByLabelText("Expense amount in CAD") as HTMLInputElement;
+    expect(amount.value).toBe("27.60");
+    fireEvent.change(amount,{target:{value:"25.15"}});
+    fireEvent.change(screen.getByLabelText("Purchase date"),{target:{value:"2025-11-04"}});
+    fireEvent.change(screen.getByLabelText("Purchase for"),{target:{value:""}});
+    fireEvent.click(screen.getByRole("button",{name:"Save expense"}));
+    expect((await screen.findByText("View purchase →")).getAttribute("href")).toBe("/account/expenses?month=2025-11&expense=90");
+    expect(mocks.spend).toHaveBeenCalledWith(expect.objectContaining({amount:25.15,category:"food",spend_date:"2025-11-04",pet_id:null}));
+    send("Paid $16 for a toy");
+    fireEvent.click(await screen.findByRole("button",{name:"Save expense"}));
+    await waitFor(()=>expect(mocks.spend).toHaveBeenCalledTimes(2));
+    expect(mocks.spend.mock.calls[1][0].idempotency_key).not.toBe(mocks.spend.mock.calls[0][0].idempotency_key);
+  });
+
+  it("asks for a missing price rather than treating the quantity as a charge",async()=>{
+    mocks.spend.mockImplementation(async data=>({...data,id:94}));
+    openPage(<Companion/>, "?pet_id=2&scenario=spending");
+    const input=await screen.findByLabelText("Message Pet Companion about Clover");
+    const send=(value:string)=>{
+      fireEvent.change(input,{target:{value}});
+      fireEvent.click(screen.getByRole("button",{name:"Send message"}));
+    };
+    send("Bought 5 toys yesterday");
+    await screen.findByText(/What did you pay in Canadian dollars/);
+    expect((screen.getByLabelText("Expense amount in CAD") as HTMLInputElement).value).toBe("");
+    const date=(screen.getByLabelText("Purchase date") as HTMLInputElement).value;
+    send("32.50");
+    fireEvent.click(await screen.findByRole("button",{name:"Save expense"}));
+    await screen.findByText("View purchase →");
+    expect(mocks.spend).toHaveBeenCalledWith(expect.objectContaining({amount:32.5,description:"Bought 5 toys yesterday",
+        spend_date:date,category:"supplies",pet_id:null}));
   });
 
   it("asks for details before activity and saves to the date selected after answering", async () => {
