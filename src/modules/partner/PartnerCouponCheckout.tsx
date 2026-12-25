@@ -1,6 +1,11 @@
 import { useState, type FormEvent } from "react";
+import { useCouponClock } from "@/hooks/useCouponClock";
 import { BadgeCheck, CheckCircle2, TicketCheck } from "lucide-react";
-import { checkPartnerOfferCode, redeemPartnerOfferCode, type PartnerCouponReview } from "@/lib/api";
+import {
+  checkPartnerOfferCode,
+  redeemPartnerOfferCode,
+  type PartnerCouponReview,
+} from "@/lib/api";
 
 const action =
   "min-h-11 rounded-xl bg-[#356648] px-4 py-2 text-sm font-bold text-white disabled:opacity-55 hover:bg-[#274F37]";
@@ -14,16 +19,24 @@ function localTime(value: string) {
     year: "numeric",
     hour: "numeric",
     minute: "2-digit",
+    second: "2-digit",
     timeZoneName: "short",
   });
 }
 
-export default function PartnerCouponCheckout({ onRedeemed }: { onRedeemed: () => void }) {
+export default function PartnerCouponCheckout({
+  onRedeemed,
+}: {
+  onRedeemed: () => void;
+}) {
   const [input, setInput] = useState("");
   const [review, setReview] = useState<PartnerCouponReview | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const code = input.replace(/\s/g, "").toUpperCase();
+
+  const now = useCouponClock(review ? [review] : []);
+  const deadline = review ? Date.parse(review.expires_at) : NaN;
 
   function clear() {
     setInput("");
@@ -38,10 +51,15 @@ export default function PartnerCouponCheckout({ onRedeemed }: { onRedeemed: () =
     setError("");
     try {
       const result = await checkPartnerOfferCode(code);
-      if (result.status !== "active") throw new Error("This coupon is no longer available.");
+      if (result.status !== "active")
+        throw new Error("This coupon is no longer available.");
       setReview(result);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not check the coupon. Please try again.");
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Could not check the coupon. Please try again."
+      );
     } finally {
       setBusy(false);
     }
@@ -49,19 +67,33 @@ export default function PartnerCouponCheckout({ onRedeemed }: { onRedeemed: () =
 
   async function redeem() {
     if (busy || review?.status !== "active") return;
+    // The screen may have been suspended before its expiry timer fired.
+    if (!(deadline > Date.now())) {
+      clear();
+      setError("This coupon has expired. Check the bill before continuing.");
+      return;
+    }
     setBusy(true);
     setError("");
     try {
       const result = await redeemPartnerOfferCode(code, review.id);
-      if (result.status !== "redeemed")
-        throw new Error("Check this coupon again before applying the discount.");
+      if (
+        result.status !== "redeemed" ||
+        result.id !== review.id ||
+        result.offer_id !== review.offer_id
+      )
+        throw new Error(
+          "Check this coupon again before applying the discount."
+        );
       setReview(result);
       setInput("");
       onRedeemed();
     } catch (err) {
       setReview(null);
       setError(
-        err instanceof Error ? err.message : "Could not confirm. Check the code again before retrying."
+        err instanceof Error
+          ? err.message
+          : "Could not confirm. Check the code again before retrying."
       );
     } finally {
       setBusy(false);
@@ -102,7 +134,8 @@ export default function PartnerCouponCheckout({ onRedeemed }: { onRedeemed: () =
             </button>
           </div>
           <p className="mt-3 text-xs leading-5 text-[#58715D]">
-            Check the discount and minimum spend first. The coupon stays available until you confirm.
+            Check the discount, minimum spend and expiry time. Checking a code
+            does not reserve it.
           </p>
         </form>
       ) : review.status === "redeemed" ? (
@@ -113,7 +146,24 @@ export default function PartnerCouponCheckout({ onRedeemed }: { onRedeemed: () =
           <p className="my-2 break-words text-sm">
             {review.offer_title} · {review.discount_label}
           </p>
-          {review.redeemed_at && <p className="mb-4 text-xs">{localTime(review.redeemed_at)}</p>}
+          {review.redeemed_at && (
+            <p className="mb-4 text-xs">{localTime(review.redeemed_at)}</p>
+          )}
+          <button type="button" className={secondary} onClick={clear}>
+            Check another coupon
+          </button>
+        </div>
+      ) : busy ? (
+        <p role="status" className="mt-4 text-sm">
+          Confirming…
+        </p>
+      ) : !(deadline > now) ? (
+        <div className="mt-4">
+          <p role="alert" className="mb-3 text-sm text-[#9B402F]">
+            {Number.isFinite(deadline)
+              ? "This coupon has expired. Check the bill before continuing."
+              : "Couldn’t verify the expiry time. Check the code again before applying a discount."}
+          </p>
           <button type="button" className={secondary} onClick={clear}>
             Check another coupon
           </button>
@@ -122,13 +172,20 @@ export default function PartnerCouponCheckout({ onRedeemed }: { onRedeemed: () =
         <div className="mt-4">
           <div className="rounded-xl bg-[#F1F8F1] p-4 text-sm">
             <div className="flex items-center gap-1.5 text-xs font-semibold">
-              <BadgeCheck className="size-4" /> Valid coupon · ending in {code.slice(-4)}
+              <BadgeCheck className="size-4" /> Valid coupon · ending in{" "}
+              {code.slice(-4)}
             </div>
-            <div className="my-2 break-words text-xl font-bold">{review.discount_label}</div>
+            <div className="my-2 break-words text-xl font-bold">
+              {review.discount_label}
+            </div>
             <p className="break-words font-semibold">{review.offer_title}</p>
-            {review.region && <p className="mt-1 break-words text-xs">{review.region}</p>}
+            {review.region && (
+              <p className="mt-1 break-words text-xs">{review.region}</p>
+            )}
             {review.description && (
-              <p className="mt-1 whitespace-pre-wrap break-words">{review.description}</p>
+              <p className="mt-1 whitespace-pre-wrap break-words">
+                {review.description}
+              </p>
             )}
             <p className="my-2 font-semibold">
               {Number(review.minimum_spend) > 0
@@ -138,13 +195,24 @@ export default function PartnerCouponCheckout({ onRedeemed }: { onRedeemed: () =
             <p className="text-xs">Expires {localTime(review.expires_at)}</p>
           </div>
           <p className="my-3 text-sm leading-5">
-            Apply the discount at checkout, then confirm below. Mutopia won’t change the bill or take payment.
+            Apply the discount at checkout and confirm before the coupon
+            expires. Mutopia won’t change the bill or take payment.
           </p>
           <div className="flex flex-wrap gap-2">
-            <button type="button" className={action} disabled={busy} onClick={() => void redeem()}>
-              {busy ? "Confirming…" : "Discount applied · mark used"}
+            <button
+              type="button"
+              className={action}
+              disabled={busy}
+              onClick={() => void redeem()}
+            >
+              Discount applied · mark used
             </button>
-            <button type="button" className={secondary} disabled={busy} onClick={clear}>
+            <button
+              type="button"
+              className={secondary}
+              disabled={busy}
+              onClick={clear}
+            >
               Cancel
             </button>
           </div>
