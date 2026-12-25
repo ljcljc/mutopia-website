@@ -1,4 +1,5 @@
 // API utility functions
+import { checkedDiscovery, checkedInterests } from "./offerResponses";
 import {
   http,
   HttpError,
@@ -3918,7 +3919,7 @@ export interface CouponWalletOut {
 }
 
 export async function getMyOfferClaims(offset = 0): Promise<CouponWalletOut> {
-  const response = await http.get<CouponWalletOut>(`/api/local-offers/my-claims?offset=${offset}`, { cache: "no-store" });
+  const response = await http.request<CouponWalletOut>(`/api/local-offers/my-claims?offset=${offset}`, { method: "GET", cache: "no-store" });
   return response.data;
 }
 
@@ -4423,20 +4424,23 @@ export async function getDiscoveryFeed(petId?: number, cycle?: string) {
   const params = new URLSearchParams();
   if (petId) params.set("pet_id", String(petId));
   if (cycle) params.set("cycle", cycle);
-  return (await http.get<DiscoveryFeed>("/api/local-offers/feed?" + params)).data;
+  // Keep account-specific requests out of the URL-only in-flight cache.
+  const response = await http.request<DiscoveryFeed>("/api/local-offers/feed?" + params, { method: "GET", cache: "no-store" });
+  return checkedDiscovery(response.data);
 }
 
 export async function getOfferInterests() {
-  return (await http.get<OfferInterests>("/api/local-offers/interests")).data;
+  const response = await http.request<OfferInterests>("/api/local-offers/interests", { method: "GET", cache: "no-store" });
+  return checkedInterests(response.data);
 }
 
 export async function setOfferInterests(topics: string[], preferred_categories: string[]) {
-  return (await http.put<OfferInterests>("/api/local-offers/interests", { topics, preferred_categories })).data;
+  return checkedInterests((await http.put<OfferInterests>("/api/local-offers/interests", { topics, preferred_categories })).data);
 }
 
 export type OfferAction = "hide" | "undo" | "restore_all" | "save" | "remove";
 export async function setOfferFeedback(key: string, action: OfferAction) {
-  return (await http.post<OfferInterests>("/api/local-offers/feedback", { key, action })).data;
+  return checkedInterests((await http.post<OfferInterests>("/api/local-offers/feedback", { key, action })).data);
 }
 
 export type VetCycle = "annual" | "senior" | "monthly" | "4w" | "8w" | "12w";

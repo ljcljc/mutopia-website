@@ -12,6 +12,8 @@ const isTopic = (key: string) => ["outdoors", "social", "travel"].includes(key);
 export function OfferInterestsPanel({ initial, onSaved }: { initial?: OfferInterests; onSaved?: (value: OfferInterests) => void }) {
   const [loaded, setLoaded] = useState<OfferInterests>();
   const [draft, setDraft] = useState<string[] | null>(null);
+  const [reload, setReload] = useState(0);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
@@ -21,11 +23,20 @@ export function OfferInterestsPanel({ initial, onSaved }: { initial?: OfferInter
     let active = true;
     void getOfferInterests().then(value => {
       if (active) setLoaded(value);
-    }).catch(() => undefined);
+    }).catch(() => { if (active) setLoadFailed(true); });
     return () => { active = false; };
-  }, [initial]);
+  }, [initial, reload]);
 
   const prefs = initial ?? loaded;
+  if (!prefs && loadFailed) return (
+    <p role="status" className="my-3 text-xs text-[#48664F]">
+      Couldn’t load your interests. Your other care tools are available.{" "}
+      <button type="button" className="font-semibold underline" onClick={() => {
+        setLoadFailed(false);
+        setReload(n => n + 1);
+      }}>Retry interests</button>
+    </p>
+  );
   if (!prefs || (!initial && prefs.reviewed)) return null;
   const choices = draft ?? [...prefs.topics, ...prefs.preferred_categories];
   function cancel() {
