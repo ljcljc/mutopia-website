@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { GroomingFollowUp } from "./GroomingFollowUp";
+import { recordCareLabel } from "./preventiveCalendar";
 import { Link } from "react-router-dom";
 import { CalendarDays } from "lucide-react";
 import { careKind, VetReminderEditor, intervals } from "./VetReminderEditor";
@@ -232,6 +233,9 @@ export function CareReminders({
                   {pretty(item.due)}
                 </span>
               </div>
+              {item.remind_on > today && (
+                <p className="mt-1 text-xs">Inbox reminder · {pretty(item.remind_on)}</p>
+              )}
               <p className="mt-1 text-xs leading-5">{item.note}</p>
               {item.vet_index != null &&
                 (() => {
@@ -256,11 +260,7 @@ export function CareReminders({
                           className={action}
                           onClick={() => openVet(entry, i, true)}
                         >
-                          {entry.kind === "wellness"
-                            ? "Record new checkup"
-                            : entry.kind === "parasite"
-                              ? "Record new treatment"
-                              : "Record new vaccination"}
+                          {recordCareLabel[entry.kind]}
                         </button>
                         <button
                           type="button"

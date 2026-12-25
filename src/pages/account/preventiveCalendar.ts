@@ -1,4 +1,10 @@
-import type { VetCycle } from "@/lib/api";
+import type { VetCycle, VetDate } from "@/lib/api";
+
+export const recordCareLabel: Record<VetDate["kind"], string> = {
+  wellness: "Record new checkup",
+  parasite: "Record new treatment",
+  vaccine: "Record new vaccination",
+};
 
 // Use date-only UTC arithmetic, so a change in local clock time cannot shift a reminder.
 export function nextCalendarDate(last: string, cycle: VetCycle) {
