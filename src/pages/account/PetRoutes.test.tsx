@@ -93,6 +93,64 @@ describe("Pet identity across notifications and handoffs", () => {
     expect(mocks.medical).toHaveBeenLastCalledWith(2);
   });
 
+  it("moves through 14-day windows, keeps the selected pet, then returns to the rolling period", async () => {
+    openPage(<CareReports />, "?pet_id=2&end_date=2024-03-06");
+    fireEvent.click(await screen.findByRole("link", { name: "Previous 14 days" }));
+    expect(mocks.history).toHaveBeenLastCalledWith({ petId: 2, startDate: "2024-02-08", endDate: "2024-02-21", pageSize: 30 });
+    expect(mocks.summary).toHaveBeenLastCalledWith(2, "2024-02-21");
+    fireEvent.click(screen.getByRole("link", { name: "Next 14 days" }));
+    expect(mocks.history).toHaveBeenLastCalledWith({ petId: 2, startDate: "2024-02-22", endDate: "2024-03-06", pageSize: 30 });
+    fireEvent.click(screen.getByRole("link", { name: "Back to latest summary" }));
+    expect(mocks.summary).toHaveBeenLastCalledWith(2, null);
+    expect(screen.getByTestId("route").textContent).toBe("?pet_id=2");
+    expect((screen.getByRole("button", { name: "Next 14 days" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("distinguishes an unrecorded question from a normal answer and links each day", async () => {
+    mocks.history.mockResolvedValueOnce({ items: [{
+      id: 4, pet_id: 2, log_date: "2024-02-29", appetite_status: "unrecorded", stool_status: "normal", mood_status: "good",
+    }], summary: { log_count: 1 } });
+    openPage(<CareReports />, "?pet_id=2&end_date=2024-03-06");
+    expect(await screen.findByText("Not recorded")).toBeTruthy();
+    expect(screen.getAllByRole("link", { name: /Add check-in for/ })).toHaveLength(13);
+    expect(screen.getByRole("link", { name: /Read check-in for/ }).getAttribute("href")).toBe("#check-in-2024-02-29");
+    expect(screen.getByRole("link", { name: "Update check-in" }).getAttribute("href")).toBe("/account/companion?scenario=daily&pet_id=2&log_date=2024-02-29&end_date=2024-03-06");
+    fireEvent.click(screen.getByRole("button", { name: /Mochi/ }));
+    await waitFor(() => expect(screen.getAllByRole("link", { name: /Add check-in for/ })).toHaveLength(14));
+    expect(screen.queryByText("Not recorded")).toBeNull();
+    expect(screen.getAllByRole("link", { name: /Add check-in for/ })[0].getAttribute("href")).toContain("pet_id=1&log_date=2024-02-22");
+  });
+
+  it("backfills activity without inventing other answers and links to the same period", async () => {
+    openPage(<Companion />, "?scenario=daily&pet_id=2&log_date=2024-02-29&end_date=2024-03-06");
+    for (const name of ["Skip", "Skip", "Skip", "0 min"]) {
+      fireEvent.click(await screen.findByRole("button", { name }));
+    }
+    fireEvent.click(screen.getAllByRole("button", { name: "Save to Clover’s record" })[0]);
+    await waitFor(() => expect(mocks.save).toHaveBeenCalledWith(2, expect.objectContaining({
+      log_date: "2024-02-29", activity_minutes: 0, mood_status: "unrecorded", appetite_status: "unrecorded", stool_status: "unrecorded",
+    })));
+    const link = await screen.findByRole("link", { name: /View record/ });
+    expect(link.getAttribute("href")).toBe("/account/reports?pet_id=2&end_date=2024-03-06#check-in-2024-02-29");
+    expect(screen.queryByText("Logged today ✓")).toBeNull();
+  });
+
+  it("does not save an all-skipped check-in", async () => {
+    openPage(<Companion />, "?scenario=daily&pet_id=2");
+    for (let i = 0; i < 4; i++) fireEvent.click(await screen.findByRole("button", { name: "Skip" }));
+    expect(await screen.findByText(/Nothing saved yet/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Save to Clover’s record" })).toBeNull();
+    expect(mocks.save).not.toHaveBeenCalled();
+  });
+
+  it.each(["pet_id=2&log_date=2099-01-01", "pet_id=2&log_date=2025-02-29", "log_date=2024-02-29",
+    "pet_id=2&log_date=2024-02-29&log_date=2024-02-28"])("does not switch a bad history link to today: %s", async query => {
+    openPage(<Companion />, "?scenario=daily&" + query);
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(mocks.daily).not.toHaveBeenCalled();
+    expect(mocks.save).not.toHaveBeenCalled();
+  });
+
   it("offers the unread two-week report for the selected pet only and can dismiss it", async () => {
     const end = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
     const to = (id: number) => `/account/reports?pet_id=${id}&end_date=${end}`;
