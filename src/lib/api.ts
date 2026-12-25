@@ -3529,11 +3529,12 @@ export async function createStoreVisit(
  * 获取门店访问记录
  */
 export async function getStoreVisit(
-  visitToken: string
+  visitToken: string,
+  signal?: AbortSignal
 ): Promise<StoreVisitOut> {
   const response = await http.get<StoreVisitOut>(
     `/api/store-visits/${visitToken}`,
-    { skipAuth: true, cache: "no-store" }
+    { skipAuth: true, cache: "no-store", signal }
   );
   return response.data;
 }

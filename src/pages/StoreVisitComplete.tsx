@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { AlertCircle, Check, LoaderCircle, Megaphone, PawPrint, RefreshCw, Store, Users } from "lucide-react";
 import { OrangeButton } from "@/components/common";
@@ -22,88 +22,160 @@ function VisitReceipt({ token }: { token: string }) {
   const [connecting, setConnecting] = useState(false);
   const [retrying, setRetrying] = useState(false);
   const [error, setError] = useState("");
-  const [partnerName, setPartnerName] = useState("");
-  const [partnerLinked, setPartnerLinked] = useState(false);
   const [partnerMessage, setPartnerMessage] = useState("");
   const [inviteSending, setInviteSending] = useState(false);
   const [inviteSentTo, setInviteSentTo] = useState("");
   const [inviteError, setInviteError] = useState("");
+  const [refreshing, setRefreshing] = useState(false);
+  const [retryMessage, setRetryMessage] = useState("");
+  const [expired, setExpired] = useState(false);
+  const active = useRef(false);
+  const canLink = useRef(false);
+  const currentRead = useRef<AbortController | null>(null);
 
-  const refresh = useCallback(async () => {
-    if (!token) return;
+  // Only user actions can supersede a read. Timers, focus and online events
+  // can arrive together, and an older response must never undo a claim.
+  const refresh = useCallback(async (afterAction = false) => {
+    if (!active.current || !token || (currentRead.current && !afterAction)) return;
+    currentRead.current?.abort();
+    const read = new AbortController();
+    currentRead.current = read;
+    setRefreshing(true);
     try {
-      setVisit(await getStoreVisit(token));
+      const latest = await getStoreVisit(token, read.signal);
+      if (currentRead.current !== read) return;
+      canLink.current = latest.status === "submitted" && !latest.partner_claimed;
+      setVisit(latest);
       setError("");
+      setExpired(false);
+      if (latest.analysis_status !== "failed") setRetryMessage("");
     } catch (requestError) {
-      setError(requestError instanceof Error ? requestError.message : "Could not load the grooming report.");
+      if (currentRead.current !== read) return;
+      if (requestError instanceof HttpError && [403, 404, 410].includes(requestError.status)) {
+        canLink.current = false;
+        setVisit(null);
+        setExpired(true);
+        setError("");
+      } else {
+        setError("We couldn’t refresh this visit. You’re seeing the last saved report. Check your connection and try again.");
+      }
     } finally {
-      setLoading(false);
+      if (currentRead.current === read) {
+        currentRead.current = null;
+        setRefreshing(false);
+        setLoading(false);
+      }
     }
   }, [token]);
 
-  useEffect(() => { void refresh(); }, [refresh]);
   useEffect(() => {
-    if (!visit) return;
-    setPartnerName((current) => current || visit.store_name || "");
-    if (visit.partner_claimed) setPartnerLinked(true);
-  }, [visit]);
+    active.current = true;
+    void refresh();
+    return () => {
+      active.current = false;
+      currentRead.current?.abort();
+      currentRead.current = null;
+      canLink.current = false;
+    };
+  }, [refresh]);
+
   useEffect(() => {
-    if (!token || !visit || !["pending", "running"].includes(visit.analysis_status)) return;
+    if (!token || expired) return;
+    const resume = () => { if (!document.hidden) void refresh(); };
+    const restore = (event: PageTransitionEvent) => { if (event.persisted) resume(); };
+    document.addEventListener("visibilitychange", resume);
+    window.addEventListener("focus", resume);
+    window.addEventListener("online", resume);
+    window.addEventListener("pageshow", restore);
+    return () => {
+      document.removeEventListener("visibilitychange", resume);
+      window.removeEventListener("focus", resume);
+      window.removeEventListener("online", resume);
+      window.removeEventListener("pageshow", restore);
+    };
+  }, [expired, refresh, token]);
+
+  useEffect(() => {
+    if (!visit || refreshing || document.hidden || !["pending", "running"].includes(visit.analysis_status)) return;
     const scheduled = visit.analysis_retry_at ? Date.parse(visit.analysis_retry_at) : NaN;
     const interval = Number.isFinite(scheduled) ? Math.max(2500, Math.min(30000, scheduled - Date.now())) : 2500;
-    const timer = window.setInterval(() => void refresh(), interval);
-    return () => window.clearInterval(timer);
-  }, [refresh, token, visit]);
+    const timer = window.setTimeout(() => {
+      if (!document.hidden) void refresh();
+    }, error ? Math.max(12000, interval) : interval);
+    return () => window.clearTimeout(timer);
+  }, [error, refresh, refreshing, visit]);
 
   const retry = async () => {
-    if (!token) return;
+    if (!token || retrying) return;
     setRetrying(true);
+    setRetryMessage("");
     try {
       await retryStoreVisitAnalysis(token);
-      await refresh();
-    } catch (requestError) {
-      setError(requestError instanceof Error ? requestError.message : "Could not restart AI report generation.");
+    } catch {
+      setRetryMessage("We couldn’t confirm the retry. Refresh the report to check its status before trying again.");
     } finally {
+      // The server may have accepted the job even if its response was lost.
+      await refresh(true);
       setRetrying(false);
     }
   };
 
   const beginPartnerSetup = async () => {
-    if (!token || connecting) return;
+    if (!token || connecting || inviteSending || !canLink.current) return;
     setConnecting(true);
     setPartnerMessage("");
-    if (userInfo?.id) {
-      try {
-        const profile = await getMyPartnerProfile();
-        if (profile.partner_type === "salon") {
-          await claimStoreVisitAsPartner(token);
-          setPartnerLinked(true);
-          setConnecting(false);
-          setPartnerName(profile.business_name);
-          return;
-        }
-      } catch (requestError) {
-        if (!(requestError instanceof HttpError && requestError.status === 404)) {
-          setConnecting(false);
-          setPartnerMessage(requestError instanceof Error ? requestError.message : "Could not check the partner account.");
+    const stillHere = () => active.current && canLink.current && userInfo?.id === useAuthStore.getState().userInfo?.id;
+    try {
+      if (userInfo?.id) {
+        const profile = await getMyPartnerProfile().catch((requestError: unknown) => {
+          if (requestError instanceof HttpError && requestError.status === 404) return null;
+          throw requestError;
+        });
+        if (!stillHere()) return;
+        if (profile) {
+          if (profile.partner_type !== "salon") {
+            setPartnerMessage("This account is registered for another service. Sign in with a salon account or email the salon owner.");
+            return;
+          }
+          const result = await claimStoreVisitAsPartner(token);
+          if (!stillHere()) return;
+          if (!result.ok) {
+            setPartnerMessage("We couldn’t confirm the link. Refresh the report to check its status.");
+            await refresh(true);
+            return;
+          }
+          canLink.current = false;
+          currentRead.current?.abort();
+          currentRead.current = null;
+          setRefreshing(false);
+          setVisit(previous => previous && {
+            ...previous, partner_claimed: true, store_name: result.partner.business_name,
+          });
           return;
         }
       }
+      const params = new URLSearchParams({ partner_type: "salon", store_visit_token: token });
+      navigate(`/partner/setup?${params.toString()}`);
+    } catch {
+      if (!stillHere()) return;
+      setPartnerMessage("We couldn’t confirm the salon account. Check that you’re signed in to the right salon and try again.");
+      await refresh(true);
+    } finally {
+      setConnecting(false);
     }
-    const params = new URLSearchParams({ partner_type: "salon", store_visit_token: token });
-    navigate(`/partner/setup?${params.toString()}`);
   };
 
   const sendOwnerInvite = async () => {
-    if (!token) return;
+    if (!token || connecting || inviteSending || inviteSentTo || !canLink.current) return;
     setInviteSending(true);
     setInviteError("");
-    setInviteSentTo("");
     try {
       const result = await sendStoreVisitPartnerInvite(token);
-      setInviteSentTo(result.email);
+      if (result.sent && result.email) setInviteSentTo(result.email);
+      else setInviteError("We could not confirm delivery. Check the salon inbox before trying again.");
     } catch (requestError) {
-      setInviteError(requestError instanceof Error ? requestError.message : "Could not email the salon claim link.");
+      setInviteError(requestError instanceof HttpError ? requestError.message : "We could not confirm delivery. Check the salon inbox before trying again.");
+      await refresh(true);
     } finally {
       setInviteSending(false);
     }
@@ -121,11 +193,12 @@ function VisitReceipt({ token }: { token: string }) {
         <AlertCircle className="size-8 text-[#81643B]" />
         <h1 className="font-comfortaa text-xl font-bold text-[#315B42]">{draft ? "Finish the grooming check" : "Report unavailable"}</h1>
         <p role="alert" className="text-sm leading-6 text-[#526B57]">
-          {draft ? "This visit is still a draft. Continue the check to submit the report." :
+          {expired ? "This QR link is no longer available. The pet owner can check Care History for a submitted report." :
+            draft ? "This visit is still a draft. Continue the check to submit the report." :
             "We couldn’t verify this report. Check the QR link or ask the pet owner to check Care History."}
         </p>
         {draft ? <Link to={`/grooming/check-in?token=${encodeURIComponent(token)}`} className="font-bold text-[#315B42]">Continue grooming check</Link>
-          : token && <button type="button" onClick={() => { setLoading(true); void refresh(); }} className="font-bold text-[#315B42]">Check again</button>}
+          : token && !expired && <button type="button" onClick={() => { setLoading(true); void refresh(); }} className="font-bold text-[#315B42]">Check again</button>}
       </main>
     );
   }
@@ -143,6 +216,12 @@ function VisitReceipt({ token }: { token: string }) {
 
       {error && <p role="alert" className="w-full rounded-xl bg-[#FFF5F1] px-4 py-3 text-sm text-[#9B4E35]">{error}</p>}
 
+      <button type="button" onClick={() => void refresh()} disabled={refreshing}
+        className="inline-flex min-h-11 items-center gap-2 rounded-lg px-3 text-sm font-bold text-[#315B42] disabled:opacity-60">
+        <RefreshCw aria-hidden="true" className={`size-4 ${refreshing ? "animate-spin" : ""}`} />
+        {refreshing ? "Checking report…" : "Refresh report"}
+      </button>
+
       {!loading && isGenerating && (
         <div role="status" className="flex w-full items-center gap-3 rounded-xl border border-[#D8E8D9] bg-[#F7FBF7] px-4 py-4 text-sm leading-6 text-[#315B42]">
           <LoaderCircle className="size-5 shrink-0 animate-spin" />
@@ -156,10 +235,10 @@ function VisitReceipt({ token }: { token: string }) {
       )}
 
       <section className="w-full rounded-2xl border border-[#D8E8D9] bg-[#F7FBF7] p-5 shadow-sm">
-        {partnerLinked ? (
+        {visit.partner_claimed ? (
           <>
             <h2 className="flex items-center gap-2 font-comfortaa text-lg font-bold text-[#315B42]"><Check className="size-5" />Salon account linked</h2>
-            <p className="mt-2 text-sm leading-6 text-[#526B57]">This visit is saved in {partnerName || visit.store_name}’s records for {visit.pet_name}.</p>
+            <p className="mt-2 text-sm leading-6 text-[#526B57]">This visit is saved in {visit.store_name}’s records for {visit.pet_name}.</p>
             <Link to={`/partner/workspace?tab=visits&visit_id=${visit.id}`} className="mt-4 inline-flex rounded-lg bg-[#3F7652] px-4 py-3 text-sm font-bold text-white">Open salon report</Link>
           </>
         ) : (
@@ -192,6 +271,7 @@ function VisitReceipt({ token }: { token: string }) {
 
       {!loading && analysisStatus === "failed" && <section className="w-full rounded-xl border border-[#F3D4CA] bg-[#FFF8F5] p-4"><div className="flex items-center gap-2 text-sm font-bold text-[#8A4E3D]"><AlertCircle className="size-4" /> The report was saved, but AI summary generation did not finish.</div><p className="mt-2 text-xs leading-5 text-[#8A6257]">{visit?.analysis_error_code === "provider_not_configured" ? "The AI service is not fully configured yet. Your report and photos are saved; Mutopia support can finish setup and retry the summary." : visit?.analysis_error_code === "provider_auth_failed" ? "The AI service could not authorize this request. Your report and photos are saved; Mutopia support needs to check the service configuration." : visit?.analysis_error_code === "provider_unavailable" ? "The configured AI service is temporarily unavailable. Your report and photos are saved; please retry in a few minutes." : visit?.analysis_error_code === "provider_rate_limited" ? "The configured AI service is receiving too many requests. Your report and photos are saved; please retry shortly." : "Your report and photos are saved. Mutopia support can review the failure and retry the AI summary."}</p>{visit?.analysis_error_code !== "provider_not_configured" && visit?.analysis_error_code !== "provider_auth_failed" && <button type="button" disabled={retrying} onClick={() => void retry()} className="mt-3 inline-flex items-center gap-2 rounded-lg bg-[#3F7652] px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60"><RefreshCw className={`size-4 ${retrying ? "animate-spin" : ""}`} />{retrying ? "Retrying…" : "Retry AI summary"}</button>}</section>}
 
+      {retryMessage && analysisStatus === "failed" && <p role="alert" className="text-sm text-[#9B4E35]">{retryMessage}</p>}
       <p className="text-center text-[13px] text-[#64748B]">The pet owner can find this visit under Care History.</p>
       <OrangeButton onClick={() => navigate("/")}>Done</OrangeButton>
     </main>
