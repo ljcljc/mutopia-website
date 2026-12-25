@@ -96,6 +96,7 @@ export default function StoreVisitInspection({ previewMode = false }: { previewM
   const [handoverNote, setHandoverNote] = useState("");
   const [reviewPhotoId, setReviewPhotoId] = useState<number | null>(null);
   const [savingPhoto, setSavingPhoto] = useState(false);
+  const photoWrites = useRef(Promise.resolve());
   const [submitting, setSubmitting] = useState(false);
   const [previewSubmitted, setPreviewSubmitted] = useState(false);
   const previewPhotoId = useRef(-1);
@@ -218,29 +219,22 @@ export default function StoreVisitInspection({ previewMode = false }: { previewM
     hints: string[],
     description: string
   ) => {
-    if (previewMode) {
-      setPhotos((current) => current.map((photo) => photo.id === photoId ? {
-        ...photo,
-        classification,
-        finding_hints: hints,
-        description,
-      } : photo));
-      return;
-    }
-    if (!token) return;
+    // A response to selecting AI Check can arrive after typing starts.
+    // Keep the current draft and send changes in the order they were made.
+    const changes = { classification, finding_hints: hints, description };
+    setPhotos((current) => current.map((photo) => photo.id === photoId ? { ...photo, ...changes } : photo));
+    if (previewMode || !token) return;
     setSavingPhoto(true);
-    try {
-      const saved = await updateStoreVisitPhoto(token, photoId, {
-        classification,
-        finding_hints: hints,
-        description,
-      });
-      setPhotos((current) => current.map((photo) => photo.id === photoId ? saved : photo));
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Could not save this photo’s notes.");
-    } finally {
-      setSavingPhoto(false);
-    }
+    const write = photoWrites.current.then(async () => {
+      try {
+        await updateStoreVisitPhoto(token, photoId, changes);
+      } catch {
+        toast.error("Could not save this photo’s notes. Your edits are still here. Check them before submitting.");
+      }
+    });
+    photoWrites.current = write;
+    await write;
+    if (photoWrites.current === write) setSavingPhoto(false);
   };
 
   const updatePhotoDescription = (photoId: number, description: string) => {

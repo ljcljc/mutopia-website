@@ -32,6 +32,7 @@ export default function PartnerSetup() {
   const userInfo = useAuthStore((state) => state.userInfo);
   const linking = Boolean(storeVisitToken || storeVisitClaimToken);
   const [reportId, setReportId] = useState<number>();
+  const waitingForReport = Boolean(storeVisitToken && !reportId);
   const [businessName, setBusinessName] = useState("");
   const [contactEmail, setContactEmail] = useState(userInfo?.email ?? "");
   const [address, setAddress] = useState("");
@@ -57,14 +58,23 @@ export default function PartnerSetup() {
 
   useEffect(() => {
     if (!storeVisitToken) return;
+    let active = true;
     void getStoreVisit(storeVisitToken)
       .then((visit) => {
+        if (!active) return;
+        if (visit.status !== "submitted") {
+          setError("Finish the grooming report before linking it to your salon.");
+          return;
+        }
         setReportId(visit.id);
         setBusinessName((current) => current || visit.store_name || "");
         setContactEmail((current) => current || visit.store_email || userInfo?.email || "");
         setAddress((current) => current || visit.store_address || "");
       })
-      .catch(() => setError("This grooming report link is unavailable. Ask the pet owner to create a new QR code."));
+      .catch(() => {
+        if (active) setError("This report link is unavailable. Check the original link or use the salon invitation email.");
+      });
+    return () => { active = false; };
   }, [storeVisitToken, userInfo?.email]);
 
   const savePartnerProfile = async () => {
@@ -99,6 +109,7 @@ export default function PartnerSetup() {
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (waitingForReport || saving || loadingProfile) return;
     if (!userInfo?.id) { setLoginOpen(true); return; }
     await savePartnerProfile();
   };
@@ -121,7 +132,7 @@ export default function PartnerSetup() {
           {partnerInviteCode && <p className="rounded-lg bg-[#F1F8F1] px-3 py-2 text-xs text-[#58715D]">Partner invitation code {partnerInviteCode} will be attached to this new partner account.</p>}
           {ownerInviteCode && <p className="rounded-lg bg-[#F1F8F1] px-3 py-2 text-xs text-[#58715D]">Pet-parent invitation code {ownerInviteCode} will be credited after a customer uses your first offer.</p>}
           {!userInfo?.id && <p className="text-xs text-[#718174]">{linking ? "Use the email for the account that will manage this salon." : "Sign in or register to open your partner workspace."}</p>}
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-2"><Link to={storeVisitToken ? `/grooming/check-in/complete?token=${encodeURIComponent(storeVisitToken)}` : "/partner/join"} className="text-sm font-semibold text-[#66796A]">{storeVisitToken ? "Back to grooming report" : "Back"}</Link><button type="submit" disabled={saving || loadingProfile} className="inline-flex items-center gap-2 rounded-lg bg-[#3F7652] px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60">{saving ? "Saving…" : !userInfo?.id ? "Register or sign in" : linking ? "Link report to salon" : "Save partner workspace"}<ArrowRight className="size-4" /></button></div>
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-2"><Link to={storeVisitToken ? `/grooming/check-in/complete?token=${encodeURIComponent(storeVisitToken)}` : "/partner/join"} className="text-sm font-semibold text-[#66796A]">{storeVisitToken ? "Back to grooming report" : "Back"}</Link><button type="submit" disabled={saving || loadingProfile || waitingForReport} className="inline-flex items-center gap-2 rounded-lg bg-[#3F7652] px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60">{waitingForReport ? (error ? "Report unavailable" : "Loading salon details…") : saving ? "Saving…" : !userInfo?.id ? "Register or sign in" : linking ? "Link report to salon" : "Save partner workspace"}<ArrowRight className="size-4" /></button></div>
         </form>
       </AccountContentContainer>
       <LoginModal open={loginOpen} onOpenChange={setLoginOpen} onSuccess={() => { setLoginOpen(false); if (!storeVisitClaimToken || businessName.trim()) void savePartnerProfile(); }}><span /></LoginModal>
