@@ -9,6 +9,10 @@ import LocalOffers from "./LocalOffers";
 import StoreQR from "../StoreQR";
 
 const mocks = vi.hoisted(() => ({
+  accountId: "owner-a",
+  interests: vi.fn().mockResolvedValue({ reviewed: true, topics: [], preferred_categories: [] }),
+  setInterests: vi.fn(),
+  wallet: vi.fn().mockResolvedValue({ items: [], balance: 0 }),
   account: {
     pets: [{ id: 1, name: "Mochi", pet_type: "Dog" }, { id: 2, name: "Clover", pet_type: "Cat" }],
     isLoadingPets: false, fetchPets: vi.fn().mockResolvedValue(undefined),
@@ -26,10 +30,12 @@ const mocks = vi.hoisted(() => ({
   visit: vi.fn(), spend: vi.fn(), extract: vi.fn(), uploadReceipt: vi.fn(),
   capability: vi.fn().mockResolvedValue({ enabled: false }), chat: vi.fn(),
   feedback: vi.fn(), reach: vi.fn(),
-  feed: vi.fn().mockResolvedValue({ picks: [], offers: [], listings: [], preferences: { saved_keys: [], hidden_keys: [] } }),
+  feed: vi.fn().mockResolvedValue({ picks: [], offers: [], listings: [], preferences: { reviewed: true, topics: [], preferred_categories: [], saved_keys: [], hidden_keys: [] } }),
 }));
 vi.mock("@/components/account/accountStore", () => ({ useAccountStore: () => mocks.account }));
-vi.mock("@/components/auth/authStore", () => ({ useAuthStore: () => ({ id: "fixture" }) }));
+vi.mock("@/components/auth/authStore", () => ({
+  useAuthStore: (select: (state: { userInfo: { id: string } }) => unknown) => select({ userInfo: { id: mocks.accountId } }),
+}));
 vi.mock("@/components/layout/AccountContentContainer", () => ({ default: ({ children }: { children: ReactNode }) => children }));
 vi.mock("@/components/common", () => {
   const Button = ({ children, onClick }: ComponentProps<"button">) => <button onClick={onClick}>{children}</button>;
@@ -37,7 +43,6 @@ vi.mock("@/components/common", () => {
 });
 vi.mock("@/components/common/Icon", () => ({ Icon: () => null }));
 vi.mock("@/components/common/StoreVisitHistorySection", () => ({ StoreVisitHistorySection: () => null }));
-vi.mock("./OfferInterests", () => ({ OfferInterestsPanel: () => null }));
 vi.mock("./CareReminders", () => ({
   CareReminders: ({ pet, focus }: { pet: { name: string }; focus: boolean }) =>
     <div>{focus ? "Focus" : "Plan"} for {pet.name}</div>,
@@ -48,12 +53,13 @@ vi.mock("@/lib/api", () => ({
   extractPetSpendReceipt: mocks.extract, uploadPetSpendReceipt: mocks.uploadReceipt,
   createMedicalVisit: mocks.createVisit, uploadMedicalVisitDocument:mocks.visitFile, createPetSpend: mocks.spend, getPetDailyHistory: mocks.history, getPetCareSummary: mocks.summary, getMedicalVisits: mocks.medical,
   setOfferFeedback: mocks.feedback, recordLocalOfferReach: mocks.reach,
+  getOfferInterests: mocks.interests, setOfferInterests: mocks.setInterests,
   getDiscoveryFeed: mocks.feed, createStoreVisit: mocks.visit, getPetBreeds: async () => [],
   getCompanionChatCapability: mocks.capability, sendCompanionChat: mocks.chat, getPetDailyLog: mocks.daily,
   getPetCareSharing: mocks.sharing, updatePetCareSharing: mocks.grant,
   getMessages: mocks.messages, savePetDailyLog: mocks.save,
   getPetCareGoals: async () => ({ goal_keys: [], notes: "" }), getReminders: mocks.reminders, saveReminders: mocks.saveReminders,
-  getPetSupplyItems: mocks.supplies, getMyOfferClaims: async () => ({ items: [], balance: 0 }),
+  getPetSupplyItems: mocks.supplies, getMyOfferClaims: mocks.wallet,
 }));
 
 function Route() {
@@ -64,7 +70,10 @@ function openPage(component: ReactNode, params: string) {
   render(<MemoryRouter initialEntries={["/fixture" + params]}>{component}<Route /></MemoryRouter>);
 }
 
-beforeEach(() => { vi.clearAllMocks(); });
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.accountId = "owner-a";
+});
 afterEach(cleanup);
 
 describe("Pet identity across notifications and handoffs", () => {
@@ -907,6 +916,7 @@ describe("Pet identity across notifications and handoffs", () => {
 
   const publicPick = {
     id: 2, kind: "deal", title: "Collar sale", value_label: "CA$12", source_name: "Example",
+    pet_breeds: [], pet_sizes: [], verified_at: new Date().toISOString(),
     action_url: "https://shop.example.invalid/item", ends_at: new Date(Date.now() + 86400000).toISOString(),
   };
   const mixedFeed = {
@@ -958,6 +968,80 @@ describe("Pet identity across notifications and handoffs", () => {
     fireEvent.click(await screen.findByText("Try again"));
     expect(await screen.findByText("Collar sale")).toBeTruthy();
     expect(mocks.feed).toHaveBeenLastCalledWith(2);
+  });
+
+  // Keep the pet and route fixed so only the change in owner can reset the session.
+  it("clears the chat draft and ignores the previous owner's late picks", async () => {
+    let release!: (feed: typeof mixedFeed) => void;
+    mocks.feed.mockReturnValueOnce(new Promise(resolve => { release = resolve; }))
+      .mockResolvedValueOnce({ ...mixedFeed, picks: ["public-2"] });
+    const page = () => <MemoryRouter initialEntries={["/?pet_id=2&scenario=chat"]}><Companion /></MemoryRouter>;
+    const mounted = render(page());
+    const input = () => screen.getByLabelText<HTMLTextAreaElement>("Message Pet Companion about Clover");
+    fireEvent.change(input(), { target: { value: "Owner A draft" } });
+    expect(input().value).toBe("Owner A draft");
+    expect(mocks.feed).toHaveBeenCalledTimes(1);
+
+    mocks.accountId = "owner-b";
+    mounted.rerender(page());
+    expect(input().value).toBe("");
+    fireEvent.change(input(), { target: { value: "Owner B draft" } });
+    fireEvent.click(screen.getByRole("button", { name: "Open pet record and history" }));
+    fireEvent.click(await screen.findByText("Local Offers for Clover"));
+    expect(await screen.findByText("Collar sale")).toBeTruthy();
+    expect(mocks.feed.mock.calls).toEqual([[2], [2]]);
+    await act(async () => release(mixedFeed));
+    expect(screen.queryByText("Park walk")).toBeNull();
+    expect(screen.getByText("Collar sale")).toBeTruthy();
+    expect(input().value).toBe("Owner B draft");
+  });
+
+  it("does not replace or save the new owner's interests when a prior account replies late", async () => {
+    const prefs = { reviewed: false, topics: ["travel"], preferred_categories: [], saved_keys: [], hidden_keys: [] };
+    let finish!: (value: typeof prefs) => void;
+    mocks.interests.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }))
+      .mockResolvedValueOnce({ ...prefs, topics: ["social"] });
+    const page = () => <MemoryRouter initialEntries={["/?pet_id=2"]}><Companion /></MemoryRouter>;
+    const mounted = render(page());
+    expect(mocks.interests).toHaveBeenCalledTimes(1);
+    mocks.accountId = "owner-b";
+    mounted.rerender(page());
+    expect((await screen.findByText(/Pet meetups/)).getAttribute("aria-pressed")).toBe("true");
+    await act(async () => finish(prefs));
+    expect(screen.getByText(/Pet meetups/).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByText(/Pet-friendly travel/).getAttribute("aria-pressed")).toBe("false");
+    expect(mocks.setInterests).not.toHaveBeenCalled();
+  });
+
+  it("keeps the new owner's wallet, balance and saved links when old requests finish last", async () => {
+    const wallet = (offer_title: string, balance: number) => ({
+      items: [{ id: 1, status: "active", expires_at: publicPick.ends_at, offer_title, points_charged: 0 }],
+      balance,
+    });
+    let finishWallet!: (result: ReturnType<typeof wallet>) => void;
+    let finishFeed!: (result: typeof mixedFeed) => void;
+    mocks.wallet.mockReturnValueOnce(new Promise(resolve => { finishWallet = resolve; }))
+      .mockResolvedValueOnce(wallet("Second account coupon", 24));
+    mocks.feed.mockReturnValueOnce(new Promise(resolve => { finishFeed = resolve; }))
+      .mockResolvedValueOnce({ ...mixedFeed, offers: [], preferences: { hidden_keys: [], saved_keys: ["public-2"] } });
+    const page = () => <MemoryRouter initialEntries={["/?pet_id=2&view=coupons"]}><LocalOffers /></MemoryRouter>;
+    const mounted = render(page());
+    expect(mocks.wallet).toHaveBeenCalledTimes(1);
+    expect(mocks.feed).toHaveBeenCalledTimes(1);
+
+    mocks.accountId = "owner-b";
+    mounted.rerender(page());
+    expect(await screen.findByText("Second account coupon")).toBeTruthy();
+    expect(await screen.findByText("Collar sale")).toBeTruthy();
+    await act(async () => {
+      finishWallet(wallet("First account coupon", 74));
+      finishFeed(mixedFeed);
+    });
+    expect(screen.getByText("Second account coupon")).toBeTruthy();
+    expect(screen.getByText("Collar sale")).toBeTruthy();
+    expect(screen.getByText("24")).toBeTruthy();
+    expect(screen.queryByText("First account coupon")).toBeNull();
+    expect(screen.queryByText("74")).toBeNull();
   });
 
   it("ignores a slow reply for the previous pet", async () => {
