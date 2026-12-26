@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { BrownOutlineButton, OrangeButton } from "@/components/common";
@@ -10,7 +10,11 @@ import { HttpError } from "@/lib/http";
 
 export default function StoreCheckIn() {
   const [searchParams] = useSearchParams();
-  const token = searchParams.get("token");
+  const token = searchParams.get("token")?.trim() || "";
+  return <SalonEntry key={token} token={token} />;
+}
+
+function SalonEntry({ token }: { token: string }) {
   const navigate = useNavigate();
   const userInfo = useAuthStore((state) => state.userInfo);
   const [visit, setVisit] = useState<StoreVisitOut | null>(null);
@@ -23,11 +27,25 @@ export default function StoreCheckIn() {
   const [loginOpen, setLoginOpen] = useState(false);
   const [loginMessage, setLoginMessage] = useState("");
   const [checkingPartner, setCheckingPartner] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const [linkAttempt, setLinkAttempt] = useState(0);
+  const mounted = useRef(false);
+  const userId = userInfo?.id;
 
-  const loadVisit = useCallback(async () => {
-    if (!token) return;
-    try {
-      const result = await getStoreVisit(token);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+
+  useEffect(() => {
+    if (!token) {
+      setLoading(false);
+      return;
+    }
+    let current = true;
+    setLoading(true);
+    getStoreVisit(token).then((result) => {
+      if (!current) return;
       if (result.status !== "draft") {
         navigate(`/grooming/check-in/complete?token=${encodeURIComponent(token)}`, { replace: true });
         return;
@@ -36,17 +54,51 @@ export default function StoreCheckIn() {
       setStoreName(result.store_name || "");
       setStoreAddress(result.store_address || "");
       setStoreEmail(result.store_email || "");
-    } catch {
-      setVisit(null);
-    }
-  }, [navigate, token]);
+    }).catch(() => {
+      if (current) setVisit(null);
+    }).finally(() => {
+      if (current) setLoading(false);
+    });
+    return () => { current = false; };
+  }, [navigate, token, loadAttempt]);
 
+  // The login modal updates the auth store before its delayed success callback.
+  // Use one trigger for both returning and newly signed-in salon accounts.
   useEffect(() => {
-    loadVisit().finally(() => setLoading(false));
-  }, [loadVisit]);
+    setLoginMessage("");
+    if (!userId || !visit || !token) {
+      setCheckingPartner(false);
+      return;
+    }
+    let current = true;
+    setCheckingPartner(true);
+    const linkSalon = async () => {
+      try {
+        const profile = await getMyPartnerProfile();
+        if (!current) return;
+        if (profile.partner_type !== "salon") {
+          setLoginMessage("This account is not set up as a salon. You can still complete the report below.");
+          return;
+        }
+        await claimStoreVisitAsPartner(token);
+        if (current) navigate(`/grooming/check-in/inspection?token=${encodeURIComponent(token)}`, { replace: true });
+      } catch (error) {
+        if (!current) return;
+        if (error instanceof HttpError && error.status === 404) {
+          setLoginMessage("No salon profile was linked. You can finish the report and connect your salon afterward.");
+        } else {
+          setLoginMessage(error instanceof Error ? error.message : "Could not link your salon. You can still finish the report below.");
+        }
+      } finally {
+        if (current) setCheckingPartner(false);
+      }
+    };
+    void linkSalon();
+    return () => { current = false; };
+  }, [navigate, token, visit, userId, linkAttempt]);
 
   const continueToReport = async () => {
-    if (!token || !visit) return;
+    if (!token || !visit || saving || checkingPartner) return;
     if (!storeName.trim()) {
       toast.error("Enter the salon name to continue.");
       return;
@@ -67,8 +119,9 @@ export default function StoreCheckIn() {
         store_address: storeAddress.trim(),
         store_email: storeEmail.trim(),
       });
-      navigate(`/grooming/check-in/inspection?token=${encodeURIComponent(token)}`);
+      if (mounted.current) navigate(`/grooming/check-in/inspection?token=${encodeURIComponent(token)}`);
     } catch (error) {
+      if (!mounted.current) return;
       if (error instanceof HttpError && error.status === 400 && /email/i.test(error.message)) {
         setEmailError("Enter a valid email address, for example salon@example.com.");
       } else {
@@ -76,29 +129,6 @@ export default function StoreCheckIn() {
       }
     } finally {
       setSaving(false);
-    }
-  };
-
-  const continueWithSalonAccount = async () => {
-    if (!token) return;
-    setCheckingPartner(true);
-    setLoginMessage("");
-    try {
-      const profile = await getMyPartnerProfile();
-      if (profile.partner_type !== "salon") {
-        setLoginMessage("This account is not set up as an in-store salon partner. You can still complete this report without signing in.");
-        return;
-      }
-      await claimStoreVisitAsPartner(token);
-      navigate(`/grooming/check-in/inspection?token=${encodeURIComponent(token)}`);
-    } catch (error) {
-      if (error instanceof HttpError && error.status === 404) {
-        setLoginMessage("This account does not have a salon partner profile yet. You can finish the report now and set up your salon account afterward.");
-      } else {
-        setLoginMessage(error instanceof Error ? error.message : "Could not link this visit to the salon account. You can continue without signing in.");
-      }
-    } finally {
-      setCheckingPartner(false);
     }
   };
 
@@ -111,19 +141,25 @@ export default function StoreCheckIn() {
       <div className="flex min-h-[60vh] flex-col items-center justify-center gap-4 px-4 text-center">
         <h2 className="font-comfortaa text-[22px] font-bold text-[#4a3c2a]">This visit link is unavailable</h2>
         <p className="max-w-[380px] text-[14px] text-[#64748B]">
-          The code may have expired or already been used. Ask the pet owner to create a new QR code.
+          {token ? "Check your connection and try again. If the link has expired, ask the owner for a new QR code." : "Ask the pet owner to create a new store visit QR code."}
         </p>
+        {token && (
+          <button type="button" onClick={() => setLoadAttempt((n) => n + 1)}
+            className="min-h-11 rounded-xl bg-[#315B42] px-5 text-sm font-bold text-white">
+            Try again
+          </button>
+        )}
       </div>
     );
   }
 
   return (
     <div className="flex min-h-[60vh] flex-col items-center gap-5 px-4 py-10">
-      <div className="flex max-w-[440px] flex-col items-center gap-2 text-center">
+      <div className="flex w-full max-w-[440px] flex-col items-center gap-2 text-center [overflow-wrap:anywhere]">
         <p className="text-[12px] font-semibold uppercase tracking-[0.12em] text-[#6A9B6D]">In-store grooming</p>
         <h2 className="font-comfortaa text-[22px] font-bold text-[#4a3c2a]">Start {visit.pet_name}’s report</h2>
         <p className="text-[14px] text-[#64748B]">
-          No account is needed. Add the salon details, then record the grooming check and photos.
+          No account is needed to submit the report. Signed-in salon accounts link the visit to their workspace automatically; other salons can connect it after submission.
         </p>
       </div>
 
@@ -131,12 +167,12 @@ export default function StoreCheckIn() {
         <p className="text-sm font-semibold text-[#315B42]">Already have a Mutopia salon account?</p>
         <p className="mt-1 text-xs leading-5 text-[#718174]">Sign in to link this visit to your salon and skip entering your business details.</p>
         {userInfo?.id ? (
-          <button type="button" disabled={checkingPartner} onClick={() => void continueWithSalonAccount()} className="mt-3 rounded-lg border border-[#BDD4C0] bg-white px-4 py-2 text-sm font-semibold text-[#3F7652] disabled:opacity-60">
+          <button type="button" disabled={checkingPartner || saving} onClick={() => setLinkAttempt((n) => n + 1)} className="mt-3 rounded-lg border border-[#BDD4C0] bg-white px-4 py-2 text-sm font-semibold text-[#3F7652] disabled:opacity-60">
             {checkingPartner ? "Checking account…" : "Continue with my salon account"}
           </button>
         ) : (
-          <LoginModal open={loginOpen} onOpenChange={setLoginOpen} onSuccess={() => { setLoginOpen(false); void continueWithSalonAccount(); }}>
-            <button type="button" className="mt-3 rounded-lg border border-[#BDD4C0] bg-white px-4 py-2 text-sm font-semibold text-[#3F7652]">Sign in to salon account</button>
+          <LoginModal open={loginOpen} onOpenChange={setLoginOpen}>
+            <button type="button" disabled={saving} className="mt-3 rounded-lg border border-[#BDD4C0] bg-white px-4 py-2 text-sm font-semibold text-[#3F7652]">Sign in to salon account</button>
           </LoginModal>
         )}
         {loginMessage && <p role="status" className="mt-3 text-left text-xs leading-5 text-[#8A6257]">{loginMessage}</p>}
@@ -180,9 +216,9 @@ export default function StoreCheckIn() {
         </label>
       </div>
 
-      <div className="flex gap-3">
+      <div className="flex w-full max-w-[420px] flex-col-reverse gap-3 sm:flex-row sm:justify-between">
         <BrownOutlineButton onClick={() => navigate("/")}>Cancel</BrownOutlineButton>
-        <OrangeButton onClick={() => void continueToReport()} loading={saving}>Continue to grooming check</OrangeButton>
+        <OrangeButton className="px-4" disabled={checkingPartner || saving} onClick={() => void continueToReport()} loading={saving}>Continue to grooming check</OrangeButton>
       </div>
     </div>
   );

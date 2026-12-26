@@ -10,7 +10,7 @@ vi.mock("./AccountSidebar", () => ({
 }));
 
 vi.mock("./HeaderApp", () => ({
-  default: () => <div>Header</div>,
+  default: ({ compactMobile }: { compactMobile?: boolean }) => <div data-compact={!!compactMobile}>Header</div>,
 }));
 
 vi.mock("./Footer", () => ({
@@ -65,6 +65,32 @@ describe("AccountLayout guard", () => {
 
     expect(screen.getByText("Home Page")).toBeInTheDocument();
     expect(screen.queryByText("Private Dashboard")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["/account/reports?pet_id=2#grooming-visit-44", true],
+    ["/account/companion?pet_id=2", true],
+    ["/account/expenses?month=2026-12", true],
+    ["/account/supplies/", true],
+    ["/account/offers?view=coupons", true],
+    ["/account/rewards", true],
+    ["/account/orders", false],
+    ["/account/bookings/4", false],
+    ["/account/dashboard#my-credit", false],
+    ["/account/pets", false],
+    ["/account/offers/other", false],
+  ] as const)("selects the compact header only on owner care and rewards pages at %s", (path, compact) => {
+    window.localStorage.setItem(STORAGE_KEYS.ACCESS_TOKEN, "fixture");
+    render(
+      <MemoryRouter initialEntries={[path]}>
+        <Routes>
+          <Route path="/account" element={<AccountLayout />}>
+            <Route path="*" element={<div>Account content</div>} />
+          </Route>
+        </Routes>
+      </MemoryRouter>
+    );
+    expect(screen.getByText("Header")).toHaveAttribute("data-compact", String(compact));
   });
 
   it("renders account content when an access token is present", () => {

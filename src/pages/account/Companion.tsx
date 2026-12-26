@@ -1,7 +1,16 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useOfferReach } from "./useOfferReach";
+import { ChooseAvailablePet, usePetRoute } from "./usePetRoute";
+import PetCareSharingSection from "./PetCareSharingSection";
+import { VetReminderEditor, careKind } from "./VetReminderEditor";
+import { CareReminderLink } from "./CareReminders";
+import { recordCareLabel } from "./preventiveCalendar";
+import { useCompanionPicks } from "./useCompanionPicks";
+import { OfferInterestsPanel } from "./OfferInterests";
+import { useEffect, useRef, useState } from "react";
 import {
   ArrowRight,
   ArrowUp,
+  CalendarDays,
   Camera,
   Check,
   ChevronDown,
@@ -16,6 +25,7 @@ import {
   X,
 } from "lucide-react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { useAuthStore } from "@/components/auth/authStore";
 import { useAccountStore } from "@/components/account/accountStore";
 import { Icon } from "@/components/common/Icon";
 import {
@@ -24,12 +34,16 @@ import {
   createPetSpend,
   extractPetSpendReceipt,
   getCompanionChatCapability,
-  getLocalOffers,
+  getReminders,
+  saveReminders,
+  type VetDate,
+  type PetReminders,
   getPetCareGoals,
   getPetCareSummary,
+  getMessages,
+  type MessageOut,
   getPetDailyLog,
   getPetSupplyItems,
-  recordLocalOfferReach,
   savePetCareGoals,
   savePetDailyLog,
   sendCompanionChat,
@@ -44,22 +58,11 @@ import {
   type PetSupplyItemOut,
 } from "@/lib/api";
 import type { CompanionScenario } from "./CompanionConversation";
+import { careDateLabel, careToday, isCareDate, shiftDay } from "./carePeriod";
+import { dailyUpdate, movementTotals, nextCareStep, supplyLink, type CapturedDaily, type CapturedField } from "./companionDaily";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { useCareDay } from "./useCareDay";
 import "./Companion.css";
-
-interface CapturedField {
-  status: string;
-  note?: string;
-}
-
-interface CapturedDaily {
-  appetite: CapturedField | null;
-  stool: CapturedField | null;
-  mood: CapturedField | null;
-  activity: CapturedField | null;
-  water: string | null;
-  medication: string | null;
-  extra: string | null;
-}
 
 interface SpendingDraft {
   merchant: string;
@@ -72,15 +75,8 @@ interface SpendingDraft {
   receiptSourceAmount?: string | null;
 }
 
-interface MedicalDraft {
-  visitDate: string;
-  reason: string;
-  clinic: string;
-  symptoms: string;
-  findings: string;
-  treatment: string;
-  followUp: string;
-}
+import {newVisit, visitPrompt, visitSteps, visitDate, visitSummary, type MedicalDraft, type VisitStep} from "./medicalChat";
+const visitAction="min-h-10 cursor-pointer rounded-full border border-[#CFE0D0] bg-white px-3 py-2 text-xs font-semibold text-[#315B42]";
 
 interface ChatMessage {
   id: number;
@@ -193,35 +189,8 @@ function PetAvatar({ pet, size = "sm" }: { pet: PetOut; size?: "sm" | "lg" }) {
   );
 }
 
-function CompanionOfferCard({ offer, petId }: { offer: LocalOfferOut; petId: number }) {
-  const elementRef = useRef<HTMLElement | null>(null);
-  useEffect(() => {
-    if (!elementRef.current || typeof IntersectionObserver === "undefined") return;
-    let timer: ReturnType<typeof setTimeout> | null = null;
-    let sent = false;
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (entry.isIntersecting && entry.intersectionRatio >= 0.5) {
-          if (!timer && !sent) {
-            timer = setTimeout(() => {
-              sent = true;
-              void recordLocalOfferReach(offer.id, petId).catch(() => undefined);
-            }, 1000);
-          }
-        } else if (timer) {
-          clearTimeout(timer);
-          timer = null;
-        }
-      },
-      { threshold: [0.5] },
-    );
-    observer.observe(elementRef.current);
-    return () => {
-      if (timer) clearTimeout(timer);
-      observer.disconnect();
-    };
-  }, [offer.id, petId]);
-
+function CompanionOfferCard({ offer, petId, enabled }: { offer: LocalOfferOut; petId: number; enabled: boolean }) {
+  const elementRef = useOfferReach(offer.id, petId, enabled);
   return (
     <article ref={elementRef} className="rounded-xl border border-[#E5D9D2] bg-[#FAF7F4] p-2.5">
       <div className="flex items-start justify-between gap-2">
@@ -249,92 +218,15 @@ export default function Companion({
   previewMode?: boolean;
   initialScenario?: CompanionScenario;
 }) {
-  const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const { pets: accountPets, isLoadingPets: accountIsLoadingPets, fetchPets } = useAccountStore();
+  const account = useAuthStore(state => state.userInfo?.id);
+  const { pets: accountPets, isLoadingPets, fetchPets } = useAccountStore();
   const pets = previewMode ? previewPets : accountPets;
-  const isLoadingPets = previewMode ? false : accountIsLoadingPets;
-
-  const [activePetId, setActivePetId] = useState<number | null>(null);
+  const { activePet, unavailable, choosePet } = usePetRoute(pets);
   const [hasCheckedPets, setHasCheckedPets] = useState(false);
-  const [petMenuOpen, setPetMenuOpen] = useState(false);
-
-  // Live backend pet state
-  const [todayCheckIn, setTodayCheckIn] = useState<"loading" | "saved" | "missing" | "unavailable">(
-    previewMode ? "missing" : "loading",
-  );
-  const [todayLog, setTodayLog] = useState<PetDailyLogOut | null>(null);
-  const [careSummary, setCareSummary] = useState<PetCareSummaryOut | null>(null);
-  const [lowSupplyItems, setLowSupplyItems] = useState<PetSupplyItemOut[]>([]);
-  const [matchedOffers, setMatchedOffers] = useState<LocalOfferOut[]>([]);
-  const [loadingOffers, setLoadingOffers] = useState(false);
-
-  // Care focus preferences (folded in Record drawer)
-  const [careGoalKeys, setCareGoalKeys] = useState<PetCareGoalKey[]>([]);
-  const [careGoalNotes, setCareGoalNotes] = useState("");
-  const [careGoalsLoading, setCareGoalsLoading] = useState(false);
-  const [careGoalsSaving, setCareGoalsSaving] = useState(false);
-  const [careGoalsNotice, setCareGoalsNotice] = useState("");
-  const [careGoalsError, setCareGoalsError] = useState("");
-
-  // Conversation & live extraction state
-  const [started, setStarted] = useState(false);
-  const [mode, setMode] = useState<"free" | "checkin">("free");
-  const [checkinStep, setCheckinStep] = useState(0);
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [quickReplies, setQuickReplies] = useState<QuickReply[]>([]);
-  const [inputText, setInputText] = useState("");
-  const [attachMenuOpen, setAttachMenuOpen] = useState(false);
-  const [listening, setListening] = useState(false);
-  const [voiceNotice, setVoiceNotice] = useState("");
-
-  // Real AI chat capability & per-session privacy consent
-  const [chatAvailable, setChatAvailable] = useState(false);
-  const [chatConsentChecked, setChatConsentChecked] = useState(false);
-  const [chatConsentAccepted, setChatConsentAccepted] = useState(false);
-  const [pendingAiPrompt, setPendingAiPrompt] = useState<string | null>(null);
-  const [isSendingAi, setIsSendingAi] = useState(false);
-
-  // Real receipt & medical files
-  const [receiptFile, setReceiptFile] = useState<File | null>(null);
-  const [receiptConsentOpen, setReceiptConsentOpen] = useState(false);
-  const [isReadingReceipt, setIsReadingReceipt] = useState(false);
-  const [medicalFiles, setMedicalFiles] = useState<File[]>([]);
-
-  // Captured structured records
-  const [captured, setCaptured] = useState<CapturedDaily>(EMPTY_CAPTURED);
-  const [recordDate, setRecordDate] = useState<string>(localDateString);
-  const [dailySavedInSession, setDailySavedInSession] = useState(false);
-  const [spendingDraft, setSpendingDraft] = useState<SpendingDraft | null>(null);
-  const [spendingSaved, setSpendingSaved] = useState(false);
-  const [medicalDraft, setMedicalDraft] = useState<MedicalDraft | null>(null);
-  const [medicalSaved, setMedicalSaved] = useState(false);
-
-  // Saving & UI surfaces
-  const [isSaving, setIsSaving] = useState(false);
-  const [saveError, setSaveError] = useState("");
-  const [savedBannerSummary, setSavedBannerSummary] = useState<string | null>(null);
-  const [trayExpanded, setTrayExpanded] = useState(false);
-  const [drawerOpen, setDrawerOpen] = useState(false);
-  const [historyOpen, setHistoryOpen] = useState(false);
-
-  const stageScrollRef = useRef<HTMLDivElement | null>(null);
-  const inputRef = useRef<HTMLTextAreaElement | null>(null);
-  const receiptInputRef = useRef<HTMLInputElement | null>(null);
-  const medicalInputRef = useRef<HTMLInputElement | null>(null);
-  const speechRef = useRef<SpeechRecognitionLike | null>(null);
-  const spendKeyRef = useRef("");
-  const medicalKeyRef = useRef("");
-  const aiRequestIdRef = useRef(0);
-  const msgCounterRef = useRef(1);
-  const appliedScenarioKeyRef = useRef<string | null>(null);
-
-  const activePet = useMemo(() => pets.find((pet) => pet.id === activePetId) ?? null, [pets, activePetId]);
   const routeScenario = searchParams.get("scenario");
-  const requestedPetId = Number(searchParams.get("pet_id")) || null;
-  const requestedScenario =
-    initialScenarioProp
-    ?? (validScenarios.includes(routeScenario as CompanionScenario) ? (routeScenario as CompanionScenario) : null);
+  const requestedScenario = initialScenarioProp
+    ?? (validScenarios.includes(routeScenario as CompanionScenario) ? routeScenario as CompanionScenario : null);
 
   // Fetch user pets
   useEffect(() => {
@@ -351,18 +243,151 @@ export default function Companion({
     };
   }, [fetchPets, previewMode]);
 
-  useEffect(() => {
-    if (requestedPetId && pets.some((pet) => pet.id === requestedPetId)) setActivePetId(requestedPetId);
-  }, [requestedPetId, pets]);
+  if (unavailable && pets.length) return <ChooseAvailablePet pets={pets} choosePet={choosePet} />;
+  const linkedDay = requestedScenario === "daily" ? searchParams.get("log_date") : null;
+  if (linkedDay !== null && (!isCareDate(linkedDay) || searchParams.getAll("log_date").length !== 1 || !searchParams.has("pet_id"))) {
+    return <div role="alert" className="m-5 rounded-xl bg-white p-5 text-sm text-[#315B42]">
+      This check-in link needs a pet and a valid date up to today.
+      <Link className="ml-2 underline" to="/account/reports">Choose a day in Care History</Link>
+    </div>;
+  }
+  return <PetSession key={String(account) + ":" + `${activePet?.id}:${requestedScenario}:${linkedDay}`} linkedDay={linkedDay} returnEnd={searchParams.get("end_date")} activePet={activePet} pets={pets}
+    choosePet={choosePet} requestedScenario={requestedScenario} previewMode={previewMode}
+    isLoadingPets={!previewMode && isLoadingPets} hasCheckedPets={hasCheckedPets} />;
+}
 
+function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode, isLoadingPets, hasCheckedPets, linkedDay, returnEnd }: {
+  linkedDay: string | null;
+  returnEnd: string | null;
+  activePet: PetOut | null;
+  pets: PetOut[];
+  choosePet: (id: number) => void;
+  requestedScenario: CompanionScenario | null;
+  previewMode: boolean;
+  isLoadingPets: boolean;
+  hasCheckedPets: boolean;
+}) {
+  const navigate = useNavigate();
+  const activePetId = activePet?.id ?? null;
+  const petQuery = activePetId && !previewMode ? `?pet_id=${activePetId}` : "";
+  const historyLink = previewMode ? "/preview/care-history" : `/account/reports${petQuery}`;
+  const groomingHistoryLink = previewMode ? "/preview/care-history?tab=grooming" : `${historyLink}#grooming-history`;
+  const storeCodeLink = `/grooming/store-qr${petQuery}`;
+  const groomingReminderLink = `/account/reports?pet_id=${activePet?.id}&reminders=1&grooming=1`;
+  const [petMenuOpen, setPetMenuOpen] = useState(false);
+
+  // Live backend pet state
+  const [todayCheckIn, setTodayCheckIn] = useState<"loading" | "saved" | "missing" | "unavailable">(
+    previewMode ? "missing" : "loading",
+  );
+  const [todayLog, setTodayLog] = useState<PetDailyLogOut | null>(null);
+  const [careSummary, setCareSummary] = useState<PetCareSummaryOut | null>(null);
+  const [recentUpdates, setRecentUpdates] = useState<MessageOut[]>([]);
+  const [suggestionHidden, setSuggestionHidden] = useState(false);
+  const [lowSupplyItems, setLowSupplyItems] = useState<PetSupplyItemOut[]>([]);
+  const [interestRevision, setInterestRevision] = useState(0);
+  const picks = useCompanionPicks(previewMode ? null : activePetId, interestRevision);
+
+  // Care focus preferences (folded in Record drawer)
+  const [careGoalKeys, setCareGoalKeys] = useState<PetCareGoalKey[]>([]);
+  const [careGoalNotes, setCareGoalNotes] = useState("");
+  const [careGoalsLoading, setCareGoalsLoading] = useState(false);
+  const [careGoalsSaving, setCareGoalsSaving] = useState(false);
+  const [careGoalsNotice, setCareGoalsNotice] = useState("");
+  const [careGoalsError, setCareGoalsError] = useState("");
+
+  // Conversation & live extraction state
+  const [started, setStarted] = useState(false);
+  const [mode, setMode] = useState<"free" | "checkin">("free");
+  const [checkinStep, setCheckinStep] = useState(0);
+  const [calendarDraft, setCalendarDraft] = useState<{ petId: number; initial: VetDate; index?: number; advance: boolean }>();
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [quickReplies, setQuickReplies] = useState<QuickReply[]>([]);
+  const [inputText, setInputText] = useState("");
+  const [attachMenuOpen, setAttachMenuOpen] = useState(false);
+  const [listening, setListening] = useState(false);
+  const [voiceNotice, setVoiceNotice] = useState("");
+
+  // Real AI chat capability & per-session privacy consent
+  const [chatAvailable, setChatAvailable] = useState(false);
+  const [chatConsentChecked, setChatConsentChecked] = useState(false);
+  const [chatConsentAccepted, setChatConsentAccepted] = useState(false);
+  const [pendingAiPrompt, setPendingAiPrompt] = useState<string | null>(null);
+  const [isSendingAi, setIsSendingAi] = useState(false);
+
+  // Real receipt & medical files
+  const [receiptFile, setReceiptFile] = useState<File | null>(null);
+  // The candidate image isn't part of the expense until this specific choice is confirmed.
+  const [pendingReceipt, setPendingReceipt] = useState<File | null>(null);
+  const receiptConsentOpen = pendingReceipt !== null;
+  const receiptVersion = useRef(0);
+  const [isReadingReceipt, setIsReadingReceipt] = useState(false);
+  const [medicalFiles, setMedicalFiles] = useState<File[]>([]);
+
+  // Captured structured records
+  const [captured, setCaptured] = useState<CapturedDaily>(EMPTY_CAPTURED);
+  const { today, refreshDay } = useCareDay();
+  // An idle session follows the clock. Only a started check-in or an explicit
+  // date selection stays pinned, including a link from Care History.
+  const [dailyTarget, setDailyTarget] = useState<{ date: string; explicit: boolean } | null>(
+    linkedDay ? { date: linkedDay, explicit: true } : null
+  );
+  const [reviewDay, setReviewDay] = useState(false);
+  const recordDate = dailyTarget?.date ?? today;
+  const earlier = recordDate !== today;
+  const pinDailyDate = () => {
+    const date = refreshDay();
+    setDailyTarget(current => current ?? { date, explicit: false });
+  };
+  const reportEnd = isCareDate(returnEnd) && recordDate <= returnEnd && recordDate >= shiftDay(returnEnd, -13)
+    ? returnEnd : recordDate;
+  const savedRecordLink = !previewMode && activePetId
+    ? `/account/reports?pet_id=${activePetId}&end_date=${reportEnd}#check-in-${recordDate}`
+    : historyLink;
+  const [dailySavedInSession, setDailySavedInSession] = useState(false);
+  const [spendingDraft, setSpendingDraft] = useState<SpendingDraft | null>(null);
+  const [spendingSaved, setSpendingSaved] = useState(false);
+  const [savedExpense, setSavedExpense] = useState<{ link: string; date: string; missingReceipt: boolean } | null>(null);
+  const savingSpend = useRef(false);
+  const [visitStep,setVisitStep] = useState<VisitStep|null>(null);
+  const savingMedical=useRef(false);
+  const [savedVisit,setSavedVisit]=useState<{date:string;link:string;missed:string[]}|null>(null);
+  const [medicalDraft, setMedicalDraft] = useState<MedicalDraft | null>(null);
+  const [medicalSaved, setMedicalSaved] = useState(false);
+
+  // Saving & UI surfaces
+  const [isSaving, setIsSaving] = useState(false);
+  const [saveError, setSaveError] = useState("");
+  const [savedBannerSummary, setSavedBannerSummary] = useState<string | null>(null);
+  const [trayExpanded, setTrayExpanded] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const updatesPanel = useRef<HTMLDetailsElement>(null);
+  const [updatesRequest, setUpdatesRequest] = useState(0);
+
+  // A click on the count should reveal the updates, even in an already open drawer.
   useEffect(() => {
-    if (!activePetId && pets.length > 0) {
-      setActivePetId(requestedPetId && pets.some((pet) => pet.id === requestedPetId) ? requestedPetId : pets[0].id);
-    }
-    if (activePetId && !pets.some((pet) => pet.id === activePetId)) {
-      setActivePetId(pets[0]?.id ?? null);
-    }
-  }, [pets, activePetId, requestedPetId]);
+    const panel = updatesPanel.current;
+    if (!updatesRequest || !panel) return;
+    panel.open = true;
+    panel.querySelector("summary")?.focus({ preventScroll: true });
+    panel.scrollIntoView?.({ block: "start" });
+  }, [updatesRequest]);
+
+  const stageScrollRef = useRef<HTMLDivElement | null>(null);
+  const inputRef = useRef<HTMLTextAreaElement | null>(null);
+  const receiptInputRef = useRef<HTMLInputElement | null>(null);
+  const receiptLibraryRef = useRef<HTMLInputElement | null>(null);
+  const medicalInputRef = useRef<HTMLInputElement | null>(null);
+  const speechRef = useRef<SpeechRecognitionLike | null>(null);
+  const spendKeyRef = useRef("");
+  const medicalKeyRef = useRef("");
+  const aiRequestIdRef = useRef(0);
+  // Only successful AI turns belong here. The visible timeline also contains
+  // guided answers, receipts and notes kept out of AI by the owner.
+  const aiContext = useRef<Parameters<typeof sendCompanionChat>[0]["messages"]>([]);
+  const msgCounterRef = useRef(1);
+  const appliedScenarioKeyRef = useRef<string | null>(null);
 
   // Check AI chat capability once
   useEffect(() => {
@@ -383,41 +408,53 @@ export default function Companion({
     };
   }, [previewMode]);
 
-  // Load pet-scoped backend data whenever activePetId changes
+  const dailyReadVersion = useRef(0);
+  useEffect(() => {
+    if (!activePetId) return;
+    setTodayLog(null);
+    if (previewMode) {
+      setTodayCheckIn("missing");
+      return;
+    }
+    const version = ++dailyReadVersion.current;
+    setTodayCheckIn("loading");
+    void getPetDailyLog(activePetId, today)
+      .then((entry) => {
+        if (version !== dailyReadVersion.current) return;
+        if (entry && (entry.pet_id !== activePetId || entry.log_date !== today)) {
+          setTodayCheckIn("unavailable");
+          return;
+        }
+        setTodayLog(entry);
+        setTodayCheckIn(entry ? "saved" : "missing");
+      })
+      .catch(() => {
+        if (version === dailyReadVersion.current) setTodayCheckIn("unavailable");
+      });
+    return () => { dailyReadVersion.current += 1; };
+  }, [activePetId, previewMode, today]);
+
   useEffect(() => {
     if (!activePetId) return;
     if (previewMode) {
-      setTodayCheckIn("missing");
       setCareGoalKeys(["daily_routine", "activity", "coat_care"]);
       setCareGoalNotes("");
       return;
     }
     let active = true;
-    setTodayLog(null);
-    setTodayCheckIn("loading");
-    getPetDailyLog(activePetId, localDateString())
-      .then((entry) => {
-        if (active) {
-          setTodayLog(entry);
-          setTodayCheckIn(entry ? "saved" : "missing");
-        }
-      })
-      .catch(() => {
-        if (active) {
-          setTodayLog(null);
-          setTodayCheckIn("unavailable");
-        }
-      });
-
     getPetSupplyItems()
       .then((items) => {
         if (active) {
-          setLowSupplyItems(items.filter((item) => item.is_low && (item.pet_id === null || item.pet_id === activePetId)));
+          setLowSupplyItems(items.filter((item) => item.is_low && item.remind_when_low && (item.pet_id === null || item.pet_id === activePetId)));
         }
       })
       .catch(() => {
         if (active) setLowSupplyItems([]);
       });
+
+    getMessages({ channel: "in_app", scope: "user", page_size: 20 })
+      .then(page => { if (active) setRecentUpdates(page.items); })
+      .catch(() => { if (active) setRecentUpdates([]); });
 
     getPetCareSummary(activePetId)
       .then((summary) => {
@@ -449,39 +486,11 @@ export default function Companion({
   }, [activePetId, previewMode]);
 
   useEffect(() => {
-    if (!activePet || previewMode) {
-      setMatchedOffers([]);
-      setLoadingOffers(false);
-      return;
-    }
-    let active = true;
-    setLoadingOffers(true);
-    getLocalOffers(activePet.pet_type, activePet.id)
-      .then((result) => {
-        if (!active) return;
-        setMatchedOffers(
-          [...result.items]
-            .sort((left, right) => Number(right.promoted) - Number(left.promoted) || right.created_at.localeCompare(left.created_at))
-            .slice(0, 2),
-        );
-      })
-      .catch(() => {
-        if (active) setMatchedOffers([]);
-      })
-      .finally(() => {
-        if (active) setLoadingOffers(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [activePet?.id, activePet?.pet_type, previewMode]);
-
-  useEffect(() => {
     const el = stageScrollRef.current;
     if (el && started) {
-      el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+      el.scrollTo?.({ top: el.scrollHeight, behavior: "smooth" });
     }
-  }, [messages, savedBannerSummary, pendingAiPrompt, receiptConsentOpen, started]);
+  }, [messages, savedBannerSummary, pendingAiPrompt, receiptConsentOpen, started, calendarDraft]);
 
   useEffect(() => {
     const closeMenus = () => {
@@ -495,32 +504,41 @@ export default function Companion({
     };
   }, []);
 
-  const expectedGroomingInterval =
-    activePet?.grooming_frequency === "weekly"
-      ? 7
-      : activePet?.grooming_frequency === "bi_weekly"
-        ? 14
-        : activePet?.grooming_frequency === "monthly"
-          ? 30
-          : null;
-  const daysSinceGrooming = careSummary?.last_grooming_date
-    ? Math.max(
-        0,
-        Math.floor(
-          (Date.parse(`${localDateString()}T00:00:00`) - Date.parse(`${careSummary.last_grooming_date}T00:00:00`)) /
-            86_400_000,
-        ),
-      )
+  const [reminders, setReminders] = useState<PetReminders>();
+  const [calendarSaving, setCalendarSaving] = useState(false);
+  const calendarVersion = useRef(0);
+  useEffect(() => {
+    let active = true;
+    setReminders(undefined);
+    setCalendarDraft(undefined);
+    calendarVersion.current += 1;
+    setCalendarSaving(false);
+    if (!previewMode && activePetId) {
+      void getReminders(activePetId)
+        .then(result => { if (active) setReminders(result); })
+        .catch(() => undefined);
+    }
+    return () => { active = false; };
+  }, [activePetId, previewMode]);
+  const schedule = reminders?.pet_id === activePetId ? reminders : undefined;
+  const suggestion = activePet && !previewMode && !suggestionHidden
+    ? nextCareStep(activePet, schedule, lowSupplyItems, recentUpdates) : undefined;
+  const nextGrooming = schedule?.upcoming.find(item => item.kind === "grooming_due");
+  const groomingDue = Boolean(nextGrooming && schedule && nextGrooming.remind_on <= schedule.today);
+  const lastGrooming = schedule
+    ? [schedule.last_service?.date, schedule.plan.last_grooming].filter(Boolean).sort().pop()
+    : careSummary?.last_grooming_date;
+  const daysSinceGrooming = lastGrooming
+    ? Math.max(0, Math.round((Date.parse(schedule?.today ?? localDateString()) - Date.parse(lastGrooming)) / 86400000))
     : null;
-  const groomingDue =
-    expectedGroomingInterval !== null && daysSinceGrooming !== null && daysSinceGrooming >= expectedGroomingInterval;
   const todayHasChangeNotice = Boolean(
     todayLog
       && (todayLog.appetite_status === "changed"
         || todayLog.stool_status === "changed"
         || todayLog.mood_status === "different"),
   );
-  const alertCount = Number(lowSupplyItems.length > 0) + Number(groomingDue) + Number(todayHasChangeNotice);
+  const calendarAlerts = schedule?.upcoming.filter(row => row.remind_on <= schedule.today) ?? [];
+  const alertCount = calendarAlerts.length + Number(lowSupplyItems.length > 0) + Number(todayHasChangeNotice);
 
   const dailyCount = (["appetite", "stool", "mood", "activity", "water", "medication", "extra"] as const).filter((k) =>
     Boolean(captured[k]),
@@ -532,11 +550,101 @@ export default function Companion({
     setMessages((prev) => [...prev, { ...msg, id }]);
   };
 
-  const resetConversation = (nextPetId?: number) => {
-    if (nextPetId !== undefined) setActivePetId(nextPetId);
+  function reminderLink(petId: number): QuickReply {
+    return {
+      id: "care-history",
+      label: "See care reminders",
+      onSelect: () => navigate("/account/reports?reminders=1&pet_id=" + petId),
+    };
+  }
+
+  function offerReminderActions(petId: number, kind: VetDate["kind"], entries: VetDate[]) {
+    // The API indexes the saved plan, which can differ from the sorted list of upcoming dates.
+    const matches = entries.flatMap((entry, index) => entry.kind === kind ? [{ entry, index }] : []);
+    const open = (advance: boolean, initial: VetDate, index?: number) => {
+      setQuickReplies([]);
+      setSaveError("");
+      setCalendarDraft({ petId, initial, index, advance });
+    };
+    const choose = (advance: boolean) => {
+      if (matches.length === 1) {
+        open(advance, matches[0].entry, matches[0].index);
+        return;
+      }
+      appendMessage({ role: "assistant", text: "Which saved reminder is this for?" });
+      setQuickReplies([
+        ...matches.map(({ entry, index }, position) => ({
+          id: "care-entry-" + index,
+          label: (position + 1) + ". " + [entry.name || careKind[kind], entry.spec, entry.due].filter(Boolean).join(" · "),
+          onSelect: () => open(advance, entry, index),
+        })),
+        reminderLink(petId),
+      ]);
+    };
+    const replies: QuickReply[] = [];
+    if (matches.length) {
+      replies.push(
+        { id: "care-record", label: recordCareLabel[kind], onSelect: () => choose(true) },
+        { id: "care-edit", label: "Edit reminder", onSelect: () => choose(false) },
+      );
+    }
+    if (kind !== "wellness" || !matches.length) {
+      replies.push({ id: "care-add", label: "Set reminder", onSelect: () =>
+        open(false, { kind, name: "", last: null, due: "" }) });
+    }
+    setQuickReplies([...replies, reminderLink(petId)]);
+  }
+
+  const saveCalendarDraft = async (entry: VetDate) => {
+    if (!calendarDraft || !schedule || calendarSaving || calendarDraft.petId !== schedule.pet_id) return;
+    const version = ++calendarVersion.current;
+    const rows = [...schedule.plan.vet_dates];
+    if (calendarDraft.index == null) rows.push(entry);
+    else rows[calendarDraft.index] = entry;
+    setCalendarSaving(true);
+    setSaveError("");
+    try {
+      const updated = await saveReminders(schedule.pet_id, {
+        ...schedule.plan, vet_dates: rows,
+        advance_index: calendarDraft.advance ? calendarDraft.index : undefined,
+      });
+      if (version !== calendarVersion.current) return;
+      setReminders(updated);
+      setCalendarDraft(undefined);
+      setQuickReplies([reminderLink(updated.pet_id)]);
+      appendMessage({role:"assistant", text:"Saved for " + activePet?.name + " · " + (entry.review_only ? "Ask your vet" : careKind[entry.kind]) + " · " + entry.due + ". You can change this in Care History."});
+    } catch (error) {
+      if (version !== calendarVersion.current) return;
+      setSaveError(error instanceof Error ? error.message : "Couldn't save the reminder.");
+      setQuickReplies([reminderLink(schedule.pet_id)]);
+    } finally {
+      if (version === calendarVersion.current) setCalendarSaving(false);
+    }
+  };
+
+  const dismissAiPrompt = () => {
+    setChatConsentChecked(false);
+    setPendingAiPrompt(null);
+  };
+
+  const turnOffAi = () => {
     aiRequestIdRef.current += 1;
+    aiContext.current = [];
+    setIsSendingAi(false);
+    setChatConsentAccepted(false);
+    dismissAiPrompt();
+  };
+
+  const resetConversation = () => {
+    calendarVersion.current += 1;
+    setCalendarDraft(undefined);
+    setCalendarSaving(false);
+    turnOffAi();
     spendKeyRef.current = "";
+    setSavedExpense(null);
     medicalKeyRef.current = "";
+    setVisitStep(null);
+    setSavedVisit(null);
     speechRef.current?.stop();
     setListening(false);
     setVoiceNotice("");
@@ -547,14 +655,13 @@ export default function Companion({
     setQuickReplies([]);
     setInputText("");
     setAttachMenuOpen(false);
-    setPendingAiPrompt(null);
-    setIsSendingAi(false);
     setReceiptFile(null);
-    setReceiptConsentOpen(false);
-    setIsReadingReceipt(false);
+    changePendingReceipt(null);
     setMedicalFiles([]);
     setCaptured(EMPTY_CAPTURED);
-    setRecordDate(localDateString());
+    refreshDay();
+    setDailyTarget(null);
+    setReviewDay(false);
     setDailySavedInSession(false);
     setSpendingDraft(null);
     setSpendingSaved(false);
@@ -583,22 +690,25 @@ export default function Companion({
   };
 
   // Call real backend AI chat (only after per-session privacy consent)
-  const callBackendAiChat = async (userText: string, existingHistory: ChatMessage[]) => {
+  const callBackendAiChat = async (userText: string) => {
     if (!activePet || previewMode || !chatAvailable) return;
     setIsSendingAi(true);
     setSaveError("");
     const reqId = ++aiRequestIdRef.current;
     try {
-      const historyPayload = [
-        ...existingHistory.map((m) => ({ role: m.role, content: m.text })),
-        { role: "user" as const, content: userText },
-      ].slice(-12);
+      const historyPayload = [...aiContext.current, { role: "user" as const, content: userText }];
       const response = await sendCompanionChat({
         petId: activePet.id,
         messages: historyPayload,
         externalAiConsent: true,
       });
       if (aiRequestIdRef.current === reqId) {
+        // Django accepts 12 messages of up to 1,500 characters each but can
+        // return longer replies. Keep five complete turns and display the full reply.
+        aiContext.current = [
+          ...historyPayload,
+          { role: "assistant" as const, content: Array.from(response.reply).slice(0, 1500).join("") },
+        ].slice(-10);
         appendMessage({ role: "assistant", text: response.reply });
       }
     } catch (error) {
@@ -613,44 +723,51 @@ export default function Companion({
   };
 
   // Save daily check-in to real backend
-  const saveDailyToBackend = async (overrideCaptured?: CapturedDaily) => {
-    if (!activePet) return;
-    const daily = overrideCaptured ?? captured;
+  // Quick replies outlive the render in which they were created.
+  const latestDraft = useRef({ captured, dailyTarget });
+  const savingDaily = useRef(false);
+  useEffect(() => { latestDraft.current = { captured, dailyTarget }; }, [captured, dailyTarget]);
+
+  const saveDailyToBackend = async (confirmedDate?: string) => {
+    if (!activePet || savingDaily.current) return;
+    const { captured: daily, dailyTarget: target } = latestDraft.current;
     const hasDaily = (["appetite", "stool", "mood", "activity", "water", "medication", "extra"] as const).some((k) =>
       Boolean(daily[k]),
     );
     if (!hasDaily) return;
+    const now = refreshDay();
+    if (!confirmedDate && target && !target.explicit && target.date !== now) {
+      setReviewDay(true);
+      return;
+    }
+    const date = confirmedDate ?? target?.date ?? now;
+    if (confirmedDate) {
+      setReviewDay(false);
+      setDailyTarget({ date, explicit: true });
+    }
 
+    savingDaily.current = true;
     setIsSaving(true);
     setSaveError("");
     try {
       if (!previewMode) {
-        const noteLines = [
-          daily.activity ? `Movement today: ${daily.activity.status}${daily.activity.note ? ` (${daily.activity.note})` : ""}` : "",
-          daily.extra ?? "",
-        ].filter(Boolean);
-
-        const saved = await savePetDailyLog(activePet.id, {
-          log_date: recordDate || localDateString(),
-          appetite_status: daily.appetite?.status === "Changed" ? "changed" : "normal",
-          appetite_details: daily.appetite?.note ?? "",
-          mood_status: daily.mood?.status === "Different" ? "different" : "good",
-          mood_details: daily.mood?.note ?? "",
-          stool_status: daily.stool?.status === "Changed" ? "changed" : "normal",
-          stool_details: daily.stool?.note ?? "",
-          activity_minutes: null,
-          activity_distance_km: null,
-          water_note: daily.water ?? "",
-          medication_note: daily.medication ?? "",
-          notes: noteLines.join("\n"),
-        });
-        if (recordDate === localDateString()) {
+        const previous = await getPetDailyLog(activePet.id, date);
+        if (previous && (previous.pet_id !== activePet.id || previous.log_date !== date)) {
+          throw new Error("Please reopen the record for this pet and date.");
+        }
+        const saved = await savePetDailyLog(activePet.id, dailyUpdate(daily, date, previous));
+        if (saved.pet_id !== activePet.id || saved.log_date !== date) {
+          throw new Error("Couldn’t confirm this pet and date. Check Care History before retrying.");
+        }
+        if (date === careToday()) {
+          dailyReadVersion.current += 1;
           setTodayLog(saved);
           setTodayCheckIn("saved");
         }
       }
 
-      const parts: string[] = [];
+      if (latestDraft.current.captured !== daily) return;
+      const parts: string[] = [date];
       if (daily.appetite) parts.push(`Appetite: ${daily.appetite.status}`);
       if (daily.stool) parts.push(`Stool: ${daily.stool.status}`);
       if (daily.mood) parts.push(`Mood: ${daily.mood.status}`);
@@ -659,6 +776,8 @@ export default function Companion({
       if (daily.medication) parts.push(`Medication: ${daily.medication}`);
       if (daily.extra) parts.push(`Note: ${daily.extra}`);
 
+      setSavedExpense(null);
+      setSavedVisit(null);
       setDailySavedInSession(true);
       setTrayExpanded(false);
       setQuickReplies([]);
@@ -670,21 +789,27 @@ export default function Companion({
     } catch (error) {
       setSaveError(error instanceof Error ? error.message : "Could not save this check-in.");
     } finally {
+      savingDaily.current = false;
       setIsSaving(false);
     }
   };
 
   // Save spending record + optional receipt photo to real backend
-  const saveSpendingToBackend = async (overrideSpend?: SpendingDraft | null) => {
-    const spend = overrideSpend !== undefined ? overrideSpend : spendingDraft;
-    if (!spend) return;
+  const saveSpendingToBackend = async () => {
+    const spend = spendingDraft;
+    if (!spend || spendingSaved || savingSpend.current || isSaving || receiptConsentOpen) return;
     const amount = Number(spend.amount);
-    if (!Number.isFinite(amount) || amount <= 0) {
-      setSaveError("Enter a valid CAD amount before saving this expense.");
+    if (!isCareDate(spend.spendDate, localDateString())) {
+      setSaveError("Choose a purchase date up to today.");
       setTrayExpanded(true);
       return;
     }
-
+    if (!Number.isFinite(amount) || amount <= 0 || amount > 99999999.99 || !/^(?:[0-9]+(?:[.][0-9]{0,2})?|[.][0-9]{1,2})$/.test(spend.amount.trim())) {
+      setSaveError("Enter a positive CAD total with up to two decimal places.");
+      setTrayExpanded(true);
+      return;
+    }
+    savingSpend.current = true;
     setIsSaving(true);
     setSaveError("");
     try {
@@ -696,120 +821,189 @@ export default function Companion({
           idempotency_key: spendKeyRef.current || (spendKeyRef.current = makeIdempotencyKey("spend")),
           pet_id: spend.petId,
           merchant: spend.merchant.trim(),
-          description: spend.description.trim() || "Receipt attached",
+          description: spend.description.trim(),
         });
+        let missingReceipt = false;
         if (receiptFile) {
           try {
-            await uploadPetSpendReceipt(saved.id, receiptFile);
+            await uploadPetSpendReceipt(saved.id, receiptFile, saved.revision);
           } catch {
-            setSaveError(
-              "The spending record was saved, but its receipt photo could not be uploaded. Retry saving to try uploading the photo again.",
-            );
-            setIsSaving(false);
-            return;
+            missingReceipt = true;
           }
         }
+        setSavedExpense({
+          date: saved.spend_date, missingReceipt,
+          link: '/account/expenses?month=' + saved.spend_date.slice(0, 7) + '&expense=' + saved.id,
+        });
       }
+      spendKeyRef.current = "";
+      setReceiptFile(null);
+      setSavedVisit(null);
       setSpendingSaved(true);
       setTrayExpanded(false);
       setQuickReplies([]);
       setSavedBannerSummary(
-        `Expense saved: ${spend.description || spend.merchant || "Pet purchase"} ($${amount.toFixed(2)} CAD)`,
+        'Expense saved · ' + (spend.description || spend.merchant || "Pet purchase") + ' ($' + amount.toFixed(2) + ' CAD)',
       );
     } catch (error) {
       setSaveError(error instanceof Error ? error.message : "Could not save this spending record.");
     } finally {
+      savingSpend.current = false;
       setIsSaving(false);
     }
   };
 
   // Save medical visit summary + optional clinic documents to backend (with graceful fallback)
-  const saveMedicalToBackend = async () => {
-    if (!activePet || !medicalDraft) return;
-    if (!medicalDraft.reason.trim()) {
-      setSaveError("Please add a short reason for the visit before saving.");
-      setDrawerOpen(true);
+  function askVisit(step: VisitStep, draft:MedicalDraft, files=medicalFiles) {
+    dismissAiPrompt();
+    setVisitStep(step);
+    setMedicalDraft(draft);
+    setMedicalSaved(false);
+    setSaveError("");
+    setSavedBannerSummary(null);
+    setStarted(true);
+    setTrayExpanded(false);
+    setQuickReplies([]);
+    appendMessage({ role:"assistant", text:visitPrompt(step, activePet?.name ?? "your pet")
+      + (step === "review" ? "\n\n" + visitSummary(draft,files) : "") });
+  }
+
+  function answerVisit(text:string, skip=false){
+    if(!visitStep || !medicalDraft || isSaving)return;
+    const answer=text.trim();
+    if(!skip && !answer)return;
+    const current=visitStep;
+    const plain=answer.toLowerCase().replace(/[.!。！]+$/,"").trim();
+    if(current!=="visitDate" && current!=="reason" && ["skip","skip this","not sure","跳过","不清楚"].includes(plain))skip=true;
+    if(current==="documents" && ["no","none","no documents","continue","没有","没有了","继续"].includes(plain))skip=true;
+    if(current==="extra" && ["no","none","nothing else","没有","没有了","不用"].includes(plain))skip=true;
+    if(current==="review"){
+      setSaveError("Tap Save visit or go back to change an answer.");
       return;
     }
+    if(current==="documents" && !skip){
+      appendMessage({role:"user",text:answer});
+      askVisit("review",{...medicalDraft,extra:answer});
+      return;
+    }
+    const next={...medicalDraft};
+    if(current==="visitDate"){
+      const value=visitDate(answer);
+      if(!value){setSaveError("Please choose today, yesterday or a past date in YYYY-MM-DD format.");return;}
+      next.visitDate=value;
+    }else if(current!=="documents"){
+      if(answer.length>(current==="clinic"?180:5000)){
+        setSaveError(current==="clinic"?"Please shorten the clinic name.":"Please shorten this answer to 5,000 characters.");return;
+      }
+      next[current]=skip?"":answer;
+    }
+    appendMessage({role:"user",text:skip?(current==="documents"?"Continue":"Skip"):answer});
+    askVisit(visitSteps[visitSteps.indexOf(current)+1],next);
+  }
+
+  const saveMedicalToBackend = async () => {
+    if (!activePet || !medicalDraft || isSaving || savingMedical.current) return;
+    if (!medicalDraft.reason.trim()) {
+      askVisit("reason",medicalDraft);
+      return;
+    }
+    const observations=[medicalDraft.symptoms.trim(),medicalDraft.extra?.trim() && "Additional notes · "+medicalDraft.extra.trim()].filter(Boolean).join("\n");
+    if(observations.length>5000){setSaveError("Shorten your observations or additional notes to 5,000 characters combined.");return;}
+    savingMedical.current=true;
     setIsSaving(true);
     setSaveError("");
     try {
       if (!previewMode) {
         const visit = await createMedicalVisit(activePet.id, {
-          visit_date: medicalDraft.visitDate || localDateString(),
+          visit_date: medicalDraft.visitDate || careToday(),
           reason: medicalDraft.reason.trim(),
           clinic_name: medicalDraft.clinic.trim(),
-          observed_signs: medicalDraft.symptoms.trim(),
+          observed_signs: observations,
           clinic_findings: medicalDraft.findings.trim(),
           treatment: medicalDraft.treatment.trim(),
           follow_up: medicalDraft.followUp.trim(),
           cost_amount: null,
           idempotency_key: medicalKeyRef.current || (medicalKeyRef.current = makeIdempotencyKey("medical")),
         });
+        const missed:string[]=[];
         for (const file of medicalFiles) {
-          const alreadyUploaded = visit.documents.some(
-            (doc) => doc.filename === file.name && doc.size_bytes === file.size,
-          );
-          if (!alreadyUploaded) {
-            await uploadMedicalVisitDocument(visit.id, file);
-          }
+          if(visit.documents.some(doc=>doc.filename===file.name && doc.size_bytes===file.size))continue;
+          try { await uploadMedicalVisitDocument(visit.id,file); }
+          catch {missed.push(file.name);}
         }
+        setSavedVisit({date:visit.visit_date, link:"/account/reports?pet_id="+activePet.id+"#medical-visit-"+activePet.id+"-"+visit.id,missed});
       }
+      medicalKeyRef.current="";
+      setMedicalFiles([]);
+      setVisitStep(null);
+      setSavedExpense(null);
       setMedicalSaved(true);
+      setDrawerOpen(false);
+      setQuickReplies([]);
       setTrayExpanded(false);
-      setSavedBannerSummary(
-        previewMode
-          ? `Preview only — medical visit draft not saved (${medicalDraft.reason}).`
-          : `Medical visit summary saved to Care History (${medicalDraft.reason}).`,
-      );
+      setSavedBannerSummary(previewMode?"Preview only · visit not saved.":"Visit saved to Care History · "+medicalDraft.reason);
     } catch (error) {
-      const msg = error instanceof Error ? error.message : "";
-      setSaveError(
-        msg
-          ? `Medical saving unavailable right now (${msg}). Your draft remains here in chat for reference.`
-          : "Medical record saving isn’t available on this server yet — your draft remains here for reference.",
-      );
+      setSaveError(error instanceof Error ? error.message : "Couldn’t save this visit. Your draft is still here.");
     } finally {
+      savingMedical.current=false;
       setIsSaving(false);
     }
   };
 
-  // Scan receipt photo via real AI OCR after per-photo user consent
+  function changePendingReceipt(file: File | null) {
+    // Replacement, cancellation and New chat must all invalidate a delayed response.
+    receiptVersion.current += 1;
+    setPendingReceipt(file);
+    setIsReadingReceipt(false);
+    setSaveError("");
+  }
+
+  function acceptReceipt(file: File, draft: SpendingDraft) {
+    changePendingReceipt(null);
+    setReceiptFile(file);
+    setSpendingDraft(draft);
+    setSpendingSaved(false);
+    setTrayExpanded(true);
+    setSavedBannerSummary(null);
+    setSavedExpense(null);
+    appendMessage({ role: "user", text: "Receipt attached", files: [file.name] });
+  }
+
   const scanReceiptWithAI = async () => {
-    if (!receiptFile || !activePet) return;
+    if (!pendingReceipt || !activePet || isReadingReceipt) return;
     if (previewMode) {
       setSaveError("Preview mode does not send receipt photos to AI. Continue manually instead.");
       return;
     }
+    const version = ++receiptVersion.current;
     setIsReadingReceipt(true);
     setSaveError("");
     try {
-      const extracted = await extractPetSpendReceipt(receiptFile, true);
+      const extracted = await extractPetSpendReceipt(pendingReceipt, true);
+      if (version !== receiptVersion.current) return;
       const currency = extracted.currency?.trim().toUpperCase() || null;
       const sourceAmount = extracted.amount?.trim() || null;
       const draft: SpendingDraft = {
         merchant: extracted.merchant || "",
-        description: extracted.description || receiptFile.name,
+        description: extracted.description || "",
         amount: currency === "CAD" ? sourceAmount ?? "" : "",
-        spendDate: extracted.spend_date || localDateString(),
+        spendDate: isCareDate(extracted.spend_date, localDateString()) ? extracted.spend_date : "",
         category: extracted.category || "other",
-        petId: activePet.id,
+        petId: spendingDraft && !spendingSaved ? spendingDraft.petId : pets.length > 1 ? null : activePet.id,
         receiptCurrency: currency,
         receiptSourceAmount: sourceAmount,
       };
-      setSpendingDraft(draft);
-      setSpendingSaved(false);
-      setReceiptConsentOpen(false);
-      setTrayExpanded(true);
+      acceptReceipt(pendingReceipt, draft);
       appendMessage({
         role: "assistant",
-        text: "I’ve read the receipt and placed the details in your captured tray below. Check the CAD amount and details before saving.",
+        text: "I’ve read the receipt. Check the items, purchase date and CAD total before saving.",
         capturedTags: [draft.amount ? `Expense: $${draft.amount} CAD` : "Receipt extracted"],
       });
     } catch (error) {
+      if (version !== receiptVersion.current) return;
       setSaveError(error instanceof Error ? error.message : "Could not read this receipt. You can enter the details manually.");
     } finally {
-      setIsReadingReceipt(false);
+      if (version === receiptVersion.current) setIsReadingReceipt(false);
     }
   };
 
@@ -817,14 +1011,16 @@ export default function Companion({
   const startGuidedCheckin = (petOverride?: PetOut) => {
     const target = petOverride ?? activePet;
     if (!target) return;
+    pinDailyDate();
     setStarted(true);
+    dismissAiPrompt();
     setMode("checkin");
     setCheckinStep(1);
     setSavedBannerSummary(null);
     setSaveError("");
     appendMessage({
       role: "assistant",
-      text: `Let’s do a quick check-in for ${target.name}. I’ll ask one thing at a time.\n\nFirst, how has ${target.name}’s appetite been today?`,
+      text: `Let’s do a quick check-in for ${target.name}. I’ll ask one thing at a time.\n\nFirst, how was ${target.name}’s appetite${earlier ? " on " + careDateLabel(recordDate) : " today"}?`,
     });
     setQuickReplies([
       {
@@ -837,6 +1033,7 @@ export default function Companion({
         label: "Ate less / changed",
         onSelect: () => handleCheckinReply("Ate less / changed", 1, EMPTY_CAPTURED, target),
       },
+      { id: "qr-app-skip", label: "Skip", onSelect: () => handleCheckinReply("Skip", 1, EMPTY_CAPTURED, target) },
     ]);
   };
 
@@ -850,19 +1047,20 @@ export default function Companion({
     if (!target) return;
     const step = stepOverride ?? checkinStep;
     const base = currentCaptured ?? captured;
-    const lower = answer.toLowerCase();
+    const lower = answer.trim().toLowerCase();
 
     appendMessage({ role: "user", text: answer });
 
     if (step === 1) {
       const changed =
-        lower.includes("less") || lower.includes("change") || lower.includes("skip") || lower.includes("not");
-      const nextAppetite: CapturedField = changed ? { status: "Changed", note: answer } : { status: "Normal" };
+        !/\b(?:no change|unchanged|not changed)\b/.test(lower)
+        && /less|change|skip|not|refused|more than|不吃|没吃|食欲差/.test(lower);
+      const nextAppetite: CapturedField | null = lower === "skip" ? null : changed ? { status: "Changed", note: answer } : { status: "Normal" };
       const nextCaptured: CapturedDaily = { ...base, appetite: nextAppetite };
       setCaptured(nextCaptured);
       setDailySavedInSession(false);
 
-      if (changed && answer === "Ate less / changed") {
+      if (changed && /^(ate less \/ changed|changed)$/i.test(answer)) {
         setCheckinStep(11);
         appendMessage({
           role: "assistant",
@@ -879,8 +1077,8 @@ export default function Companion({
       setCheckinStep(2);
       appendMessage({
         role: "assistant",
-        text: `Got it. How was ${target.name}’s stool today?`,
-        capturedTags: [`Appetite: ${nextAppetite.status}`],
+        text: `Got it. How was ${target.name}’s stool${earlier ? " that day" : " today"}?`,
+        capturedTags: nextAppetite ? [`Appetite: ${nextAppetite.status}`] : undefined,
       });
       setQuickReplies([
         { id: "qr-stool-normal", label: "Normal", onSelect: () => handleCheckinReply("Normal", 2, nextCaptured, target) },
@@ -891,12 +1089,12 @@ export default function Companion({
     }
 
     if (step === 11) {
-      const nextCaptured: CapturedDaily = { ...base, appetite: { status: "Changed", note: answer } };
+      const nextCaptured: CapturedDaily = { ...base, appetite: lower === "skip" ? null : { status: "Changed", note: answer } };
       setCaptured(nextCaptured);
       setCheckinStep(2);
       appendMessage({
         role: "assistant",
-        text: `Noted. How was ${target.name}’s stool today?`,
+        text: `Noted. How was ${target.name}’s stool${earlier ? " that day" : " today"}?`,
       });
       setQuickReplies([
         { id: "qr-stool-normal", label: "Normal", onSelect: () => handleCheckinReply("Normal", 2, nextCaptured, target) },
@@ -906,48 +1104,73 @@ export default function Companion({
       return;
     }
 
-    if (step === 2) {
-      let nextCaptured = base;
-      const tags: string[] = [];
-      if (lower !== "skip") {
-        const changed = lower.includes("soft") || lower.includes("change") || lower.includes("loose");
-        const nextStool: CapturedField = changed ? { status: "Changed", note: answer } : { status: "Normal" };
-        nextCaptured = { ...base, stool: nextStool };
-        setCaptured(nextCaptured);
-        setDailySavedInSession(false);
-        tags.push(`Stool: ${nextStool.status}`);
+    if (step === 2 || step === 21) {
+      if (step === 2 && /^(softer \/ changed|changed|different)$/i.test(answer)) {
+        setCheckinStep(21);
+        appendMessage({ role: "assistant", text: `What was different about ${target.name}’s stool? You can describe it in your own words.` });
+        setQuickReplies(["Softer than usual", "Harder than usual", "Skip"].map(label => ({
+          id: "stool-" + label, label, onSelect: () => handleCheckinReply(label, 21, base, target),
+        })));
+        return;
       }
+      const changed = step === 21 || /soft|change|loose|hard|different|diarr|blood|异常|软便|腹泻/i.test(answer);
+      const stool = lower === "skip" ? null : changed ? { status: "Changed", note: answer } : { status: "Normal" };
+      const next = { ...base, stool };
+      setCaptured(next);
       setCheckinStep(3);
-      appendMessage({
-        role: "assistant",
-        text: `And how are ${target.name}’s mood and activity today?`,
-        capturedTags: tags.length ? tags : undefined,
-      });
-      setQuickReplies([
-        { id: "qr-mood-good", label: "Happy & walked / played", onSelect: () => handleCheckinReply("Happy & walked / played", 3, nextCaptured, target) },
-        { id: "qr-mood-low", label: "Quieter / less active", onSelect: () => handleCheckinReply("Quieter / less active", 3, nextCaptured, target) },
-      ]);
+      appendMessage({ role: "assistant", text: `How was ${target.name}’s mood?`,
+        capturedTags: stool ? [`Stool: ${stool.status}`] : undefined });
+      setQuickReplies(["Happy as usual", earlier ? "Different" : "Different today", "Skip"].map(label => ({
+        id: "mood-" + label, label, onSelect: () => handleCheckinReply(label, 3, next, target),
+      })));
       return;
     }
 
-    if (step === 3) {
-      const low = lower.includes("quiet") || lower.includes("less") || lower.includes("tired");
-      const nextMood: CapturedField = low ? { status: "Different", note: answer } : { status: "Good" };
-      const nextActivity: CapturedField = low ? { status: "Less active", note: answer } : { status: "Walked / played" };
-      const nextCaptured: CapturedDaily = { ...base, mood: nextMood, activity: nextActivity };
+    if (step === 3 || step === 31) {
+      if (step === 3 && /^(different( today)?|changed)$/i.test(answer)) {
+        setCheckinStep(31);
+        appendMessage({ role: "assistant", text: `What did you notice about ${target.name}’s mood?` });
+        setQuickReplies(["Quieter than usual", "More restless", "Skip"].map(label => ({
+          id: "mood-detail-" + label, label, onSelect: () => handleCheckinReply(label, 31, base, target),
+        })));
+        return;
+      }
+      const different = step === 31 || /quiet|less|tired|anxious|restless|different|low|sad|没精神|焦虑/i.test(answer);
+      const mood = lower === "skip" ? null : different ? { status: "Different", note: answer } : { status: "Good" };
+      const next = { ...base, mood };
+      setCaptured(next);
+      setCheckinStep(4);
+      appendMessage({ role: "assistant", text: `About how much time did ${target.name} spend walking or playing? You can say “30 minutes” or “30 min, 2 km”, or skip this.`,
+        capturedTags: mood ? [`Mood: ${mood.status}`] : undefined });
+      setQuickReplies(["0 min", "15 min", "30 min", "60 min", "Skip"].map(label => ({
+        id: "movement-" + label, label, onSelect: () => handleCheckinReply(label, 4, next, target),
+      })));
+      return;
+    }
+
+    if (step === 4) {
+      const { minutes, km } = movementTotals(answer, true);
+      const measure = [minutes != null ? minutes + " min" : "", km != null ? km + " km" : ""].filter(Boolean).join(", ");
+      const activity = lower === "skip" ? base.activity : { status: measure ? "Movement" : "Activity note", note: measure || answer };
+      const nextCaptured: CapturedDaily = { ...base, activity };
       setCaptured(nextCaptured);
       setDailySavedInSession(false);
       setMode("free");
       setCheckinStep(0);
       setTrayExpanded(true);
 
+      if (!Object.values(nextCaptured).some(Boolean)) {
+        appendMessage({ role: "assistant", text: "Nothing saved yet. You can add a note or start again when you’re ready." });
+        setQuickReplies([{ id: "start-again", label: "Start again", onSelect: () => startGuidedCheckin() }]);
+        return;
+      }
       appendMessage({
         role: "assistant",
-        text: `All set! I’ve organized today’s check-in for ${target.name} in the tray below. Review it and tap Save whenever it looks right.`,
-        capturedTags: [`Mood: ${nextMood.status}`, `Activity: ${nextActivity.status}`],
+        text: `${!measure && lower !== "skip" ? "I kept that as a note without estimating minutes. " : ""}Review ${target.name}’s check-in below, then save when you’re ready.`,
+        capturedTags: activity ? [`Activity: ${activity.note || activity.status}`] : undefined,
       });
       setQuickReplies([
-        { id: "qr-save-checkin", label: `Save to ${target.name}’s record`, onSelect: () => void saveDailyToBackend(nextCaptured) },
+        { id: "qr-save-checkin", label: `Save to ${target.name}’s record`, onSelect: () => void saveDailyToBackend() },
         {
           id: "qr-add-more",
           label: "Add water / meds / note",
@@ -975,82 +1198,90 @@ export default function Companion({
       return;
     }
 
-    const previousMessages = messages;
+    if(visitStep){answerVisit(text);return;}
+    dismissAiPrompt();
+    const lower = text.toLowerCase();
+    const calendarIntent = /remind|when|schedule|due|how often|next|提醒|多久|下次|什么时候|多长时间|几次/.test(lower)
+      || (/^(?:record|log|add)\b|^记录|^添加/.test(lower)
+        && !/(?:vet|clinic|medical) visit|诊断|医院|就诊/.test(lower));
+    const requestedCare: VetDate["kind"] | undefined =
+      /deworm|flea|tick\b|ticks\b|heartworm|parasite|bravecto|simparica|revolution plus|驱虫|跳蚤|蜱虫/.test(lower) ? "parasite"
+      : /check[ -]?up|wellness exam|physical exam|体检/.test(lower) ? "wellness"
+      : /vaccin|疫苗/.test(lower) ? "vaccine" : undefined;
+    if (!previewMode && calendarIntent && requestedCare &&
+        !/[$]|\b(?:paid|spent|bought|cad|usd|dollars?)\b|花了|买了|加元/.test(lower)) {
+      appendMessage({ role: "user", text });
+      const petId = activePet.id;
+      const entries = schedule?.plan.vet_dates ?? [];
+      const matching = entries.filter(row => row.kind === requestedCare);
+      const guidance = requestedCare === "wellness" && schedule?.guide.wellness_options
+        ? "Healthy adults usually visit yearly, and senior pets often go every six months. Your clinic can confirm which fits " + activePet.name + "."
+        : requestedCare === "parasite"
+          ? "The timing depends on your exact product, your pet and the parasites you’re preventing. Have the package handy, or set a reminder to check with your vet."
+          : "Use the next date your clinic gave you, or set a reminder to ask them.";
+      const dateLine = matching.length && schedule
+        ? schedule.upcoming.filter(item => item.kind === requestedCare)
+          .map(item => item.label + " · " + item.due + ". " + item.note).join("\n")
+        : schedule ? guidance : "Open Care History to check the latest saved dates.";
+      const hint = matching.some(entry => entry.last)
+        ? "\nTo keep the previous date in Care History, record a new event. Use Edit reminder for corrections."
+        : "";
+      appendMessage({ role: "assistant", text: dateLine + hint });
+      if (schedule) offerReminderActions(petId, requestedCare, entries);
+      else setQuickReplies([reminderLink(petId)]);
+      return;
+    }
+    const isVisit = /\b(vet|clinic|vaccine|doctor)\b|医院/.test(lower);
     appendMessage({ role: "user", text });
 
-    const lower = text.toLowerCase();
-
-    // 1. Spending detection
-    const priceMatch = text.match(/\$?\s*(\d+(?:\.\d{1,2})?)/);
-    if (
-      lower.includes("bought")
-      || lower.includes("spent")
-      || lower.includes("paid")
-      || lower.includes("$")
-      || (lower.includes("kibble") && Boolean(priceMatch))
-    ) {
-      const amount = priceMatch ? Number(priceMatch[1]).toFixed(2) : "";
-      const category: PetSpendingCategory = lower.includes("groom")
-        ? "grooming"
-        : lower.includes("vet") || lower.includes("clinic")
-          ? "medical"
-          : lower.includes("toy") || lower.includes("shampoo") || lower.includes("leash")
-            ? "supplies"
-            : "food";
-      const draft: SpendingDraft = {
-        merchant: "",
-        description: text,
-        amount,
-        spendDate: localDateString(),
-        category,
-        petId: activePet.id,
-      };
+    // A date, weight or item count is not a price. Ask rather than guessing.
+    const currentPurchase = spendingSaved ? null : spendingDraft;
+    const priced = text.match(/(?:[$]|\bCAD\s*)\s*(\d{1,3}(?:,\d{3})+|\d+)(?:[.](\d{1,2}))?(?!\d|[.,]\d)/i)
+      ?? text.match(/(?:^|\s)(\d+)(?:[.](\d{1,2}))?\s*(?:CAD\b|dollars?\b|加元|刀)/i)
+      ?? text.match(/(?:\b(?:spent|paid)\s+|花了?\s*)(\d+)(?:[.](\d{1,2}))?(?!\d|[.,]\d)/i);
+    const onlyAmount = (requestedScenario === "spending" || currentPurchase)
+      ? text.match(/^(?:(?:CAD|[$])\s*)?(\d+)(?:[.](\d{1,2}))?\s*(?:CAD|dollars?|刀|加元)?$/i) : null;
+    const price = priced ?? onlyAmount;
+    if (/\b(bought|spent|paid)\b|[$]|买了|花了/.test(lower) || price ||
+        (requestedScenario === "spending" && !spendingSaved)) {
+      if (savingSpend.current || isReadingReceipt || receiptConsentOpen) return;
+      const manualCurrency = /\b(USD|EUR|GBP|CNY)\b|US[$]|[€£¥]|美元|美金/i.test(text);
+      const amount = price && !manualCurrency
+        ? Number(price[1].replace(/,/g, "") + "." + (price[2] || "00")).toFixed(2) : "";
+      const category: PetSpendingCategory = /groom|洗护|美容/.test(lower) ? "grooming"
+        : /vet|clinic|医院|看病/.test(lower) ? "medical"
+        : /toy|shampoo|leash|玩具|用品/.test(lower) ? "supplies"
+        : /daycare|training|训练|日托/.test(lower) ? "daycare_training"
+        : /food|treat|kibble|狗粮|猫粮|零食/.test(lower) ? "food" : "other";
+      const today = localDateString();
+      const explicit = text.match(/\b\d{4}-\d{2}-\d{2}\b/)?.[0] ?? null;
+      const purchaseDate = isCareDate(explicit) && explicit <= today ? explicit :
+        /yesterday|昨天/.test(lower) ? shiftDay(today, -1) : today;
+      const draft: SpendingDraft = onlyAmount && currentPurchase
+        ? { ...currentPurchase, amount }
+        : {
+            merchant: "", description: onlyAmount ? "" : text, amount, spendDate: purchaseDate, category,
+            petId: pets.length > 1 ? null : activePet.id,
+          };
       setSpendingDraft(draft);
       setSpendingSaved(false);
       setTrayExpanded(true);
       appendMessage({
         role: "assistant",
         text: amount
-          ? `I captured a $${amount} CAD expense for ${activePet.name} in the tray below. Review the category or date and tap Save when ready.`
-          : `I started a spending draft for ${activePet.name} below — add the CAD total in the tray to save it.`,
-        capturedTags: [amount ? `Expense: $${amount} CAD` : "Spending draft"],
+          ? "I have $" + amount + " CAD" + (draft.spendDate ? " for " + careDateLabel(draft.spendDate) : "") + ". Check the details below, then tap Save expense."
+          : manualCurrency ? "What was the final amount in Canadian dollars? I’ll keep the original note."
+          : "What did you pay in Canadian dollars? You can just say the amount.",
+        capturedTags: [amount ? "Expense · $" + amount + " CAD" : "Spending draft"],
       });
       setQuickReplies([
-        ...(amount ? [{ id: "qr-save-spend", label: "Save expense", onSelect: () => void saveSpendingToBackend(draft) }] : []),
         { id: "qr-open-spend-drawer", label: "Edit details", onSelect: () => setDrawerOpen(true) },
       ]);
       return;
     }
 
-    // 2. Medical / Vet visit detection (only surfaced on demand)
-    if (
-      lower.includes("vet")
-      || lower.includes("clinic")
-      || lower.includes("vaccine")
-      || lower.includes("doctor")
-      || lower.includes("医院")
-    ) {
-      const draft: MedicalDraft = {
-        visitDate: localDateString(),
-        reason: text,
-        clinic: "",
-        symptoms: "",
-        findings: "",
-        treatment: "",
-        followUp: "",
-      };
-      setMedicalDraft(draft);
-      setMedicalSaved(false);
-      setTrayExpanded(true);
-      appendMessage({
-        role: "assistant",
-        text: `I’ve started a medical visit note for ${activePet.name} in the tray below. You can attach clinic documents with the + button or open the Record drawer to add clinic details before saving.`,
-        medicalNote: true,
-      });
-      setQuickReplies([
-        { id: "qr-edit-med", label: "Review & save medical note", onSelect: () => setDrawerOpen(true) },
-        { id: "qr-med-checkin", label: "Also log today’s check-in", onSelect: () => startGuidedCheckin() },
-      ]);
+    if (isVisit) {
+      askVisit("visitDate",{...newVisit(),reason:text});
       return;
     }
 
@@ -1068,12 +1299,13 @@ export default function Companion({
           : `You can book At-Your-Door Grooming or check in at a partner salon right from here.`;
       appendMessage({
         role: "assistant",
-        text: `${lastInfo} Every visit automatically adds to ${activePet.name}’s care record. Would you like to book grooming or add a coat note for today?`,
+        text: nextGrooming ? lastInfo + " Your grooming reminder is for " + nextGrooming.due + ". " + nextGrooming.note : lastInfo + " Would you like to book grooming or set a reminder?",
         bookingCta: true,
       });
       setQuickReplies([
+        { id: "qr-groom-reminders", label: "Care reminders", onSelect: () => navigate("/account/reports?reminders=1&pet_id=" + activePet.id) },
         { id: "qr-groom-checkin", label: "Start today’s check-in", onSelect: () => startGuidedCheckin() },
-        { id: "qr-groom-history", label: "See grooming history", onSelect: () => navigate(previewMode ? "/preview/care-history?tab=grooming" : "/account/reports#grooming-history") },
+        { id: "qr-groom-history", label: "See grooming history", onSelect: () => navigate(groomingHistoryLink) },
       ]);
       return;
     }
@@ -1082,32 +1314,22 @@ export default function Companion({
     const nextCaptured: CapturedDaily = { ...captured };
     const tags: string[] = [];
 
-    if (
-      lower.includes("breakfast")
-      || lower.includes("skip")
-      || lower.includes("ate")
-      || lower.includes("eat")
-      || lower.includes("appetite")
-      || lower.includes("饭")
-    ) {
+    // A mention of water, food or a normal stool is not evidence of a change.
+    if (/\b(?:breakfast|lunch|dinner|meal|ate|eat|eating|appetite)\b|食欲|吃饭/.test(lower)
+      && /\b(?:skipped|less|more|poor|lost|refused|changed|not eating|didn't eat|didn’t eat)\b|不吃|没吃|食欲差/.test(lower)) {
       nextCaptured.appetite = { status: "Changed", note: text };
       tags.push("Appetite: Changed");
     }
-    if (lower.includes("stool") || lower.includes("poop") || lower.includes("diarrhea") || lower.includes("soft")) {
+    if (/\b(?:diarrhea|diarrhoea)\b|腹泻|软便/.test(lower)
+      || (/\b(?:stool|poop)\b/.test(lower) && /\b(?:soft|hard|loose|changed|different)\b/.test(lower))) {
       nextCaptured.stool = { status: "Changed", note: text };
       tags.push("Stool: Changed");
     }
-    if (
-      lower.includes("tired")
-      || lower.includes("sleep")
-      || lower.includes("quiet")
-      || lower.includes("lethargic")
-      || lower.includes("anxious")
-    ) {
+    if (/\b(?:tired|quieter|lethargic|anxious|restless)\b|没精神|焦虑/.test(lower)) {
       nextCaptured.mood = { status: "Different", note: text };
       tags.push("Mood: Different");
     }
-    if (lower.includes("walk") || lower.includes("park") || lower.includes("play")) {
+    if (lower.includes("walk") || lower.includes("park") || lower.includes("play") || /散步|运动|走了/.test(text)) {
       nextCaptured.activity = { status: "Walked / played", note: text };
       tags.push("Activity: Walked / played");
     }
@@ -1115,7 +1337,7 @@ export default function Companion({
       nextCaptured.water = text;
       tags.push("Water note");
     }
-    if (lower.includes("pill") || lower.includes("dose") || lower.includes("heartworm") || lower.includes("med")) {
+    if (/\b(?:pills?|dose|heartworm|meds?|medicine|medication)\b/.test(lower)) {
       nextCaptured.medication = text;
       tags.push("Medication note");
     }
@@ -1124,15 +1346,16 @@ export default function Companion({
       tags.push("Daily note captured");
     }
 
+    pinDailyDate();
     setCaptured(nextCaptured);
     setDailySavedInSession(false);
 
     // If backend AI chat is available: ask consent once (or call immediately if already consented)
     if (chatAvailable && !previewMode) {
       if (chatConsentAccepted) {
-        void callBackendAiChat(text, previousMessages);
+        void callBackendAiChat(text);
         setQuickReplies([
-          { id: "qr-save-extracted", label: `Save captured note`, onSelect: () => void saveDailyToBackend(nextCaptured) },
+          { id: "qr-save-extracted", label: `Save captured note`, onSelect: () => void saveDailyToBackend() },
         ]);
       } else {
         setPendingAiPrompt(text);
@@ -1148,11 +1371,11 @@ export default function Companion({
     // Fallback when AI chat is disabled on backend: structured supportive response + one follow-up
     appendMessage({
       role: "assistant",
-      text: `Got it — I’ve captured this update for ${activePet.name} in today’s tray below. Would you like to save it now, or run through the quick check-in questions?`,
+      text: `Got it — I’ve captured this update for ${activePet.name} in the record below. Would you like to save it now, or run through the quick check-in questions?`,
       capturedTags: tags,
     });
     setQuickReplies([
-      { id: "qr-save-now-local", label: `Save to ${activePet.name}’s record`, onSelect: () => void saveDailyToBackend(nextCaptured) },
+      { id: "qr-save-now-local", label: `Save to ${activePet.name}’s record`, onSelect: () => void saveDailyToBackend() },
       { id: "qr-more-checkin", label: "Finish today’s check-in", onSelect: () => startGuidedCheckin() },
     ]);
   };
@@ -1173,8 +1396,8 @@ export default function Companion({
         description: "",
         amount: "",
         spendDate: localDateString(),
-        category: "food",
-        petId: activePet.id,
+        category: "other",
+        petId: pets.length > 1 ? null : activePet.id,
       });
       setSpendingSaved(false);
       setTrayExpanded(true);
@@ -1183,23 +1406,7 @@ export default function Companion({
         text: `Ready to log an expense for ${activePet.name}. Tell me what you bought and the CAD total, or tap + to attach a receipt photo.`,
       });
     } else if (requestedScenario === "medical") {
-      setStarted(true);
-      setMedicalDraft({
-        visitDate: localDateString(),
-        reason: "",
-        clinic: "",
-        symptoms: "",
-        findings: "",
-        treatment: "",
-        followUp: "",
-      });
-      setMedicalSaved(false);
-      setDrawerOpen(true);
-      appendMessage({
-        role: "assistant",
-        text: `Tell me what brought ${activePet.name} to the clinic, or attach clinic documents with the + button.`,
-        medicalNote: true,
-      });
+      askVisit("visitDate",newVisit());
     } else if (requestedScenario === "grooming") {
       setStarted(true);
       appendMessage({
@@ -1213,7 +1420,7 @@ export default function Companion({
 
   const submitComposer = () => {
     const val = inputText.trim();
-    if (!val || isSendingAi) return;
+    if (!val || isSendingAi || receiptConsentOpen || calendarDraft) return;
     setInputText("");
     handleFreeInput(val);
   };
@@ -1261,57 +1468,56 @@ export default function Companion({
 
   const handleReceiptSelected = (files: FileList | null) => {
     const file = files?.[0];
-    if (!file || !activePet) return;
-    setStarted(true);
-    setReceiptFile(file);
-    setReceiptConsentOpen(true);
-    setAttachMenuOpen(false);
-    setSaveError("");
-    appendMessage({ role: "user", text: `Attached receipt: ${file.name}`, files: [file.name] });
     if (receiptInputRef.current) receiptInputRef.current.value = "";
+    if (receiptLibraryRef.current) receiptLibraryRef.current.value = "";
+    if (!file || !activePet || savingSpend.current) return;
+    if (file.size > 10 * 1024 * 1024 || !["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+      changePendingReceipt(null);
+      setAttachMenuOpen(false);
+      setSaveError("Choose a JPG, PNG or WebP receipt image up to 10 MB.");
+      return;
+    }
+    if(visitStep){
+      setSaveError("Use Add clinic documents for this visit. You can record the expense separately in Pet Spending.");
+      setAttachMenuOpen(false);
+      return;
+    }
+    setStarted(true);
+    dismissAiPrompt();
+    changePendingReceipt(file);
+    setAttachMenuOpen(false);
   };
 
-  const handleMedicalDocsSelected = (files: FileList | null) => {
-    if (!files?.length || !activePet) return;
-    const selected = Array.from(files);
-    setStarted(true);
-    setMedicalFiles((prev) => [...prev, ...selected]);
-    setMedicalDraft(
-      (prev) =>
-        prev ?? {
-          visitDate: localDateString(),
-          reason: "",
-          clinic: "",
-          symptoms: "",
-          findings: "",
-          treatment: "",
-          followUp: "",
-        },
-    );
-    setMedicalSaved(false);
-    setTrayExpanded(true);
+  const handleMedicalDocsSelected = (files:FileList|null) => {
+    if(!files?.length || !activePet || savingMedical.current)return;
+    const selected=Array.from(files);
+    if(medicalInputRef.current)medicalInputRef.current.value="";
     setAttachMenuOpen(false);
-    appendMessage({
-      role: "user",
-      text: `Attached ${selected.length === 1 ? selected[0].name : `${selected.length} clinic documents`}`,
-      files: selected.map((f) => f.name),
-    });
-    appendMessage({
-      role: "assistant",
-      text: `Attached to ${activePet.name}’s medical visit draft. Open the Record drawer to add a short visit reason and save.`,
-      medicalNote: true,
-    });
-    if (medicalInputRef.current) medicalInputRef.current.value = "";
+    if(selected.some(file=>file.size>15*1024*1024 || !["application/pdf","image/jpeg","image/png","image/webp"].includes(file.type))){
+      setSaveError("Choose PDF, JPG, PNG or WebP files up to 15 MB each.");
+      return;
+    }
+    const all=[...medicalFiles,...selected];
+    setMedicalFiles(all);
+    setSaveError("");
+    appendMessage({role:"user",text:"Added "+selected.length+" clinic document(s) to this draft."});
+    if(!visitStep || !medicalDraft)askVisit("visitDate",newVisit(),all);
+    else if(visitStep==="review")askVisit("review",medicalDraft,all);
   };
 
   const removeCapturedField = (field: keyof CapturedDaily | "spending" | "medical") => {
     if (field === "spending") {
+      if (savingSpend.current) return;
+      spendKeyRef.current = "";
+      changePendingReceipt(null);
       setSpendingDraft(null);
       setSpendingSaved(false);
       setReceiptFile(null);
       return;
     }
     if (field === "medical") {
+      setVisitStep(null);
+      medicalKeyRef.current="";
       setMedicalDraft(null);
       setMedicalSaved(false);
       setMedicalFiles([]);
@@ -1366,13 +1572,18 @@ export default function Companion({
           value={inputText}
           onChange={(e) => setInputText(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey) {
+            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
               e.preventDefault();
               submitComposer();
             }
           }}
           placeholder={
-            started
+            calendarDraft ? "Save or cancel the reminder to continue…"
+              : receiptConsentOpen ? "Choose how to attach your receipt above…"
+              : visitStep==="visitDate" ? "Today, yesterday or YYYY-MM-DD"
+              : visitStep==="review" ? "Use Save visit or Edit answers above"
+              : visitStep ? "Reply by voice or text…"
+              : started
               ? `Reply or ask anything about ${petName}…`
               : `Ask anything about ${petName}, or tell me how today is going…`
           }
@@ -1407,6 +1618,15 @@ export default function Companion({
                   type="file"
                   accept="image/jpeg,image/png,image/webp"
                   capture="environment"
+                  aria-label="Take a receipt photo"
+                  className="hidden"
+                  onChange={(e) => handleReceiptSelected(e.target.files)}
+                />
+                <input
+                  ref={receiptLibraryRef}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  aria-label="Choose a receipt photo or screenshot"
                   className="hidden"
                   onChange={(e) => handleReceiptSelected(e.target.files)}
                 />
@@ -1425,7 +1645,18 @@ export default function Companion({
                 >
                   <Camera className="w-4 h-4 text-[#8B6357] shrink-0" aria-hidden="true" />
                   <div>
-                    <div className="font-semibold">Receipt photo</div>
+                    <div className="font-semibold">Take a receipt photo</div>
+                    <div className="text-[11px] text-[#8B6357]">Use your camera</div>
+                  </div>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => receiptLibraryRef.current?.click()}
+                  className="w-full px-3 py-2 rounded-xl hover:bg-[#FAF7F4] text-left flex items-center gap-2.5 text-xs text-[#352D2A] cursor-pointer"
+                >
+                  <Paperclip className="w-4 h-4 text-[#8B6357] shrink-0" aria-hidden="true" />
+                  <div>
+                    <div className="font-semibold">Receipt or order screenshot</div>
                     <div className="text-[11px] text-[#8B6357]">Read with AI or enter manually</div>
                   </div>
                 </button>
@@ -1462,7 +1693,7 @@ export default function Companion({
           <button
             type="button"
             onClick={submitComposer}
-            disabled={!inputText.trim() || isSendingAi}
+            disabled={!inputText.trim() || isSendingAi || receiptConsentOpen || !!calendarDraft}
             aria-label="Send message"
             className="w-9 h-9 rounded-full bg-[#587538] hover:bg-[#47602C] disabled:opacity-40 text-white flex items-center justify-center shadow-xs transition-all cursor-pointer disabled:cursor-not-allowed"
           >
@@ -1507,6 +1738,30 @@ export default function Companion({
 
   return (
     <div className="companion-workspace flex flex-col w-full min-h-[calc(100dvh-160px)] lg:min-h-[calc(100dvh-140px)] px-2 sm:px-4 pb-4">
+      {reviewDay && (
+        <Dialog open onOpenChange={setReviewDay}>
+          <DialogContent
+            overlayClassName="z-[60] bg-[#183322]/35"
+            className="pet-care-theme z-[61] max-h-[90dvh] overflow-y-auto overscroll-contain rounded-2xl bg-white p-5 [overflow-wrap:anywhere] sm:max-w-md"
+          >
+            <DialogTitle className="pr-7 font-comfortaa text-lg font-bold text-[#315B42]">
+              Which day is {petName}’s check-in for?
+            </DialogTitle>
+            <DialogDescription className="text-sm leading-6 text-[#526B57]">
+              It’s a new day in Vancouver. You started this check-in on {careDateLabel(recordDate)}.
+              Choose one date to save your notes.
+            </DialogDescription>
+            {[recordDate, today].map(day => (
+              <button key={day} type="button" onClick={() => void saveDailyToBackend(day)}
+                className="min-h-11 rounded-full border border-[#ACC5A6] px-3 text-sm font-semibold text-[#315B42] hover:bg-[#EFF7EF]">
+                Save for {careDateLabel(day)}
+              </button>
+            ))}
+            <button type="button" className="min-h-11 text-sm font-semibold text-[#526B57] underline"
+              onClick={() => setReviewDay(false)}>Keep editing</button>
+          </DialogContent>
+        </Dialog>
+      )}
       <div className="flex-1 flex flex-col rounded-2xl sm:rounded-3xl bg-[#FAF7F4] border border-[#DECFC7]/80 overflow-hidden shadow-xs min-h-[600px]">
         {/* SLIM COMPANION TOP BAR (Zero redundancy with AccountLayout header) */}
         <div className="bg-[#FAF7F4]/95 border-b border-[#DECFC7]/75 px-3.5 sm:px-5 h-14 flex items-center justify-between gap-2 shrink-0">
@@ -1528,7 +1783,7 @@ export default function Companion({
               {activePet && (
                 <span
                   className={`hidden sm:inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-full shrink-0 ${
-                    todayCheckIn === "saved" || dailySavedInSession
+                    todayCheckIn === "saved"
                       ? "bg-[#F1F6EB] text-[#587538] border border-[#D4E2C3] font-semibold"
                       : dailyCount > 0
                         ? "bg-[#F1F6EB] text-[#587538]"
@@ -1537,7 +1792,7 @@ export default function Companion({
                 >
                   <span
                     className={`w-1.5 h-1.5 rounded-full ${
-                      todayCheckIn === "saved" || dailySavedInSession
+                      todayCheckIn === "saved"
                         ? "bg-[#587538]"
                         : dailyCount > 0
                           ? "bg-[#94B46E]"
@@ -1545,13 +1800,13 @@ export default function Companion({
                     }`}
                   />
                   <span>
-                    {todayCheckIn === "saved" || dailySavedInSession
+                    {todayCheckIn === "saved"
                       ? "Logged today ✓"
-                      : dailyCount > 0
+                      : dailyCount > 0 && !earlier
                         ? `${dailyCount} captured · unsaved`
                         : todayCheckIn === "loading"
                           ? "Checking…"
-                          : "Not logged today"}
+                          : todayCheckIn === "unavailable" ? "Record unavailable" : "Not logged today"}
                   </span>
                 </span>
               )}
@@ -1574,7 +1829,7 @@ export default function Companion({
                       type="button"
                       onClick={() => {
                         setPetMenuOpen(false);
-                        if (pet.id !== activePetId) resetConversation(pet.id);
+                        if (pet.id !== activePetId) choosePet(pet.id);
                       }}
                       className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-left cursor-pointer mt-0.5 ${
                         selected ? "bg-[#F1F6EB]" : "hover:bg-[#FAF7F4]"
@@ -1638,6 +1893,10 @@ export default function Companion({
           </div>
         </div>
 
+        {earlier && started && <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#D8E8D9] bg-[#EFF7EF] px-4 py-2 text-xs font-semibold text-[#315B42]">
+          <span>Check-in for {petName} · {careDateLabel(recordDate)}</span>
+          <Link className="inline-flex min-h-8 items-center underline" to={savedRecordLink}>Back to Care History</Link>
+        </div>}
         {/* MAIN BODY: SINGLE-FOCUS STAGE + COLLAPSIBLE RECORD DRAWER */}
         <div className="flex-1 flex min-h-0 relative overflow-hidden">
           <div className="flex-1 flex flex-col min-w-0 min-h-0">
@@ -1662,7 +1921,7 @@ export default function Companion({
                             }`}
                           />
                           <span>
-                            {todayCheckIn === "saved" ? "Logged today ✓" : "Today’s record not logged yet"}
+                            {todayCheckIn === "saved" ? "Logged today ✓" : todayCheckIn === "loading" ? "Checking…" : todayCheckIn === "unavailable" ? "Record unavailable" : "Today’s record not logged yet"}
                           </span>
                         </span>
                       </div>
@@ -1678,6 +1937,22 @@ export default function Companion({
                       how today is going — I’ll ask one thing at a time and organize key details into your record.
                     </p>
                   </div>
+
+                  {suggestion && (
+                    <aside aria-label="Companion reminder" className="mb-4 flex items-start gap-2 rounded-2xl bg-[#EAF3E6] px-4 py-3 text-sm text-[#315B42]">
+                      <Sparkles className="mt-0.5 size-4 shrink-0" aria-hidden />
+                      <div className="min-w-0 flex-1 break-words">
+                        <p>{suggestion.text}</p>
+                        <Link className="mt-1 inline-flex items-center gap-1 font-semibold underline underline-offset-2" to={suggestion.to}>
+                          {suggestion.label} <ArrowRight className="size-3.5" aria-hidden />
+                        </Link>
+                      </div>
+                      <button type="button" className="-m-2 flex size-10 shrink-0 items-center justify-center rounded-full hover:bg-white/60"
+                        aria-label="Hide this suggestion for now" onClick={() => setSuggestionHidden(true)}>
+                        <X className="size-4" aria-hidden />
+                      </button>
+                    </aside>
+                  )}
 
                   {/* PRIMARY FOCAL POINT: FREE-CHAT COMPOSER */}
                   {composerElement}
@@ -1733,8 +2008,12 @@ export default function Companion({
                     </div>
                   </div>
 
+                  {!previewMode && activePet && <>
+                    {suggestion?.label !== "Review reminder" && <CareReminderLink pet={activePet} data={schedule} />}
+                    <OfferInterestsPanel onSaved={() => setInterestRevision(n => n + 1)} />
+                  </>}
                   <p className="mt-7 text-center text-[11px] text-[#9D8B83]">
-                    <Link to={previewMode ? "/preview/care-history" : "/account/reports"} className="underline hover:text-[#587538]">
+                    <Link to={historyLink} className="underline hover:text-[#587538]">
                       Care History
                     </Link>
                     {" · "}
@@ -1746,7 +2025,10 @@ export default function Companion({
                         {" · "}
                         <button
                           type="button"
-                          onClick={() => setDrawerOpen(true)}
+                          onClick={() => {
+                            setDrawerOpen(true);
+                            setUpdatesRequest(n => n + 1);
+                          }}
                           className="underline text-[#DE6A07] hover:text-[#B95705] cursor-pointer"
                         >
                           {alertCount} care {alertCount === 1 ? "update" : "updates"}
@@ -1804,11 +2086,16 @@ export default function Companion({
                                 </button>
                                 <button
                                   type="button"
-                                  onClick={() => navigate("/grooming/store-qr")}
+                                  onClick={() => navigate(storeCodeLink)}
                                   className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white border border-[#DECFC7] hover:border-[#8B6357] text-[#8B6357] text-xs font-semibold cursor-pointer"
                                 >
                                   <span>I’m at a salon now</span>
                                 </button>
+                                {activePet && !previewMode && (
+                                  <Link to={groomingReminderLink} className="inline-flex min-h-11 items-center gap-2 rounded-full border border-[#CFE0D0] bg-[#F1F8F1] px-3.5 text-xs font-semibold text-[#315B42]">
+                                    <CalendarDays className="size-4" aria-hidden="true" />Plan next grooming
+                                  </Link>
+                                )}
                               </div>
                             )}
                           </div>
@@ -1818,7 +2105,7 @@ export default function Companion({
                           {m.files && m.files.length > 0 && (
                             <div className="mb-1.5 text-xs text-white/85 flex items-center gap-1">
                               <Paperclip className="w-3.5 h-3.5" aria-hidden="true" />
-                              <span>{m.files.join(" · ")}</span>
+                              <span className="min-w-0 break-all">{m.files.join(" · ")}</span>
                             </div>
                           )}
                           <div>{m.text}</div>
@@ -1827,14 +2114,24 @@ export default function Companion({
                     </div>
                   ))}
 
+                  {calendarDraft && activePet && schedule && calendarDraft.petId === activePet.id &&
+                    <VetReminderEditor key={calendarDraft.initial.kind + "-" + (calendarDraft.index ?? "new")}
+                      pet={activePet} data={schedule} initial={calendarDraft.initial} advance={calendarDraft.advance}
+                      busy={calendarSaving} onSave={value => void saveCalendarDraft(value)}
+                      onCancel={() => {
+                        setCalendarDraft(undefined);
+                        setSaveError("");
+                        offerReminderActions(activePet.id, calendarDraft.initial.kind, schedule.plan.vet_dates);
+                      }} />}
                   {/* Inline AI Consent Prompt (Only when backend AI chat is enabled and user hasn't consented yet) */}
                   {pendingAiPrompt && chatAvailable && !chatConsentAccepted && activePet && (
                     <div className="cmp-msg-enter rounded-2xl bg-white border border-[#D4E2C3] p-4 space-y-2.5 shadow-2xs">
                       <p className="text-xs font-bold text-[#352D2A]">Enable AI replies for this chat?</p>
                       <p className="text-xs leading-5 text-[#7B665D]">
-                        Your messages and {activePet.name}’s name, type, and breed are sent to Mutopia’s AI service.
-                        Care history, medical records, photos, and spending are not attached automatically. Pet
-                        Companion is not a veterinarian.
+                        Mutopia’s AI service will receive this message, your follow-up chat messages and
+                        {" "}{activePet.name}’s name, type and breed. It uses up to five recent AI exchanges for context.
+                        Guided records, spending and attachments aren’t included automatically.
+                        Pet Companion is not a veterinarian.
                       </p>
                       <label className="flex items-start gap-2 text-xs text-[#352D2A] cursor-pointer">
                         <input
@@ -1843,7 +2140,7 @@ export default function Companion({
                           onChange={(e) => setChatConsentChecked(e.target.checked)}
                           className="mt-0.5 accent-[#587538]"
                         />
-                        <span>I agree to send this chat and basic pet details to the AI service.</span>
+                        <span>I agree to send these messages and basic pet details to the AI service.</span>
                       </label>
                       <div className="flex flex-wrap gap-2 pt-1">
                         <button
@@ -1852,8 +2149,8 @@ export default function Companion({
                           onClick={() => {
                             const promptToSend = pendingAiPrompt;
                             setChatConsentAccepted(true);
-                            setPendingAiPrompt(null);
-                            void callBackendAiChat(promptToSend, messages.slice(0, -1));
+                            dismissAiPrompt();
+                            void callBackendAiChat(promptToSend);
                           }}
                           className="px-4 py-1.5 rounded-full bg-[#587538] hover:bg-[#47602C] text-white text-xs font-semibold disabled:opacity-40 cursor-pointer"
                         >
@@ -1861,7 +2158,7 @@ export default function Companion({
                         </button>
                         <button
                           type="button"
-                          onClick={() => setPendingAiPrompt(null)}
+                          onClick={dismissAiPrompt}
                           className="px-3.5 py-1.5 rounded-full border border-[#DECFC7] text-xs font-medium text-[#8B6357] cursor-pointer"
                         >
                           No thanks, just keep my note
@@ -1871,12 +2168,12 @@ export default function Companion({
                   )}
 
                   {/* Per-photo Receipt AI OCR Consent Card */}
-                  {receiptConsentOpen && receiptFile && (
+                  {pendingReceipt && (
                     <div className="cmp-msg-enter rounded-2xl bg-white border border-[#D4E2C3] p-4 space-y-2.5 shadow-2xs">
-                      <p className="text-xs font-bold text-[#352D2A]">Receipt attached: {receiptFile.name}</p>
+                      <p className="break-all text-xs font-bold text-[#352D2A]">Selected receipt: {pendingReceipt.name}</p>
                       <p className="text-xs leading-5 text-[#7B665D]">
                         If you choose AI reading, this receipt photo will be sent to Mutopia’s AI service to extract the
-                        merchant, CAD total, date, and items. You review everything before saving.
+                        merchant, total, date and items. Check the details before saving. Choose manual entry to keep the photo out of AI.
                       </p>
                       <div className="flex flex-wrap gap-2">
                         <button
@@ -1891,21 +2188,19 @@ export default function Companion({
                           type="button"
                           disabled={isReadingReceipt}
                           onClick={() => {
-                            setReceiptConsentOpen(false);
-                            setSpendingDraft({
-                              merchant: "",
-                              description: receiptFile.name,
-                              amount: "",
-                              spendDate: localDateString(),
-                              category: "other",
-                              petId: activePet?.id ?? null,
+                            acceptReceipt(pendingReceipt, spendingDraft && !spendingSaved ? spendingDraft : {
+                              merchant: "", description: "", amount: "",
+                              spendDate: localDateString(), category: "other",
+                              petId: pets.length > 1 ? null : activePet?.id ?? null,
                             });
-                            setSpendingSaved(false);
-                            setTrayExpanded(true);
                           }}
                           className="px-3.5 py-1.5 rounded-full border border-[#DECFC7] text-xs font-semibold text-[#587538] cursor-pointer"
                         >
                           Continue manually
+                        </button>
+                        <button type="button" className="px-2 py-1.5 text-xs text-[#587538] underline"
+                          onClick={() => changePendingReceipt(null)}>
+                          {isReadingReceipt ? "Discard result" : "Cancel attachment"}
                         </button>
                       </div>
                     </div>
@@ -1936,13 +2231,19 @@ export default function Companion({
                         <div className="flex-1 min-w-0">
                           <div className="flex flex-wrap items-center gap-2">
                             <h3 className="cmp-brand-font text-sm font-bold text-[#352D2A]">
-                              Saved to {petName}’s record
+                              {savedExpense ? "Saved to Pet Spending" : "Saved to " + petName + "’s record"}
                             </h3>
                             <span className="text-xs px-2 py-0.5 rounded-full bg-white text-[#587538] font-semibold border border-[#D4E2C3]">
-                              {recordDate === localDateString() ? "Today" : recordDate}
+                              {savedExpense?.date ?? savedVisit?.date ?? (earlier ? recordDate : "Today")}
                             </span>
                           </div>
                           <p className="text-xs text-[#546741] mt-1 leading-relaxed">{savedBannerSummary}</p>
+                           {savedVisit && savedVisit.missed.length>0 && <p role="alert" className="mt-2 break-all text-sm">
+                            Saved the visit. These files didn’t upload: {savedVisit.missed.join(", ")}. Open the visit to attach them.
+                          </p>}
+                          {savedExpense?.missingReceipt && (
+                             <p role="alert" className="mt-2 text-sm">The photo didn’t upload. Open this purchase to add the receipt without recording it twice.</p>
+                           )}
                           <div className="mt-3 flex flex-col sm:flex-row gap-2">
                             <button
                               type="button"
@@ -1955,10 +2256,10 @@ export default function Companion({
                               + Add another note
                             </button>
                             <Link
-                              to={previewMode ? "/preview/care-history" : "/account/reports"}
+                              to={savedExpense?.link ?? savedVisit?.link ?? (dailySavedInSession ? savedRecordLink : historyLink)}
                               className="px-4 py-2 rounded-full bg-white hover:bg-[#FAF7F4] text-[#587538] border border-[#94B46E] text-xs font-semibold text-center transition-colors"
                             >
-                              View record →
+                              {savedExpense ? "View purchase →" : savedVisit ? "View visit →" : "View record →"}
                             </Link>
                           </div>
                         </div>
@@ -1973,14 +2274,44 @@ export default function Companion({
             {started && (
               <div className="shrink-0 bg-gradient-to-t from-[#FAF7F4] via-[#FAF7F4] to-[#FAF7F4]/90 pt-2 pb-3 px-4 sm:px-6 border-t border-[#DECFC7]/50">
                 <div className="max-w-[680px] mx-auto space-y-2.5">
-                  {quickReplies.length > 0 && (
+                  {visitStep === "review" && activePet && !previewMode && (
+                    <PetCareSharingSection visitReview petId={activePet.id} petName={activePet.name} savingVisit={isSaving} />
+                  )}
+                  {visitStep && medicalDraft && <fieldset disabled={isSaving} aria-label="Visit conversation" className="flex min-w-0 flex-wrap items-center gap-2">
+                    {visitStep==="visitDate" && <>
+                      <button type="button" className={visitAction} onClick={()=>answerVisit("Today")}>Today</button>
+                      <button type="button" className={visitAction} onClick={()=>answerVisit("Yesterday")}>Yesterday</button>
+                      <input aria-label="Choose visit date" type="date" max={careToday()}
+                        className="min-h-10 min-w-0 max-w-full rounded-xl border border-[#CFE0D0] bg-white px-2 text-xs"
+                        onChange={e=>{if(e.target.value && isCareDate(e.target.value)) answerVisit(e.target.value)}}/>
+                    </>}
+                    {visitStep==="documents" && <>
+                      <label className={visitAction}>Add clinic documents
+                        <input className="sr-only" type="file" multiple aria-label="Add clinic documents" accept="application/pdf,image/jpeg,image/png,image/webp"
+                          onChange={e=>{handleMedicalDocsSelected(e.target.files);e.target.value=""}}/>
+                      </label>
+                      <button type="button" className={visitAction} onClick={()=>answerVisit("",true)}>{medicalFiles.length?"Continue":"No documents"}</button>
+                    </>}
+                    {visitStep==="review" && <button type="button" className="min-h-11 rounded-full bg-[#315B42] px-4 text-sm font-bold text-white" onClick={()=>void saveMedicalToBackend()}>
+                      {isSaving?"Saving…":"Save visit"}</button>}
+                    {visitStep!=="visitDate" && <button type="button" className={visitAction}
+                      onClick={()=>askVisit(visitSteps[visitSteps.indexOf(visitStep)-1],medicalDraft)}>Back</button>}
+                    {visitStep!=="visitDate" && visitStep!=="reason" && visitStep!=="documents" && visitStep!=="review" &&
+                      <button type="button" className={visitAction} onClick={()=>answerVisit("",true)}>{visitStep==="extra"?"Nothing else":"Skip"}</button>}
+                    {visitStep!=="review" && visitStep!=="visitDate" && medicalDraft.reason && <button className={visitAction} type="button" onClick={()=>askVisit("review",medicalDraft)}>Review now</button>}
+                    {visitStep==="review" && <button type="button" className={visitAction} onClick={()=>askVisit("visitDate",medicalDraft)}>Edit answers</button>}
+                    {visitStep!=="documents" && visitStep!=="review" && !!medicalDraft[visitStep] && visitStep!=="visitDate" &&
+                      <button type="button" className={visitAction} onClick={()=>answerVisit(medicalDraft[visitStep]||"")}>Keep answer</button>}
+                    {visitStep==="documents" && medicalFiles.length>0 && <div className="flex max-h-24 w-full flex-wrap gap-1 overflow-y-auto">{medicalFiles.map((file,i)=><button key={i} type="button" className={visitAction+" max-w-full break-all"} onClick={()=>setMedicalFiles(files=>files.filter((_,n)=>n!==i))}>Remove {file.name}</button>)}</div>}
+                  </fieldset>}
+                  {!visitStep && quickReplies.length > 0 && (
                     <div className="flex flex-wrap items-center gap-2">
                       {quickReplies.map((qr) => (
                         <button
                           key={qr.id}
                           type="button"
                           onClick={qr.onSelect}
-                          className="cmp-chip-reply px-3.5 py-1.5 rounded-full text-xs font-semibold cursor-pointer"
+                          className="cmp-chip-reply max-w-full [overflow-wrap:anywhere] px-3.5 py-1.5 rounded-full text-xs font-semibold cursor-pointer"
                         >
                           {qr.label}
                         </button>
@@ -1989,7 +2320,7 @@ export default function Companion({
                   )}
 
                   {/* COLLAPSIBLE CAPTURED RECORD TRAY */}
-                  {totalCapturedCount > 0 && (
+                  {!visitStep && !receiptConsentOpen && totalCapturedCount > 0 && (
                     <div className="rounded-2xl bg-white border border-[#D4E2C3] shadow-xs overflow-hidden">
                       <button
                         type="button"
@@ -2070,6 +2401,24 @@ export default function Companion({
                                     </button>
                                   )}
                                 </div>
+                                {receiptFile && (
+                                  <div className="space-y-2 text-xs">
+                                    <p className="break-all text-[#58715D]">{receiptFile.name}</p>
+                                    <div className="grid min-w-0 gap-2 sm:grid-cols-2">
+                                      <input aria-label="Receipt merchant" placeholder="Merchant (optional)" maxLength={160}
+                                        className="min-h-10 w-full min-w-0 rounded-lg border border-[#D8E8D9] bg-white px-2"
+                                        disabled={isSaving} value={spendingDraft.merchant}
+                                        onChange={e => setSpendingDraft({ ...spendingDraft, merchant: e.target.value })} />
+                                      <input aria-label="Receipt items" placeholder="What did you buy?" maxLength={1000}
+                                        className="min-h-10 w-full min-w-0 rounded-lg border border-[#D8E8D9] bg-white px-2"
+                                        disabled={isSaving} value={spendingDraft.description}
+                                        onChange={e => setSpendingDraft({ ...spendingDraft, description: e.target.value })} />
+                                    </div>
+                                    {!spendingDraft.spendDate && <p>Choose the purchase date shown on the receipt.</p>}
+                                    {spendingDraft.receiptCurrency === null && !spendingDraft.amount &&
+                                      <p>I couldn’t confirm the currency. Enter the final total in CAD.</p>}
+                                  </div>
+                                )}
                                 {spendingDraft.receiptCurrency && spendingDraft.receiptCurrency !== "CAD" && (
                                   <p className="text-[11px] text-[#9A630F]">
                                     Receipt appears to be {spendingDraft.receiptSourceAmount ?? ""}{" "}
@@ -2081,8 +2430,8 @@ export default function Companion({
                                     type="number"
                                     min="0.01"
                                     step="0.01"
-                                    placeholder="CAD amount"
-                                    disabled={spendingSaved}
+                                    aria-label="Expense amount in CAD" placeholder="CAD amount"
+                                    disabled={spendingSaved || isSaving}
                                     value={spendingDraft.amount}
                                     onChange={(e) =>
                                       setSpendingDraft((prev) => (prev ? { ...prev, amount: e.target.value } : prev))
@@ -2090,7 +2439,7 @@ export default function Companion({
                                     className="rounded-lg border border-[#DECFC7] bg-white px-2.5 py-1.5 text-xs text-[#352D2A]"
                                   />
                                   <select
-                                    disabled={spendingSaved}
+                                    disabled={spendingSaved || isSaving}
                                     value={spendingDraft.category}
                                     onChange={(e) =>
                                       setSpendingDraft((prev) =>
@@ -2105,6 +2454,19 @@ export default function Companion({
                                       </option>
                                     ))}
                                   </select>
+                               </div>
+                               <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                                 <input type="date" aria-label="Purchase date" max={localDateString()}
+                                   className="min-h-10 w-full min-w-0 rounded-lg border border-[#D8E8D9] bg-white px-2 text-xs"
+                                   disabled={spendingSaved || isSaving} value={spendingDraft.spendDate}
+                                   onChange={e => setSpendingDraft({ ...spendingDraft, spendDate: e.target.value })} />
+                                 <select aria-label="Purchase for" disabled={spendingSaved || isSaving}
+                                   className="min-h-10 w-full min-w-0 rounded-lg border border-[#D8E8D9] bg-white px-2 text-xs"
+                                   value={spendingDraft.petId ?? ""}
+                                   onChange={e => setSpendingDraft({ ...spendingDraft, petId: Number(e.target.value) || null })}>
+                                   <option value="">Household / multiple pets</option>
+                                   {pets.map(pet => <option key={pet.id} value={pet.id}>{pet.name}</option>)}
+                                 </select>
                                 </div>
                               </div>
                             )}
@@ -2155,7 +2517,7 @@ export default function Companion({
                               {hasSavableSpend && (
                                 <button
                                   type="button"
-                                  disabled={isSaving}
+                                  disabled={isSaving || isReadingReceipt || receiptConsentOpen}
                                   onClick={() => void saveSpendingToBackend()}
                                   className="px-4 py-1.5 rounded-full bg-[#587538] hover:bg-[#47602C] text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
                                 >
@@ -2182,7 +2544,12 @@ export default function Companion({
                   {composerElement}
 
                   <p className="text-center text-[11px] text-[#9D8B83] pt-0.5">
-                    Chat messages aren’t saved until you tap Save ·{" "}
+                    {chatConsentAccepted && <>
+                      <button type="button" onClick={turnOffAi} className="font-semibold text-[#47602C] underline cursor-pointer">
+                        Turn off AI replies
+                      </button>{" · "}
+                    </>}
+                    Tap Save to add a record ·{" "}
                     <button
                       type="button"
                       onClick={() => resetConversation()}
@@ -2234,14 +2601,14 @@ export default function Companion({
                     <span className="text-xs font-bold text-[#352D2A]">Daily Check-in</span>
                     <span
                       className={`text-xs px-2 py-0.5 rounded-full font-medium ${
-                        dailySavedInSession || (todayCheckIn === "saved" && dailyCount === 0)
+                        dailySavedInSession || (!earlier && todayCheckIn === "saved" && dailyCount === 0)
                           ? "bg-[#587538] text-white font-semibold"
                           : dailyCount > 0
                             ? "bg-[#F1F6EB] border border-[#D4E2C3] text-[#587538] font-semibold"
                             : "bg-white border border-[#DECFC7] text-[#8B6357]"
                       }`}
                     >
-                      {dailySavedInSession || (todayCheckIn === "saved" && dailyCount === 0)
+                      {dailySavedInSession || (!earlier && todayCheckIn === "saved" && dailyCount === 0)
                         ? "Saved ✓"
                         : dailyCount > 0
                           ? "Unsaved draft"
@@ -2256,11 +2623,11 @@ export default function Companion({
                     <input
                       id="cmp-record-date"
                       type="date"
-                      max={localDateString()}
+                      max={careToday()}
                       value={recordDate}
-                      disabled={dailySavedInSession}
+                      disabled={dailySavedInSession || isSaving}
                       onChange={(e) => {
-                        if (e.target.value) setRecordDate(e.target.value);
+                        if (isCareDate(e.target.value)) setDailyTarget({ date: e.target.value, explicit: true });
                       }}
                       className="rounded-lg border border-[#DECFC7] bg-white px-2 py-1 text-xs text-[#352D2A] disabled:opacity-60"
                     />
@@ -2298,18 +2665,18 @@ export default function Companion({
                         </div>
                       ))}
                     </div>
-                  ) : todayLog ? (
+                  ) : todayLog && !earlier ? (
                     <div className="rounded-xl bg-white border border-[#E5EFE0] p-2.5 text-xs text-[#546741] space-y-1">
                       <div>
-                        <strong>Appetite:</strong> {todayLog.appetite_status}
+                        <strong>Appetite:</strong> {todayLog.appetite_status === "unrecorded" ? "Not recorded" : todayLog.appetite_status}
                         {todayLog.appetite_details ? ` — ${todayLog.appetite_details}` : ""}
                       </div>
                       <div>
-                        <strong>Stool:</strong> {todayLog.stool_status}
+                        <strong>Stool:</strong> {todayLog.stool_status === "unrecorded" ? "Not recorded" : todayLog.stool_status}
                         {todayLog.stool_details ? ` — ${todayLog.stool_details}` : ""}
                       </div>
                       <div>
-                        <strong>Mood:</strong> {todayLog.mood_status}
+                        <strong>Mood:</strong> {todayLog.mood_status === "unrecorded" ? "Not recorded" : todayLog.mood_status}
                         {todayLog.mood_details ? ` — ${todayLog.mood_details}` : ""}
                       </div>
                     </div>
@@ -2344,7 +2711,7 @@ export default function Companion({
                     <div className="space-y-2 text-xs">
                       <input
                         placeholder="Merchant (optional)"
-                        disabled={spendingSaved}
+                        disabled={spendingSaved || isSaving}
                         value={spendingDraft.merchant}
                         onChange={(e) =>
                           setSpendingDraft((prev) => (prev ? { ...prev, merchant: e.target.value } : prev))
@@ -2353,7 +2720,7 @@ export default function Companion({
                       />
                       <input
                         placeholder="Item or description"
-                        disabled={spendingSaved}
+                        disabled={spendingSaved || isSaving}
                         value={spendingDraft.description}
                         onChange={(e) =>
                           setSpendingDraft((prev) => (prev ? { ...prev, description: e.target.value } : prev))
@@ -2366,7 +2733,7 @@ export default function Companion({
                           min="0.01"
                           step="0.01"
                           placeholder="Total CAD"
-                          disabled={spendingSaved}
+                          disabled={spendingSaved || isSaving}
                           value={spendingDraft.amount}
                           onChange={(e) =>
                             setSpendingDraft((prev) => (prev ? { ...prev, amount: e.target.value } : prev))
@@ -2376,7 +2743,7 @@ export default function Companion({
                         <input
                           type="date"
                           max={localDateString()}
-                          disabled={spendingSaved}
+                          disabled={spendingSaved || isSaving}
                           value={spendingDraft.spendDate}
                           onChange={(e) =>
                             setSpendingDraft((prev) => (prev ? { ...prev, spendDate: e.target.value } : prev))
@@ -2385,7 +2752,7 @@ export default function Companion({
                         />
                       </div>
                       <select
-                        disabled={spendingSaved}
+                        disabled={spendingSaved || isSaving}
                         value={spendingDraft.category}
                         onChange={(e) =>
                           setSpendingDraft((prev) =>
@@ -2403,14 +2770,14 @@ export default function Companion({
                       {receiptFile && (
                         <p className="text-[11px] text-[#7B665D] flex items-center gap-1">
                           <Paperclip className="w-3 h-3" aria-hidden="true" />
-                          <span>{receiptFile.name}</span>
+                          <span className="min-w-0 break-all">{receiptFile.name}</span>
                         </p>
                       )}
                     </div>
                     {!spendingSaved && (
                       <button
                         type="button"
-                        disabled={isSaving}
+                        disabled={isSaving || isReadingReceipt || receiptConsentOpen}
                         onClick={() => void saveSpendingToBackend()}
                         className="w-full py-2 rounded-full bg-[#587538] hover:bg-[#47602C] text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
                       >
@@ -2420,8 +2787,8 @@ export default function Companion({
                   </section>
                 )}
 
-                {/* 3. Medical Visit Draft Card (Only shown on demand) */}
-                {medicalDraft && (
+                {/* Guided drafts stay in the conversation. */}
+                {medicalDraft && !visitStep && (
                   <section className="rounded-2xl bg-[#FFFBEB] border border-[#F3D78B] p-3.5 space-y-2.5">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-xs font-bold text-[#6E470B]">Medical Visit Note</span>
@@ -2502,7 +2869,7 @@ export default function Companion({
                     </summary>
                     <div className="px-3.5 pb-3 pt-2 border-t border-[#F3EAE4] space-y-2 text-xs">
                       <Link
-                        to={previewMode ? "/preview/care-history" : "/account/reports"}
+                        to={historyLink}
                         className="flex items-center justify-between py-1 font-semibold text-[#587538] hover:underline"
                       >
                         <span>Open Care History</span>
@@ -2531,12 +2898,13 @@ export default function Companion({
                       {lowSupplyItems.length > 0 && (
                         <div className="rounded-xl bg-[#FFFDF6] border border-[#E7DDBE] p-2.5 text-[#74664C]">
                           <p className="font-semibold text-[#5D4A2E]">Supplies running low</p>
-                          <p className="mt-0.5 text-[11px]">
-                            {lowSupplyItems
-                              .slice(0, 3)
-                              .map((i) => `${i.name} (${i.quantity} ${i.unit})`)
-                              .join(" · ")}
-                          </p>
+                          {lowSupplyItems.slice(0, 3).map(item => (
+                            <Link key={item.id} to={supplyLink(item, activePetId)}
+                              className="mt-1 flex min-h-10 items-center justify-between gap-2 font-semibold underline">
+                              <span className="break-all">{item.name} · {item.quantity} {item.unit} · {item.pet_name || "Household"}</span>
+                              <ArrowRight className="size-4 shrink-0" aria-hidden />
+                            </Link>
+                          ))}
                         </div>
                       )}
                       <Link
@@ -2581,11 +2949,11 @@ export default function Companion({
                         <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                       </button>
                       <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px]">
-                        <Link to="/grooming/store-qr" className="font-semibold text-[#8B6357] hover:text-[#352D2A]">
+                        <Link to={storeCodeLink} className="font-semibold text-[#8B6357] hover:text-[#352D2A]">
                           I’m at a salon now →
                         </Link>
                         <Link
-                          to={previewMode ? "/preview/care-history?tab=grooming" : "/account/reports#grooming-history"}
+                          to={groomingHistoryLink}
                           className="font-semibold text-[#587538] hover:underline"
                         >
                           Past summaries →
@@ -2595,7 +2963,7 @@ export default function Companion({
                   </details>
 
                   {/* Updates & Reminders */}
-                  <details className="group rounded-2xl border border-[#E5D9D2] bg-white overflow-hidden">
+                  <details ref={updatesPanel} className="group rounded-2xl border border-[#E5D9D2] bg-white overflow-hidden">
                     <summary className="px-3.5 py-2.5 text-xs font-semibold text-[#352D2A] flex items-center justify-between cursor-pointer list-none hover:bg-[#FAF7F4]">
                       <span className="flex items-center gap-2">
                         <span>🔔</span>
@@ -2621,10 +2989,26 @@ export default function Companion({
                           )}
                         </div>
                       )}
-                      {groomingDue && (
-                        <div className="p-2.5 rounded-xl bg-[#F1F6EB] text-[#546741]">
-                          It has been {daysSinceGrooming} days since {activePet.name}’s last recorded grooming.
-                        </div>
+                      {calendarAlerts.map(item => (
+                        <Link key={item.kind + "-" + (item.vet_index ?? item.due)}
+                          className="flex min-h-11 items-center justify-between gap-2 rounded-xl bg-[#F1F6EB] p-2.5 text-[#546741]"
+                          to={"/account/reports?reminders=1&pet_id=" + activePet.id}>
+                          <span className="min-w-0 break-words">
+                            <span className="font-semibold">{item.label} · {careDateLabel(item.due)}</span>
+                            {item.kind === "grooming_due" && <span className="mt-1 block">{item.note}</span>}
+                          </span>
+                          <ArrowRight className="size-4 shrink-0" aria-hidden />
+                        </Link>
+                      ))}
+                      {lowSupplyItems.length > 0 && (
+                        <Link className="flex min-h-11 items-center justify-between gap-2 rounded-xl bg-[#FFFDF6] p-2.5 font-semibold text-[#74664C]"
+                          to={lowSupplyItems.length === 1 ? supplyLink(lowSupplyItems[0], activePet.id) : "/account/supplies"}>
+                          <span className="min-w-0 break-words">
+                            {lowSupplyItems.length === 1 ? "Running low · " + lowSupplyItems[0].name
+                              : lowSupplyItems.length + " supplies running low"}
+                          </span>
+                          <ArrowRight className="size-4 shrink-0" aria-hidden />
+                        </Link>
                       )}
                       <Link
                         to="/account/notifications"
@@ -2647,21 +3031,46 @@ export default function Companion({
                         <ChevronDown className="w-4 h-4 text-[#8B6357] group-open:rotate-180 transition-transform" />
                       </summary>
                       <div className="px-3.5 pb-3 pt-2 border-t border-[#F3EAE4] space-y-2 text-xs">
-                        {matchedOffers.length > 0 ? (
-                          <div className="space-y-2">
-                            {matchedOffers.map((offer) => (
-                              <CompanionOfferCard key={offer.id} offer={offer} petId={activePet.id} />
-                            ))}
-                          </div>
-                        ) : (
+                        {picks.notice && <div role="status" className="text-[#315B42]">
+                          {picks.notice === "save" ? <>Link saved to <Link className="underline" to="/account/offers?view=coupons">My Coupons</Link>.</>
+                            : picks.notice === "hide" ? "Hidden from your recommendations."
+                            : "Couldn’t update your picks. Please try again."}
+                        </div>}
+                        {picks.failed ? (
+                          <p role="alert">Couldn’t load local picks. <button type="button" onClick={picks.refresh} className="font-semibold underline">Try again</button></p>
+                        ) : picks.cards.length ? picks.cards.map(card => {
+                          if ("offer" in card) return <CompanionOfferCard key={card.key} offer={card.offer} petId={activePet.id} enabled={!reviewDay} />;
+                          const { listing } = card;
+                          const event = listing.kind === "activity";
+                          const date = event ? listing.starts_at : listing.visible_until ?? listing.ends_at;
+                          return <article key={card.key} className="rounded-xl border border-[#D8E8D9] bg-[#F7FBF7] p-3 text-[#315B42] [overflow-wrap:anywhere]">
+                            <p className="text-[11px] font-semibold">{event ? "Local activity" : "Shopping deal"} · {listing.source_name}</p>
+                            <h3 className="my-1 font-bold">{listing.title}</h3>
+                            {listing.value_label && <p>{listing.value_label}</p>}
+                            {date && <p className="mt-1 text-[11px]">{event ? "Starts" : "Check price by"}{" "}
+                              <time dateTime={date}>{new Date(date).toLocaleString("en-CA", {
+                                month: "short", day: "numeric", hour: "numeric", minute: "2-digit",
+                                timeZone: "America/Vancouver", timeZoneName: "short",
+                              })}</time>
+                            </p>}
+                            <a href={listing.action_url} target="_blank" rel="noopener noreferrer"
+                              className="inline-block py-2 font-bold underline underline-offset-2">
+                              {event ? "View event" : "View deal"} at {listing.source_name}
+                            </a>
+                            <div className="flex flex-wrap gap-x-3 font-semibold">
+                              <button type="button" disabled={picks.busy} className="rounded-lg bg-[#EAF4EA] p-2" onClick={() => void picks.respond(card.key, "save")}>Save to My Coupons</button>
+                              <button type="button" disabled={picks.busy} className="py-2" onClick={() => void picks.respond(card.key, "hide")}>Not interested</button>
+                            </div>
+                          </article>;
+                        }) : (
                           <p className="text-[#7B665D]">
-                            {loadingOffers
+                            {picks.loading
                               ? "Looking for local matches…"
-                              : "No offers matching this pet’s profile and area right now."}
+                              : "No new picks for this pet right now."}
                           </p>
                         )}
                         <Link
-                          to={`/account/offers?pet_id=${activePet.id}`}
+                          to={`/account/offers?view=discover&pet_id=${activePet.id}`}
                           className="flex items-center justify-between pt-1 font-semibold text-[#587538] hover:underline"
                         >
                           <span>See all local offers</span>

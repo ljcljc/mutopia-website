@@ -1,3 +1,7 @@
+import PartnerCouponCheckout from "@/modules/partner/PartnerCouponCheckout";
+import { usePartnerOffers } from "@/modules/partner/usePartnerOffers";
+import BoostHistory from "@/modules/partner/BoostHistory";
+import { OfferResults, PromotionSummary } from "@/modules/partner/PromotionResults";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { ArrowLeft, Copy, Gift, Megaphone, Plus, RefreshCw } from "lucide-react";
 import { Link } from "react-router-dom";
@@ -23,11 +27,12 @@ function localDateTimeInput(value: string | null) {
 
 export default function GroomerPromotionsPage() {
   const [profile, setProfile] = useState<PartnerProfileOut | null>(null);
-  const [offers, setOffers] = useState<LocalOfferOut[]>([]);
   const [boost, setBoost] = useState<PartnerBoostBalanceOut | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const { offers, replaceOffers, setOffers, olderOffers, couponTools, refreshRedemptionMetrics } =
+    usePartnerOffers(profile?.id, setBoost, setError);
   const [notice, setNotice] = useState("");
   const [title, setTitle] = useState("");
   const [discount, setDiscount] = useState("");
@@ -62,15 +67,16 @@ export default function GroomerPromotionsPage() {
       setPartnerName(partner.business_name);
       setPartnerEmail(partner.contact_email);
       setPartnerAddress(partner.address);
-      setOffers(partnerOffers.items);
+      replaceOffers(partnerOffers);
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : "Could not load partner promotions.");
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [replaceOffers]);
 
   useEffect(() => { void refresh(); }, [refresh]);
+
 
   const savePartnerDetails = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -215,6 +221,7 @@ export default function GroomerPromotionsPage() {
           {notice && <p role="status" className="rounded-lg bg-[#F1F8F1] px-4 py-3 text-sm text-[#416B4A]">{notice}</p>}
           {error && <p role="alert" className="rounded-lg bg-[#FFF5F1] px-4 py-3 text-sm text-[#9B4E35]">{error}</p>}
           {loading ? <p className="rounded-xl bg-white p-8 text-center text-sm text-[#718174]">Loading partner tools…</p> : <>
+            {profile && <PartnerCouponCheckout key={profile.id} {...couponTools} onRedeemed={refreshRedemptionMetrics} />}
             <form onSubmit={(event) => void savePartnerDetails(event)} className="grid gap-3 rounded-2xl border border-white/15 bg-white p-4 sm:grid-cols-3 sm:items-end">
               <label className="block text-xs font-semibold text-[#5F5264]">Public business name<input required maxLength={160} value={partnerName} onChange={(event) => setPartnerName(event.target.value)} className="mt-1 block w-full rounded-lg border border-[#DED5E3] px-3 py-2.5 text-sm font-normal" /></label>
               <label className="block text-xs font-semibold text-[#5F5264]">Contact email<input required type="email" maxLength={254} value={partnerEmail} onChange={(event) => setPartnerEmail(event.target.value)} className="mt-1 block w-full rounded-lg border border-[#DED5E3] px-3 py-2.5 text-sm font-normal" /></label>
@@ -249,8 +256,8 @@ export default function GroomerPromotionsPage() {
               </form>
             </section>
             <section className="grid gap-4 lg:grid-cols-[1.1fr_0.9fr]">
-              <div className="space-y-3"><h2 className="font-comfortaa text-lg font-bold text-white">Your offers</h2>{offers.length ? offers.map((offer) => <article key={offer.id} className="rounded-xl border border-white/15 bg-white p-4">{offer.image_url && <img src={offer.image_url} alt="" className="mb-3 aspect-[16/7] w-full rounded-lg object-cover" />}<div className="flex flex-wrap items-start justify-between gap-3"><div><h3 className="font-comfortaa text-sm font-bold text-[#432254]">{offer.title}</h3><p className="mt-1 text-xs text-[#633479]">{offer.discount_label} · {offer.status.replace("_", " ")}</p><p className="mt-2 text-xs text-[#6C6071]">{offer.metrics?.unique_reach ?? 0} reached · {offer.metrics?.claims ?? 0} claimed · {offer.metrics?.redemptions ?? 0} used</p>{offer.claim_limit != null && <p className="mt-1 text-xs font-semibold text-[#633479]">Claim limit: {offer.claim_limit} · {offer.remaining_claims ?? 0} left</p>}{offer.moderation_note && <p className="mt-1 max-w-md text-xs text-[#9B4E35]">Review note: {offer.moderation_note}</p>}</div><button type="button" onClick={() => editOffer(offer)} className="rounded-lg border border-[#D9CDE1] px-3 py-2 text-xs font-bold text-[#633479]">Edit</button><label className="inline-flex cursor-pointer items-center rounded-lg border border-[#D9CDE1] px-3 py-2 text-xs font-bold text-[#633479]">{offer.image_url ? "Replace image" : "Upload image"}<input type="file" accept="image/jpeg,image/png,image/webp" disabled={saving} onChange={(event) => void uploadOfferImage(offer.id, event.currentTarget.files?.[0])} className="sr-only" /></label><button type="button" onClick={() => void toggleOffer(offer)} disabled={saving || offer.status === "ended" || offer.status === "pending_review"} className="rounded-lg border border-[#D9CDE1] px-3 py-2 text-xs font-bold text-[#633479] disabled:opacity-50">{offer.status === "pending_review" ? "Under review" : offer.status === "rejected" ? "Resubmit" : offer.status === "paused" ? "Resume" : offer.status === "live" ? "Pause" : "Submit for review"}</button></div></article>) : <p className="rounded-xl border border-dashed border-white/30 p-6 text-sm text-[#E9DDF0]">Your published offers will appear here.</p>}</div>
-              <div className="space-y-3"><h2 className="font-comfortaa text-lg font-bold text-white">Credit activity</h2>{boost?.items.length ? boost.items.map((item) => <article key={item.id} className="flex justify-between gap-3 rounded-xl bg-white p-3 text-xs"><span className="text-[#6C6071]">{item.description}<span className="mt-1 block text-[10px]">{new Date(item.created_at).toLocaleDateString()}</span></span><strong className={item.credits_delta > 0 ? "text-[#3F7652]" : "text-[#9B4E35]"}>{item.credits_delta > 0 ? "+" : ""}{item.credits_delta}</strong></article>) : <p className="rounded-xl bg-white/10 p-4 text-sm text-[#E9DDF0]">Credits earned from service reports and referrals will appear here.</p>}</div>
+              <div className="space-y-3"><h2 className="font-comfortaa text-lg font-bold text-white">Your offers</h2><PromotionSummary offers={offers} theme="purple" />{offers.length ? offers.map((offer) => <article key={offer.id} className="rounded-xl border border-white/15 bg-white p-4">{offer.image_url && <img src={offer.image_url} alt="" className="mb-3 aspect-[16/7] w-full rounded-lg object-cover" />}<div className="flex flex-wrap items-start justify-between gap-3"><div><h3 className="font-comfortaa text-sm font-bold text-[#432254]">{offer.title}</h3><p className="mt-1 text-xs text-[#633479]">{offer.discount_label} · {offer.status.replace("_", " ")}</p><OfferResults metrics={offer.metrics} theme="purple" />{offer.claim_limit != null && <p className="mt-1 text-xs font-semibold text-[#633479]">Claim limit: {offer.claim_limit} · {offer.remaining_claims ?? 0} left</p>}{offer.moderation_note && <p className="mt-1 max-w-md text-xs text-[#9B4E35]">Review note: {offer.moderation_note}</p>}</div><button type="button" onClick={() => editOffer(offer)} className="rounded-lg border border-[#D9CDE1] px-3 py-2 text-xs font-bold text-[#633479]">Edit</button><label className="inline-flex cursor-pointer items-center rounded-lg border border-[#D9CDE1] px-3 py-2 text-xs font-bold text-[#633479]">{offer.image_url ? "Replace image" : "Upload image"}<input type="file" accept="image/jpeg,image/png,image/webp" disabled={saving} onChange={(event) => void uploadOfferImage(offer.id, event.currentTarget.files?.[0])} className="sr-only" /></label><button type="button" onClick={() => void toggleOffer(offer)} disabled={saving || offer.status === "ended" || offer.status === "pending_review"} className="rounded-lg border border-[#D9CDE1] px-3 py-2 text-xs font-bold text-[#633479] disabled:opacity-50">{offer.status === "pending_review" ? "Under review" : offer.status === "rejected" ? "Resubmit" : offer.status === "paused" ? "Resume" : offer.status === "live" ? "Pause" : "Submit for review"}</button></div></article>) : <p className="rounded-xl border border-dashed border-white/30 p-6 text-sm text-[#E9DDF0]">Your published offers will appear here.</p>}{olderOffers}</div>
+              {boost && profile && <BoostHistory first={boost} partnerId={profile.id} theme="purple" />}
             </section>
           </>}
         </div>

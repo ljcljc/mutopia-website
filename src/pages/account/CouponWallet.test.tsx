@@ -1,0 +1,148 @@
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { PartnerOfferClaimOut } from "@/lib/api";
+import CouponWallet from "./CouponWallet";
+
+const coupon: PartnerOfferClaimOut = {
+  id: 19,
+  offer_id: 3,
+  partner_name: "Example",
+  offer_title: "Walk",
+  description: "Saturday only",
+  discount_label: "$10 off",
+  minimum_spend: "30.00",
+  claim_code: "FIXTUREONLY",
+  pet_id: null,
+  points_charged: 5,
+  status: "active",
+  claimed_at: "2026-01-01T12:00:00Z",
+  expires_at: "2026-01-31T12:00:00Z",
+  redeemed_at: null,
+};
+const props = () => ({
+  claims: [coupon],
+  loading: false,
+  onRefresh: vi.fn(),
+  page: 0,
+  onPage: vi.fn(),
+  hasMore: false,
+});
+
+afterEach(() => vi.useRealTimers());
+
+describe("My Coupons", () => {
+  it("keeps the code hidden until checkout and stops polling once the partner uses it", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-01-12T12:00:00Z"));
+    const input = props();
+    const view = render(<CouponWallet {...input} />);
+    expect(screen.queryByText(coupon.claim_code)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText("Show code at checkout"));
+    expect(screen.getByText(coupon.claim_code)).toBeVisible();
+    act(() => vi.advanceTimersByTime(15000));
+    expect(input.onRefresh).toHaveBeenCalledTimes(2);
+    view.rerender(
+      <CouponWallet {...input} claims={[{ ...coupon, status: "redeemed" }]} />
+    );
+    expect(screen.getByText("Used", { selector: "span" })).toBeVisible();
+    expect(screen.queryByText(coupon.claim_code)).not.toBeInTheDocument();
+    act(() => vi.advanceTimersByTime(20000));
+    expect(input.onRefresh).toHaveBeenCalledTimes(2);
+  });
+
+  it("hides expired codes on an open screen and waits for the server to confirm a refund", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-01-31T11:59:59Z"));
+    const input = props();
+    const view = render(<CouponWallet {...input} />);
+    fireEvent.click(screen.getByText("Show code at checkout"));
+    act(() => vi.advanceTimersByTime(1200));
+    expect(screen.getByText("Expired")).toBeVisible();
+    expect(screen.queryByText(coupon.claim_code)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Points returned/)).not.toBeInTheDocument();
+    view.rerender(
+      <CouponWallet {...input} claims={[{ ...coupon, status: "expired" }]} />
+    );
+    expect(screen.getByText("5 Paw Points returned")).toBeVisible();
+  });
+
+  it("requests one server refresh for a batch expiring together, even on a stale response", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-01-31T11:59:59Z"));
+    const input = props();
+    input.claims.push({ ...coupon, id: 22, points_charged: 0 });
+    const view = render(<CouponWallet {...input} />);
+    act(() => vi.advanceTimersByTime(1000));
+    expect(input.onRefresh).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("Ready to use")).toBeNull();
+    expect(screen.queryByText(/Paw Points returned/)).toBeNull();
+    view.rerender(<CouponWallet {...input} claims={[...input.claims]} />);
+    fireEvent.focus(window);
+    expect(input.onRefresh).toHaveBeenCalledTimes(1);
+    view.rerender(
+      <CouponWallet
+        {...input}
+        claims={input.claims.map((item) => ({ ...item, status: "expired" }))}
+      />
+    );
+    expect(screen.getByText("5 Paw Points returned")).toBeVisible();
+    expect(screen.getByText("Free coupon")).toBeVisible();
+  });
+
+  it("reschedules a long-lived coupon and checks again on focus", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-01-01T12:00:00Z"));
+    const input = props();
+    render(<CouponWallet {...input} />);
+    act(() => vi.advanceTimersByTime(2147483647));
+    expect(screen.getByText("Ready to use")).toBeVisible();
+    expect(input.onRefresh).not.toHaveBeenCalled();
+    vi.setSystemTime(new Date("2026-02-01T12:00:00Z"));
+    fireEvent.focus(window);
+    expect(screen.queryByText("Show code at checkout")).toBeNull();
+    expect(input.onRefresh).toHaveBeenCalledTimes(1);
+  });
+  it("keeps an invalid deadline unavailable without falsely claiming a refund", () => {
+    render(
+      <CouponWallet
+        {...props()}
+        claims={[{ ...coupon, expires_at: "invalid" }]}
+      />
+    );
+    expect(screen.getByText("Check status")).toBeVisible();
+    expect(
+      screen.queryByText(
+        /Invalid Date|Expired|Paw Points returned|Show code at checkout/
+      )
+    ).toBeNull();
+  });
+
+  it("accepts a completed redemption instead of promising points after the deadline", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-01-31T11:59:59Z"));
+    const input = props();
+    const view = render(<CouponWallet {...input} />);
+    act(() => vi.advanceTimersByTime(1100));
+    view.rerender(
+      <CouponWallet {...input} claims={[{ ...coupon, status: "redeemed" }]} />
+    );
+    expect(screen.getByText("Used", { selector: "span" })).toBeVisible();
+    expect(screen.getByText("5 Paw Points spent")).toBeVisible();
+    expect(screen.queryByText(/Paw Points returned/)).toBeNull();
+  });
+
+  it("never offers a code or a return of points for a free expired coupon", () => {
+    const input = props();
+    render(
+      <CouponWallet
+        {...input}
+        hasMore
+        claims={[{ ...coupon, points_charged: 0, status: "expired" }]}
+      />
+    );
+    expect(screen.getByText("Free coupon")).toBeVisible();
+    expect(screen.queryByText("Show code at checkout")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText("Next"));
+    expect(input.onPage).toHaveBeenCalledWith(1);
+  });
+});

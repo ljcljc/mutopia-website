@@ -1,4 +1,5 @@
 // API utility functions
+import { checkedDiscovery, checkedInterests } from "./offerResponses";
 import {
   http,
   HttpError,
@@ -1570,7 +1571,8 @@ async function uploadFileWithProgress<T = PhotoUploadResponse>(
   onProgress?: (progress: number) => void,
   fields?: Record<string, string>,
   headers?: Record<string, string>,
-  skipAuth = false
+  skipAuth = false,
+  timeoutMs?: number
 ): Promise<T> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
@@ -1620,6 +1622,10 @@ async function uploadFileWithProgress<T = PhotoUploadResponse>(
 
     // 设置请求头（包括认证 token）
     xhr.open("POST", fullUrl);
+    if (timeoutMs) {
+      xhr.timeout = timeoutMs;
+      xhr.addEventListener("timeout", () => reject(new Error("Upload timed out")));
+    }
     Object.entries(headers ?? {}).forEach(([key, value]) => {
       xhr.setRequestHeader(key, value);
     });
@@ -3406,6 +3412,7 @@ export async function submitFeedback(data: FeedbackIn): Promise<FeedbackOut> {
 
 export interface StoreVisitOut {
   id: number;
+  draft_version?: string;
   visit_token?: string;
   status: string;
   pet_id: number;
@@ -3418,6 +3425,8 @@ export interface StoreVisitOut {
   handover_note: string;
   overall_professional_impression: "" | "grade_a" | "grade_b" | "grade_c" | "grade_d";
   analysis_status: "not_started" | "pending" | "running" | "succeeded" | "failed";
+  analysis_retry_at?: string | null;
+  can_retry_analysis?: boolean;
   analysis_error_code?: "provider_not_configured" | "provider_auth_failed" | "provider_unavailable" | "provider_rate_limited" | "analysis_failed" | null;
   analysis_results: Record<string, { status: string; description: string }>;
   analysis_summary: string;
@@ -3440,6 +3449,7 @@ export interface PartnerProfileOut {
   created_at: string;
   invite_code?: string;
   referral_points_awarded?: boolean;
+  linked_visit_id?: number | null;
 }
 
 export interface PartnerProfileCreateIn {
@@ -3463,6 +3473,8 @@ export interface PointsLedgerEntryOut {
 }
 
 export interface PointsBalanceOut {
+  has_more?: boolean;
+  next_before_id?: number | null;
   balance: number;
   items: PointsLedgerEntryOut[];
   name?: string;
@@ -3470,6 +3482,9 @@ export interface PointsBalanceOut {
 }
 
 export interface StoreVisitUpdateIn {
+  expected_draft_version?: string;
+  handover_note?: string;
+  overall_professional_impression?: StoreVisitOut["overall_professional_impression"];
   store_name?: string | null;
   store_address?: string | null;
   store_email?: string | null;
@@ -3491,6 +3506,7 @@ export interface StoreVisitPhotoOut {
 }
 
 export interface StoreVisitSubmitIn {
+  expected_draft_version?: string;
   observations: Record<string, string>;
   overall_note: string;
   handover_note: string;
@@ -3521,11 +3537,12 @@ export async function createStoreVisit(
  * 获取门店访问记录
  */
 export async function getStoreVisit(
-  visitToken: string
+  visitToken: string,
+  signal?: AbortSignal
 ): Promise<StoreVisitOut> {
   const response = await http.get<StoreVisitOut>(
     `/api/store-visits/${visitToken}`,
-    { skipAuth: true }
+    { skipAuth: true, cache: "no-store", signal }
   );
   return response.data;
 }
@@ -3539,8 +3556,8 @@ export async function sendStoreVisitPartnerInvite(visitToken: string): Promise<{
   return response.data;
 }
 
-export async function getMyPartnerProfile(): Promise<PartnerProfileOut> {
-  const response = await http.get<PartnerProfileOut>("/api/partners/me");
+export async function getMyPartnerProfile(signal?: AbortSignal): Promise<PartnerProfileOut> {
+  const response = await http.get<PartnerProfileOut>("/api/partners/me", signal ? { signal, cache: "no-store" } : undefined);
   return response.data;
 }
 
@@ -3568,8 +3585,44 @@ export async function claimStoreVisitAsPartner(visitToken: string): Promise<{ ok
   return response.data;
 }
 
-export async function getMyPoints(): Promise<PointsBalanceOut> {
-  const response = await http.get<PointsBalanceOut>("/api/rewards/points");
+export async function getMyPoints(beforeId?: number): Promise<PointsBalanceOut> {
+  const query = beforeId === undefined ? "" : `?before_id=${beforeId}&limit=50`;
+  const response = await http.request<PointsBalanceOut>(`/api/rewards/points${query}`, { method: "GET", cache: "no-store" });
+  return response.data;
+}
+
+export type RewardWallet = "points" | "boost";
+export interface RewardReviewRequest {
+  request_id: string;
+  reason: "missing" | "amount" | "unknown";
+  details: string;
+  activity_date?: string;
+  entry_id?: number;
+}
+
+export interface RewardReview {
+  id: number;
+  reason: RewardReviewRequest["reason"];
+  entry_id: number | null;
+  activity_date: string;
+  details: string;
+  status: "submitted" | "reviewing" | "resolved" | "declined";
+  reply: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export async function getRewardReviews(wallet: RewardWallet, before?: number) {
+  const response = await http.get<{ items: RewardReview[]; has_more: boolean }>(
+    `/api/rewards/reviews/${wallet}${before ? "?before=" + before : ""}`
+  );
+  return response.data;
+}
+
+export async function submitRewardReview(wallet: RewardWallet, data: RewardReviewRequest) {
+  const response = await http.post<{ item: RewardReview; created: boolean }>(
+    `/api/rewards/reviews/${wallet}`, data
+  );
   return response.data;
 }
 
@@ -3577,7 +3630,7 @@ export interface ReferralProgressItemOut {
   id: string;
   kind: "pet_parent" | "pet_service" | "partner_pet_parent" | "partner_service";
   title: string;
-  status: "pending" | "rewarded" | "expired";
+  status: "pending" | "rewarded" | "expired" | "not_credited";
   reward: string;
   created_at: string;
 }
@@ -3588,6 +3641,8 @@ export async function getMyReferralProgress(): Promise<{ items: ReferralProgress
 }
 
 export interface PartnerBoostBalanceOut {
+  has_more?: boolean;
+  next_before_id?: number | null;
   balance: number;
   name: string;
   unit: string;
@@ -3596,8 +3651,9 @@ export interface PartnerBoostBalanceOut {
   items: Array<{ id: number; event_type: string; credits_delta: number; description: string; created_at: string }>;
 }
 
-export async function getPartnerBoostBalance(): Promise<PartnerBoostBalanceOut> {
-  const response = await http.get<PartnerBoostBalanceOut>("/api/rewards/partner-boost");
+export async function getPartnerBoostBalance(beforeId?: number): Promise<PartnerBoostBalanceOut> {
+  const query = beforeId === undefined ? "" : `?before_id=${beforeId}&limit=50`;
+  const response = await http.request<PartnerBoostBalanceOut>(`/api/rewards/partner-boost${query}`, { method: "GET", cache: "no-store" });
   return response.data;
 }
 
@@ -3659,6 +3715,7 @@ export interface PartnerWorkspaceOut {
         handover_note: string;
         analysis_status: string;
         analysis_summary: string;
+        analysis_results?: StoreVisitOut["analysis_results"];
         photos: Array<{ area: string; url: string; description: string }>;
       }>;
     }>;
@@ -3688,15 +3745,17 @@ export async function updatePetCareSharing(petId: number, partnerId: number, all
   return response.data;
 }
 
-export async function getPartnerWorkspace(search = "", page = 1, pageSize = 25): Promise<PartnerWorkspaceOut> {
+export async function getPartnerWorkspace(search = "", page = 1, pageSize = 25, visitId?: number): Promise<PartnerWorkspaceOut> {
   const params = new URLSearchParams({ page: String(page), page_size: String(pageSize) });
   if (search) params.set("search", search);
+  if (visitId) params.set("visit_id", String(visitId));
   const query = `?${params.toString()}`;
-  const response = await http.get<PartnerWorkspaceOut>(`/api/partners/workspace${query}`);
+  const response = await http.get<PartnerWorkspaceOut>(`/api/partners/workspace${query}`, { cache: "no-store" });
   return response.data;
 }
 
 export interface LocalOfferOut {
+  updated_at?: string;
   id: number;
   partner_id: number;
   partner_name: string;
@@ -3720,7 +3779,15 @@ export interface LocalOfferOut {
   moderation_note?: string;
   promoted: boolean;
   created_at: string;
-  metrics?: { unique_reach: number; claims: number; redemptions: number; boost_credits_spent: number };
+  metrics?: {
+    unique_reach: number;
+    claims: number;
+    redemptions: number;
+    boost_credits_spent: number;
+    distinct_viewers?: number;
+    active_claims?: number;
+    expired_claims?: number;
+  };
 }
 
 export interface OwnerOfferPreferencesOut {
@@ -3746,8 +3813,18 @@ export interface PartnerOfferCreateIn {
   promoted: boolean;
 }
 
-export async function getPartnerOffers(): Promise<{ boost_balance: number; items: LocalOfferOut[] }> {
-  const response = await http.get<{ boost_balance: number; items: LocalOfferOut[] }>("/api/local-offers/partner");
+export interface PartnerOffersOut {
+  claim_status_available?: boolean;
+  redemption_history_available?: boolean;
+  boost_balance: number;
+  items: LocalOfferOut[];
+  has_more?: boolean;
+  next_before_id?: number | null;
+}
+
+export async function getPartnerOffers(beforeId?: number): Promise<PartnerOffersOut> {
+  const query = beforeId === undefined ? "" : `?before_id=${beforeId}&limit=100`;
+  const response = await http.request<PartnerOffersOut>(`/api/local-offers/partner${query}`, { method: "GET", cache: "no-store" });
   return response.data;
 }
 
@@ -3765,12 +3842,54 @@ export async function updatePartnerOffer(offerId: number, data: PartnerOfferCrea
   return response.data;
 }
 
-export async function redeemPartnerOfferCode(code: string): Promise<PartnerOfferClaimOut> {
-  const response = await http.post<PartnerOfferClaimOut>(`/api/local-offers/partner/claims/${encodeURIComponent(code)}/redeem`, {});
+export type PartnerCouponReview = Omit<PartnerOfferClaimOut, "pet_id" | "points_charged" | "claim_code" | "claimed_at">;
+
+export async function checkPartnerOfferCode(code: string): Promise<PartnerCouponReview> {
+  const response = await http.post<PartnerCouponReview>("/api/local-offers/partner/claims/check", { code });
+  return response.data;
+}
+
+export async function getPartnerClaimStatus(code: string, claimId: number) {
+  const response = await http.post<PartnerCouponReview>("/api/local-offers/partner/claims/status",
+    { code, claim_id: claimId }, { retry: 0, cache: "no-store" });
+  return response.data;
+}
+
+export interface PartnerRedemption {
+  id: number;
+  offer_id: number;
+  offer_title: string;
+  discount_label: string;
+  redeemed_at: string;
+}
+
+export interface PartnerRedemptionsPage {
+  day: string;
+  total: number;
+  items: PartnerRedemption[];
+  has_more: boolean;
+  next_before_id: number | null;
+}
+
+export async function getPartnerRedemptions(day: string, beforeId?: number) {
+  const params = new URLSearchParams({ day, limit: "25" });
+  if (beforeId !== undefined) params.set("before_id", String(beforeId));
+  const response = await http.request<PartnerRedemptionsPage>(
+    `/api/local-offers/partner/redemptions?${params}`, { method: "GET", cache: "no-store" },
+  );
+  return response.data;
+}
+
+export async function redeemPartnerOfferCode(code: string, claimId: number): Promise<PartnerCouponReview> {
+  const response = await http.post<PartnerCouponReview>("/api/local-offers/partner/claims/redeem",
+    { code, claim_id: claimId }, { retry: 0 });
   return response.data;
 }
 
 export interface PartnerOfferClaimOut {
+  description?: string;
+  region?: string;
+  category?: string;
   id: number;
   offer_id: number;
   pet_id: number | null;
@@ -3796,6 +3915,34 @@ export async function getLocalOffers(petType?: string, petId?: number): Promise<
   return response.data;
 }
 
+export interface PublicDiscoveryListingOut {
+  id: number;
+  kind: "deal" | "activity";
+  title: string;
+  description: string;
+  category: string;
+  value_label: string;
+  source_name: string;
+  source_url: string;
+  action_url: string;
+  scope: "metro_vancouver" | "canada_wide";
+  region_label: string;
+  pet_types: string[];
+  pet_breeds: string[];
+  pet_sizes: string[];
+  pet_life_stages: string[];
+  starts_at: string | null;
+  ends_at: string | null;
+  visible_until?: string;
+  verified_at: string;
+}
+
+export async function getPublicDiscoveryListings(petId?: number): Promise<{ items: PublicDiscoveryListingOut[] }> {
+  const query = petId ? `?pet_id=${encodeURIComponent(String(petId))}` : "";
+  const response = await http.get<{ items: PublicDiscoveryListingOut[] }>(`/api/local-offers/public${query}`);
+  return response.data;
+}
+
 export async function getOwnerOfferPreferences(): Promise<OwnerOfferPreferencesOut> {
   const response = await http.get<OwnerOfferPreferencesOut>("/api/local-offers/preferences");
   return response.data;
@@ -3813,13 +3960,21 @@ export async function recordLocalOfferReach(offerId: number, petId?: number): Pr
   return response.data;
 }
 
-export async function claimLocalOffer(offerId: number, petId?: number): Promise<PartnerOfferClaimOut> {
-  const response = await http.post<PartnerOfferClaimOut>(`/api/local-offers/${offerId}/claim`, { pet_id: petId ?? null });
+export async function claimLocalOffer(offerId: number, petId: number | undefined, cost: number, updatedAt?: string): Promise<PartnerOfferClaimOut> {
+  const response = await http.post<PartnerOfferClaimOut>(`/api/local-offers/${offerId}/claim`, {
+    pet_id: petId ?? null, expected_points_cost: cost, offer_updated_at: updatedAt,
+  }, { retry: 0 });
   return response.data;
 }
 
-export async function getMyOfferClaims(): Promise<{ items: PartnerOfferClaimOut[] }> {
-  const response = await http.get<{ items: PartnerOfferClaimOut[] }>("/api/local-offers/my-claims");
+export interface CouponWalletOut {
+  items: PartnerOfferClaimOut[];
+  balance?: number;
+  has_more?: boolean;
+}
+
+export async function getMyOfferClaims(offset = 0): Promise<CouponWalletOut> {
+  const response = await http.request<CouponWalletOut>(`/api/local-offers/my-claims?offset=${offset}`, { method: "GET", cache: "no-store" });
   return response.data;
 }
 
@@ -3902,7 +4057,8 @@ export async function uploadStoreVisitPhoto(
     onProgress,
     { area },
     undefined,
-    true
+    true,
+    60000
   );
 }
 
@@ -3976,10 +4132,18 @@ export async function retryStoreVisitAnalysis(
   return response.data;
 }
 
+export async function retryMyStoreVisitAnalysis(visitId: number) {
+  const response = await http.post<{ status: string; queued: boolean }>(
+    `/api/store-visits/mine/${visitId}/analysis/retry`, {}
+  );
+  return response.data;
+}
+
 /** Owner-only report history for the currently selected pet. */
-export async function listMyStoreVisits(petId: number): Promise<StoreVisitOut[]> {
+export async function listMyStoreVisits(petId: number, signal?: AbortSignal): Promise<StoreVisitOut[]> {
   const response = await http.get<StoreVisitOut[]>(
-    `/api/store-visits/mine?pet_id=${encodeURIComponent(petId)}`
+    `/api/store-visits/mine?pet_id=${encodeURIComponent(petId)}`,
+    { signal, cache: "no-store" }
   );
   return response.data;
 }
@@ -4021,11 +4185,11 @@ export interface PetDailyLogOut {
   id: number;
   pet_id: number;
   log_date: string;
-  appetite_status: "normal" | "changed";
+  appetite_status: "normal" | "changed" | "unrecorded";
   appetite_details: string;
-  mood_status: "good" | "different";
+  mood_status: "good" | "different" | "unrecorded";
   mood_details: string;
-  stool_status: "normal" | "changed";
+  stool_status: "normal" | "changed" | "unrecorded";
   stool_details: string;
   activity_minutes: number | null;
   activity_distance_km: number | string | null;
@@ -4087,6 +4251,7 @@ export type PetSpendingCategory =
 
 export interface PetSpendOut {
   id: number;
+  revision?: string;
   pet_id: number | null;
   spend_date: string;
   category: PetSpendingCategory;
@@ -4108,6 +4273,7 @@ export interface PetSpendCreateIn {
 }
 
 export interface PetSpendingSummaryOut {
+  total_count?: number;
   month: string;
   total_amount: number | string;
   category_totals: Array<{
@@ -4204,10 +4370,12 @@ export async function getPetCareSummary(petId: number, endDate?: string | null):
 
 export async function getPetSpending(params: {
   month: string;
+  offset?: number;
   petId?: number | null;
 }): Promise<PetSpendingSummaryOut> {
   const query = new URLSearchParams({ month: params.month });
   if (params.petId) query.set("pet_id", String(params.petId));
+  if (params.offset) query.set("offset", String(params.offset));
   const response = await http.get<PetSpendingSummaryOut>(`/api/companion/spending?${query.toString()}`);
   return response.data;
 }
@@ -4217,15 +4385,33 @@ export async function createPetSpend(data: PetSpendCreateIn): Promise<PetSpendOu
   return response.data;
 }
 
-export async function uploadPetSpendReceipt(spendId: number, file: File): Promise<{ receipt_url: string }> {
-  return uploadFileWithProgress<{ receipt_url: string }>(
-    `/api/companion/spending/${spendId}/receipt`,
-    file
+export async function updatePetSpend(
+  id: number, data: Partial<Omit<PetSpendCreateIn, "idempotency_key">> & { revision?: string }
+): Promise<PetSpendOut> {
+  return (await http.put<PetSpendOut>('/api/companion/spending/' + id, data)).data;
+}
+
+function spendReceiptUrl(spendId: number, revision?: string) {
+  return '/api/companion/spending/' + spendId + '/receipt'
+    + (revision ? '?revision=' + encodeURIComponent(revision) : '');
+}
+
+export async function readPetSpendReceipt(spendId: number): Promise<Blob> {
+  const { data } = await http.get<Blob>(spendReceiptUrl(spendId));
+  if (!["image/jpeg", "image/png", "image/webp"].includes(data.type)) {
+    throw new Error("This receipt could not be opened.");
+  }
+  return data;
+}
+
+export async function uploadPetSpendReceipt(spendId: number, file: File, revision?: string) {
+  return uploadFileWithProgress<{ receipt_url: string; revision?: string }>(
+    spendReceiptUrl(spendId, revision), file
   );
 }
 
-export async function deletePetSpendReceipt(spendId: number): Promise<void> {
-  await http.delete(`/api/companion/spending/${spendId}/receipt`);
+export async function deletePetSpendReceipt(spendId: number, revision?: string) {
+  return (await http.delete<{receipt_url: null; revision?: string}>(spendReceiptUrl(spendId, revision))).data;
 }
 
 export async function extractPetSpendReceipt(file: File, externalAiConsent: boolean): Promise<{
@@ -4256,7 +4442,7 @@ export async function deletePetSpend(spendId: number): Promise<{ ok: boolean }> 
 }
 
 export async function getPetSupplyItems(): Promise<PetSupplyItemOut[]> {
-  const response = await http.get<{ items: PetSupplyItemOut[] }>("/api/companion/supplies");
+  const response = await http.get<{ items: PetSupplyItemOut[] }>("/api/companion/supplies", { cache: "no-store" });
   return response.data.items;
 }
 
@@ -4265,12 +4451,113 @@ export async function createPetSupplyItem(data: PetSupplyItemIn): Promise<PetSup
   return response.data;
 }
 
-export async function updatePetSupplyItem(itemId: number, data: Partial<PetSupplyItemIn>): Promise<PetSupplyItemOut> {
-  const response = await http.patch<PetSupplyItemOut>(`/api/companion/supplies/${itemId}`, data);
+export async function updatePetSupplyItem(itemId: number, data: Partial<PetSupplyItemIn>, revision: string): Promise<PetSupplyItemOut> {
+  const response = await http.patch<PetSupplyItemOut>(`/api/companion/supplies/${itemId}` + "?revision=" + encodeURIComponent(revision), data, { retry: 0 });
   return response.data;
 }
 
-export async function archivePetSupplyItem(itemId: number): Promise<{ ok: boolean }> {
-  const response = await http.delete<{ ok: boolean }>(`/api/companion/supplies/${itemId}`);
+export async function archivePetSupplyItem(itemId: number, revision: string): Promise<{ ok: boolean }> {
+  const response = await http.delete<{ ok: boolean }>(`/api/companion/supplies/${itemId}` + "?revision=" + encodeURIComponent(revision), { retry: 0 });
   return response.data;
+}
+
+export interface OfferInterests extends OwnerOfferPreferencesOut {
+  topics: string[];
+  reviewed: boolean;
+  saved_keys: string[];
+  hidden_keys: string[];
+}
+
+export interface DiscoveryFeed {
+  offers: LocalOfferOut[];
+  listings: PublicDiscoveryListingOut[];
+  preferences: OfferInterests;
+  picks: string[];
+}
+
+export async function getDiscoveryFeed(petId?: number, cycle?: string) {
+  const params = new URLSearchParams();
+  if (petId) params.set("pet_id", String(petId));
+  if (cycle) params.set("cycle", cycle);
+  // Keep account-specific requests out of the URL-only in-flight cache.
+  const response = await http.request<DiscoveryFeed>("/api/local-offers/feed?" + params, { method: "GET", cache: "no-store" });
+  return checkedDiscovery(response.data);
+}
+
+export async function getOfferInterests() {
+  const response = await http.request<OfferInterests>("/api/local-offers/interests", { method: "GET", cache: "no-store" });
+  return checkedInterests(response.data);
+}
+
+export async function setOfferInterests(topics: string[], preferred_categories: string[]) {
+  return checkedInterests((await http.put<OfferInterests>("/api/local-offers/interests", { topics, preferred_categories })).data);
+}
+
+export type OfferAction = "hide" | "undo" | "restore_all" | "save" | "remove";
+export async function setOfferFeedback(key: string, action: OfferAction) {
+  return checkedInterests((await http.post<OfferInterests>("/api/local-offers/feedback", { key, action })).data);
+}
+
+export type VetCycle = "annual" | "senior" | "monthly" | "4w" | "8w" | "12w";
+export type PreventionProduct = {
+  code: string;
+  name: string;
+  earliest: string | null;
+  source: string;
+  packages: { label: string; matches: boolean }[];
+  cycles: VetCycle[];
+  note: string;
+};
+export type VetGuide = {
+  young: boolean;
+  wellness_options: boolean;
+  has_weight: boolean;
+  products: PreventionProduct[];
+};
+export type VetDate = {
+  kind: "vaccine" | "parasite" | "wellness";
+  product?: string;
+  spec?: string;
+  cycle?: VetCycle;
+  review_only?: boolean;
+  name: string;
+  last: string | null;
+  due: string;
+};
+export type ReminderPlan = {
+  revision?: string;
+  advance_index?: number;
+  last_bath: string | null;
+  bath_days: number | null;
+  last_grooming: string | null;
+  grooming_days: number | null;
+  favourite_name: string;
+  favourite_kind: "salon" | "at_home" | "";
+  vet_dates: VetDate[];
+};
+export type PetReminders = {
+  guide: VetGuide;
+  vet_history: VetDate[];
+  pet_id: number;
+  today: string;
+  default_grooming_days: number | null;
+  last_service: { date: string; name: string; kind: "salon" | "at_home" } | null;
+  plan: ReminderPlan;
+  upcoming: { kind: string; label: string; vet_index?: number; due: string; remind_on: string; note: string }[];
+};
+export type GroomingReminderChange = {
+  revision: string;
+  anchor: string;
+  grooming_days: number;
+  remember_name?: string;
+  remember_kind?: "salon" | "at_home";
+};
+export async function saveGroomingReminder(petId: number, change: GroomingReminderChange) {
+  return (await http.put<PetReminders>(`/api/companion/pets/${petId}/reminders/grooming`, change)).data;
+}
+export async function getReminders(petId: number) {
+  return (await http.get<PetReminders>("/api/companion/pets/" + petId + "/reminders")).data;
+}
+export async function saveReminders(petId: number, plan: ReminderPlan) {
+  return (await http.put<PetReminders>("/api/companion/pets/" + petId + "/reminders", plan)).data;
 }

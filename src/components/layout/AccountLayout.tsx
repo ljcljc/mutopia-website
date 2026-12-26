@@ -9,6 +9,8 @@ import { STORAGE_KEYS } from "@/lib/storageKeys";
 
 export default function AccountLayout() {
   const location = useLocation();
+  // Keep the original booking and account pages on their existing header.
+  const compactMobile = /^\/account\/(?:companion|reports|expenses|supplies|rewards|offers)\/?$/.test(location.pathname);
   const user = useAuthStore((state) => state.user);
   const userInfo = useAuthStore((state) => state.userInfo);
   const hasAccessToken =
@@ -26,7 +28,7 @@ export default function AccountLayout() {
       themeColor="#FFFBEB"
       contentContainerClassName="w-full max-w-[1248px] mx-auto flex flex-1 overflow-hidden gap-6 my-6 lg:my-14"
       sidebar={<AccountSidebar className="hidden lg:block" />}
-      header={<HeaderApp />}
+      header={<HeaderApp compactMobile={compactMobile} />}
       footer={<Footer />}
       footerClassName="hidden md:block"
       bottomNav={<AccountBottomNav />}

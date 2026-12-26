@@ -21,7 +21,7 @@ import NotificationsPopover from "./NotificationsPopover";
 import AccountDropdown from "./AccountDropdown";
 import BaseAccountHeaderShell from "./BaseAccountHeaderShell";
 
-function Logo() {
+function Logo({ compact }: { compact: boolean }) {
   return (
     <div className="h-[35px] relative shrink-0" data-name="Logo">
       <div className="bg-clip-padding border-0 border-transparent border-solid flex gap-[10.5px] h-[35px] items-center relative w-full">
@@ -33,7 +33,7 @@ function Logo() {
           />
           <div className="bg-clip-padding border-0 border-transparent border-solid h-[39px] w-[35px]" />
         </div>
-        <div className="relative shrink-0" data-name="Mutopia">
+        <div className={`relative shrink-0 ${compact ? "max-[400px]:hidden" : ""}`} data-name="Mutopia">
           <div className="bg-clip-padding border-0 border-transparent border-solid flex gap-[10px] items-center justify-center relative">
             <p className="font-comfortaa font-bold leading-[28px] relative shrink-0 text-[#8b6357] text-[21px]">
               Mutopia pet
@@ -45,7 +45,7 @@ function Logo() {
   );
 }
 
-export default function HeaderApp() {
+export default function HeaderApp({ compactMobile = false }: { compactMobile?: boolean }) {
   const user = useAuthStore((state) => state.user);
   const [isScrolled, setIsScrolled] = useState(false);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
@@ -188,12 +188,13 @@ export default function HeaderApp() {
       {/* Left side: Logo + Back to home */}
       <div className="flex gap-[24px] items-center relative shrink-0">
         <Link to="/" onClick={handleHomeClick} className="cursor-pointer" aria-label="Go to home">
-          <Logo />
+          <Logo compact={compactMobile && Boolean(user)} />
         </Link>
         {!user && (
           <Link
             to="/"
             onClick={handleBackClick}
+            aria-label={compactMobile ? "Back to home" : undefined}
             className="relative shrink-0 cursor-pointer hover:opacity-80 transition-opacity"
             data-name="Button tertiary"
           >
@@ -205,7 +206,7 @@ export default function HeaderApp() {
                   </div>
                 </div>
               </div>
-              <p className="font-comfortaa font-medium leading-[17.5px] relative shrink-0 text-[#8b6357] text-[12px]">
+              <p className={`font-comfortaa font-medium leading-[17.5px] relative shrink-0 text-[#8b6357] text-[12px] ${compactMobile ? "max-[400px]:hidden" : ""}`}>
                 Back to home
               </p>
             </div>

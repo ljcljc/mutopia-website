@@ -1,0 +1,246 @@
+import { HttpError } from "@/lib/http";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { MemoryRouter, useLocation } from "react-router-dom";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { SalonReport } from "@/modules/partner/SalonReport";
+import StoreVisitComplete from "./StoreVisitComplete";
+
+const { getVisit, sendInvite, getProfile, claim, retryAnalysis, auth } = vi.hoisted(() => ({
+  getVisit: vi.fn(), sendInvite: vi.fn(), getProfile: vi.fn(), claim: vi.fn(), retryAnalysis: vi.fn(),
+  auth: { userInfo: null as { id: number } | null },
+}));
+vi.mock("@/lib/api", () => ({
+  getStoreVisit: getVisit, sendStoreVisitPartnerInvite: sendInvite, buildImageUrl: (url: string) => url,
+  getMyPartnerProfile: getProfile, claimStoreVisitAsPartner: claim, retryStoreVisitAnalysis: retryAnalysis,
+}));
+vi.mock("@/components/auth/authStore", () => ({
+  useAuthStore: Object.assign(() => auth.userInfo, { getState: () => auth }),
+}));
+vi.mock("@/components/common", () => ({ OrangeButton: () => null }));
+
+function Path() {
+  const location = useLocation();
+  return <output>{location.pathname + location.search}</output>;
+}
+function open(search = "?token=fixture") {
+  render(<MemoryRouter initialEntries={["/grooming/check-in/complete" + search]}><StoreVisitComplete /><Path /></MemoryRouter>);
+}
+const report = {
+  id: 42, status: "submitted", pet_name: "Clover", store_name: "Fixture Salon", store_email: "test@example.invalid",
+  analysis_status: "succeeded", analysis_summary: "Brushing complete.", analysis_results: {},
+};
+afterEach(() => { cleanup(); auth.userInfo = null; vi.useRealTimers(); vi.restoreAllMocks(); vi.resetAllMocks(); });
+
+describe("QR handoff", () => {
+  it("never confirms delivery for a missing link", () => {
+    open("");
+    expect(screen.getByText("Report unavailable")).toBeTruthy();
+    expect(getVisit).not.toHaveBeenCalled();
+    expect(screen.queryByText("Grooming report submitted")).toBeNull();
+  });
+  it("does not show success for a draft or an expired link", async () => {
+    getVisit.mockResolvedValueOnce({ ...report, status: "draft" });
+    open();
+    expect((await screen.findByText("Continue grooming check")).getAttribute("href")).toBe("/grooming/check-in?token=fixture");
+    expect(screen.queryByText("Grooming report submitted")).toBeNull();
+    cleanup();
+    getVisit.mockRejectedValueOnce(new Error("Expired"));
+    open();
+    await screen.findByText("Report unavailable");
+    expect(screen.queryByText("Grooming report submitted")).toBeNull();
+  });
+  it("puts setup before the AI summary and passes the visit through", async () => {
+    getVisit.mockResolvedValueOnce(report);
+    open();
+    const register = await screen.findByText("Register or sign in to link this report");
+    expect(register.compareDocumentPosition(screen.getByText(report.analysis_summary)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.click(register);
+    await screen.findByText("/partner/setup?partner_type=salon&store_visit_token=fixture");
+    expect(sendInvite).not.toHaveBeenCalled();
+  });
+  it("lets staff send a single invitation while generation is pending", async () => {
+    getVisit.mockResolvedValueOnce({ ...report, analysis_status: "running", analysis_summary: "" });
+    sendInvite.mockResolvedValueOnce({ sent: true, email: report.store_email });
+    open();
+    fireEvent.click(await screen.findByText("Email the salon owner"));
+    const sent = await screen.findByText("Link sent");
+    expect(sent.hasAttribute("disabled")).toBe(true);
+    expect(sendInvite).toHaveBeenCalledTimes(1);
+    expect(sendInvite).toHaveBeenCalledWith("fixture");
+  });
+  it("opens the specific report for a linked salon without forwarding a QR secret", async () => {
+    getVisit.mockResolvedValueOnce({ ...report, partner_claimed: true });
+    open();
+    expect((await screen.findByText("Open salon report")).getAttribute("href")).toBe("/partner/workspace?tab=visits&visit_id=42");
+    expect(screen.queryByText("Email the salon owner")).toBeNull();
+  });
+  it("refreshes a completed summary when the owner links from another device", async () => {
+    getVisit.mockResolvedValueOnce(report).mockResolvedValueOnce({
+      ...report, partner_claimed: true, store_name: "Updated Salon",
+    });
+    open();
+    await screen.findByText("Email the salon owner");
+    fireEvent.focus(window);
+    await screen.findByText("Open salon report");
+    expect(screen.getByText(/Updated Salon/)).toBeTruthy();
+    expect(screen.queryByText("Email the salon owner")).toBeNull();
+    expect(sendInvite).not.toHaveBeenCalled();
+  });
+  it("recovers the first read on reconnect without another submission", async () => {
+    getVisit.mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce(report);
+    open();
+    await screen.findByText("Report unavailable");
+    fireEvent(window, new Event("online"));
+    await screen.findByText(report.analysis_summary);
+    expect(getVisit).toHaveBeenCalledTimes(2);
+    expect(retryAnalysis).not.toHaveBeenCalled();
+  });
+  it("keeps the last receipt offline, then clears it if its QR link has expired", async () => {
+    getVisit.mockResolvedValueOnce(report)
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockRejectedValueOnce(new HttpError("Expired", 404, ""));
+    open();
+    fireEvent.click(await screen.findByText("Refresh report"));
+    await screen.findByText(/last saved report/i);
+    expect(screen.getByText(report.analysis_summary)).toBeTruthy();
+    fireEvent.click(screen.getByText("Refresh report"));
+    await screen.findByText("Report unavailable");
+    expect(screen.queryByText(report.analysis_summary)).toBeNull();
+    expect(screen.queryByText("Email the salon owner")).toBeNull();
+    fireEvent.focus(window);
+    expect(getVisit).toHaveBeenCalledTimes(3);
+  });
+  it("pauses background checks and never overlaps automatic refreshes", async () => {
+    vi.useFakeTimers();
+    let finish!: (report: unknown) => void;
+    const delayed = new Promise(resolve => { finish = resolve; });
+    getVisit.mockResolvedValueOnce({ ...report, analysis_status: "pending" }).mockReturnValueOnce(delayed);
+    const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+    open();
+    await act(async () => {});
+    hidden.mockReturnValue(true);
+    fireEvent(document, new Event("visibilitychange"));
+    await act(async () => { await vi.advanceTimersByTimeAsync(8000); });
+    expect(getVisit).toHaveBeenCalledTimes(1);
+    hidden.mockReturnValue(false);
+    fireEvent(document, new Event("visibilitychange"));
+    fireEvent.focus(window);
+    await act(async () => { await vi.advanceTimersByTimeAsync(9000); });
+    expect(getVisit).toHaveBeenCalledTimes(2);
+    await act(async () => { finish(report); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(10000); });
+    expect(screen.getByText(report.analysis_summary)).toBeTruthy();
+    expect(getVisit).toHaveBeenCalledTimes(2);
+  });
+  it("checks the linked salon instead of sending a second invitation after a conflict", async () => {
+    getVisit.mockResolvedValueOnce(report).mockResolvedValueOnce({ ...report, partner_claimed: true });
+    sendInvite.mockRejectedValueOnce(new HttpError("Already linked", 409, ""));
+    open();
+    fireEvent.click(await screen.findByText("Email the salon owner"));
+    await screen.findByText("Salon account linked");
+    expect(sendInvite).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("Link sent")).toBeNull();
+  });
+  it("never confirms an unacknowledged email", async () => {
+    getVisit.mockResolvedValueOnce(report);
+    sendInvite.mockResolvedValueOnce({ sent: false, email: report.store_email });
+    open();
+    fireEvent.click(await screen.findByText("Email the salon owner"));
+    await screen.findByText(/could not confirm/i);
+    expect(screen.queryByText("Link sent")).toBeNull();
+  });
+  it("routes a signed-in owner with no partner profile to setup", async () => {
+    auth.userInfo = { id: 3 };
+    getVisit.mockResolvedValueOnce(report);
+    getProfile.mockRejectedValueOnce(new HttpError("No profile", 404, ""));
+    open();
+    fireEvent.click(await screen.findByText("Link to my salon"));
+    await screen.findByText("/partner/setup?partner_type=salon&store_visit_token=fixture");
+    expect(claim).not.toHaveBeenCalled();
+  });
+  it("does not send an expired claim to setup as a missing salon profile", async () => {
+    auth.userInfo = { id: 3 };
+    getVisit.mockResolvedValueOnce(report).mockRejectedValueOnce(new HttpError("Expired", 404, ""));
+    getProfile.mockResolvedValueOnce({ partner_type: "salon" });
+    claim.mockRejectedValueOnce(new HttpError("Expired", 404, ""));
+    open();
+    fireEvent.click(await screen.findByText("Link to my salon"));
+    await screen.findByText("Report unavailable");
+    expect(screen.queryByText(/partner\/setup/)).toBeNull();
+  });
+  it("does not claim with a different account after a delayed profile lookup", async () => {
+    auth.userInfo = { id: 3 };
+    getVisit.mockResolvedValueOnce(report);
+    let finish!: (profile: unknown) => void;
+    getProfile.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+    open();
+    fireEvent.click(await screen.findByText("Link to my salon"));
+    auth.userInfo = { id: 4 };
+    await act(async () => { finish({ partner_type: "salon" }); });
+    expect(claim).not.toHaveBeenCalled();
+    expect(screen.queryByText(/partner\/setup/)).toBeNull();
+  });
+  it("reconciles an AI retry with a lost response without repeating the request", async () => {
+    getVisit.mockResolvedValueOnce({ ...report, analysis_status: "failed" }).mockResolvedValueOnce(report);
+    retryAnalysis.mockRejectedValueOnce(new Error("network"));
+    open();
+    fireEvent.click(await screen.findByText("Retry AI summary"));
+    await screen.findByText(report.analysis_summary);
+    expect(retryAnalysis).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("Retry AI summary")).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+  it("keeps an acknowledged salon claim when an earlier refresh completes late", async () => {
+    auth.userInfo = { id: 3 };
+    let finish!: (report: unknown) => void;
+    getVisit.mockResolvedValueOnce(report).mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+    getProfile.mockResolvedValueOnce({ partner_type: "salon" });
+    claim.mockResolvedValueOnce({ ok: true, partner: { business_name: "Confirmed Salon" } });
+    open();
+    fireEvent.click(await screen.findByText("Refresh report"));
+    const signal = getVisit.mock.calls[1][1];
+    fireEvent.click(screen.getByText("Link to my salon"));
+    await screen.findByText("Open salon report");
+    expect(signal.aborted).toBe(true);
+    await act(async () => { finish(report); });
+    expect(screen.getByText(/Confirmed Salon/)).toBeTruthy();
+    expect(screen.queryByText("Email the salon owner")).toBeNull();
+    expect(claim).toHaveBeenCalledTimes(1);
+  });
+  it("cancels pending reads and ignores a profile lookup when the receipt is closed", async () => {
+    auth.userInfo = { id: 3 };
+    let finish!: (profile: unknown) => void;
+    getVisit.mockResolvedValueOnce(report).mockReturnValueOnce(new Promise(() => {}));
+    getProfile.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+    open();
+    fireEvent.click(await screen.findByText("Link to my salon"));
+    fireEvent.focus(window);
+    const signal = getVisit.mock.calls[1][1];
+    cleanup();
+    expect(signal.aborted).toBe(true);
+    await act(async () => { finish({ partner_type: "salon" }); });
+    expect(claim).not.toHaveBeenCalled();
+  });
+  it("keeps a non-salon partner on the receipt with the staff option", async () => {
+    auth.userInfo = { id: 3 };
+    getVisit.mockResolvedValueOnce(report);
+    getProfile.mockResolvedValueOnce({ partner_type: "daycare" });
+    open();
+    fireEvent.click(await screen.findByText("Link to my salon"));
+    await screen.findByText(/registered for another service/);
+    expect(screen.getByText("Email the salon owner")).toBeTruthy();
+    expect(claim).not.toHaveBeenCalled();
+    expect(screen.queryByText(/partner\/setup/)).toBeNull();
+  });
+  it("keeps both notes, AI observations, and every photo with its caption", () => {
+    const visit = {
+      ...report, visit_date: "2026-12-24", observations: {}, overall_professional_impression: "grade_a",
+      overall_note: "Coat brushed", handover_note: "Check the ears", analysis_results: { skin: { status: "clear", description: "Smooth coat" } },
+      photos: Array.from({ length: 8 }, (_, i) => ({ area: "coat_skin", description: "Photo " + i, url: "/test/" + i })),
+    };
+    const pet = { id: 1, name: "Clover", birthday: null, gender: "", pet_type: "dog", breed: "", weight_value: null, weight_unit: "", medical_history: null, visits: [visit] };
+    render(<SalonReport customer={{ owner_id: 7, owner_name: "Test", owner_email: "test@example.invalid", pets: [pet] }} pet={pet} visit={visit} />);
+    expect(screen.getAllByRole("img")).toHaveLength(8);
+    for (const note of ["Coat brushed", "Check the ears", /Smooth coat/, /Photo 7/]) expect(screen.getByText(note)).toBeTruthy();
+  });
+});

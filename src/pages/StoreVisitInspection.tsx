@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, Camera, Check, PawPrint, Store } from "lucide-react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
@@ -9,7 +9,6 @@ import {
   deleteStoreVisitPhoto,
   getStoreVisit,
   submitStoreVisit,
-  updateStoreVisit,
   updateStoreVisitPhoto,
   uploadStoreVisitPhoto,
   type InspectionArea,
@@ -18,6 +17,8 @@ import {
   type StoreVisitOut,
   type StoreVisitPhotoOut,
 } from "@/lib/api";
+import { useSalonWriteRecovery } from "@/hooks/useSalonWriteRecovery";
+import { useSalonDraft } from "@/hooks/useSalonDraft";
 import { compressInspectionImage } from "@/lib/imageCompression";
 import { InspectionAreaSection } from "@/modules/groomer/components/InspectionAreaSection";
 import { InspectionPhotoReview } from "@/modules/groomer/components/InspectionPhotoReview";
@@ -79,34 +80,79 @@ const previewVisit: StoreVisitOut = {
   photos: [],
 };
 
+// The submit API also checks the per-area AI limit and the description.
+// Use the same rules on re-entry, on every step, and at final submission.
+function photoIssue(step: number, photos: StoreVisitPhotoOut[]) {
+  for (const { area, label } of INSPECTION_STEPS[step].areas) {
+    const images = photos.filter((photo) => photo.area === toStoreArea(area));
+    const name = label.replace(/ photo$/i, "");
+    if (!images.length) {
+      return { step, photoId: null, message: `Add a photo for ${name} before continuing.` };
+    }
+    const selected = images.filter((photo) => photo.classification === "ai_scan");
+    const target = selected[2] ?? selected.find((photo) => !photo.description?.trim());
+    if (target) {
+      const detail = selected.length > 2
+        ? "Select up to two photos for AI Check in this area."
+        : "Add a short note about what you noticed for AI Check.";
+      return {
+        step,
+        photoId: target.id,
+        message: `${name} · photo ${images.indexOf(target) + 1}. ${detail}`,
+      };
+    }
+  }
+  return null;
+}
+
 export default function StoreVisitInspection({ previewMode = false }: { previewMode?: boolean }) {
   const [searchParams] = useSearchParams();
+  const token = previewMode ? null : searchParams.get("token");
+  // Changing only the query string does not unmount the route. Never carry
+  // another pet's photos, notes, pending saves or review dialog across visits.
+  return <InspectionDraft key={previewMode ? "sample" : "visit-" + token} token={token} previewMode={previewMode} />;
+}
+
+function InspectionDraft({ token, previewMode }: { token: string | null; previewMode: boolean }) {
   const location = useLocation();
-  const token = searchParams.get("token");
   const previewContext = location.state as { previewPetName?: string; previewBusinessName?: string; previewContactEmail?: string } | null;
   const navigate = useNavigate();
   const [visit, setVisit] = useState<StoreVisitOut | null>(null);
   const [photos, setPhotos] = useState<StoreVisitPhotoOut[]>([]);
   const [loading, setLoading] = useState(true);
   const [uploadingArea, setUploadingArea] = useState<string | null>(null);
+  const [removingPhoto, setRemovingPhoto] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [returnToNotes, setReturnToNotes] = useState(false);
   const [step, setStep] = useState<number>(1);
-  const [overallProfessionalImpression, setOverallProfessionalImpression] = useState<"" | "grade_a" | "grade_b" | "grade_c" | "grade_d">("");
-  const [observationTags, setObservationTags] = useState<string[]>([]);
-  const [overallNote, setOverallNote] = useState("");
-  const [handoverNote, setHandoverNote] = useState("");
+  const draft = useSalonDraft(token);
+  const { restore } = draft;
+  const {
+    overall_professional_impression: overallProfessionalImpression,
+    observation_tags: observationTags,
+    overall_note: overallNote,
+    handover_note: handoverNote,
+  } = draft.fields;
   const [reviewPhotoId, setReviewPhotoId] = useState<number | null>(null);
   const [savingPhoto, setSavingPhoto] = useState(false);
+  const photoWrites = useRef(Promise.resolve());
   const [submitting, setSubmitting] = useState(false);
   const [previewSubmitted, setPreviewSubmitted] = useState(false);
   const previewPhotoId = useRef(-1);
   const previewObjectUrls = useRef(new Set<string>());
 
-  useEffect(() => () => {
-    previewObjectUrls.current.forEach((url) => URL.revokeObjectURL(url));
-    previewObjectUrls.current.clear();
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    const urls = previewObjectUrls.current;
+    return () => {
+      mounted.current = false;
+      urls.forEach((url) => URL.revokeObjectURL(url));
+      urls.clear();
+    };
   }, []);
 
-  const loadVisit = useCallback(async () => {
+  useEffect(() => {
     if (previewMode) {
       setVisit({
         ...previewVisit,
@@ -118,46 +164,109 @@ export default function StoreVisitInspection({ previewMode = false }: { previewM
       setLoading(false);
       return;
     }
-    if (!token) return;
-    try {
-      const result = await getStoreVisit(token);
+    if (!token) {
+      setLoading(false);
+      return;
+    }
+    let current = true;
+    setLoading(true);
+    getStoreVisit(token).then((result) => {
+      if (!current) return;
       if (result.status !== "draft") {
         navigate(`/grooming/check-in/complete?token=${encodeURIComponent(token)}`, { replace: true });
         return;
       }
       setVisit(result);
       setPhotos(result.photos);
-      setOverallNote(result.overall_note || "");
-      setHandoverNote(result.handover_note || "");
-      setOverallProfessionalImpression(result.overall_professional_impression || "");
-      const storedTags = result.observations?.observation_tags;
-      setObservationTags(Array.isArray(storedTags) ? storedTags : []);
-      const firstIncompleteStep = STEP_NUMBERS.find((stepNumber) =>
-        INSPECTION_STEPS[stepNumber].areas.some((area) => !result.photos.some((photo) => photo.area === toStoreArea(area.area)))
-      );
+      restore(result);
+      const firstIncompleteStep = STEP_NUMBERS.find((number) => photoIssue(number, result.photos));
       setStep(firstIncompleteStep ?? 6);
-    } catch {
-      setVisit(null);
-    }
-  }, [navigate, previewContext?.previewBusinessName, previewContext?.previewContactEmail, previewContext?.previewPetName, previewMode, token]);
-
-  useEffect(() => {
-    void loadVisit().finally(() => setLoading(false));
-  }, [loadVisit]);
+      setReturnToNotes(result.photos.length > 0);
+    }).catch(() => {
+      if (current) setVisit(null);
+    }).finally(() => {
+      if (current) setLoading(false);
+    });
+    return () => { current = false; };
+  }, [attempt, navigate, restore, previewContext?.previewBusinessName, previewContext?.previewContactEmail, previewContext?.previewPetName, previewMode, token]);
 
   const inspectionPhotos = useMemo(() => photos.map(toInspectionPhoto), [photos]);
   const activePhoto = inspectionPhotos.find((photo) => photo.id === reviewPhotoId) ?? null;
   const activePhotoConfig = activePhoto ? getConfigForArea(activePhoto.area) : null;
-  const completedAreas = useMemo(
-    () => new Set(photos.map((photo) => photo.area)),
-    [photos]
-  );
-  const completedStepCount = STEP_NUMBERS.filter((stepNumber) =>
-    INSPECTION_STEPS[stepNumber].areas.every((area) => completedAreas.has(toStoreArea(area.area)))
-  ).length;
+  const issues = useMemo(() => STEP_NUMBERS.map((number) => photoIssue(number, photos)), [photos]);
+  const stepIssue = issues[step - 1];
+  const completedStepCount = issues.filter((issue) => !issue).length;
+  const recovery = useSalonWriteRecovery(token, draft.handleConflict);
+  const [notice, setNotice] = useState("");
+  const noticeRef = useRef<HTMLDivElement>(null);
+  const busy = Boolean(uploadingArea) || savingPhoto || removingPhoto || submitting || draft.readOnly || recovery.checking;
+  const message = recovery.checking
+    ? recovery.failed
+      ? "We couldn’t check what was saved. Keep this page open and check again when connected."
+      : "Checking what was saved…"
+    : notice;
+
+  useEffect(() => {
+    if (message) {
+      noticeRef.current?.focus({ preventScroll: true });
+      noticeRef.current?.scrollIntoView?.({ block: "nearest" });
+    }
+  }, [message]);
+
+  const reconcile = (action:
+    | { kind: "upload"; remaining: number; area: string }
+    | { kind: "remove"; id: number }
+    | { kind: "submit" }
+  ) => {
+    if (!mounted.current || !visit || !token) return;
+    setReviewPhotoId(null);
+    recovery.check(visit, (current) => {
+      if (current.status === "submitted") {
+        navigate(`/grooming/check-in/complete?token=${encodeURIComponent(token)}`, { replace: true });
+        return;
+      }
+      if (draft.getVersion() && current.draft_version !== draft.getVersion()) {
+        draft.handleConflict({ status: 409 });
+        return;
+      }
+
+      // Use the server's set of photo IDs and fresh links, but keep local
+      // annotations on surviving images. Never restore stale final notes.
+      setPhotos((existing) => {
+        const byId = new Map(existing.map(p => [p.id, p]));
+        return current.photos.map(p => {
+          const local = byId.get(p.id);
+          return local && local.area === p.area ? { ...local, url: p.url } : p;
+        });
+      });
+      if (action.kind === "upload") {
+        const extra = action.remaining === 0 ? "" : action.remaining === 1
+          ? " 1 more photo was not uploaded." : ` ${action.remaining} more photos were not uploaded.`;
+        const target = STEP_NUMBERS.find(n => INSPECTION_STEPS[n].areas.some(a => toStoreArea(a.area) === action.area));
+        if (target) setStep(target);
+        setNotice("Upload interrupted. Check the saved photos below and add only missing ones. Use a JPG, PNG or WebP image up to 10 MB." + extra);
+      } else if (action.kind === "remove") {
+        setNotice(current.photos.some(p => p.id === action.id)
+          ? "The photo is still saved. Remove it again if needed."
+          : "The photo was removed. Check this area before continuing.");
+      } else {
+        const changed = STEP_NUMBERS.find(n => INSPECTION_STEPS[n].areas.some(({area}) => {
+          const ids = (items: StoreVisitPhotoOut[]) => items.filter(p => p.area === toStoreArea(area)).map(p => p.id).sort().join(",");
+          return ids(photos) !== ids(current.photos);
+        }));
+        if (changed) {
+          setStep(changed);
+          setReturnToNotes(true);
+          setNotice("The saved photos changed. Review the photos below before submitting again.");
+        } else {
+          setNotice("This report is still a draft. Check the notes, then submit again when ready.");
+        }
+      }
+    });
+  };
 
   const uploadPhotos = async (area: InspectionArea, files: File[]) => {
-    if (files.length === 0) return;
+    if (files.length === 0 || busy) return;
     if (previewMode) {
       const uploaded = files.map((file) => {
         const url = URL.createObjectURL(file);
@@ -179,18 +288,28 @@ export default function StoreVisitInspection({ previewMode = false }: { previewM
     }
     if (!token) return;
     const storeArea = toStoreArea(area);
+    setNotice("");
     setUploadingArea(storeArea);
     try {
-      const uploaded: StoreVisitPhotoOut[] = [];
-      for (const selectedFile of files) {
+      for (const [index, selectedFile] of files.entries()) {
         const compressed = await compressInspectionImage(selectedFile);
-        uploaded.push(await uploadStoreVisitPhoto(token, storeArea, compressed));
+        if (!mounted.current) return;
+        try {
+          const uploaded = await uploadStoreVisitPhoto(token, storeArea, compressed);
+          if (!mounted.current) return;
+          if (!uploaded?.id || uploaded.area !== storeArea) throw new Error("Unconfirmed upload");
+          setPhotos((current) => [...current, uploaded]);
+        } catch {
+          reconcile({ kind: "upload", area: storeArea, remaining: files.length - index - 1 });
+          return;
+        }
       }
-      setPhotos((current) => [...current, ...uploaded]);
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Could not upload the inspection photo. Please try again.");
+    } catch {
+      if (!mounted.current) return;
+      setReviewPhotoId(null);
+      setNotice("We couldn’t open this image. Check which photos are saved and add missing photos as JPG, PNG or WebP.");
     } finally {
-      setUploadingArea(null);
+      if (mounted.current) setUploadingArea(null);
     }
   };
 
@@ -205,11 +324,16 @@ export default function StoreVisitInspection({ previewMode = false }: { previewM
       return;
     }
     if (!token) return;
+    if (busy) return;
+    setNotice("");
+    setRemovingPhoto(true);
     try {
       await deleteStoreVisitPhoto(token, photoId);
       setPhotos((current) => current.filter((photo) => photo.id !== photoId));
     } catch {
-      toast.error("Could not remove the photo.");
+      reconcile({ kind: "remove", id: photoId });
+    } finally {
+      setRemovingPhoto(false);
     }
   };
 
@@ -219,78 +343,59 @@ export default function StoreVisitInspection({ previewMode = false }: { previewM
     hints: string[],
     description: string
   ) => {
-    if (previewMode) {
-      setPhotos((current) => current.map((photo) => photo.id === photoId ? {
-        ...photo,
-        classification,
-        finding_hints: hints,
-        description,
-      } : photo));
-      return;
-    }
-    if (!token) return;
+    // A response to selecting AI Check can arrive after typing starts.
+    // Keep the current draft and send changes in the order they were made.
+    const changes = { classification, finding_hints: hints, description };
+    setPhotos((current) => current.map((photo) => photo.id === photoId ? { ...photo, ...changes } : photo));
+    if (previewMode || !token) return;
     setSavingPhoto(true);
-    try {
-      const saved = await updateStoreVisitPhoto(token, photoId, {
-        classification,
-        finding_hints: hints,
-        description,
-      });
-      setPhotos((current) => current.map((photo) => photo.id === photoId ? saved : photo));
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Could not save this photo’s notes.");
-    } finally {
-      setSavingPhoto(false);
-    }
+    const write = photoWrites.current.then(async () => {
+      try {
+        await updateStoreVisitPhoto(token, photoId, changes);
+      } catch {
+        toast.error("Could not save this photo’s notes. Your edits are still here. Check them before submitting.");
+      }
+    });
+    photoWrites.current = write;
+    await write;
+    if (photoWrites.current === write) setSavingPhoto(false);
   };
 
   const updatePhotoDescription = (photoId: number, description: string) => {
     setPhotos((current) => current.map((photo) => photo.id === photoId ? { ...photo, description } : photo));
   };
 
-  const saveObservationTags = async (nextTags: string[]) => {
-    setObservationTags(nextTags);
-    if (previewMode) return;
-    if (!token) return;
-    try {
-      await updateStoreVisit(token, { observations: { observation_tags: nextTags } });
-    } catch {
-      toast.error("Could not save these observation tags.");
-    }
+  const saveObservationTags = (tags: string[]) => draft.edit({ observation_tags: tags });
+
+  const reviewIssue = (issue: NonNullable<ReturnType<typeof photoIssue>>) => {
+    setStep(issue.step);
+    if (issue.photoId !== null) setReviewPhotoId(issue.photoId);
+    else toast.error(issue.message);
+  };
+
+  const showNotes = () => {
+    setNotice("");
+    const issue = issues.find((item) => item !== null);
+    if (issue) return reviewIssue(issue);
+    setReturnToNotes(true);
+    setStep(6);
   };
 
   const goToNextStep = () => {
-    const config = INSPECTION_STEPS[step];
-    if (!config) return;
-    const missing = config.areas.filter((area) => !photos.some((photo) => photo.area === toStoreArea(area.area)));
-    if (missing.length) {
-      toast.error(`Add at least one photo for ${missing.map((area) => area.label.replace(/ photo$/i, "")).join(" and ")} before continuing.`);
-      return;
-    }
-    const missingDescription = photos.find((photo) =>
-      config.areas.some((area) => photo.area === toStoreArea(area.area))
-      && photo.classification === "ai_scan"
-      && !photo.description?.trim()
-    );
-    if (missingDescription) {
-      toast.error("Add a short description to each photo selected for AI Check before continuing.");
-      return;
-    }
-    if (step < 5) setStep((current) => current + 1);
-    else setStep(6);
+    if (busy) return;
+    setNotice("");
+    if (stepIssue) return reviewIssue(stepIssue);
+    if (step < 5) setStep(step + 1);
+    else showNotes();
   };
 
   const submit = async () => {
-    if (!visit || (!previewMode && !token)) return;
+    if (busy || !visit || (!previewMode && !token)) return;
+    const issue = issues.find((item) => item !== null);
+    if (issue) return reviewIssue(issue);
     if (!overallProfessionalImpression) {
       toast.error("Choose your overall professional impression first.");
       setStep(6);
-      return;
-    }
-    const missing = Object.values(INSPECTION_STEPS).flatMap((config) => config.areas)
-      .filter((area) => !photos.some((photo) => photo.area === toStoreArea(area.area)));
-    if (missing.length) {
-      toast.error(`Add a photo for each required area. Still needed: ${missing.map((area) => area.label).join(", ")}.`);
       return;
     }
     if (previewMode) {
@@ -299,9 +404,15 @@ export default function StoreVisitInspection({ previewMode = false }: { previewM
       return;
     }
     if (!token) return;
+    setNotice("");
     setSubmitting(true);
     try {
-      await submitStoreVisit(token, {
+      if (!(await draft.flush()) || !mounted.current) {
+        if (mounted.current) setSubmitting(false);
+        return;
+      }
+      const receipt = await submitStoreVisit(token, {
+        expected_draft_version: draft.getVersion(),
         observations: {},
         overall_note: overallNote,
         handover_note: handoverNote,
@@ -314,9 +425,14 @@ export default function StoreVisitInspection({ previewMode = false }: { previewM
           description: photo.description ?? "",
         })),
       });
+      if (!mounted.current) return;
+      if (!receipt?.success || receipt.visit_id !== visit.id) throw new Error("Unconfirmed submission");
       navigate(`/grooming/check-in/complete?token=${encodeURIComponent(token)}`, { replace: true });
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Could not submit the grooming report. Please review each step and try again.");
+      if (!mounted.current) return;
+      const status = (error as { status?: number } | null)?.status;
+      if (status === 409) draft.handleConflict(error);
+      else reconcile({ kind: "submit" });
       setSubmitting(false);
     }
   };
@@ -352,7 +468,13 @@ export default function StoreVisitInspection({ previewMode = false }: { previewM
     return (
       <div className="flex min-h-[60vh] flex-col items-center justify-center gap-4 px-4 text-center">
         <h2 className="font-comfortaa text-[22px] font-bold text-[#4a3c2a]">This visit link is unavailable</h2>
-        <p className="max-w-[380px] text-[14px] text-[#64748B]">Ask the pet owner to create a new store visit QR code.</p>
+        <p className="max-w-[380px] text-[14px] text-[#64748B]">{token ? "Check your connection and try again. If the link has expired, ask the owner for a new QR code." : "Ask the pet owner to create a new store visit QR code."}</p>
+        {token && (
+          <button type="button" onClick={() => setAttempt((n) => n + 1)}
+            className="min-h-11 rounded-xl bg-[#315B42] px-5 text-sm font-bold text-white">
+            Try again
+          </button>
+        )}
       </div>
     );
   }
@@ -364,12 +486,12 @@ export default function StoreVisitInspection({ previewMode = false }: { previewM
     <main className="min-h-screen bg-[#315B42] pb-20">
       <AccountContentContainer className="px-4 pb-8 pt-4 sm:px-6">
         {previewMode && <p className="mb-4 rounded-lg border border-white/30 bg-white/10 px-3 py-2 text-xs leading-5 text-white">Preview only · photo changes stay in this browser session. No report is saved and AI analysis is not run.</p>}
-        <nav aria-label="Breadcrumb" className="flex items-center gap-2 font-comfortaa text-sm font-bold text-white">
+        <nav aria-label="Breadcrumb" className="flex flex-wrap items-center [overflow-wrap:anywhere] gap-2 font-comfortaa text-sm font-bold text-white">
           <PawPrint className="size-4" aria-hidden="true" />
             <span>{previewMode ? "Sample salon QR" : "In-store grooming"}</span><span aria-hidden="true">›</span><span>{visit.pet_name}’s report</span>
         </nav>
 
-        <header className="mt-5 rounded-2xl bg-white p-4 shadow-lg sm:p-6">
+        <header className="mt-5 rounded-2xl bg-white p-4 shadow-lg [overflow-wrap:anywhere] sm:p-6">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div><p className="text-xs font-bold uppercase tracking-[0.12em] text-[#315B42]">Step {Math.min(step, 6)} of 6 · {visit.store_name}{previewMode ? " · Preview" : ""}</p><h1 className="mt-1 font-comfortaa text-2xl font-bold text-[#4A3C2A]">{stepTitle}</h1><p className="mt-2 text-sm leading-6 text-[#6B625D]">The same inspection sequence used for At Your Door Grooming. {previewMode ? "Try the photo and note interactions locally; no information is saved." : `Photos and notes will be attached to ${visit.pet_name}’s care record.`}</p></div>
             <span className="rounded-full bg-[#EAF4EA] px-3 py-1.5 text-xs font-bold text-[#315B42]">{completedStepCount}/5 photo steps complete</span>
@@ -377,8 +499,32 @@ export default function StoreVisitInspection({ previewMode = false }: { previewM
           <div className="mt-4 h-2 overflow-hidden rounded-full bg-[#E7F0E7]"><div className="h-full rounded-full bg-[#315B42] transition-all" style={{ width: `${(Math.min(step, 6) / 6) * 100}%` }} /></div>
         </header>
 
+        {message && (
+          <div ref={noticeRef} tabIndex={-1} role={recovery.failed ? "alert" : "status"}
+            className="mt-4 flex scroll-my-24 flex-wrap items-center gap-3 rounded-2xl bg-white p-4 text-sm leading-6 text-[#315B42]">
+            <p className="min-w-0 flex-[1_1_200px]">{message}</p>
+            {recovery.failed && (
+              <button type="button" onClick={recovery.retry}
+                className="min-h-11 rounded-xl bg-[#315B42] px-4 font-semibold text-white">Check again</button>
+            )}
+          </div>
+        )}
+
+        {token && step !== 6 && draft.status !== "idle" && (
+          <DraftNotice draft={draft} supported={Boolean(visit.draft_version)} submitting={submitting} />
+        )}
+
         {stepConfig ? (
           <div className="mt-5 space-y-5">
+            {stepIssue && stepIssue.photoId !== null && (
+              <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[#F1F8F1] p-4 text-sm font-medium text-[#315B42]">
+                <p className="min-w-0 flex-[1_1_200px]">{stepIssue.message}</p>
+                <button type="button" disabled={busy} onClick={() => reviewIssue(stepIssue)}
+                  className="min-h-11 rounded-xl bg-[#315B42] px-4 font-bold text-white disabled:opacity-60">
+                  Review photo
+                </button>
+              </div>
+            )}
             {step === 2 ? (
               <section className="rounded-xl bg-white p-4 shadow-lg sm:p-5">
                 <h2 className="font-comfortaa text-base font-semibold text-[#4A3C2A]">Left and right ears — after-grooming photos</h2>
@@ -392,12 +538,12 @@ export default function StoreVisitInspection({ previewMode = false }: { previewM
                         <div className="grid grid-cols-2 gap-2">
                           {areaPhotos.map((photo) => (
                             <div key={photo.id} className="relative">
-                              <button type="button" onClick={() => setReviewPhotoId(photo.id)} className="block aspect-square w-full overflow-hidden rounded-lg border border-[#D8E8D9]"><img src={photo.url} alt={config.label} className="size-full object-cover" /></button>
-                              <button type="button" onClick={() => void removePhoto(photo.id)} className="mt-1 w-full text-left text-xs font-semibold text-[#315B42]">Remove photo</button>
+                              <button type="button" disabled={busy} onClick={() => setReviewPhotoId(photo.id)} className="block aspect-square w-full overflow-hidden rounded-lg border border-[#D8E8D9]"><img src={photo.url} alt={config.label} className="size-full object-cover" /></button>
+                              <button type="button" disabled={busy} onClick={() => void removePhoto(photo.id)} className="mt-1 w-full text-left text-xs font-semibold text-[#315B42]">Remove photo</button>
                             </div>
                           ))}
                           <label className={`flex aspect-square cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-[#A7C5AA] bg-white p-2 text-center text-xs font-semibold text-[#315B42] ${uploadingArea === toStoreArea(config.area) ? "pointer-events-none opacity-60" : ""}`}>
-                            <input type="file" accept="image/jpeg,image/png,image/webp" capture="environment" multiple className="sr-only" disabled={uploadingArea === toStoreArea(config.area)} onChange={(event) => { const files = Array.from(event.currentTarget.files ?? []); event.currentTarget.value = ""; void uploadPhotos(config.area, files); }} />
+                            <input type="file" accept="image/jpeg,image/png,image/webp" capture="environment" multiple className="sr-only" disabled={busy} onChange={(event) => { const files = Array.from(event.currentTarget.files ?? []); event.currentTarget.value = ""; void uploadPhotos(config.area, files); }} />
                             <Camera className="size-5" />{uploadingArea === toStoreArea(config.area) ? "Uploading…" : "Take / add photo"}
                           </label>
                         </div>
@@ -411,37 +557,48 @@ export default function StoreVisitInspection({ previewMode = false }: { previewM
                 key={config.area}
                 config={config}
                 photos={inspectionPhotos.filter((photo) => photo.area === config.area)}
-                disabled={uploadingArea === toStoreArea(config.area) || savingPhoto || submitting}
+                disabled={busy}
                 onFilesSelected={(files) => void uploadPhotos(config.area, files)}
                 onRemove={(photo) => void removePhoto(photo.id)}
                 onOpen={(photo) => setReviewPhotoId(photo.id)}
               />
             ))}
             <div className="flex flex-wrap justify-between gap-3 rounded-xl bg-white p-4 shadow-lg">
-              <BrownOutlineButton disabled={step === 1} onClick={() => setStep((current) => Math.max(1, current - 1))}><ArrowLeft className="mr-2 size-4" /> Previous</BrownOutlineButton>
-              <OrangeButton onClick={goToNextStep}>{step === 5 ? "Add Notes & Generate Report" : "Next step"}<ArrowRight className="ml-2 size-4" /></OrangeButton>
+              <BrownOutlineButton disabled={step === 1 || busy} onClick={() => { setNotice(""); setStep((current) => Math.max(1, current - 1)); }}><ArrowLeft className="mr-2 size-4" /> Previous</BrownOutlineButton>
+              {returnToNotes && completedStepCount === 5 && step < 5 && (
+                <button type="button" disabled={busy} onClick={showNotes}
+                  className="min-h-11 px-3 text-sm font-bold text-[#315B42] underline underline-offset-4 disabled:opacity-60">
+                  Back to notes
+                </button>
+              )}
+              <OrangeButton className="h-auto min-h-12 max-w-full px-4" disabled={busy} onClick={goToNextStep}><span className="inline-flex items-center justify-center">{uploadingArea ? "Uploading…" : step === 5 ? "Add Notes & Generate Report" : "Next step"}<ArrowRight className="ml-2 size-4 shrink-0" /></span></OrangeButton>
             </div>
           </div>
         ) : (
           <div className="mt-5 space-y-5">
-            <section className="rounded-2xl bg-white p-5 shadow-lg sm:p-6">
-              <h2 className="font-comfortaa text-xl font-bold text-[#4A3C2A]">Overall professional impression</h2>
-              <p className="mt-2 text-sm leading-6 text-[#6B625D]">This selection and the photo notes help the AI prepare a non-diagnostic grooming report.</p>
-              <div className="mt-5 grid gap-3">
-                {IMPRESSIONS.map(([value, title, detail]) => {
-                  const selected = overallProfessionalImpression === value;
-                  return <button key={value} type="button" aria-pressed={selected} onClick={() => setOverallProfessionalImpression(value)} className={`rounded-xl border-2 p-4 text-left transition-colors ${selected ? "border-[#3F7652] bg-[#EAF4EA]" : "border-[#D8E8D9] bg-white hover:bg-[#F7FBF7]"}`}><span className="block font-comfortaa text-sm font-bold text-[#4A3C2A]">{title}</span><span className="mt-1 block text-xs leading-5 text-[#6B625D]">{detail}</span></button>;
-                })}
-              </div>
-            </section>
-            <section className="rounded-2xl bg-white p-5 shadow-lg sm:p-6">
-              <h2 className="font-comfortaa text-base font-bold text-[#4A3C2A]">After-grooming observations</h2>
-              <p className="mt-1 text-xs leading-5 text-[#6B625D]">Select any behaviour or health alerts noticed during grooming.</p>
-              <div className="mt-4 space-y-4">{OBSERVATION_GROUPS.map((group) => <div key={group.label}><p className="mb-2 text-xs font-bold text-[#315B42]">{group.label}</p><div className="flex flex-wrap gap-2">{group.tags.map((tag) => { const selected = observationTags.includes(tag.value); return <button key={tag.value} type="button" aria-pressed={selected} onClick={() => void saveObservationTags(selected ? observationTags.filter((item) => item !== tag.value) : [...observationTags, tag.value])} className={`rounded-full border px-3 py-1.5 text-xs font-semibold ${selected ? "border-[#315B42] bg-[#EAF4EA] text-[#315B42]" : "border-[#D8E8D9] text-[#6B625D]"}`}>{tag.label}</button>; })}</div></div>)}</div>
-              <label className="mt-5 block text-sm font-semibold text-[#4A3C2A]">Note for the grooming report<textarea value={overallNote} onChange={(event) => setOverallNote(event.target.value)} maxLength={5000} rows={4} placeholder="Add a brief note about the grooming service, coat condition, or anything the owner should know." className="mt-2 w-full resize-y rounded-xl border border-[#D8E8D9] p-3 text-sm font-normal outline-none focus:border-[#315B42]" /></label>
-              <label className="mt-4 block text-sm font-semibold text-[#4A3C2A]">Handover note for the owner <span className="font-normal text-[#6B625D]">(optional)</span><textarea value={handoverNote} onChange={(event) => setHandoverNote(event.target.value)} maxLength={5000} rows={3} placeholder="Care advice or something to keep an eye on after today." className="mt-2 w-full resize-y rounded-xl border border-[#D8E8D9] p-3 text-sm font-normal outline-none focus:border-[#315B42]" /></label>
-            </section>
-            <div className="flex flex-wrap justify-between gap-3 rounded-xl bg-white p-4 shadow-lg"><BrownOutlineButton onClick={() => setStep(5)}><ArrowLeft className="mr-2 size-4" /> Previous</BrownOutlineButton><OrangeButton loading={submitting} onClick={() => void submit()}><Check className="mr-2 size-4" /> Submit & Generate Grooming Report</OrangeButton></div>
+            <fieldset disabled={submitting || draft.readOnly || recovery.checking} className="min-w-0 space-y-5">
+              <section className="rounded-2xl bg-white p-5 shadow-lg sm:p-6">
+                <h2 className="font-comfortaa text-xl font-bold text-[#4A3C2A]">Overall professional impression</h2>
+                <p className="mt-2 text-sm leading-6 text-[#6B625D]">This selection and the photo notes help the AI prepare a non-diagnostic grooming report.</p>
+                <div className="mt-5 grid gap-3">
+                  {IMPRESSIONS.map(([value, title, detail]) => {
+                    const selected = overallProfessionalImpression === value;
+                    return <button key={value} type="button" aria-pressed={selected} onClick={() => draft.edit({ overall_professional_impression: value })} className={`rounded-xl border-2 p-4 text-left transition-colors ${selected ? "border-[#3F7652] bg-[#EAF4EA]" : "border-[#D8E8D9] bg-white hover:bg-[#F7FBF7]"}`}><span className="block font-comfortaa text-sm font-bold text-[#4A3C2A]">{title}</span><span className="mt-1 block text-xs leading-5 text-[#6B625D]">{detail}</span></button>;
+                  })}
+                </div>
+              </section>
+              <section className="rounded-2xl bg-white p-5 shadow-lg sm:p-6">
+                <h2 className="font-comfortaa text-base font-bold text-[#4A3C2A]">After-grooming observations</h2>
+                <p className="mt-1 text-xs leading-5 text-[#6B625D]">Select any behaviour or health alerts noticed during grooming.</p>
+                <div className="mt-4 space-y-4">{OBSERVATION_GROUPS.map((group) => <div key={group.label}><p className="mb-2 text-xs font-bold text-[#315B42]">{group.label}</p><div className="flex flex-wrap gap-2">{group.tags.map((tag) => { const selected = observationTags.includes(tag.value); return <button key={tag.value} type="button" aria-pressed={selected} onClick={() => void saveObservationTags(selected ? observationTags.filter((item) => item !== tag.value) : [...observationTags, tag.value])} className={`rounded-full border px-3 py-1.5 text-xs font-semibold ${selected ? "border-[#315B42] bg-[#EAF4EA] text-[#315B42]" : "border-[#D8E8D9] text-[#6B625D]"}`}>{tag.label}</button>; })}</div></div>)}</div>
+                <label className="mt-5 block text-sm font-semibold text-[#4A3C2A]">Note for the grooming report<textarea value={overallNote} onChange={(event) => draft.edit({ overall_note: event.target.value })} maxLength={5000} rows={4} placeholder="Add a brief note about the grooming service, coat condition, or anything the owner should know." className="mt-2 w-full resize-y rounded-xl border border-[#D8E8D9] p-3 text-sm font-normal outline-none focus:border-[#315B42]" /></label>
+                <label className="mt-4 block text-sm font-semibold text-[#4A3C2A]">Handover note for the owner <span className="font-normal text-[#6B625D]">(optional)</span><textarea value={handoverNote} onChange={(event) => draft.edit({ handover_note: event.target.value })} maxLength={5000} rows={3} placeholder="Care advice or something to keep an eye on after today." className="mt-2 w-full resize-y rounded-xl border border-[#D8E8D9] p-3 text-sm font-normal outline-none focus:border-[#315B42]" /></label>
+              </section>
+            </fieldset>
+            {token && (
+              <DraftNotice draft={draft} supported={Boolean(visit.draft_version)} submitting={submitting} />
+            )}
+            <div className="flex flex-wrap justify-between gap-3 rounded-xl bg-white p-4 shadow-lg"><BrownOutlineButton disabled={busy} onClick={() => { setNotice(""); setStep(5); }}><ArrowLeft className="mr-2 size-4" /> Previous</BrownOutlineButton><OrangeButton className="h-auto min-h-12 max-w-full px-4" disabled={busy} loading={submitting} onClick={() => void submit()}><span className="inline-flex items-center justify-center"><Check className="mr-2 size-4 shrink-0" /> Submit & Generate Grooming Report</span></OrangeButton></div>
           </div>
         )}
       </AccountContentContainer>
@@ -450,7 +607,7 @@ export default function StoreVisitInspection({ previewMode = false }: { previewM
         photos={inspectionPhotos}
         activePhotoId={reviewPhotoId}
         config={activePhotoConfig}
-        open={reviewPhotoId !== null}
+        open={reviewPhotoId !== null && !draft.readOnly}
         onActivePhotoChange={setReviewPhotoId}
         onClose={() => setReviewPhotoId(null)}
         onChange={(photoId, classification, hints, description) => void updatePhoto(photoId, classification, hints, description)}
@@ -461,5 +618,44 @@ export default function StoreVisitInspection({ previewMode = false }: { previewM
         petName={visit.pet_name}
       />
     </main>
+  );
+}
+
+function DraftNotice({draft, supported, submitting}: {
+  draft: ReturnType<typeof useSalonDraft>;
+  supported: boolean;
+  submitting: boolean;
+}) {
+  const {status} = draft;
+  const warnings = status === "error" || draft.readOnly;
+  const messages = {
+    idle: supported
+      ? "Wait for Draft saved before leaving. Submit to add the report to the pet’s care history."
+      : "Keep this page open until you submit the report. Autosave is unavailable.",
+    pending: "Unsaved changes",
+    saving: "Saving draft…",
+    saved: "Draft saved. Submit the report when you’re ready.",
+    error: "Couldn’t save the draft. Keep this page open and try again.",
+    conflict: "This draft changed on another screen. Copy any notes you want to keep before reloading.",
+    closed: "This report is no longer editable. Check whether it was submitted or the QR code expired.",
+  };
+  return (
+    <div className={`mt-4 grid grid-cols-1 items-center gap-3 rounded-2xl border px-4 py-3 text-sm leading-5 sm:grid-cols-[minmax(0,1fr)_auto] ${
+      warnings
+        ? "border-[#EDC9B8] bg-[#FFF5EE] text-[#8F3828]"
+        : "border-[#CDE2D1] bg-[#F1F8F1] text-[#315B42]"
+    }`}>
+      <p className="min-w-0 break-words" role={warnings ? "alert" : "status"}>
+        {messages[status]}
+      </p>
+      {supported && status !== "closed" && (
+        <button type="button"
+          disabled={submitting || status === "idle" || status === "saving" || status === "saved"}
+          className="min-h-11 rounded-xl bg-[#315B42] px-4 font-bold text-white disabled:opacity-60"
+          onClick={() => status === "conflict" ? draft.reload() : void draft.flush()}>
+          {status === "conflict" ? "Reload saved draft" : status === "error" ? "Try saving again" : "Save draft"}
+        </button>
+      )}
+    </div>
   );
 }

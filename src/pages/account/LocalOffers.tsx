@@ -1,32 +1,29 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ArrowRight, BadgePercent, Check, CheckCircle2, Clock3, Gift, MapPin, PawPrint, Search, ShieldCheck, Sparkles, Store, X } from "lucide-react";
+import { useOfferReach } from "./useOfferReach";
+import { ChooseAvailablePet, usePetRoute } from "./usePetRoute";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { ArrowRight, ArrowUpRight, BadgePercent, Check, CheckCircle2, Clock3, Gift, MapPin, PawPrint, Search, ShieldCheck, Sparkles, Store, X } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
+import { useAuthStore } from "@/components/auth/authStore";
 import { useAccountStore } from "@/components/account/accountStore";
 import AccountContentContainer from "@/components/layout/AccountContentContainer";
 import { readPreviewPartnerOffers } from "@/lib/previewPartnerOffers";
-import { buildImageUrl, claimLocalOffer, getLocalOffers, getMyOfferClaims, getMyPoints, getOwnerOfferPreferences, recordLocalOfferReach, updateOwnerOfferPreferences, type LocalOfferOut, type OwnerOfferPreferencesOut, type PartnerOfferClaimOut, type PetOut } from "@/lib/api";
+import { buildImageUrl, claimLocalOffer, getDiscoveryFeed, getMyOfferClaims, getMyPoints, setOfferFeedback, type OfferAction, type OfferInterests, type LocalOfferOut, type PartnerOfferClaimOut, type PetOut, type PublicDiscoveryListingOut } from "@/lib/api";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import CouponWallet from "./CouponWallet";
+import { useCurrentListings } from "./useCurrentListings";
+import { OfferInterestsPanel } from "./OfferInterests";
 
 type OfferCategory = "all" | "services" | "products" | "events";
-type OfferView = "discover" | "coupons" | "skipped";
-type LocalOffer = { id: string; backendId?: number; claimCode?: string; claimStatus?: PartnerOfferClaimOut["status"]; expiresAt?: string; imageUrl?: string; claimLimit?: number | null; remainingClaims?: number | null; title: string; partner: string; category: Exclude<OfferCategory, "all">; discount: string; pointsCost?: number | null; audience: "dogs" | "cats" | "all"; region: string; expiry: string; details: string };
+type OfferView = "picks" | "discover" | "coupons";
+type LocalOffer = { id: string; backendId?: number; updatedAt?: string; imageUrl?: string; claimLimit?: number | null; remainingClaims?: number | null; title: string; partner: string; category: Exclude<OfferCategory, "all">; discount: string; pointsCost?: number | null; audience: "dogs" | "cats" | "all"; region: string; expiry: string; details: string };
 
 const categories: { id: OfferCategory; label: string }[] = [
   { id: "all", label: "All" },
   { id: "services", label: "Services" },
   { id: "products", label: "Products" },
-  { id: "events", label: "Events" },
+  { id: "events", label: "Activities" },
 ];
 
-const preferenceCategories = [
-  { id: "grooming", label: "Grooming" },
-  { id: "medical", label: "Veterinary care" },
-  { id: "daycare_training", label: "Daycare & training" },
-  { id: "food", label: "Food" },
-  { id: "supplies", label: "Supplies" },
-  { id: "activity", label: "Activities" },
-  { id: "service", label: "Other services" },
-  { id: "other", label: "Other" },
-];
 
 const sampleOffers: LocalOffer[] = [
   { id: "grooming", title: "10% off a first grooming visit", partner: "Cedar Paws Studio", category: "services", discount: "10% off", audience: "dogs", region: "Vancouver", expiry: "Dec 31, 2026", details: "Valid for one in-store grooming visit in Vancouver. Show this saved coupon before the service. One use per household." },
@@ -43,6 +40,9 @@ function localDateString(date = new Date()) {
 }
 
 function readableDate(date: string) {
+  if (date.includes("T")) {
+    return new Date(date).toLocaleDateString("en-CA", { year: "numeric", month: "short", day: "numeric", timeZone: "America/Vancouver" });
+  }
   const parsed = new Date(`${date}T12:00:00`);
   return Number.isNaN(parsed.getTime()) ? date : parsed.toLocaleDateString("en-CA", { year: "numeric", month: "short", day: "numeric" });
 }
@@ -75,214 +75,301 @@ function matchesPet(offer: LocalOffer, petType?: string) {
 }
 
 function ReachTrackedOffer({ offerId, petId, enabled, imageUrl, children }: { offerId?: number; petId?: number; enabled: boolean; imageUrl?: string; children: ReactNode }) {
-  const elementRef = useRef<HTMLElement | null>(null);
-  useEffect(() => {
-    if (!enabled || !offerId || !elementRef.current || typeof IntersectionObserver === "undefined") return;
-    let timer: ReturnType<typeof setTimeout> | null = null;
-    let sent = false;
-    const observer = new IntersectionObserver(([entry]) => {
-      if (entry.isIntersecting && entry.intersectionRatio >= 0.5) {
-        if (!timer && !sent) timer = setTimeout(() => {
-          sent = true;
-          void recordLocalOfferReach(offerId, petId).catch(() => undefined);
-        }, 1000);
-      } else if (timer) {
-        clearTimeout(timer);
-        timer = null;
-      }
-    }, { threshold: [0.5] });
-    observer.observe(elementRef.current);
-    return () => { if (timer) clearTimeout(timer); observer.disconnect(); };
-  }, [enabled, offerId, petId]);
+  const elementRef = useOfferReach(offerId, petId, enabled);
   return <article ref={elementRef} className="rounded-2xl border border-[#D8E8D9] bg-white p-4 shadow-sm sm:p-5">{imageUrl && <img src={imageUrl} alt="" className="mb-3 aspect-[16/7] w-full rounded-xl object-cover" />}{children}</article>;
 }
 
 function mapServerOffer(offer: LocalOfferOut): LocalOffer {
   const category = ["food", "supplies"].includes(offer.category) ? "products" : ["activity"].includes(offer.category) ? "events" : "services";
-  const audience = offer.pet_types.includes("dog") ? "dogs" : offer.pet_types.includes("cat") ? "cats" : "all";
-  const expiry = offer.ends_at ? readableDate(offer.ends_at.slice(0, 10)) : "No expiry set";
+  const audience = offer.pet_types.length !== 1 ? "all" : offer.pet_types[0] === "dog" ? "dogs" : offer.pet_types[0] === "cat" ? "cats" : "all";
+  const expiry = offer.ends_at ? readableDate(offer.ends_at) : "No expiry set";
   const audienceDetails = [
     offer.pet_breeds.length ? `For: ${offer.pet_breeds.join(", ")}.` : "",
     offer.pet_sizes.length ? `Size: ${offer.pet_sizes.join(", ")}.` : "",
     offer.pet_life_stages.length ? `Age: ${offer.pet_life_stages.join(", ")}.` : "",
   ].filter(Boolean).join(" ");
-  const details = [offer.description, audienceDetails, offer.minimum_spend ? `Minimum spend: $${offer.minimum_spend} CAD.` : "", offer.promoted ? "Promoted offer." : ""].filter(Boolean).join(" ");
-  return { id: `server-${offer.id}`, backendId: offer.id, imageUrl: offer.image_url ? buildImageUrl(offer.image_url) : undefined, claimLimit: offer.claim_limit, remainingClaims: offer.remaining_claims, title: offer.title, partner: offer.partner_name, category, discount: offer.discount_label, pointsCost: offer.points_cost || null, audience, region: offer.region || "Metro Vancouver", expiry, details };
+  const details = [offer.description, audienceDetails, offer.minimum_spend ? `Minimum spend: $${offer.minimum_spend} CAD.` : ""].filter(Boolean).join(" ");
+  return { id: `server-${offer.id}`, backendId: offer.id, updatedAt: offer.updated_at, imageUrl: offer.image_url ? buildImageUrl(offer.image_url) : undefined, claimLimit: offer.claim_limit, remainingClaims: offer.remaining_claims, title: offer.title, partner: offer.partner_name, category, discount: offer.discount_label, pointsCost: offer.points_cost || null, audience, region: offer.region || "Metro Vancouver", expiry, details };
 }
 
-function mapServerClaim(claim: PartnerOfferClaimOut): LocalOffer {
-  const local = mapServerOffer({
-    id: claim.offer_id,
-    partner_id: 0,
-    partner_name: claim.partner_name,
-    title: claim.offer_title,
-    description: "",
-    category: "service",
-    discount_label: claim.discount_label,
-    minimum_spend: claim.minimum_spend,
-    points_cost: claim.points_charged,
-    region: "",
-    pet_types: [],
-    pet_breeds: [],
-    pet_sizes: [],
-    pet_life_stages: [],
-    starts_at: null,
-    ends_at: null,
-    status: "live",
-    promoted: false,
-    created_at: claim.claimed_at,
+function publicListingDate(date: string | null, kind: PublicDiscoveryListingOut["kind"]) {
+  if (!date) return kind === "activity" ? "Date to be confirmed" : "Current offer";
+  return new Date(date).toLocaleString("en-CA", {
+    year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit",
+    timeZone: "America/Vancouver", timeZoneName: "short",
   });
-  return { ...local, id: `claim-${claim.id}`, claimCode: claim.claim_code, claimStatus: claim.status, expiresAt: claim.expires_at, expiry: readableDate(claim.expires_at.slice(0, 10)) };
+}
+
+function DealValue({ listing }: { listing: PublicDiscoveryListingOut }) {
+  const pair = listing.kind === "deal" && listing.value_label.match(/^CA\$(\d{1,6}\.\d{2}) · was CA\$(\d{1,6}\.\d{2})$/);
+  if (pair) {
+    const cents = (value: string) => Number(value.replace(".", ""));
+    const discount = cents(pair[2]) - cents(pair[1]);
+    if (discount > 0 && cents(pair[1]) > 0) {
+      return <div className="flex flex-wrap items-baseline justify-end gap-x-2 gap-y-1 text-right tabular-nums">
+        <strong className="text-lg leading-6 text-[#235137]">CA${pair[1]}</strong>
+        <span className="text-xs text-[#66796A]"><span className="sr-only">Regular price </span><s>CA${pair[2]}</s></span>
+        <span className="rounded-full bg-[#EAF4EA] px-2.5 py-1 text-xs font-bold text-[#315B42]">Save CA${(discount / 100).toFixed(2)}</span>
+      </div>;
+    }
+  }
+  return <span className="rounded-full bg-[#F1F8F1] px-2.5 py-1 text-[10px] font-bold text-[#416B4A]">
+    {listing.kind === "activity" ? "Activity" : listing.value_label || "Public deal"}
+  </span>;
+}
+
+function ListingDates({ listing }: { listing: PublicDiscoveryListingOut }) {
+  const event = listing.kind === "activity";
+  const verified = !event && Number.isFinite(Date.parse(listing.verified_at));
+  return <div className="mt-3 flex items-start gap-1.5 text-[11px] leading-5 text-[#58715D]">
+    <Clock3 aria-hidden className="mt-0.5 size-3.5 shrink-0" />
+    <div>
+      {verified && <p>Price checked <time dateTime={listing.verified_at}>{publicListingDate(listing.verified_at, listing.kind)}</time></p>}
+      <p>{event ? "Starts" : listing.source_name === "DealCanuck" ? "Price check valid until" : "Deal ends"}{" "}
+        {publicListingDate(event ? listing.starts_at : listing.ends_at, listing.kind)}</p>
+    </div>
+  </div>;
 }
 
 export default function LocalOffers({ previewMode = false }: { previewMode?: boolean }) {
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const account = useAuthStore(state => state.userInfo?.id);
   const { pets, fetchPets } = useAccountStore();
   const visiblePets = previewMode ? previewPets : pets;
-  const [category, setCategory] = useState<OfferCategory>("all");
-  const [view, setView] = useState<OfferView>("discover");
+  const requested = searchParams.get("view");
+  const view: OfferView = requested === "discover" || requested === "coupons" ? requested : "picks";
+  const category = view === "discover"
+    ? categories.find(item => item.id === searchParams.get("category"))?.id ?? "all"
+    : "all";
+  function selectView(next: OfferView, filter: OfferCategory = "all") {
+    const params = new URLSearchParams(searchParams);
+    if (next === "picks") params.delete("view");
+    else params.set("view", next);
+    if (next === "discover" && filter !== "all") params.set("category", filter);
+    else params.delete("category");
+    setSearchParams(params, { replace: true });
+  }
+  const cycle = searchParams.get("cycle") || undefined;
+  const { activePet, choosePet, unavailable } = usePetRoute(visiblePets);
+  useEffect(() => { if (!previewMode) void fetchPets(); }, [fetchPets, previewMode]);
+  const household = view === "coupons" || (view === "picks" && !!cycle);
+  if (!household && unavailable && visiblePets.length) {
+    return <ChooseAvailablePet pets={visiblePets} choosePet={choosePet} />;
+  }
+  return <PetOffers key={String(account) + ":" + (activePet?.id ?? "none")}
+    activePet={household ? null : activePet} visiblePets={visiblePets} choosePet={choosePet}
+    previewMode={previewMode} cycle={cycle} view={view} setView={selectView} category={category} />;
+}
+
+function PetOffers({ activePet, visiblePets, choosePet, previewMode, cycle, view, setView, category }: {
+  activePet: PetOut | null;
+  visiblePets: PetOut[];
+  choosePet: (id: number) => void;
+  previewMode: boolean;
+  cycle?: string;
+  view: OfferView;
+  setView: (view: OfferView, category?: OfferCategory) => void;
+  category: OfferCategory;
+}) {
+  const activePetId = activePet?.id;
+  const [refresh, setRefresh] = useState(0);
+  const [lastHidden, setLastHidden] = useState("");
+  const [picks, setPicks] = useState<string[]>([]);
+  const [preferences, setPreferences] = useState<OfferInterests>();
+  const [feedbackBusy, setFeedbackBusy] = useState(false);
   const [expandedCoupon, setExpandedCoupon] = useState<string | null>(null);
   const [selectedOffer, setSelectedOffer] = useState<LocalOffer | null>(null);
-  const [activePetId, setActivePetId] = useState<number | null>(() => Number(searchParams.get("pet_id")) || null);
   const [savedIds, setSavedIds] = useState<string[]>(previewMode ? initialSavedIds : []);
   const [redeemedIds, setRedeemedIds] = useState<string[]>([]);
   const [samplePointsBalance, setSamplePointsBalance] = useState(previewMode ? 120 : 0);
   const [serverOffers, setServerOffers] = useState<LocalOffer[]>([]);
-  const [serverClaims, setServerClaims] = useState<LocalOffer[]>([]);
+  const [publicListings, setPublicListings] = useState<PublicDiscoveryListingOut[]>([]);
+  const [serverClaims, setServerClaims] = useState<PartnerOfferClaimOut[]>([]);
+  const [walletPage, setWalletPage] = useState(0);
+  const [moreClaims, setMoreClaims] = useState(false);
+  const [walletBusy, setWalletBusy] = useState(false);
+  const [walletError, setWalletError] = useState("");
+  const [claimBusy, setClaimBusy] = useState(false);
+  const [walletVersion, setWalletVersion] = useState(0);
+  const refreshWallet = useCallback(() => setWalletVersion(current => current + 1), []);
+  const walletOpen = view === "coupons" && !previewMode;
   const [loadingServerData, setLoadingServerData] = useState(false);
   const [serverError, setServerError] = useState("");
-  const [preferredCategories, setPreferredCategories] = useState<string[]>([]);
-  const [savingPreferences, setSavingPreferences] = useState(false);
-  const [preferencesLoaded, setPreferencesLoaded] = useState(false);
+
   const [skippedIds, setSkippedIds] = useState<string[]>([]);
   const [search, setSearch] = useState("");
   const [notice, setNotice] = useState("");
   const [confirmingRedemption, setConfirmingRedemption] = useState(false);
-  const activePet = useMemo(() => visiblePets.find((pet) => pet.id === activePetId) ?? null, [visiblePets, activePetId]);
+  const feedPetId = view === "coupons" || (cycle && view === "picks") ? undefined : activePet?.id;
+  const selectedCycle = view === "picks" ? cycle : undefined;
 
-  useEffect(() => { if (!previewMode) void fetchPets(); }, [fetchPets, previewMode]);
+  // A discovery-feed failure must not block the customer at checkout.
   useEffect(() => {
     if (previewMode) return;
     let active = true;
-    void getOwnerOfferPreferences()
-      .then((result) => { if (active) setPreferredCategories(result.preferred_categories); })
-      .catch(() => undefined)
-      .finally(() => { if (active) setPreferencesLoaded(true); });
-    return () => { active = false; };
-  }, [previewMode]);
-  useEffect(() => {
-    const requestedPetId = Number(searchParams.get("pet_id")) || null;
-    if (requestedPetId && visiblePets.some((pet) => pet.id === requestedPetId)) setActivePetId(requestedPetId);
-  }, [searchParams, visiblePets]);
-  useEffect(() => {
-    if (!activePetId && visiblePets.length > 0) {
-      const requestedPetId = Number(searchParams.get("pet_id")) || null;
-      setActivePetId(requestedPetId && visiblePets.some((pet) => pet.id === requestedPetId) ? requestedPetId : visiblePets[0].id);
-    }
-    if (activePetId && !visiblePets.some((pet) => pet.id === activePetId)) setActivePetId(visiblePets[0]?.id ?? null);
-  }, [visiblePets, activePetId, searchParams]);
-
-  useEffect(() => {
-    if (previewMode) return;
-    let active = true;
-    setLoadingServerData(true);
-    setServerError("");
-    const petType = activePet?.pet_type?.toLowerCase();
-    void Promise.all([getLocalOffers(petType, activePet?.id ?? undefined), getMyOfferClaims(), getMyPoints()])
-      .then(([offerResult, claimResult, pointsResult]) => {
+    let pending = false;
+    const loadWallet = async () => {
+      if (document.hidden || pending) return;
+      pending = true;
+      setWalletBusy(true);
+      try {
+        const data = await getMyOfferClaims(walletOpen ? walletPage * 100 : 0);
+        const balance = data.balance ?? (await getMyPoints()).balance;
         if (!active) return;
-        setServerOffers(offerResult.items.map(mapServerOffer));
-        const claims = claimResult.items.map(mapServerClaim);
-        setServerClaims(claims);
-        setSavedIds(claimResult.items.filter((claim) => claim.status !== "expired").map((claim) => `server-${claim.offer_id}`));
-        setRedeemedIds(claimResult.items.filter((claim) => claim.status === "redeemed" || (claim.status === "active" && claim.points_charged > 0)).map((claim) => `server-${claim.offer_id}`));
-        setSamplePointsBalance(pointsResult.balance);
-      })
-      .catch((error: unknown) => { if (active) setServerError(error instanceof Error ? error.message : "Could not load local offers."); })
-      .finally(() => { if (active) setLoadingServerData(false); });
-    return () => { active = false; };
-  }, [activePet?.id, activePet?.pet_type, previewMode]);
+        setServerClaims(data.items);
+        setMoreClaims(!!data.has_more);
+        if (!walletPage || !walletOpen) {
+          setSavedIds(data.items.filter(c => c.status !== "expired").map(c => "server-" + c.offer_id));
+          setRedeemedIds(data.items.filter(c => c.status === "redeemed").map(c => "server-" + c.offer_id));
+        }
+        setSamplePointsBalance(balance);
+        setWalletError("");
+      } catch {
+        if (active) {
+          setServerClaims([]);
+          setWalletError("Could not check your coupons or points. Refresh to try again.");
+        }
+      } finally {
+        pending = false;
+        if (active) setWalletBusy(false);
+      }
+    };
+    void loadWallet();
+    const timer = window.setInterval(loadWallet, 5 * 60 * 1000);
+    document.addEventListener("visibilitychange", loadWallet);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", loadWallet);
+    };
+  }, [previewMode, walletOpen, walletPage, walletVersion]);
+
+  useEffect(() => {
+    if (previewMode) return;
+    let active = true;
+    let pending = false;
+    setServerOffers([]);
+    setPublicListings([]);
+    setSelectedOffer(null);
+    const load = async () => {
+      if (pending || document.hidden) return;
+      pending = true;
+      setLoadingServerData(true);
+      try {
+        const feed = await getDiscoveryFeed(feedPetId, selectedCycle);
+        if (!active) return;
+        setServerError("");
+        setServerOffers(feed.offers.map(mapServerOffer));
+        setPublicListings(feed.listings);
+        setPreferences(feed.preferences);
+        setSkippedIds(feed.preferences.hidden_keys);
+        setPicks(feed.picks);
+      } catch {
+        if (!active) return;
+        setServerOffers([]);
+        setPublicListings([]);
+        setPreferences(undefined);
+        setSkippedIds([]);
+        setPicks([]);
+        setSelectedOffer(null);
+        setServerError("Couldn’t refresh local offers.");
+      } finally {
+        pending = false;
+        if (active) setLoadingServerData(false);
+      }
+    };
+    void load();
+    const timer = window.setInterval(load, 5 * 60 * 1000);
+    document.addEventListener("visibilitychange", load);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", load);
+    };
+  }, [feedPetId, selectedCycle, previewMode, refresh]);
 
   const offers = useMemo(() => previewMode ? [...getSessionOffers(), ...sampleOffers] : serverOffers, [previewMode, serverOffers]);
-  const visibleOffers = useMemo(() => (view === "coupons" && !previewMode ? serverClaims : offers).filter((offer) => {
-    const matchesView = view === "coupons" ? previewMode ? savedIds.includes(offer.id) : true : view === "skipped" ? skippedIds.includes(offer.id) : !skippedIds.includes(offer.id);
-    const matchesCategory = view !== "discover" || category === "all" || offer.category === category;
-    const matchesSearch = !search.trim() || `${offer.title} ${offer.partner} ${offer.region} ${offer.details}`.toLowerCase().includes(search.trim().toLowerCase());
-    return matchesView && matchesCategory && matchesSearch;
-  }), [category, offers, previewMode, savedIds, serverClaims, search, skippedIds, view]);
+  const pickIds = previewMode ? offers.slice(0, 3).map(offer => offer.id) : picks;
+  const visibleOffers = (walletOpen ? [] : offers).filter(offer => {
+    if (view === "coupons") return !previewMode || savedIds.includes(offer.id);
+    if (skippedIds.includes(offer.id)) return false;
+    if (view === "picks") return pickIds.includes(offer.id) && !savedIds.includes(offer.id);
+    return (category === "all" || offer.category === category)
+      && [offer.title, offer.partner, offer.region, offer.details].join(" ").toLowerCase().includes(search.trim().toLowerCase());
+  });
+  const visiblePublicListings = useCurrentListings(publicListings).filter(listing => {
+    const key = "public-" + listing.id;
+    if (view === "coupons") return preferences?.saved_keys.includes(key);
+    if (skippedIds.includes(key)) return false;
+    if (view === "picks") return pickIds.includes(key);
+    const section = listing.kind === "activity" ? "events" : ["food", "supplies"].includes(listing.category) ? "products" : "services";
+    return (category === "all" || category === section)
+      && [listing.title, listing.source_name, listing.description, listing.region_label].join(" ").toLowerCase().includes(search.trim().toLowerCase());
+  });
 
-  const saveOffer = async (offer: LocalOffer) => {
-    if (!previewMode && offer.backendId) {
-      try {
-        const claim = await claimLocalOffer(offer.backendId, activePetId ?? undefined);
-        setServerClaims((current) => current.some((item) => item.claimCode === claim.claim_code) ? current : [...current, mapServerClaim(claim)]);
-        setSavedIds((current) => current.includes(`server-${claim.offer_id}`) ? current : [...current, `server-${claim.offer_id}`]);
-        setSkippedIds((current) => current.filter((id) => id !== offer.id));
-        setNotice(`${offer.title} saved to your coupon wallet.`);
-        setSelectedOffer(null);
-      } catch (error) {
-        setNotice(error instanceof Error ? error.message : "Could not save this offer.");
-      }
-      return;
+  const claimCoupon = async (offer: LocalOffer) => {
+    if (claimBusy || !offer.backendId) return;
+    setClaimBusy(true);
+    setServerError("");
+    setNotice("");
+    setLastHidden("");
+    try {
+      const claim = await claimLocalOffer(offer.backendId, feedPetId, offer.pointsCost ?? 0, offer.updatedAt);
+      setServerClaims(current => [claim, ...current.filter(item => item.id !== claim.id)]);
+      setSavedIds(current => current.includes(offer.id) ? current : [...current, offer.id]);
+      setNotice(`${claim.offer_title} saved. Open My Coupons to show your code at checkout.`);
+      refreshWallet();
+    } catch (err) {
+      setServerError(err instanceof Error ? err.message : "Could not claim this coupon.");
+      refreshWallet();
+    } finally {
+      setClaimBusy(false);
+      setSelectedOffer(null);
+      setConfirmingRedemption(false);
     }
+  };
+  const saveOffer = async (offer: LocalOffer) => {
+    if (!previewMode) return claimCoupon(offer);
     setSavedIds((current) => current.includes(offer.id) ? current : [...current, offer.id]);
     setSkippedIds((current) => current.filter((id) => id !== offer.id));
     setNotice(`${offer.title} added to your sample coupon wallet.`);
     setSelectedOffer(null);
   };
-  const togglePreference = async (selectedCategory: string) => {
-    const next = preferredCategories.includes(selectedCategory)
-      ? preferredCategories.filter((item) => item !== selectedCategory)
-      : [...preferredCategories, selectedCategory];
-    const previous = preferredCategories;
-    setPreferredCategories(next);
-    setSavingPreferences(true);
-    setServerError("");
+  async function feedback(key: string, action: OfferAction) {
+    if (feedbackBusy) return;
+    setFeedbackBusy(true);
     try {
-      const result: OwnerOfferPreferencesOut = await updateOwnerOfferPreferences(next);
-      setPreferredCategories(result.preferred_categories);
-      const reorderedOffers = await getLocalOffers(activePet?.pet_type?.toLowerCase(), activePet?.id ?? undefined);
-      setServerOffers(reorderedOffers.items.map(mapServerOffer));
-      setNotice("Your offer interests were saved. They only change offer ordering.");
-    } catch (error) {
-      setPreferredCategories(previous);
-      setServerError(error instanceof Error ? error.message : "Could not save your offer interests.");
-    } finally {
-      setSavingPreferences(false);
-    }
-  };
-  const skipOffer = (offer: LocalOffer) => {
-    setSkippedIds((current) => current.includes(offer.id) ? current : [...current, offer.id]);
-    setNotice(`${offer.title} moved to Skipped in this preview.`);
-    setSelectedOffer(null);
-  };
+      if (previewMode) {
+        setSkippedIds(prev => action === "hide" ? [...prev, key] : action === "restore_all" ? [] : prev.filter(k => k !== key));
+      } else {
+        const result = await setOfferFeedback(key, action);
+        setPreferences(result);
+        setSkippedIds(result.hidden_keys);
+        setRefresh(value => value + 1);
+      }
+      setLastHidden(action === "hide" ? key : "");
+      setNotice(action === "hide" ? "We won’t recommend this again." : action === "save" ? "Link saved in My Coupons." : action === "remove" ? "Saved link removed." : "Offers restored.");
+    } catch (err) { setServerError(err instanceof Error ? err.message : "Could not save your choice."); }
+    finally { setFeedbackBusy(false); }
+  }
   const removeCoupon = (offer: LocalOffer) => {
     setSavedIds((current) => current.filter((id) => id !== offer.id));
     setNotice(`${offer.title} removed from your sample coupon wallet.`);
   };
+  const offerTrigger = useRef<HTMLElement | null>(null);
+  const closeOffer = () => {
+    setSelectedOffer(null);
+    setConfirmingRedemption(false);
+  };
   const openOfferDetails = (offer: LocalOffer) => {
+    offerTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setConfirmingRedemption(false);
     setSelectedOffer(offer);
   };
   const redeemOffer = async (offer: LocalOffer) => {
     const cost = offer.pointsCost ?? 0;
     if (cost <= 0 || redeemedIds.includes(offer.id)) return;
-    if (!previewMode && offer.backendId) {
-      try {
-        const claim = await claimLocalOffer(offer.backendId, activePetId ?? undefined);
-        setServerClaims((current) => current.some((item) => item.claimCode === claim.claim_code) ? current : [...current, mapServerClaim(claim)]);
-        setSavedIds((current) => current.includes(`server-${claim.offer_id}`) ? current : [...current, `server-${claim.offer_id}`]);
-        setRedeemedIds((current) => current.includes(offer.id) ? current : [...current, offer.id]);
-        const points = await getMyPoints();
-        setSamplePointsBalance(points.balance);
-        setNotice(`${offer.title} redeemed and added to your coupon wallet. Your code is ${claim.claim_code}.`);
-        setSelectedOffer(null);
-        setConfirmingRedemption(false);
-      } catch (error) {
-        setNotice(error instanceof Error ? error.message : "Could not redeem this offer.");
-      }
-      return;
-    }
+    if (!previewMode) return claimCoupon(offer);
     if (samplePointsBalance < cost) {
       setNotice(`You need ${cost - samplePointsBalance} more Paw Points to redeem this sample offer.`);
       setSelectedOffer(null);
@@ -298,10 +385,30 @@ export default function LocalOffers({ previewMode = false }: { previewMode?: boo
   };
 
   const viewLabels: { id: OfferView; label: string; icon: typeof MapPin }[] = [
-    { id: "discover", label: "Discover offers", icon: MapPin },
-    { id: "coupons", label: "My coupons", icon: Gift },
-    { id: "skipped", label: "Skipped", icon: X },
+    { id: "picks", label: "For You", icon: Sparkles },
+    { id: "coupons", label: "My Coupons", icon: Gift },
+    { id: "discover", label: "Browse All", icon: MapPin },
   ];
+  const publicDeals = visiblePublicListings.filter((listing) => listing.kind === "deal");
+  const publicActivities = visiblePublicListings.filter((listing) => listing.kind === "activity");
+  const renderPublicListingCards = (items: PublicDiscoveryListingOut[]) => items.map((listing) => <article key={`public-${listing.id}`} className="rounded-xl border border-[#D8E8D9] bg-white p-4 shadow-sm">
+    <div className="flex items-center justify-between gap-2">
+      <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-[#EAF4EA] text-[#4F8060]">
+        <BadgePercent className="size-4" aria-hidden />
+      </span>
+      <DealValue listing={listing} />
+    </div>
+    <h3 className="mt-3 font-comfortaa text-sm font-bold text-[#315B42]">{listing.title}</h3><p className="mt-1 text-xs text-[#66796A]">{listing.source_name} · {listing.region_label || (listing.scope === "canada_wide" ? "Canada-wide / online" : "Metro Vancouver")}</p>
+    <ListingDates listing={listing} />
+    {listing.description && <p className="mt-2 line-clamp-3 text-xs leading-5 text-[#66796A]">{listing.description}</p>}
+    {(listing.pet_breeds.length > 0 || listing.pet_sizes.length > 0) && <p className="mt-2 text-[10px] text-[#718174]">{[listing.pet_breeds.length ? `For ${listing.pet_breeds.join(", ")}` : "", listing.pet_sizes.length ? `${listing.pet_sizes.join(", ")} pets` : ""].filter(Boolean).join(" · ")}</p>}
+    <a href={listing.action_url} aria-label={`${listing.kind === "activity" ? "View event" : "View deal"} at ${listing.source_name} · ${listing.title}`} target="_blank" rel="noopener noreferrer" className="mt-4 inline-flex items-center gap-1 rounded-lg border border-[#CFE0D0] px-3 py-2 text-xs font-bold text-[#3F7652] hover:bg-[#F7FBF7]">{listing.kind === "activity" ? "View event" : "View deal"} at {listing.source_name} <ArrowUpRight className="size-3.5" /></a>
+    <p className="mt-2 text-[11px] text-[#58715D]">Source checked {readableDate(listing.verified_at)} · External link</p>
+    <div className="mt-3 flex flex-wrap gap-2 text-xs font-semibold text-[#416B4A]">
+      <button disabled={feedbackBusy} onClick={() => void feedback("public-" + listing.id, preferences?.saved_keys.includes("public-" + listing.id) ? "remove" : "save")} className="rounded-lg bg-[#EAF4EA] px-3 py-2">{preferences?.saved_keys.includes("public-" + listing.id) ? "Remove saved link" : "Save to My Coupons"}</button>
+      {view !== "coupons" && <button disabled={feedbackBusy} onClick={() => void feedback("public-" + listing.id, "hide")}>Not interested</button>}
+    </div>
+  </article>);
 
   return (
     <div className="pet-care-theme min-h-full w-full">
@@ -317,61 +424,192 @@ export default function LocalOffers({ previewMode = false }: { previewMode?: boo
 
         {previewMode && <p className="mb-4 rounded-lg border border-dashed border-[#D8E8D9] bg-white px-3 py-2 text-xs leading-5 text-[#718174]">Live promotions created in the salon preview appear here for this browser session only. They are not published to Mutopia.</p>}
 
-        {notice && <p role="status" className="mb-4 flex items-center gap-2 rounded-lg border border-[#D8E8D9] bg-[#F1F8F1] px-4 py-3 text-sm text-[#416B4A]"><Check className="size-4 shrink-0" />{notice}</p>}
-        {serverError && !previewMode && <p role="alert" className="mb-4 rounded-lg bg-[#FFF5F1] px-4 py-3 text-sm text-[#9B4E35]">{serverError}</p>}
+        {walletError && <p role="alert" className="mb-3 text-sm text-[#9B402F]">{walletError} <button className="underline" onClick={refreshWallet}>Retry</button></p>}
+        {notice && <p role="status" className="mb-4 flex items-center gap-2 rounded-lg border border-[#D8E8D9] bg-[#F1F8F1] px-4 py-3 text-sm text-[#416B4A]"><Check className="size-4 shrink-0" />{notice}{lastHidden && <button disabled={feedbackBusy} className="underline" onClick={() => void feedback(lastHidden, "undo")}>Undo</button>}</p>}
+        {serverError && !previewMode && <p role="alert" className="mb-4 rounded-lg bg-[#FFF5F1] px-4 py-3 text-sm text-[#9B4E35]">{serverError}{" "}
+          <button type="button" disabled={loadingServerData} className="font-semibold underline"
+            onClick={() => setRefresh(n => n + 1)}>Reload offers</button>
+        </p>}
 
-        <section className="mb-5 grid gap-3 rounded-2xl border border-[#D8E8D9] bg-white p-4 shadow-sm sm:grid-cols-[1fr_auto] sm:items-center sm:p-5">
+        {view !== "coupons" && !selectedCycle && <section className="mb-5 grid gap-3 rounded-2xl border border-[#D8E8D9] bg-white p-4 shadow-sm sm:grid-cols-[1fr_auto] sm:items-center sm:p-5">
           <div className="flex items-center gap-3"><span className="flex size-10 items-center justify-center rounded-full bg-[#EAF4EA] text-[#4F8060]"><PawPrint className="size-5" /></span><div><p className="text-xs font-semibold uppercase tracking-wide text-[#718174]">Personalized for</p><p className="mt-1 font-comfortaa text-sm font-bold text-[#315B42]">{activePet?.name ?? "Your household"}</p></div></div>
-          {visiblePets.length > 1 && <label className="text-sm font-semibold text-[#58715D]">Change pet<select value={activePetId ?? ""} onChange={(event) => setActivePetId(Number(event.target.value))} className="ml-2 rounded-lg border border-[#D8E8D9] bg-white px-3 py-2 font-normal">{visiblePets.map((pet) => <option key={pet.id} value={pet.id}>{pet.name}</option>)}</select></label>}
+          {visiblePets.length > 1 && <label className="text-sm font-semibold text-[#58715D]">Change pet<select value={activePetId ?? ""} onChange={(event) => choosePet(Number(event.target.value))} className="ml-2 rounded-lg border border-[#D8E8D9] bg-white px-3 py-2 font-normal">{visiblePets.map((pet) => <option key={pet.id} value={pet.id}>{pet.name}</option>)}</select></label>}
           <div className="flex items-center gap-2 text-xs text-[#66796A] sm:justify-end"><MapPin className="size-4 text-[#4F8060]" />{previewMode ? <>Metro Vancouver <span className="text-[#829184]">· sample area</span></> : "Matched to your saved pet and account area"}</div>
-        </section>
+        </section>}
 
         <section className="mb-5 flex flex-col gap-3 rounded-xl border border-[#D8E8D9] bg-[#F7FBF7] p-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-3"><span className="flex size-9 items-center justify-center rounded-full bg-white text-[#4F8060]"><Gift className="size-4" /></span><div><p className="text-xs font-bold text-[#315B42]">Paw Points{previewMode ? " · sample preview" : ""}</p><p className="mt-1 text-[10px] leading-4 text-[#718174]">{previewMode ? "Sample balance for trying point-redemption offers." : "Your connected rewards balance for selected partner offers."}</p></div></div>
-          <p className="font-comfortaa text-lg font-bold text-[#315B42]">{loadingServerData && !previewMode ? "Loading…" : samplePointsBalance} <span className="text-xs font-semibold">points</span></p>
+          <p className="font-comfortaa text-lg font-bold text-[#315B42]">{walletError ? "—" : walletBusy && !previewMode ? "Updating…" : samplePointsBalance} <span className="text-xs font-semibold">points</span></p>
         </section>
 
-        <nav className="mb-5 flex gap-2 overflow-x-auto border-b border-[#E3ECE3] pb-2" aria-label="Offers and coupon wallet">
-          {viewLabels.map(({ id, label, icon: Icon }) => <button key={id} type="button" onClick={() => { setView(id); setNotice(""); }} aria-pressed={view === id} className={`shrink-0 rounded-lg px-3 py-2.5 text-xs font-semibold sm:px-4 sm:text-sm ${view === id ? "bg-[#EAF4EA] text-[#3F7652]" : "text-[#66796A] hover:bg-[#F7FBF7]"}`}><Icon className="mr-2 inline size-4" />{label}{id === "coupons" ? ` (${savedIds.length})` : id === "skipped" ? ` (${skippedIds.length})` : ""}</button>)}
+        <nav className="mb-5 grid grid-cols-3 gap-1 border-b border-[#E3ECE3] pb-2" aria-label="Offers and coupon wallet">
+          {viewLabels.map(({ id, label, icon: Icon }) => <button key={id} type="button" onClick={() => { setView(id); setWalletPage(0); setNotice(""); setSearch(""); setExpandedCoupon(null); }} aria-pressed={view === id} className={`rounded-lg px-1 py-2.5 text-xs font-semibold sm:px-4 sm:text-sm ${view === id ? "bg-[#EAF4EA] text-[#3F7652]" : "text-[#66796A] hover:bg-[#F7FBF7]"}`}><Icon className="mr-2 hidden size-4 sm:inline" />{label}</button>)}
         </nav>
-
+        {view === "picks" && <div className="mb-5">
+          <h2 className="font-comfortaa text-lg font-bold text-[#315B42]">{cycle ? "Your two-week picks" : "Picked by Pet Companion"}</h2>
+          <p className="my-2 text-xs leading-5 text-[#58715D]">Based on your interests, pet profiles and area. We keep medical notes private.</p>
+          {preferences && <OfferInterestsPanel initial={preferences} onSaved={value => { setPreferences(value); setRefresh(n => n+1); }} />}
+          {!!skippedIds.length && <button className="ml-3 text-xs text-[#416B4A] underline" disabled={feedbackBusy} onClick={() => void feedback("", "restore_all")}>Restore hidden offers ({skippedIds.length})</button>}
+        </div>}
         {view === "discover" && <>
-          {!previewMode && <section className="mb-4 rounded-2xl border border-[#D8E8D9] bg-white p-4 shadow-sm sm:p-5" aria-labelledby="offer-preferences-title">
-            <div className="flex flex-wrap items-start justify-between gap-2"><div><h2 id="offer-preferences-title" className="font-comfortaa text-sm font-bold text-[#315B42]">What would you like to see first?</h2><p className="mt-1 text-xs leading-5 text-[#718174]">Choose interests to move those offer types higher. You can change this any time; health records are never used.</p></div><span className="text-[10px] text-[#718174]">{savingPreferences ? "Saving…" : preferencesLoaded ? "Saved to your account" : "Loading preferences…"}</span></div>
-            <div className="mt-3 flex flex-wrap gap-2">{preferenceCategories.map((item) => {
-              const selected = preferredCategories.includes(item.id);
-              return <button key={item.id} type="button" disabled={savingPreferences || !preferencesLoaded} aria-pressed={selected} onClick={() => void togglePreference(item.id)} className={`rounded-full border px-3 py-2 text-xs font-semibold transition-colors disabled:cursor-wait disabled:opacity-60 ${selected ? "border-[#80A98A] bg-[#EAF4EA] text-[#315B42]" : "border-[#D8E8D9] bg-white text-[#66796A] hover:border-[#91B69A]"}`}>{selected ? "✓ " : "+ "}{item.label}</button>;
-            })}</div>
-          </section>}
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs text-[#58715D]"><p>Partner Coupons · Shopping Deals · Local Activities</p><button disabled={loadingServerData} className="font-bold underline" onClick={() => setRefresh(n => n+1)}>Refresh offers</button></div>
           <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <nav className="flex gap-2 overflow-x-auto" aria-label="Filter local offers">{categories.map((item) => <button key={item.id} type="button" onClick={() => setCategory(item.id)} aria-pressed={category === item.id} className={`shrink-0 rounded-full border px-4 py-2 text-xs font-semibold transition-colors sm:text-sm ${category === item.id ? "border-[#91B69A] bg-[#EAF4EA] text-[#315B42]" : "border-[#D8E8D9] bg-white text-[#66796A] hover:border-[#91B69A]"}`}>{item.label}</button>)}</nav>
+            <nav className="flex gap-2 overflow-x-auto" aria-label="Filter local offers">{categories.map((item) => <button key={item.id} type="button" onClick={() => setView("discover", item.id)} aria-pressed={category === item.id} className={`shrink-0 rounded-full border px-4 py-2 text-xs font-semibold transition-colors sm:text-sm ${category === item.id ? "border-[#91B69A] bg-[#EAF4EA] text-[#315B42]" : "border-[#D8E8D9] bg-white text-[#66796A] hover:border-[#91B69A]"}`}>{item.label}</button>)}</nav>
             <label className="relative block sm:w-64"><Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#7A9080]" /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search offers" className="w-full rounded-lg border border-[#D8E8D9] py-2.5 pl-9 pr-3 text-sm outline-none focus:border-[#82A98A]" /></label>
           </div>
           <div className="mb-4 flex items-start gap-2 rounded-xl bg-[#F7FBF7] p-3 text-xs leading-5 text-[#66796A]"><ShieldCheck className="mt-0.5 size-4 shrink-0 text-[#4F8060]" />Offers use basic details such as pet type and area. Private health records and medical notes are not used for marketing recommendations.</div>
         </>}
 
-        {view === "coupons" && <div className="mb-4 flex flex-wrap items-end justify-between gap-3"><div><h2 className="font-comfortaa text-lg font-bold text-[#315B42]">Your coupon wallet</h2><p className="mt-1 text-sm text-[#66796A]">Only offers you save appear here.</p></div><span className="inline-flex items-center gap-2 rounded-full bg-[#F1F8F1] px-3 py-1.5 text-xs font-semibold text-[#416B4A]"><Gift className="size-3.5" /> {savedIds.length} saved</span></div>}
-        {view === "skipped" && <div className="mb-4"><h2 className="font-comfortaa text-lg font-bold text-[#315B42]">Skipped offers</h2><p className="mt-1 text-sm text-[#66796A]">Bring one back if you want to consider it later.</p></div>}
+        {view === "coupons" && <div className="mb-4 text-sm text-[#315B42]">Your household’s claimed coupons and saved links. Only partner coupons have a code to show in store.</div>}
 
+
+
+        {walletOpen && !walletError && <CouponWallet key={walletPage} claims={serverClaims} loading={walletBusy}
+          page={walletPage} hasMore={moreClaims} onPage={page => { setServerClaims([]); setWalletPage(page); }}
+          onRefresh={refreshWallet} />}
+        {visibleOffers.length > 0 && <h2 className="mb-3 font-comfortaa text-lg font-bold text-[#315B42]">{view === "coupons" ? "Claimed coupons" : "Partner Coupons"}</h2>}
         {visibleOffers.length > 0 ? <div className="grid gap-3 md:grid-cols-2">{visibleOffers.map((offer) => {
           const saved = savedIds.includes(offer.id);
           const petMatch = matchesPet(offer, activePet?.pet_type);
-          return <ReachTrackedOffer key={offer.id} offerId={offer.backendId} petId={activePetId ?? undefined} enabled={!previewMode && view === "discover"} imageUrl={offer.imageUrl}>
+          return <ReachTrackedOffer key={offer.id} offerId={offer.backendId} petId={feedPetId} enabled={!previewMode && view !== "coupons" && !selectedOffer} imageUrl={offer.imageUrl}>
             <div className="flex items-start justify-between gap-3"><span className="flex size-10 items-center justify-center rounded-full bg-[#EAF4EA] text-[#4F8060]"><BadgePercent className="size-5" /></span><span className="rounded-full bg-[#F1F8F1] px-2.5 py-1 text-[10px] font-bold text-[#416B4A]">{offer.discount}</span></div>
             <h3 className="mt-3 font-comfortaa text-sm font-bold text-[#315B42]">{offer.title}</h3><p className="mt-1 text-xs text-[#66796A]">{offer.partner} · {offer.region}</p>
             <p className="mt-3 flex items-center gap-1 text-[11px] text-[#718174]"><Clock3 className="size-3.5" /> Expires {offer.expiry} · {offer.audience === "all" ? "All pets" : offer.audience}</p>
             {offer.claimLimit != null && <p className="mt-2 text-[11px] font-semibold text-[#8A671D]">Limited offer · {offer.remainingClaims ?? 0} of {offer.claimLimit} left</p>}
-            {offer.pointsCost ? <p className="mt-2 inline-flex items-center gap-1 rounded-full bg-[#FFF6E5] px-2.5 py-1 text-[10px] font-bold text-[#8A671D]"><Gift className="size-3" /> Redeem for {offer.pointsCost} Paw Points</p> : null}
+            {offer.pointsCost ? <p className="mt-2 inline-flex items-center gap-1 rounded-full bg-[#FFF6E5] px-2.5 py-1 text-[10px] font-bold text-[#8A671D]"><Gift className="size-3" /> Claim for {offer.pointsCost} Paw Points</p> : null}
             {view === "discover" && <p className={`mt-2 text-[10px] font-semibold ${petMatch ? "text-[#4F8060]" : "text-[#8A6B48]"}`}>{activePet ? petMatch ? `Good fit for ${activePet.name}` : `Not matched to ${activePet.name} · browse anyway` : "Add a pet profile for personalized matching"}</p>}
-            {view === "skipped" ? <button type="button" onClick={() => { setSkippedIds((current) => current.filter((id) => id !== offer.id)); setNotice(`${offer.title} returned to Discover.`); }} className="mt-4 rounded-lg border border-[#CFE0D0] px-3 py-2 text-xs font-bold text-[#3F7652]">Return to offers</button> : view === "coupons" ? <div className="mt-4 flex flex-wrap gap-2"><button type="button" onClick={() => setExpandedCoupon(expandedCoupon === offer.id ? null : offer.id)} className="rounded-lg border border-[#CFE0D0] px-3 py-2 text-xs font-bold text-[#3F7652]">{expandedCoupon === offer.id ? "Hide details" : "How to use"}</button>{previewMode && !redeemedIds.includes(offer.id) && <button type="button" onClick={() => removeCoupon(offer)} className="rounded-lg px-3 py-2 text-xs font-semibold text-[#718174]">Remove coupon</button>}{redeemedIds.includes(offer.id) && <span className="inline-flex items-center gap-1 rounded-lg bg-[#F1F8F1] px-3 py-2 text-xs font-semibold text-[#416B4A]"><Check className="size-3.5" /> Points used</span>}</div> : <div className="mt-4 flex flex-wrap gap-2"><button type="button" onClick={() => openOfferDetails(offer)} className="rounded-lg border border-[#CFE0D0] px-3 py-2 text-xs font-bold text-[#3F7652]">View details</button>{offer.pointsCost ? <button type="button" disabled={saved} onClick={() => openOfferDetails(offer)} className="rounded-lg bg-[#3F7652] px-3 py-2 text-xs font-bold text-white disabled:bg-[#EAF4EA] disabled:text-[#416B4A]">{saved ? "In your wallet" : `Redeem · ${offer.pointsCost} pts`}</button> : <button type="button" disabled={saved} onClick={() => void saveOffer(offer)} className="rounded-lg bg-[#3F7652] px-3 py-2 text-xs font-bold text-white disabled:bg-[#EAF4EA] disabled:text-[#416B4A]">{saved ? "Saved to wallet" : "Save coupon"}</button>}<button type="button" onClick={() => skipOffer(offer)} className="rounded-lg px-3 py-2 text-xs font-semibold text-[#718174]">Skip</button></div>}
-            {expandedCoupon === offer.id && <div className="mt-3 rounded-lg bg-[#F7FBF7] p-3 text-xs leading-5 text-[#607265]"><CheckCircle2 className="mr-1 inline size-3.5 text-[#4F8060]" />{offer.details}{offer.claimCode && <p className="mt-2 font-bold text-[#315B42]">Your coupon code: {offer.claimCode}{offer.expiresAt ? ` · expires ${readableDate(offer.expiresAt.slice(0, 10))}` : ""}</p>}{offer.claimStatus && <p className="mt-1 font-semibold capitalize text-[#58715D]">Status: {offer.claimStatus}</p>}</div>}
+            {view === "coupons" ? <div className="mt-4 flex flex-wrap gap-2"><button type="button" onClick={() => setExpandedCoupon(expandedCoupon === offer.id ? null : offer.id)} className="rounded-lg border border-[#CFE0D0] px-3 py-2 text-xs font-bold text-[#3F7652]">{expandedCoupon === offer.id ? "Hide details" : "How to use"}</button>{previewMode && !redeemedIds.includes(offer.id) && <button type="button" onClick={() => removeCoupon(offer)} className="rounded-lg px-3 py-2 text-xs font-semibold text-[#718174]">Remove coupon</button>}{redeemedIds.includes(offer.id) && <span className="inline-flex items-center gap-1 rounded-lg bg-[#F1F8F1] px-3 py-2 text-xs font-semibold text-[#416B4A]"><Check className="size-3.5" /> Points used</span>}</div> : <div className="mt-4 flex flex-wrap gap-2"><button type="button" onClick={() => openOfferDetails(offer)} className="rounded-lg border border-[#CFE0D0] px-3 py-2 text-xs font-bold text-[#3F7652]">View details</button>{offer.pointsCost ? <button type="button" disabled={claimBusy || saved || offer.remainingClaims === 0} onClick={() => openOfferDetails(offer)} className="rounded-lg bg-[#3F7652] px-3 py-2 text-xs font-bold text-white disabled:bg-[#EAF4EA] disabled:text-[#416B4A]">{redeemedIds.includes(offer.id) && !previewMode ? "Used" : saved ? "In your wallet" : `Claim · ${offer.pointsCost} pts`}</button> : <button type="button" disabled={claimBusy || saved || offer.remainingClaims === 0} onClick={() => void saveOffer(offer)} className="rounded-lg bg-[#3F7652] px-3 py-2 text-xs font-bold text-white disabled:bg-[#EAF4EA] disabled:text-[#416B4A]">{redeemedIds.includes(offer.id) && !previewMode ? "Used" : saved ? "Saved to wallet" : "Save coupon"}</button>}<button type="button" disabled={feedbackBusy} onClick={() => void feedback(offer.id, "hide")} className="rounded-lg px-3 py-2 text-xs font-semibold text-[#718174]">Not interested</button></div>}
+            {expandedCoupon === offer.id && <div className="mt-3 rounded-lg bg-[#F7FBF7] p-3 text-xs leading-5 text-[#607265]"><CheckCircle2 className="mr-1 inline size-3.5 text-[#4F8060]" />{offer.details}</div>}
           </ReachTrackedOffer>;
-        })}</div> : <section className="rounded-2xl border border-dashed border-[#CFE0D0] bg-white px-5 py-12 text-center shadow-sm"><span className="mx-auto flex size-14 items-center justify-center rounded-full bg-[#EAF4EA] text-[#4F8060]"><Search className="size-6" /></span><h2 className="mt-4 font-comfortaa text-lg font-bold text-[#315B42]">{view === "coupons" ? "Your wallet is ready for a coupon" : view === "skipped" ? "No skipped offers" : "No matching local offers"}</h2><p className="mx-auto mt-2 max-w-xl text-sm leading-6 text-[#66796A]">{view === "coupons" ? "Save an offer from Discover and it will appear here in this preview." : view === "skipped" ? "Offers you skip will be listed here, where you can bring them back." : "Try another category or search term. Nearby partner offers will appear here when available."}</p>{view !== "discover" && <button type="button" onClick={() => setView("discover")} className="mt-4 rounded-lg bg-[#3F7652] px-4 py-2.5 text-sm font-bold text-white">Discover offers</button>}{!activePet && <Link to="/account/pets/new" className="mt-4 inline-flex items-center gap-2 rounded-lg border border-[#CFE0D0] px-4 py-2.5 text-sm font-bold text-[#3F7652]">Add a pet profile <ArrowRight className="size-4" /></Link>}</section>}
+        })}</div> : walletOpen || loadingServerData || !!serverError || visiblePublicListings.length > 0 ? null : <section className="rounded-2xl border border-dashed border-[#CFE0D0] bg-white px-5 py-12 text-center shadow-sm"><span className="mx-auto flex size-14 items-center justify-center rounded-full bg-[#EAF4EA] text-[#4F8060]"><Search className="size-6" /></span><h2 className="mt-4 font-comfortaa text-lg font-bold text-[#315B42]">{view === "coupons" ? "Your wallet is ready for a coupon" : view === "picks" ? "No new picks right now" : "No matching local offers or activities"}</h2><p className="mx-auto mt-2 max-w-xl text-sm leading-6 text-[#66796A]">{view === "coupons" ? "Find a coupon or save a link from Browse All." : view === "picks" ? "Choose interests or browse all available offers." : "Try another category or search term. Current partner offers and recently verified public listings will appear here when available."}</p>{view !== "discover" && <button type="button" onClick={() => setView("discover")} className="mt-4 rounded-lg bg-[#3F7652] px-4 py-2.5 text-sm font-bold text-white">Browse All</button>}{!activePet && <Link to="/account/pets/new" className="mt-4 inline-flex items-center gap-2 rounded-lg border border-[#CFE0D0] px-4 py-2.5 text-sm font-bold text-[#3F7652]">Add a pet profile <ArrowRight className="size-4" /></Link>}</section>}
+
+        {visiblePublicListings.length > 0 && <section className="my-6 rounded-2xl border border-[#E4EADF] bg-[#F9FBF7] p-4 sm:p-5">
+          <div className="mb-4"><p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#718174]">From public sources</p><h2 className="mt-1 font-comfortaa text-lg font-bold text-[#315B42]">{view === "coupons" ? "Saved links" : "Deals & activities"}</h2><p className="mt-1 text-xs leading-5 text-[#66796A]">These links open on other websites. Check the source for current availability and terms.</p></div>
+          {publicDeals.length > 0 && <div className={publicActivities.length > 0 ? "mb-5" : ""}><h3 className="mb-3 font-comfortaa text-sm font-bold text-[#416B4A]">Shopping Deals</h3><div className="grid gap-3 md:grid-cols-2">{renderPublicListingCards(publicDeals)}</div></div>}
+          {publicActivities.length > 0 && <div><h3 className="mb-3 font-comfortaa text-sm font-bold text-[#416B4A]">Local Activities</h3><div className="grid gap-3 md:grid-cols-2">{renderPublicListingCards(publicActivities)}</div>{view === "discover" && <div className="mt-3 flex flex-wrap gap-2"><a href="https://www.meetup.com/find/ca--vancouver/dogs/" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 rounded-lg border border-[#CFE0D0] bg-white px-3 py-2 text-xs font-bold text-[#3F7652] hover:bg-[#F7FBF7]">Browse more on Meetup <ArrowUpRight className="size-3.5" /></a><a href="https://www.eventbrite.ca/d/canada--vancouver/dog-events/" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 rounded-lg border border-[#CFE0D0] bg-white px-3 py-2 text-xs font-bold text-[#3F7652] hover:bg-[#F7FBF7]">Browse more on Eventbrite <ArrowUpRight className="size-3.5" /></a></div>}</div>}
+        </section>}
 
         <div className="mt-5 flex flex-wrap justify-center gap-3"><Link to="/account/companion" className="inline-flex items-center gap-2 rounded-lg bg-[#3F7652] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#315F42]">Open Pet Companion <ArrowRight className="size-4" aria-hidden="true" /></Link><Link to="/grooming" className="inline-flex items-center gap-2 rounded-lg border border-[#CFE0D0] bg-white px-4 py-2.5 text-sm font-bold text-[#3F7652] hover:bg-[#F7FBF7]"><Store className="size-4" aria-hidden="true" /> Browse grooming</Link></div>
       </AccountContentContainer>
 
-      {selectedOffer && <div className="fixed inset-0 z-50 flex items-end justify-center bg-[#183322]/35 p-0 sm:items-center sm:p-4" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) { setSelectedOffer(null); setConfirmingRedemption(false); } }}><section role="dialog" aria-modal="true" aria-labelledby="offer-detail-title" className="w-full max-w-lg rounded-t-2xl bg-white p-5 shadow-xl sm:rounded-2xl sm:p-6"><div className="flex items-start justify-between gap-3"><div><p className="text-xs font-bold uppercase tracking-wide text-[#4E8060]">{selectedOffer.partner} · {selectedOffer.region}</p><h2 id="offer-detail-title" className="mt-2 font-comfortaa text-lg font-bold text-[#315B42]">{selectedOffer.title}</h2></div><button type="button" onClick={() => { setSelectedOffer(null); setConfirmingRedemption(false); }} aria-label="Close offer details" className="rounded-full p-2 text-[#718174] hover:bg-[#F1F8F1]"><X className="size-5" /></button></div><p className="mt-4 text-sm leading-6 text-[#66796A]">{selectedOffer.details}</p>{selectedOffer.pointsCost ? <p className="mt-3 rounded-lg bg-[#FFF6E5] p-3 text-xs leading-5 text-[#765A24]">This offer costs <strong>{selectedOffer.pointsCost} Paw Points</strong>. Your {previewMode ? "preview" : "current"} balance is {samplePointsBalance} points.</p> : null}<p className="mt-3 rounded-lg bg-[#F7FBF7] p-3 text-xs leading-5 text-[#66796A]">{previewMode ? "Sample offer only. Saving or redeeming it here does not contact the partner or reserve a service." : "Check the offer terms and expiry before claiming. The partner will verify your coupon code when you use it."}</p>{confirmingRedemption && <div className="mt-3 rounded-lg border border-[#E7D8B6] bg-[#FFFCF5] p-3 text-xs leading-5 text-[#765A24]">{previewMode ? `Confirm using ${selectedOffer.pointsCost} sample Paw Points for this coupon?` : `Confirm using ${selectedOffer.pointsCost} Paw Points? Points are deducted now. If unused, the coupon expires in 30 days and the points are returned.`}</div>}<div className="mt-5 flex flex-wrap justify-end gap-2"><button type="button" onClick={() => { setSelectedOffer(null); setConfirmingRedemption(false); }} className="rounded-lg border border-[#CFE0D0] px-4 py-2.5 text-sm font-semibold text-[#58715D]">Close</button>{selectedOffer.pointsCost ? confirmingRedemption ? <><button type="button" onClick={() => setConfirmingRedemption(false)} className="rounded-lg border border-[#CFE0D0] px-4 py-2.5 text-sm font-semibold text-[#58715D]">Not now</button><button type="button" onClick={() => redeemOffer(selectedOffer)} disabled={samplePointsBalance < selectedOffer.pointsCost} className="rounded-lg bg-[#3F7652] px-4 py-2.5 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-50">Confirm redemption</button></> : <button type="button" onClick={() => setConfirmingRedemption(true)} disabled={savedIds.includes(selectedOffer.id) || samplePointsBalance < selectedOffer.pointsCost} className="rounded-lg bg-[#3F7652] px-4 py-2.5 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-50">{savedIds.includes(selectedOffer.id) ? "Already in wallet" : samplePointsBalance < selectedOffer.pointsCost ? "Not enough Paw Points" : `Redeem · ${selectedOffer.pointsCost} points`}</button> : <button type="button" onClick={() => saveOffer(selectedOffer)} className="rounded-lg bg-[#3F7652] px-4 py-2.5 text-sm font-bold text-white">Save coupon</button>}</div></section></div>}
+      {selectedOffer && (
+        <Dialog
+          open
+          onOpenChange={(open) => {
+            if (!open) closeOffer();
+          }}
+        >
+          <DialogContent
+            showCloseButton={false}
+            overlayClassName="z-[60] bg-[#183322]/35"
+            className="pet-care-theme top-auto bottom-0 z-[61] block max-h-[90dvh] w-full max-w-lg translate-y-0 overflow-y-auto overscroll-contain rounded-t-2xl rounded-b-none border-0 bg-white p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] [overflow-wrap:anywhere] sm:bottom-auto sm:top-1/2 sm:-translate-y-1/2 sm:rounded-2xl sm:p-6"
+            onCloseAutoFocus={(event) => {
+              event.preventDefault();
+              offerTrigger.current?.focus({ preventScroll: true });
+            }}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-xs font-bold uppercase tracking-wide text-[#4E8060]">
+                  {selectedOffer.partner} · {selectedOffer.region}
+                </p>
+                <DialogTitle className="mt-2 font-comfortaa text-lg font-bold text-[#315B42]">
+                  {selectedOffer.title}
+                </DialogTitle>
+              </div>
+              <button
+                type="button"
+                onClick={closeOffer}
+                aria-label="Close offer details"
+                className="rounded-full p-2 text-[#718174] hover:bg-[#F1F8F1]"
+              >
+                <X className="size-5" />
+              </button>
+            </div>
+            <DialogDescription className="mt-4 text-sm leading-6 text-[#66796A]">{selectedOffer.details}</DialogDescription>
+            {selectedOffer.pointsCost ? (
+              <p className="mt-3 rounded-lg bg-[#FFF6E5] p-3 text-xs leading-5 text-[#765A24]">
+                This coupon costs <strong>{selectedOffer.pointsCost} Paw Points</strong>. Your{" "}
+                {previewMode ? "preview" : "current"} balance is {samplePointsBalance} points.
+              </p>
+            ) : null}
+            <p className="mt-3 rounded-lg bg-[#F7FBF7] p-3 text-xs leading-5 text-[#66796A]">
+              {previewMode
+                ? "Sample offer only. Saving or redeeming it here does not contact the partner or reserve a service."
+                : "Check the offer terms and expiry before claiming. At checkout, the partner applies the discount manually and marks your coupon code as used in their Mutopia workspace."}
+            </p>
+            {confirmingRedemption && (
+              <div className="mt-3 rounded-lg border border-[#E7D8B6] bg-[#FFFCF5] p-3 text-xs leading-5 text-[#765A24]">
+                {previewMode
+                  ? `Confirm using ${selectedOffer.pointsCost} sample Paw Points for this coupon?`
+                  : `Confirm using ${selectedOffer.pointsCost} Paw Points? Points are deducted now. If unused, the coupon expires within 30 days or at the offer end date, whichever comes first. Your points are then returned.`}
+              </div>
+            )}
+            <div className="mt-5 flex flex-wrap justify-end gap-2">
+              <button
+                type="button"
+                onClick={closeOffer}
+                className="rounded-lg border border-[#CFE0D0] px-4 py-2.5 text-sm font-semibold text-[#58715D]"
+              >
+                Close
+              </button>
+              {selectedOffer.pointsCost ? (
+                confirmingRedemption ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmingRedemption(false)}
+                      className="rounded-lg border border-[#CFE0D0] px-4 py-2.5 text-sm font-semibold text-[#58715D]"
+                    >
+                      Not now
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => redeemOffer(selectedOffer)}
+                      disabled={
+                        claimBusy ||
+                        savedIds.includes(selectedOffer.id) ||
+                        selectedOffer.remainingClaims === 0 ||
+                        samplePointsBalance < selectedOffer.pointsCost
+                      }
+                      className="rounded-lg bg-[#3F7652] px-4 py-2.5 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      Confirm claim
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmingRedemption(true)}
+                    disabled={
+                      claimBusy ||
+                      selectedOffer.remainingClaims === 0 ||
+                      savedIds.includes(selectedOffer.id) ||
+                      samplePointsBalance < selectedOffer.pointsCost
+                    }
+                    className="rounded-lg bg-[#3F7652] px-4 py-2.5 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {savedIds.includes(selectedOffer.id)
+                      ? "Already in wallet"
+                      : samplePointsBalance < selectedOffer.pointsCost
+                        ? "Not enough Paw Points"
+                        : `Claim · ${selectedOffer.pointsCost} points`}
+                  </button>
+                )
+              ) : (
+                <button
+                  type="button"
+                  disabled={claimBusy || savedIds.includes(selectedOffer.id) || selectedOffer.remainingClaims === 0}
+                  onClick={() => saveOffer(selectedOffer)}
+                  className="rounded-lg bg-[#3F7652] px-4 py-2.5 text-sm font-bold text-white"
+                >
+                  Save coupon
+                </button>
+              )}
+            </div>
+          </DialogContent>
+        </Dialog>
+      )}
       <span className="sr-only">Selected category: {category}</span>
     </div>
   );
