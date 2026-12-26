@@ -3442,6 +3442,7 @@ export interface StoreVisitCreateIn {
 }
 
 export interface PartnerProfileOut {
+  revision?: string;
   id: number;
   partner_type: "salon" | "independent_groomer" | "veterinary" | "daycare" | "boarding" | "training" | "pet_retail" | "activity" | "other_service";
   business_name: string;
@@ -3454,6 +3455,7 @@ export interface PartnerProfileOut {
 }
 
 export interface PartnerProfileCreateIn {
+  revision?: string | null;
   partner_type: Exclude<PartnerProfileOut["partner_type"], "independent_groomer">;
   business_name: string;
   contact_email: string;

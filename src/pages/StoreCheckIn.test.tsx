@@ -8,6 +8,7 @@ import {
 } from "@testing-library/react";
 import { MemoryRouter, useNavigate, useLocation } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { HttpError } from "@/lib/http";
 import StoreCheckIn from "./StoreCheckIn";
 
 const api = vi.hoisted(() => ({
@@ -147,6 +148,53 @@ describe("salon QR entry", () => {
     await screen.findByText(/couldn’t confirm/i);
     expect(screen.queryByText("/grooming/check-in/inspection")).toBeNull();
     expect(api.claimStoreVisitAsPartner).toHaveBeenCalledTimes(1);
+  });
+  it("keeps the draft on conflict, then reviews the saved one without an automatic claim", async () => {
+    api.getStoreVisit.mockResolvedValueOnce({ ...draft, draft_version: "v1" })
+      .mockRejectedValueOnce(new Error("Offline"))
+      .mockResolvedValueOnce({ ...draft, draft_version: "v2", store_name: "Second Salon" });
+    api.updateStoreVisit.mockRejectedValueOnce(new HttpError("Changed", 409, ""))
+      .mockResolvedValueOnce({ ...draft, draft_version: "v3" });
+    render(open());
+    const name = await screen.findByDisplayValue("Test salon");
+    fireEvent.change(name, { target: { value: "Draft name" } });
+    fireEvent.click(screen.getByText("Continue to grooming check"));
+    await screen.findByText(/changed on another device/i);
+    expect(name).toHaveValue("Draft name");
+    expect(api.updateStoreVisit).toHaveBeenCalledWith("first", expect.objectContaining({ expected_draft_version: "v1" }));
+    fireEvent.click(screen.getByText("Review saved details"));
+    await screen.findByText(/couldn’t reload/i);
+    expect(name).toHaveValue("Draft name");
+    fireEvent.click(screen.getByText("Review saved details"));
+    await screen.findByDisplayValue("Second Salon");
+    expect(api.claimStoreVisitAsPartner).not.toHaveBeenCalled();
+    expect(api.updateStoreVisit).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByText("Continue to grooming check"));
+    await screen.findByText("/grooming/check-in/inspection");
+    expect(api.updateStoreVisit).toHaveBeenLastCalledWith("first", expect.objectContaining({
+      store_name: "Second Salon", expected_draft_version: "v2",
+    }));
+  });
+  it("opens a report submitted on another device without another write", async () => {
+    api.getStoreVisit.mockResolvedValueOnce({ ...draft, draft_version: "v1" })
+      .mockResolvedValueOnce({ ...draft, status: "submitted" });
+    api.updateStoreVisit.mockRejectedValueOnce(new HttpError("Not a draft", 404, ""));
+    render(open());
+    fireEvent.click(await screen.findByText("Continue to grooming check"));
+    fireEvent.click(await screen.findByText("Review saved details"));
+    await screen.findByText("/grooming/check-in/complete");
+    expect(api.updateStoreVisit).toHaveBeenCalledTimes(1);
+  });
+  it("never rewrites salon details on a draft already linked by another device", async () => {
+    auth.user = { id: 42 };
+    api.getStoreVisit.mockResolvedValueOnce({ ...draft, partner_claimed: true });
+    render(open());
+    await screen.findByText(/already linked/i);
+    expect(screen.queryByDisplayValue("Test salon")).toBeNull();
+    fireEvent.click(screen.getByText("Continue to grooming check"));
+    await screen.findByText("/grooming/check-in/inspection");
+    expect(api.updateStoreVisit).not.toHaveBeenCalled();
+    expect(api.claimStoreVisitAsPartner).not.toHaveBeenCalled();
   });
   it("links once even when a delayed login callback follows an account update", async () => {
     api.getStoreVisit.mockResolvedValue(draft);

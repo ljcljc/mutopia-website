@@ -30,6 +30,8 @@ function SalonEntry({ token }: { token: string }) {
   const [checkingPartner, setCheckingPartner] = useState(false);
   const edited = useRef<Partial<Pick<StoreVisitOut, "store_name" | "store_email" | "store_address">>>({});
   const [loadAttempt, setLoadAttempt] = useState(0);
+  const [conflict, setConflict] = useState("");
+  const reviewOnly = useRef(false);
   const [linkAttempt, setLinkAttempt] = useState(0);
   const mounted = useRef(false);
   const userId = userInfo?.id;
@@ -68,7 +70,7 @@ function SalonEntry({ token }: { token: string }) {
   // Use one trigger for both returning and newly signed-in salon accounts.
   useEffect(() => {
     setLoginMessage("");
-    if (!userId || !visit || !token) {
+    if (!userId || !visit || !token || visit.partner_claimed || reviewOnly.current || conflict) {
       setCheckingPartner(false);
       return;
     }
@@ -112,10 +114,38 @@ function SalonEntry({ token }: { token: string }) {
     };
     void linkSalon();
     return () => { current = false; controller.abort(); };
-  }, [navigate, token, visit, userId, linkAttempt]);
+  }, [navigate, token, visit, userId, linkAttempt, conflict]);
+
+  // Re-reading after a conflict must not silently claim the newly loaded visit.
+  const reviewSaved = async () => {
+    if (!token || !visit || saving) return;
+    setSaving(true);
+    try {
+      const latest = await getStoreVisit(token);
+      if (!mounted.current) return;
+      if (latest.id !== visit.id || latest.pet_id !== visit.pet_id) throw new Error("Visit changed");
+      if (latest.status === "submitted") {
+        navigate(`/grooming/check-in/complete?token=${encodeURIComponent(token)}`, { replace: true });
+        return;
+      }
+      if (latest.status !== "draft") throw new Error("Unavailable");
+      reviewOnly.current = true;
+      edited.current = {};
+      setVisit(latest);
+      setStoreName(latest.store_name || "");
+      setStoreAddress(latest.store_address || "");
+      setStoreEmail(latest.store_email || "");
+      setEmailError("");
+      setConflict("");
+    } catch {
+      if (mounted.current) setConflict("We couldn’t reload the saved details. Your entries are still here. Check your connection or ask the owner for a new QR code.");
+    } finally {
+      if (mounted.current) setSaving(false);
+    }
+  };
 
   const continueToReport = async () => {
-    if (!token || !visit || saving || checkingPartner) return;
+    if (!token || !visit || saving || checkingPartner || conflict) return;
     if (!storeName.trim()) {
       toast.error("Enter the salon name to continue.");
       return;
@@ -132,6 +162,7 @@ function SalonEntry({ token }: { token: string }) {
     setSaving(true);
     try {
       await updateStoreVisit(token, {
+        ...(visit.draft_version ? { expected_draft_version: visit.draft_version } : {}),
         store_name: storeName.trim(),
         store_address: storeAddress.trim(),
         store_email: storeEmail.trim(),
@@ -139,7 +170,11 @@ function SalonEntry({ token }: { token: string }) {
       if (mounted.current) navigate(`/grooming/check-in/inspection?token=${encodeURIComponent(token)}`);
     } catch (error) {
       if (!mounted.current) return;
-      if (error instanceof HttpError && error.status === 400 && /email/i.test(error.message)) {
+      if (error instanceof HttpError && [404, 409, 410].includes(error.status)) {
+        setConflict(error.status === 409
+          ? "This visit changed on another device. Reviewing the saved details will replace your entries."
+          : "This visit may be finished or expired. Review the saved details before continuing.");
+      } else if (error instanceof HttpError && error.status === 400 && /email/i.test(error.message)) {
         setEmailError("Enter a valid email address, for example salon@example.com.");
       } else {
         toast.error(error instanceof Error ? error.message : "Could not save the salon information. Please try again.");
@@ -170,6 +205,17 @@ function SalonEntry({ token }: { token: string }) {
     );
   }
 
+  if (visit.partner_claimed) {
+    return (
+      <main className="mx-auto flex min-h-[60vh] max-w-md flex-col items-center justify-center gap-4 px-5 text-center text-[#315B42] [overflow-wrap:anywhere]">
+        <h2 className="font-comfortaa text-xl font-bold">{visit.pet_name}’s report is already linked</h2>
+        <p className="text-sm leading-6">This visit belongs to <strong>{visit.store_name}</strong>. If this isn’t your salon, ask the pet owner for a new QR code.</p>
+        <OrangeButton onClick={() => navigate(`/grooming/check-in/inspection?token=${encodeURIComponent(token)}`)}>Continue to grooming check</OrangeButton>
+        <BrownOutlineButton onClick={() => navigate("/")}>Cancel</BrownOutlineButton>
+      </main>
+    );
+  }
+
   return (
     <div className="flex min-h-[60vh] flex-col items-center gap-5 px-4 py-10">
       <div className="flex w-full max-w-[440px] flex-col items-center gap-2 text-center [overflow-wrap:anywhere]">
@@ -184,12 +230,12 @@ function SalonEntry({ token }: { token: string }) {
         <p className="text-sm font-semibold text-[#315B42]">Already have a Mutopia salon account?</p>
         <p className="mt-1 text-xs leading-5 text-[#718174]">Sign in to link this visit to your salon and skip entering your business details.</p>
         {userInfo?.id ? (
-          <button type="button" disabled={checkingPartner || saving} onClick={() => setLinkAttempt((n) => n + 1)} className="mt-3 rounded-lg border border-[#BDD4C0] bg-white px-4 py-2 text-sm font-semibold text-[#3F7652] disabled:opacity-60">
+          <button type="button" disabled={checkingPartner || saving || Boolean(conflict)} onClick={() => { reviewOnly.current = false; setLinkAttempt((n) => n + 1); }} className="mt-3 rounded-lg border border-[#BDD4C0] bg-white px-4 py-2 text-sm font-semibold text-[#3F7652] disabled:opacity-60">
             {checkingPartner ? "Checking account…" : "Continue with my salon account"}
           </button>
         ) : (
           <LoginModal open={loginOpen} onOpenChange={setLoginOpen}>
-            <button type="button" disabled={saving} className="mt-3 rounded-lg border border-[#BDD4C0] bg-white px-4 py-2 text-sm font-semibold text-[#3F7652]">Sign in to salon account</button>
+            <button type="button" disabled={saving || Boolean(conflict)} className="mt-3 rounded-lg border border-[#BDD4C0] bg-white px-4 py-2 text-sm font-semibold text-[#3F7652]">Sign in to salon account</button>
           </LoginModal>
         )}
         {loginMessage && <p role="status" className="mt-3 text-left text-xs leading-5 text-[#8A6257]">{loginMessage}</p>}
@@ -200,7 +246,7 @@ function SalonEntry({ token }: { token: string }) {
           Salon name <span className="text-[#DC2626]">*</span>
           <input
             autoComplete="organization"
-            disabled={checkingPartner || saving}
+            disabled={checkingPartner || saving || Boolean(conflict)}
             value={storeName}
             onChange={(event) => { edited.current.store_name = event.target.value; setStoreName(event.target.value); }}
             placeholder="e.g. Happy Paws Grooming"
@@ -211,7 +257,7 @@ function SalonEntry({ token }: { token: string }) {
           Address <span className="font-normal text-[#94A3B8]">(optional)</span>
           <input
             autoComplete="street-address"
-            disabled={checkingPartner || saving}
+            disabled={checkingPartner || saving || Boolean(conflict)}
             value={storeAddress}
             onChange={(event) => { edited.current.store_address = event.target.value; setStoreAddress(event.target.value); }}
             placeholder="Salon address"
@@ -226,7 +272,7 @@ function SalonEntry({ token }: { token: string }) {
             required
             aria-invalid={Boolean(emailError)}
             aria-describedby={emailError ? "store-email-error" : undefined}
-            disabled={checkingPartner || saving}
+            disabled={checkingPartner || saving || Boolean(conflict)}
             value={storeEmail}
             onChange={(event) => { edited.current.store_email = event.target.value; setStoreEmail(event.target.value); setEmailError(""); }}
             placeholder="salon@example.com"
@@ -236,9 +282,17 @@ function SalonEntry({ token }: { token: string }) {
         </label>
       </div>
 
+      {conflict && <div role="alert" className="w-full max-w-[420px] rounded-xl bg-[#FFF5F1] p-4 text-sm leading-6 text-[#803D2A]">
+        <p>{conflict}</p>
+        <button type="button" disabled={saving} onClick={() => void reviewSaved()}
+          className="mt-3 min-h-11 rounded-lg bg-[#315B42] px-4 py-2 font-bold text-white disabled:opacity-60">
+          {saving ? "Checking visit…" : "Review saved details"}
+        </button>
+      </div>}
+
       <div className="flex w-full max-w-[420px] flex-col-reverse gap-3 sm:flex-row sm:justify-between">
         <BrownOutlineButton onClick={() => navigate("/")}>Cancel</BrownOutlineButton>
-        <OrangeButton className="px-4" disabled={checkingPartner || saving} onClick={() => void continueToReport()} loading={saving}>Continue to grooming check</OrangeButton>
+        <OrangeButton className="px-4" disabled={checkingPartner || saving || Boolean(conflict)} onClick={() => void continueToReport()} loading={saving}>Continue to grooming check</OrangeButton>
       </div>
     </div>
   );
