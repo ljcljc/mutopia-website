@@ -376,6 +376,17 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
   const [trayExpanded, setTrayExpanded] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const updatesPanel = useRef<HTMLDetailsElement>(null);
+  const [updatesRequest, setUpdatesRequest] = useState(0);
+
+  // A click on the count should reveal the updates, even in an already open drawer.
+  useEffect(() => {
+    const panel = updatesPanel.current;
+    if (!updatesRequest || !panel) return;
+    panel.open = true;
+    panel.querySelector("summary")?.focus({ preventScroll: true });
+    panel.scrollIntoView?.({ block: "start" });
+  }, [updatesRequest]);
 
   const stageScrollRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
@@ -532,8 +543,8 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
         || todayLog.stool_status === "changed"
         || todayLog.mood_status === "different"),
   );
-  const vetAlerts = schedule?.upcoming.filter(row => row.vet_index != null && row.remind_on <= schedule.today) ?? [];
-  const alertCount = vetAlerts.length + Number(lowSupplyItems.length > 0) + Number(groomingDue) + Number(todayHasChangeNotice);
+  const calendarAlerts = schedule?.upcoming.filter(row => row.remind_on <= schedule.today) ?? [];
+  const alertCount = calendarAlerts.length + Number(lowSupplyItems.length > 0) + Number(todayHasChangeNotice);
 
   const dailyCount = (["appetite", "stool", "mood", "activity", "water", "medication", "extra"] as const).filter((k) =>
     Boolean(captured[k]),
@@ -1978,7 +1989,10 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                         {" · "}
                         <button
                           type="button"
-                          onClick={() => setDrawerOpen(true)}
+                          onClick={() => {
+                            setDrawerOpen(true);
+                            setUpdatesRequest(n => n + 1);
+                          }}
                           className="underline text-[#DE6A07] hover:text-[#B95705] cursor-pointer"
                         >
                           {alertCount} care {alertCount === 1 ? "update" : "updates"}
@@ -2913,7 +2927,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                   </details>
 
                   {/* Updates & Reminders */}
-                  <details className="group rounded-2xl border border-[#E5D9D2] bg-white overflow-hidden">
+                  <details ref={updatesPanel} className="group rounded-2xl border border-[#E5D9D2] bg-white overflow-hidden">
                     <summary className="px-3.5 py-2.5 text-xs font-semibold text-[#352D2A] flex items-center justify-between cursor-pointer list-none hover:bg-[#FAF7F4]">
                       <span className="flex items-center gap-2">
                         <span>🔔</span>
@@ -2939,15 +2953,26 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                           )}
                         </div>
                       )}
-                      {vetAlerts.map(item => <Link key={item.vet_index}
-                        className="block rounded-xl bg-[#F1F6EB] p-2.5 text-[#546741]"
-                        to={"/account/reports?reminders=1&pet_id=" + activePet.id}>
-                        {item.label} · {item.due}
-                      </Link>)}
-                      {groomingDue && (
-                        <div className="p-2.5 rounded-xl bg-[#F1F6EB] text-[#546741]">
-                          {nextGrooming?.due} · {nextGrooming?.note}
-                        </div>
+                      {calendarAlerts.map(item => (
+                        <Link key={item.kind + "-" + (item.vet_index ?? item.due)}
+                          className="flex min-h-11 items-center justify-between gap-2 rounded-xl bg-[#F1F6EB] p-2.5 text-[#546741]"
+                          to={"/account/reports?reminders=1&pet_id=" + activePet.id}>
+                          <span className="min-w-0 break-words">
+                            <span className="font-semibold">{item.label} · {careDateLabel(item.due)}</span>
+                            {item.kind === "grooming_due" && <span className="mt-1 block">{item.note}</span>}
+                          </span>
+                          <ArrowRight className="size-4 shrink-0" aria-hidden />
+                        </Link>
+                      ))}
+                      {lowSupplyItems.length > 0 && (
+                        <Link className="flex min-h-11 items-center justify-between gap-2 rounded-xl bg-[#FFFDF6] p-2.5 font-semibold text-[#74664C]"
+                          to={lowSupplyItems.length === 1 ? supplyLink(lowSupplyItems[0], activePet.id) : "/account/supplies"}>
+                          <span className="min-w-0 break-words">
+                            {lowSupplyItems.length === 1 ? "Running low · " + lowSupplyItems[0].name
+                              : lowSupplyItems.length + " supplies running low"}
+                          </span>
+                          <ArrowRight className="size-4 shrink-0" aria-hidden />
+                        </Link>
                       )}
                       <Link
                         to="/account/notifications"
