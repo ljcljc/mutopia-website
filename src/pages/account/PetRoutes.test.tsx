@@ -1070,7 +1070,7 @@ describe("Pet identity across notifications and handoffs", () => {
         .toBe("/account/reports?pet_id=2&reminders=1&grooming=1");
       fireEvent.click(screen.getByRole("button", { name: /at a salon now/ }));
       expect((await screen.findByRole("combobox") as HTMLSelectElement).value).toBe("2");
-      mocks.visit.mockResolvedValueOnce({ pet_id: 2, pet_name: "Clover", visit_token: "fixture" });
+      mocks.visit.mockResolvedValueOnce({ id: 44, status: "draft", pet_id: 2, pet_name: "Clover", visit_token: "fixture" });
       fireEvent.click(screen.getByText("Create Store QR Code"));
       expect(mocks.visit).toHaveBeenCalledWith({ pet_id: 2 });
       expect(await screen.findByAltText("Store visit QR code for Clover")).toBeTruthy();
@@ -1112,7 +1112,7 @@ describe("Pet identity across notifications and handoffs", () => {
     expect(screen.queryByText("Create Store QR Code")).toBeNull();
     expect(screen.getByRole("alert").textContent).toContain("unavailable");
     fireEvent.change(screen.getByRole("combobox"), { target: { value: "2" } });
-    mocks.visit.mockResolvedValueOnce({ pet_id: 2, pet_name: "Clover", visit_token: "fixture" });
+    mocks.visit.mockResolvedValueOnce({ id: 44, status: "draft", pet_id: 2, pet_name: "Clover", visit_token: "fixture" });
     fireEvent.click(screen.getByText("Create Store QR Code"));
     expect(mocks.visit).toHaveBeenCalledWith({ pet_id: 2 });
     expect(await screen.findByAltText("Store visit QR code for Clover")).toBeTruthy();
@@ -1125,7 +1125,7 @@ describe("Pet identity across notifications and handoffs", () => {
     fireEvent.click(screen.getByText("Create Store QR Code"));
     expect(mocks.visit).toHaveBeenCalledWith({ pet_id: 2 });
     fireEvent.change(screen.getByRole("combobox"), { target: { value: "1" } });
-    await act(async () => complete({ pet_id: 2, pet_name: "Clover", visit_token: "fixture" }));
+    await act(async () => complete({ id: 44, status: "draft", pet_id: 2, pet_name: "Clover", visit_token: "fixture" }));
     expect(screen.queryByText(/This code is linked/)).toBeNull();
     expect(screen.getByText("Create Store QR Code")).toBeTruthy();
   });

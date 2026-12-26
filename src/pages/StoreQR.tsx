@@ -50,6 +50,15 @@ function OwnerStoreQR() {
   const [issuedVisit, setVisit] = useState<StoreVisitOut | null>(null);
   const visit = issuedVisit?.pet_id === selectedPetId ? issuedVisit : null;
   const [isCreating, setIsCreating] = useState(false);
+  const [createFailed, setCreateFailed] = useState(false);
+  const pendingCode = useRef<symbol | null>(null);
+
+  useEffect(() => {
+    setIsCreating(false);
+    setCreateFailed(false);
+    return () => { pendingCode.current = null; };
+  }, [selectedPetId]);
+
   const [showAddPet, setShowAddPet] = useState(false);
   const [newPetName, setNewPetName] = useState("");
   const [newPetType, setNewPetType] = useState<PetType>("dog");
@@ -89,17 +98,26 @@ function OwnerStoreQR() {
   }, []);
 
   const createVisitCode = async () => {
-    if (typeof selectedPetId !== "number") return;
+    if (typeof selectedPetId !== "number" || pendingCode.current) return;
+    const request = Symbol();
+    pendingCode.current = request;
     setIsCreating(true);
-    setVisit(null);
+    setCreateFailed(false);
+    // Hold on to the previous handoff until a new one is confirmed. An old
+    // response must not take over after switching away from this pet and back.
     try {
       const created = await createStoreVisit({ pet_id: selectedPetId });
-      if (created.pet_id !== selectedPetId || !created.visit_token) throw new Error("Invalid visit");
+      if (pendingCode.current !== request) return;
+      if (created.pet_id !== selectedPetId || !created.visit_token || created.status !== "draft" ||
+          !Number.isSafeInteger(created.id) || created.id <= 0) throw new Error("Invalid visit");
       setVisit(created);
     } catch {
-      toast.error("Could not create a store visit code. Please try again.");
+      if (pendingCode.current === request) setCreateFailed(true);
     } finally {
-      setIsCreating(false);
+      if (pendingCode.current === request) {
+        pendingCode.current = null;
+        setIsCreating(false);
+      }
     }
   };
 
@@ -235,12 +253,19 @@ function OwnerStoreQR() {
             </form>
           )}
 
+          {createFailed && activePet && !showAddPet && (
+            <p role="alert" className="text-sm leading-5 text-[#9B4E35]">
+              {visit
+                ? "We couldn’t confirm a new code. The previous visit is shown below. Check with the salon before trying again."
+                : "We couldn’t create a code. Check your connection and try again."}
+            </p>
+          )}
           {activePet && !showAddPet && !visit ? (
             <OrangeButton onClick={() => void createVisitCode()} loading={isCreating}>
               Create Store QR Code
             </OrangeButton>
           ) : pets.length > 0 && !showAddPet && visit ? (
-            <OwnerVisitCode key={visit.id} visit={visit} createNew={() => void createVisitCode()} />
+            <OwnerVisitCode key={visit.id} visit={visit} replacing={isCreating} createNew={() => void createVisitCode()} />
           ) : null}
         </div>
       )}
@@ -248,7 +273,11 @@ function OwnerStoreQR() {
   );
 }
 
-function OwnerVisitCode({ visit, createNew }: { visit: StoreVisitOut; createNew: () => void }) {
+function OwnerVisitCode({ visit, replacing, createNew }: {
+  visit: StoreVisitOut;
+  replacing: boolean;
+  createNew: () => void;
+}) {
   const navigate = useNavigate();
   const [image, setImage] = useState("");
   const [qrError, setQrError] = useState(false);
@@ -331,6 +360,10 @@ function OwnerVisitCode({ visit, createNew }: { visit: StoreVisitOut; createNew:
       setCopied(true);
     } catch { toast.error("Could not copy the link."); }
   };
+
+  // Keep the report check and expiry clock mounted, but do not let the
+  // groomer scan a code the owner is in the process of replacing.
+  if (replacing) return <p role="status" className="py-4 text-center text-sm text-[#45634D]">Creating a new code…</p>;
 
   return <>
     <section className="flex max-w-full flex-col items-center gap-3 break-words rounded-2xl border border-[#D8E8D9] bg-white p-4 text-center text-sm leading-6 text-[#45634D] shadow-sm">
