@@ -25,6 +25,7 @@ import {
   X,
 } from "lucide-react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { SubmissionConflict } from "@/lib/ownerSubmission";
 import { useAuthStore } from "@/components/auth/authStore";
 import { useAccountStore } from "@/components/account/accountStore";
 import { Icon } from "@/components/common/Icon";
@@ -347,7 +348,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
   const [dailySavedInSession, setDailySavedInSession] = useState(false);
   const [spendingDraft, setSpendingDraft] = useState<SpendingDraft | null>(null);
   const [spendingSaved, setSpendingSaved] = useState(false);
-  const [savedExpense, setSavedExpense] = useState<{ link: string; date: string; missingReceipt: boolean } | null>(null);
+  const [savedExpense, setSavedExpense] = useState<{ link: string; date: string; missingReceipt: boolean; keptReceipt: boolean } | null>(null);
   const savingSpend = useRef(false);
   const [visitStep,setVisitStep] = useState<VisitStep|null>(null);
   const savingMedical=useRef(false);
@@ -357,6 +358,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
 
   // Saving & UI surfaces
   const [isSaving, setIsSaving] = useState(false);
+  const [recordConflict, setRecordConflict] = useState<SubmissionConflict | null>(null);
   const [saveError, setSaveError] = useState("");
   const [savedBannerSummary, setSavedBannerSummary] = useState<string | null>(null);
   const [trayExpanded, setTrayExpanded] = useState(false);
@@ -620,6 +622,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
     setCalendarDraft(undefined);
     setCalendarSaving(false);
     turnOffAi();
+    setRecordConflict(null);
     spendKeyRef.current = "";
     setSavedExpense(null);
     medicalKeyRef.current = "";
@@ -832,7 +835,8 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
           description: spend.description.trim(),
         });
         let missingReceipt = false;
-        if (receiptFile) {
+        const keptReceipt = Boolean(receiptFile && saved.receipt_url);
+        if (receiptFile && !keptReceipt) {
           try {
             await uploadPetSpendReceipt(saved.id, receiptFile, saved.revision);
           } catch {
@@ -840,7 +844,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
           }
         }
         setSavedExpense({
-          date: saved.spend_date, missingReceipt,
+          date: saved.spend_date, missingReceipt, keptReceipt,
           link: '/account/expenses?month=' + saved.spend_date.slice(0, 7) + '&expense=' + saved.id,
         });
       }
@@ -854,6 +858,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
         'Expense saved · ' + (spend.description || spend.merchant || "Pet purchase") + ' ($' + amount.toFixed(2) + ' CAD)',
       );
     } catch (error) {
+      setRecordConflict(error instanceof SubmissionConflict ? error : null);
       setSaveError(error instanceof Error ? error.message : "Could not save this spending record.");
     } finally {
       savingSpend.current = false;
@@ -951,6 +956,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
       setTrayExpanded(false);
       setSavedBannerSummary(previewMode?"Preview only · visit not saved.":"Visit saved to Care History · "+medicalDraft.reason);
     } catch (error) {
+      setRecordConflict(error instanceof SubmissionConflict ? error : null);
       setSaveError(error instanceof Error ? error.message : "Couldn’t save this visit. Your draft is still here.");
     } finally {
       savingMedical.current=false;
@@ -2254,6 +2260,25 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                       className="rounded-xl bg-[#FFF5F1] border border-[#F0C8B8] px-3.5 py-2.5 text-xs text-[#9B4E35]"
                     >
                       {saveError}
+                      {recordConflict && recordConflict.message === saveError && (
+                        <div className="mt-2 flex flex-wrap items-center gap-3">
+                          <Link target="_blank" rel="noopener noreferrer" className="underline"
+                            to={recordConflict.kind === "visit"
+                              ? "/account/reports?pet_id=" + activePetId + "#medical-visits"
+                              : "/account/expenses?month=" + spendingDraft?.spendDate.slice(0, 7)}>
+                            Check saved records
+                          </Link>
+                          <button type="button" disabled={isSaving} className="min-h-10 rounded-lg border px-3 font-bold"
+                            onClick={() => {
+                              if (recordConflict.kind === "visit") medicalKeyRef.current = "";
+                              else spendKeyRef.current = "";
+                              setRecordConflict(null);
+                              setSaveError("");
+                            }}>
+                            {recordConflict.kind === "visit" ? "Keep draft as a separate visit" : "Keep draft as a separate expense"}
+                          </button>
+                        </div>
+                      )}
                     </div>
                   )}
 
@@ -2277,6 +2302,9 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                            {savedVisit && savedVisit.missed.length>0 && <p role="alert" className="mt-2 break-all text-sm">
                             Saved the visit. These files didn’t upload: {savedVisit.missed.join(", ")}. Open the visit to attach them.
                           </p>}
+                          {savedExpense?.keptReceipt && (
+                            <p role="status" className="mt-2 text-sm">This purchase already has a receipt. Open the purchase to review it before replacing it.</p>
+                          )}
                           {savedExpense?.missingReceipt && (
                              <p role="alert" className="mt-2 text-sm">The photo didn’t upload. Open this purchase to add the receipt without recording it twice.</p>
                            )}

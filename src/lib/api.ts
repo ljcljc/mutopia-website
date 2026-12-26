@@ -1,4 +1,5 @@
 // API utility functions
+import { confirmedPurchase, confirmedVisit } from "./ownerSubmission";
 import { checkedDiscovery, checkedInterests } from "./offerResponses";
 import {
   http,
@@ -3969,13 +3970,14 @@ export async function claimLocalOffer(offerId: number, petId: number | undefined
 }
 
 export interface CouponWalletOut {
+  page_version?: string;
   items: PartnerOfferClaimOut[];
   balance?: number;
   has_more?: boolean;
 }
 
-export async function getMyOfferClaims(offset = 0): Promise<CouponWalletOut> {
-  const response = await http.request<CouponWalletOut>(`/api/local-offers/my-claims?offset=${offset}`, { method: "GET", cache: "no-store" });
+export async function getMyOfferClaims(offset = 0, pageVersion = ""): Promise<CouponWalletOut> {
+  const response = await http.request<CouponWalletOut>(`/api/local-offers/my-claims?offset=${offset}&page_version=${encodeURIComponent(pageVersion)}`, { method: "GET", cache: "no-store" });
   return response.data;
 }
 
@@ -4001,8 +4003,7 @@ export interface MedicalVisitOut extends MedicalVisitIn {
 }
 
 export async function createMedicalVisit(petId: number, data: MedicalVisitIn): Promise<MedicalVisitOut> {
-  const response = await http.post<MedicalVisitOut>(`/api/medical/pets/${petId}/visits`, data);
-  return response.data;
+  return confirmedVisit(petId, data, http.post<MedicalVisitOut>(`/api/medical/pets/${petId}/visits`, data, { retry: 0 }));
 }
 
 interface MedicalVisitPage {
@@ -4286,6 +4287,7 @@ export interface PetSpendCreateIn {
 }
 
 export interface PetSpendingSummaryOut {
+  page_version?: string;
   total_count?: number;
   month: string;
   total_amount: number | string;
@@ -4384,9 +4386,10 @@ export async function getPetCareSummary(petId: number, endDate?: string | null):
 export async function getPetSpending(params: {
   month: string;
   offset?: number;
+  pageVersion?: string;
   petId?: number | null;
 }): Promise<PetSpendingSummaryOut> {
-  const query = new URLSearchParams({ month: params.month });
+  const query = new URLSearchParams({ month: params.month, page_version: params.pageVersion ?? "" });
   if (params.petId) query.set("pet_id", String(params.petId));
   if (params.offset) query.set("offset", String(params.offset));
   const response = await http.get<PetSpendingSummaryOut>(`/api/companion/spending?${query.toString()}`);
@@ -4394,8 +4397,7 @@ export async function getPetSpending(params: {
 }
 
 export async function createPetSpend(data: PetSpendCreateIn): Promise<PetSpendOut> {
-  const response = await http.post<PetSpendOut>("/api/companion/spending", data);
-  return response.data;
+  return confirmedPurchase(data, http.post<PetSpendOut>("/api/companion/spending", data, { retry: 0 }));
 }
 
 export async function updatePetSpend(

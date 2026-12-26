@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import type { ComponentProps, ReactNode } from "react";
 import { MemoryRouter, Routes, Route as Page, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { SubmissionConflict } from "@/lib/ownerSubmission";
 import { HttpError } from "@/lib/http";
 import CareReports from "./CareReports";
 import { careDateLabel, careToday } from "./carePeriod";
@@ -237,6 +238,37 @@ describe("Pet identity across notifications and handoffs", () => {
       mocks.spend.mockImplementation(async data => ({ ...data, id: 66, revision: "r1" }));
       openPage(<Companion />, "?pet_id=2&scenario=spending");
       await screen.findByLabelText("Purchase date");
+    });
+
+    it("keeps the receipt through a conflict and requires a separate decision before another save", async()=>{
+      const file=selectReceipt("pending.png");
+      mocks.extract.mockResolvedValueOnce(sample);
+      click(scan);
+      await screen.findByLabelText("Receipt merchant");
+      mocks.spend.mockRejectedValueOnce(new Error("Offline")).mockRejectedValueOnce(new SubmissionConflict("expense"));
+      click("Save expense");
+      await screen.findByText("Offline");
+      click("Save expense");
+      const separate=await screen.findByText("Keep draft as a separate expense");
+      expect(mocks.spend.mock.calls[1][0].idempotency_key).toBe(mocks.spend.mock.calls[0][0].idempotency_key);
+      expect(mocks.uploadReceipt).not.toHaveBeenCalled();
+      fireEvent.click(separate);
+      expect(mocks.spend).toHaveBeenCalledTimes(2);
+      click("Save expense");
+      await screen.findByText("View purchase →");
+      expect(mocks.spend.mock.calls[2][0].idempotency_key).not.toBe(mocks.spend.mock.calls[0][0].idempotency_key);
+      expect(mocks.uploadReceipt.mock.calls).toEqual([[66,file,"r1"]]);
+    });
+
+    it("does not replace a receipt returned by an earlier save",async()=>{
+      selectReceipt("pending.png");
+      mocks.extract.mockResolvedValueOnce(sample);
+      click(scan);
+      await screen.findByLabelText("Receipt merchant");
+      mocks.spend.mockResolvedValueOnce({id:66,receipt_url:"existing",spend_date:sample.spend_date});
+      click("Save expense");
+      await screen.findByText(/already has a receipt/);
+      expect(mocks.uploadReceipt).not.toHaveBeenCalled();
     });
 
     it("ignores an earlier scan when a different image needs its own consent", async () => {
@@ -903,6 +935,22 @@ describe("Pet identity across notifications and handoffs", () => {
       fireEvent.click(button("Review now"));
       expect(mocks.sharing).toHaveBeenCalledWith(2);
     };
+
+    it("preserves the medical draft after a conflict without creating an extra visit automatically",async()=>{
+      mocks.sharing.mockResolvedValueOnce(response(false));
+      mocks.createVisit.mockRejectedValueOnce(new SubmissionConflict("visit"))
+        .mockImplementationOnce(async (pet_id, visit)=>({...visit,pet_id,id:9,documents:[]}));
+      await review();
+      fireEvent.click(button("Save visit"));
+      fireEvent.click(await screen.findByText("Keep draft as a separate visit"));
+      expect(mocks.createVisit).toHaveBeenCalledTimes(1);
+      expect(mocks.visitFile).not.toHaveBeenCalled();
+      fireEvent.click(button("Save visit"));
+      await screen.findByText("View visit →");
+      const first=mocks.createVisit.mock.calls[0][1],next=mocks.createVisit.mock.calls[1][1];
+      expect(first.idempotency_key).not.toBe(next.idempotency_key);
+      expect({...first,idempotency_key:next.idempotency_key}).toEqual(next);
+    });
 
     it("revokes only the selected salon, rechecks on close and keeps the visit draft intact", async () => {
       mocks.sharing.mockResolvedValueOnce(response(true)).mockResolvedValueOnce(response(false));

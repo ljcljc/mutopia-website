@@ -9,6 +9,7 @@ import AccountContentContainer from "@/components/layout/AccountContentContainer
 import { readPreviewPartnerOffers } from "@/lib/previewPartnerOffers";
 import { buildImageUrl, claimLocalOffer, getDiscoveryFeed, getMyOfferClaims, getMyPoints, setOfferFeedback, type OfferAction, type OfferInterests, type LocalOfferOut, type PartnerOfferClaimOut, type PetOut, type PublicDiscoveryListingOut } from "@/lib/api";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { pageChanged, WalletPages } from "./ownerRecordPages";
 import CouponWallet from "./CouponWallet";
 import { useCurrentListings } from "./useCurrentListings";
 import { OfferInterestsPanel } from "./OfferInterests";
@@ -185,6 +186,8 @@ function PetOffers({ activePet, visiblePets, choosePet, previewMode, cycle, view
   const [serverOffers, setServerOffers] = useState<LocalOffer[]>([]);
   const [publicListings, setPublicListings] = useState<PublicDiscoveryListingOut[]>([]);
   const [serverClaims, setServerClaims] = useState<PartnerOfferClaimOut[]>([]);
+  const walletPages = useRef(new WalletPages());
+  const [walletUpdated, setWalletUpdated] = useState(false);
   const [walletPage, setWalletPage] = useState(0);
   const [moreClaims, setMoreClaims] = useState(false);
   const [walletBusy, setWalletBusy] = useState(false);
@@ -213,7 +216,12 @@ function PetOffers({ activePet, visiblePets, choosePet, previewMode, cycle, view
       pending = true;
       setWalletBusy(true);
       try {
-        const data = await getMyOfferClaims(walletOpen ? walletPage * 100 : 0);
+        const page = walletOpen ? walletPage : 0;
+        const data = page > 0 && walletPages.current.version
+          ? await getMyOfferClaims(page * 100, walletPages.current.version)
+          : await getMyOfferClaims(page * 100);
+        if (!active) return;
+        walletPages.current.accept(page, data);
         const balance = data.balance ?? (await getMyPoints()).balance;
         if (!active) return;
         setServerClaims(data.items);
@@ -224,9 +232,16 @@ function PetOffers({ activePet, visiblePets, choosePet, previewMode, cycle, view
         }
         setSamplePointsBalance(balance);
         setWalletError("");
-      } catch {
+      } catch (error) {
         if (active) {
           setServerClaims([]);
+          setMoreClaims(false);
+          if (walletOpen && walletPage > 0 && pageChanged(error)) {
+            setWalletError("");
+            setWalletUpdated(true);
+            setWalletPage(0);
+            return;
+          }
           setWalletError("Could not check your coupons or points. Refresh to try again.");
         }
       } finally {
@@ -443,7 +458,7 @@ function PetOffers({ activePet, visiblePets, choosePet, previewMode, cycle, view
         </section>
 
         <nav className="mb-5 grid grid-cols-3 gap-1 border-b border-[#E3ECE3] pb-2" aria-label="Offers and coupon wallet">
-          {viewLabels.map(({ id, label, icon: Icon }) => <button key={id} type="button" onClick={() => { setView(id); setWalletPage(0); setNotice(""); setSearch(""); setExpandedCoupon(null); }} aria-pressed={view === id} className={`rounded-lg px-1 py-2.5 text-xs font-semibold sm:px-4 sm:text-sm ${view === id ? "bg-[#EAF4EA] text-[#3F7652]" : "text-[#66796A] hover:bg-[#F7FBF7]"}`}><Icon className="mr-2 hidden size-4 sm:inline" />{label}</button>)}
+          {viewLabels.map(({ id, label, icon: Icon }) => <button key={id} type="button" onClick={() => { setView(id); setWalletUpdated(false); setWalletPage(0); setNotice(""); setSearch(""); setExpandedCoupon(null); }} aria-pressed={view === id} className={`rounded-lg px-1 py-2.5 text-xs font-semibold sm:px-4 sm:text-sm ${view === id ? "bg-[#EAF4EA] text-[#3F7652]" : "text-[#66796A] hover:bg-[#F7FBF7]"}`}><Icon className="mr-2 hidden size-4 sm:inline" />{label}</button>)}
         </nav>
         {view === "picks" && <div className="mb-5">
           <h2 className="font-comfortaa text-lg font-bold text-[#315B42]">{cycle ? "Your two-week picks" : "Picked by Pet Companion"}</h2>
@@ -464,8 +479,13 @@ function PetOffers({ activePet, visiblePets, choosePet, previewMode, cycle, view
 
 
 
+        {walletOpen && walletUpdated && !walletBusy && !walletError && (
+          <p role="status" className="mb-3 rounded-xl bg-[#F1F8F1] p-3 text-sm text-[#315B42]">
+            Your wallet changed. We refreshed your points and returned to the first page.
+          </p>
+        )}
         {walletOpen && !walletError && <CouponWallet key={walletPage} claims={serverClaims} loading={walletBusy}
-          page={walletPage} hasMore={moreClaims} onPage={page => { setServerClaims([]); setWalletPage(page); }}
+          page={walletPage} hasMore={moreClaims} onPage={page => { setWalletUpdated(false); setServerClaims([]); setWalletPage(page); }}
           onRefresh={refreshWallet} />}
         {visibleOffers.length > 0 && <h2 className="mb-3 font-comfortaa text-lg font-bold text-[#315B42]">{view === "coupons" ? "Claimed coupons" : "Partner Coupons"}</h2>}
         {visibleOffers.length > 0 ? <div className="grid gap-3 md:grid-cols-2">{visibleOffers.map((offer) => {
