@@ -6,7 +6,7 @@ import { useAuthStore } from "@/components/auth/authStore";
 import { HttpError } from "@/lib/http";
 import { claimStoreVisitAsPartner, getMyPartnerProfile, getStoreVisit, retryStoreVisitAnalysis, sendStoreVisitPartnerInvite, type StoreVisitOut } from "@/lib/api";
 
-import { AREA_LABELS } from "@/lib/salonReport";
+import { AREA_LABELS, salonNeedsReview } from "@/lib/salonReport";
 
 export default function StoreVisitComplete() {
   const [searchParams] = useSearchParams();
@@ -124,6 +124,10 @@ function VisitReceipt({ token }: { token: string }) {
     if (!token || connecting || inviteSending || !canLink.current) return;
     setConnecting(true);
     setPartnerMessage("");
+    const reviewSalon = () => {
+      const params = new URLSearchParams({ partner_type: "salon", store_visit_token: token });
+      navigate(`/partner/setup?${params.toString()}`);
+    };
     const stillHere = () => active.current && canLink.current && userInfo?.id === useAuthStore.getState().userInfo?.id;
     try {
       if (userInfo?.id) {
@@ -137,9 +141,13 @@ function VisitReceipt({ token }: { token: string }) {
             setPartnerMessage("This account is registered for another service. Sign in with a salon account or email the salon owner.");
             return;
           }
+          if (!visit || !profile.id || salonNeedsReview(visit, profile)) {
+            reviewSalon();
+            return;
+          }
           const result = await claimStoreVisitAsPartner(token);
           if (!stillHere()) return;
-          if (!result.ok) {
+          if (!result?.ok || result.partner?.id !== profile.id) {
             setPartnerMessage("We couldn’t confirm the link. Refresh the report to check its status.");
             await refresh(true);
             return;
@@ -154,8 +162,7 @@ function VisitReceipt({ token }: { token: string }) {
           return;
         }
       }
-      const params = new URLSearchParams({ partner_type: "salon", store_visit_token: token });
-      navigate(`/partner/setup?${params.toString()}`);
+      reviewSalon();
     } catch {
       if (!stillHere()) return;
       setPartnerMessage("We couldn’t confirm the salon account. Check that you’re signed in to the right salon and try again.");

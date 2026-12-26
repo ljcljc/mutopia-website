@@ -74,6 +74,22 @@ describe("Grooming report setup", () => {
     await screen.findByText("/partner/workspace?tab=visits&visit_id=24");
     expect(save).toHaveBeenCalledWith({ ...salon, store_visit_token: "first" });
   });
+  it("shows both businesses before an explicit QR mismatch confirmation", async () => {
+    auth.userInfo = user;
+    api.getStoreVisit.mockResolvedValue(visit);
+    api.getMyPartnerProfile.mockResolvedValue(salon);
+    const update = open();
+    await screen.findByText(/details differ/i);
+    expect(screen.getByText(visit.store_email)).toBeInTheDocument();
+    expect(screen.getByText(salon.contact_email)).toBeInTheDocument();
+    expect(save).not.toHaveBeenCalled();
+    auth.userInfo = null;
+    update();
+    await screen.findByRole("button", { name: "Register or sign in" });
+    expect(screen.queryByText(visit.store_email)).toBeNull();
+    expect(screen.queryByText(salon.contact_email)).toBeNull();
+    expect(save).not.toHaveBeenCalled();
+  });
   it("prefills the submitted salon contact for a new workspace, even when the login email differs", async () => {
     auth.userInfo = user;
     api.getStoreVisit.mockResolvedValue(visit);

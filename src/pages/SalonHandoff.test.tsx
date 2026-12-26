@@ -29,6 +29,7 @@ const report = {
   id: 42, status: "submitted", pet_name: "Clover", store_name: "Fixture Salon", store_email: "test@example.invalid",
   analysis_status: "succeeded", analysis_summary: "Brushing complete.", analysis_results: {},
 };
+const profile = { id: 77, partner_type: "salon", business_name: "Fixture Salon", contact_email: "TEST@example.invalid", address: "" };
 afterEach(() => { cleanup(); auth.userInfo = null; vi.useRealTimers(); vi.restoreAllMocks(); vi.resetAllMocks(); });
 
 describe("QR handoff", () => {
@@ -158,10 +159,33 @@ describe("QR handoff", () => {
     await screen.findByText("/partner/setup?partner_type=salon&store_visit_token=fixture");
     expect(claim).not.toHaveBeenCalled();
   });
+  it.each([
+    { business_name: "Other Salon" }, { contact_email: "other@example.invalid" }, { address: "Another branch" },
+  ])("reviews the salon before linking a mismatched receipt %o", async (diff) => {
+    auth.userInfo = { id: 3 };
+    getVisit.mockResolvedValueOnce({ ...report, store_address: "Main branch" });
+    getProfile.mockResolvedValueOnce({ ...profile, address: "Main branch", ...diff });
+    open();
+    fireEvent.click(await screen.findByText("Link to my salon"));
+    await screen.findByText("/partner/setup?partner_type=salon&store_visit_token=fixture");
+    expect(claim).not.toHaveBeenCalled();
+    expect(sendInvite).not.toHaveBeenCalled();
+  });
+  it("does not confirm an unrelated salon in the claim response", async () => {
+    auth.userInfo = { id: 3 };
+    getVisit.mockResolvedValue(report);
+    getProfile.mockResolvedValueOnce(profile);
+    claim.mockResolvedValueOnce({ ok: true, partner: { ...profile, id: 80 } });
+    open();
+    fireEvent.click(await screen.findByText("Link to my salon"));
+    await screen.findByText(/couldn’t confirm the link/i);
+    expect(screen.queryByText("Salon account linked")).toBeNull();
+    expect(claim).toHaveBeenCalledTimes(1);
+  });
   it("does not send an expired claim to setup as a missing salon profile", async () => {
     auth.userInfo = { id: 3 };
     getVisit.mockResolvedValueOnce(report).mockRejectedValueOnce(new HttpError("Expired", 404, ""));
-    getProfile.mockResolvedValueOnce({ partner_type: "salon" });
+    getProfile.mockResolvedValueOnce(profile);
     claim.mockRejectedValueOnce(new HttpError("Expired", 404, ""));
     open();
     fireEvent.click(await screen.findByText("Link to my salon"));
@@ -194,8 +218,8 @@ describe("QR handoff", () => {
     auth.userInfo = { id: 3 };
     let finish!: (report: unknown) => void;
     getVisit.mockResolvedValueOnce(report).mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
-    getProfile.mockResolvedValueOnce({ partner_type: "salon" });
-    claim.mockResolvedValueOnce({ ok: true, partner: { business_name: "Confirmed Salon" } });
+    getProfile.mockResolvedValueOnce(profile);
+    claim.mockResolvedValueOnce({ ok: true, partner: { ...profile, business_name: "Confirmed Salon" } });
     open();
     fireEvent.click(await screen.findByText("Refresh report"));
     const signal = getVisit.mock.calls[1][1];
