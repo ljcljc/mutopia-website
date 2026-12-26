@@ -1,3 +1,4 @@
+import RewardReviews from "@/components/common/RewardReviews";
 import WalletActivity from "@/components/common/WalletActivity";
 import { useHistoryPage } from "@/hooks/useHistoryPage";
 import { getPartnerBoostBalance, type PartnerBoostBalanceOut } from "@/lib/api";
@@ -11,6 +12,11 @@ export default function BoostHistory({ first, partnerId, theme }: Props & { part
 
 function History({ first, theme }: Props) {
   const { page, more } = useHistoryPage(getPartnerBoostBalance, "activity", first);
-  return <WalletActivity entries={page.items} wallet="boost" theme={theme} more={more}
-    limited={first.has_more === undefined && first.items.length === 50} />;
+  return (
+    <div className="min-w-0 self-start">
+      <RewardReviews wallet="boost" entries={page.items} />
+      <WalletActivity entries={page.items} wallet="boost" theme={theme} more={more}
+        limited={first.has_more === undefined && first.items.length === 50} />
+    </div>
+  );
 }
