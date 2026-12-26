@@ -38,13 +38,11 @@ import {
   saveReminders,
   type VetDate,
   type PetReminders,
-  getPetCareGoals,
   getPetCareSummary,
   getMessages,
   type MessageOut,
   getPetDailyLog,
   getPetSupplyItems,
-  savePetCareGoals,
   savePetDailyLog,
   sendCompanionChat,
   uploadMedicalVisitDocument,
@@ -61,6 +59,7 @@ import type { CompanionScenario } from "./CompanionConversation";
 import { careDateLabel, careToday, isCareDate, shiftDay } from "./carePeriod";
 import { dailyUpdate, movementTotals, nextCareStep, supplyLink, type CapturedDaily, type CapturedField } from "./companionDaily";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { useCareFocus } from "./useCareFocus";
 import { useCareDay } from "./useCareDay";
 import "./Companion.css";
 
@@ -288,13 +287,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
   const [interestRevision, setInterestRevision] = useState(0);
   const picks = useCompanionPicks(previewMode ? null : activePetId, interestRevision);
 
-  // Care focus preferences (folded in Record drawer)
-  const [careGoalKeys, setCareGoalKeys] = useState<PetCareGoalKey[]>([]);
-  const [careGoalNotes, setCareGoalNotes] = useState("");
-  const [careGoalsLoading, setCareGoalsLoading] = useState(false);
-  const [careGoalsSaving, setCareGoalsSaving] = useState(false);
-  const [careGoalsNotice, setCareGoalsNotice] = useState("");
-  const [careGoalsError, setCareGoalsError] = useState("");
+  const focus = useCareFocus(activePetId, previewMode);
 
   // Conversation & live extraction state
   const [started, setStarted] = useState(false);
@@ -436,11 +429,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
 
   useEffect(() => {
     if (!activePetId) return;
-    if (previewMode) {
-      setCareGoalKeys(["daily_routine", "activity", "coat_care"]);
-      setCareGoalNotes("");
-      return;
-    }
+    if (previewMode) return;
     let active = true;
     getPetSupplyItems()
       .then((items) => {
@@ -462,22 +451,6 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
       })
       .catch(() => {
         if (active) setCareSummary(null);
-      });
-
-    setCareGoalsLoading(true);
-    setCareGoalsError("");
-    getPetCareGoals(activePetId)
-      .then((result) => {
-        if (active) {
-          setCareGoalKeys(result.goal_keys);
-          setCareGoalNotes(result.notes);
-        }
-      })
-      .catch((error: unknown) => {
-        if (active) setCareGoalsError(error instanceof Error ? error.message : "Could not load care focus.");
-      })
-      .finally(() => {
-        if (active) setCareGoalsLoading(false);
       });
 
     return () => {
@@ -670,23 +643,6 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
     setSaveError("");
     setSavedBannerSummary(null);
     setTrayExpanded(false);
-  };
-
-  const saveCareGoalsHandler = async () => {
-    if (!activePetId || previewMode) return;
-    setCareGoalsSaving(true);
-    setCareGoalsError("");
-    setCareGoalsNotice("");
-    try {
-      const saved = await savePetCareGoals(activePetId, { goal_keys: careGoalKeys, notes: careGoalNotes });
-      setCareGoalKeys(saved.goal_keys);
-      setCareGoalNotes(saved.notes);
-      setCareGoalsNotice("Saved for this pet.");
-    } catch (error) {
-      setCareGoalsError(error instanceof Error ? error.message : "Could not save care focus.");
-    } finally {
-      setCareGoalsSaving(false);
-    }
   };
 
   // Call real backend AI chat (only after per-session privacy consent)
@@ -2565,7 +2521,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
 
           {/* COLLAPSIBLE RECORD & ON-DEMAND DRAWER (Full-screen on mobile; side panel on lg+) */}
           {drawerOpen && activePet && (
-            <aside className="fixed inset-0 h-[100dvh] w-full lg:static lg:inset-auto lg:h-auto lg:w-[350px] bg-white lg:border-l border-[#DECFC7] z-50 lg:z-30 flex flex-col shrink-0">
+            <aside className="fixed inset-0 h-[100dvh] w-full pb-[calc(80px+env(safe-area-inset-bottom))] sm:pb-0 lg:static lg:inset-auto lg:h-auto lg:w-[350px] bg-white lg:border-l border-[#DECFC7] z-50 lg:z-30 flex flex-col shrink-0">
               <div className="px-4 sm:px-5 py-3.5 border-b border-[#EFE5DF] flex items-center justify-between gap-2 shrink-0 bg-[#FAF7F4]/90 lg:bg-white">
                 <div>
                   <h2 className="cmp-brand-font text-sm font-bold text-[#352D2A]">{activePet.name}’s Record</h2>
@@ -2594,7 +2550,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                 </div>
               </div>
 
-              <div className="flex-1 overflow-y-auto p-4 space-y-4">
+              <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 space-y-4">
                 {/* 1. Daily Check-in Card */}
                 <section className="rounded-2xl bg-[#FAF7F4] border border-[#E5D9D2] p-3.5 space-y-3">
                   <div className="flex items-center justify-between gap-2">
@@ -3093,21 +3049,36 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                       <p className="text-[#7B665D]">
                         Saved per pet · never used for offers or sent with free-form AI chat.
                       </p>
-                      {careGoalsError && <p className="text-[#9B4E35]">{careGoalsError}</p>}
+                      {focus.error && <p role="alert" className="text-[#9B4E35]">{focus.error}</p>}
+                      {focus.retry && (
+                        <button type="button" onClick={focus.retry} className="font-semibold text-[#45632C] underline py-2">
+                          Retry loading
+                        </button>
+                      )}
+                      {focus.conflict && (
+                        <section role="alert" className="space-y-2 rounded-xl bg-[#F1F6EB] p-3 text-[#315B42]">
+                          <p className="font-semibold">Care focus changed since you opened it.</p>
+                          <p>Saved for {activePet.name}</p>
+                          <p>{careGoalOptions.filter(goal => focus.conflict?.goal_keys.includes(goal.id))
+                            .map(goal => goal.label).join(", ") || "No focus areas"}</p>
+                          <p className="whitespace-pre-wrap break-words">{focus.conflict.notes || "No note"}</p>
+                          <div className="flex flex-wrap gap-2">
+                            <button type="button" className="font-semibold underline py-2" onClick={focus.useSaved}>Use saved version</button>
+                            <button type="button" className="font-semibold underline py-2" onClick={focus.keepDraft}>Keep editing my draft</button>
+                          </div>
+                          <p className="font-semibold">Your draft</p>
+                        </section>
+                      )}
                       <div className="flex flex-wrap gap-1.5">
                         {careGoalOptions.map((goal) => {
-                          const selected = careGoalKeys.includes(goal.id);
+                          const selected = focus.keys.includes(goal.id);
                           return (
                             <button
                               key={goal.id}
                               type="button"
-                              disabled={careGoalsLoading || previewMode}
-                              onClick={() => {
-                                setCareGoalsNotice("");
-                                setCareGoalKeys((current) =>
-                                  selected ? current.filter((k) => k !== goal.id) : [...current, goal.id],
-                                );
-                              }}
+                              disabled={focus.locked}
+                              aria-pressed={selected}
+                              onClick={() => focus.toggle(goal.id)}
                               className={`px-2.5 py-1 rounded-full border cursor-pointer disabled:opacity-60 ${
                                 selected
                                   ? "border-[#94B46E] bg-[#F1F6EB] text-[#587538] font-semibold"
@@ -3123,27 +3094,25 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                       <textarea
                         rows={2}
                         maxLength={600}
-                        disabled={previewMode}
-                        value={careGoalNotes}
-                        onChange={(e) => {
-                          setCareGoalsNotice("");
-                          setCareGoalNotes(e.target.value);
-                        }}
+                        disabled={focus.locked}
+                        aria-label="Care focus note"
+                        value={focus.notes}
+                        onChange={(e) => focus.edit(e.target.value)}
                         placeholder="Optional focus note (e.g. steadier walking routine)…"
                         className="w-full rounded-xl border border-[#DECFC7] bg-[#FAF7F4] px-2.5 py-1.5 text-xs text-[#352D2A]"
                       />
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-[11px] text-[#587538]">
-                          {careGoalsLoading ? "Loading…" : careGoalsNotice}
+                        <span className="text-[11px] text-[#587538]" role="status">
+                          {focus.loading ? "Loading…" : focus.notice}
                         </span>
                         {!previewMode && (
                           <button
                             type="button"
-                            disabled={careGoalsLoading || careGoalsSaving}
-                            onClick={() => void saveCareGoalsHandler()}
+                            disabled={focus.locked || !focus.changed}
+                            onClick={focus.save}
                             className="px-3.5 py-1.5 rounded-full bg-[#587538] hover:bg-[#47602C] text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
                           >
-                            {careGoalsSaving ? "Saving…" : "Save focus"}
+                            {focus.saving ? "Saving…" : "Save focus"}
                           </button>
                         )}
                       </div>
