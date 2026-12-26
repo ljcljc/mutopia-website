@@ -1,3 +1,4 @@
+import { prepareReceiptPhoto, receiptPhotoTypes } from "@/lib/receiptPhoto";
 import { useCompanionVoice } from "./useCompanionVoice";
 import { useOfferReach } from "./useOfferReach";
 import { ChooseAvailablePet, usePetRoute } from "./usePetRoute";
@@ -295,7 +296,8 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
   const [receiptFile, setReceiptFile] = useState<File | null>(null);
   // The candidate image isn't part of the expense until this specific choice is confirmed.
   const [pendingReceipt, setPendingReceipt] = useState<File | null>(null);
-  const receiptConsentOpen = pendingReceipt !== null;
+  const [preparingReceipt, setPreparingReceipt] = useState(false);
+  const receiptConsentOpen = preparingReceipt || pendingReceipt !== null;
   const voicePaused = receiptConsentOpen || !!calendarDraft || isSendingAi;
   useEffect(() => {
     if (voicePaused) cancelVoice();
@@ -943,6 +945,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
   function changePendingReceipt(file: File | null) {
     // Replacement, cancellation and New chat must all invalidate a delayed response.
     receiptVersion.current += 1;
+    setPreparingReceipt(false);
     setPendingReceipt(file);
     setIsReadingReceipt(false);
     setSaveError("");
@@ -986,12 +989,17 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
       acceptReceipt(pendingReceipt, draft);
       appendMessage({
         role: "assistant",
-        text: "I’ve read the receipt. Check the items, purchase date and CAD total before saving.",
+        text: !draft.amount || !draft.spendDate
+          ? `I need your help with the ${[!draft.amount && "total paid in CAD", !draft.spendDate && "purchase date"].filter(Boolean).join(" and ")}. Check the receipt and fill in what’s missing before saving.`
+          : "I’ve read the receipt. Check the items, purchase date and CAD total before saving.",
         capturedTags: [draft.amount ? `Expense: $${draft.amount} CAD` : "Receipt extracted"],
       });
     } catch (error) {
       if (version !== receiptVersion.current) return;
-      setSaveError(error instanceof Error ? error.message : "Could not read this receipt. You can enter the details manually.");
+      const status = error && typeof error === "object" && "status" in error ? error.status : undefined;
+      setSaveError(status === 408 || status === 502 || status === 503 || status === 504
+        ? "AI couldn’t finish reading this photo. Nothing was saved. Try again or continue manually with the same photo."
+        : error instanceof Error ? error.message : "Could not read this receipt. You can enter the details manually.");
     } finally {
       if (version === receiptVersion.current) setIsReadingReceipt(false);
     }
@@ -1417,18 +1425,12 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
     handleFreeInput(val);
   };
 
-  const handleReceiptSelected = (files: FileList | null) => {
+  const handleReceiptSelected = async (files: FileList | null) => {
     cancelVoice();
     const file = files?.[0];
     if (receiptInputRef.current) receiptInputRef.current.value = "";
     if (receiptLibraryRef.current) receiptLibraryRef.current.value = "";
     if (!file || !activePet || savingSpend.current) return;
-    if (file.size > 10 * 1024 * 1024 || !["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
-      changePendingReceipt(null);
-      setAttachMenuOpen(false);
-      setSaveError("Choose a JPG, PNG or WebP receipt image up to 10 MB.");
-      return;
-    }
     if(visitStep){
       setSaveError("Use Add clinic documents for this visit. You can record the expense separately in Pet Spending.");
       setAttachMenuOpen(false);
@@ -1436,8 +1438,23 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
     }
     setStarted(true);
     dismissAiPrompt();
-    changePendingReceipt(file);
     setAttachMenuOpen(false);
+    changePendingReceipt(null);
+    const version = receiptVersion.current;
+    try {
+      const candidate = prepareReceiptPhoto(file);
+      if (candidate instanceof File) {
+        changePendingReceipt(candidate);
+        return;
+      }
+      setPreparingReceipt(true);
+      const jpeg = await candidate;
+      if (version === receiptVersion.current) changePendingReceipt(jpeg);
+    } catch (error) {
+      if (version !== receiptVersion.current) return;
+      setPreparingReceipt(false);
+      setSaveError(error instanceof Error ? error.message : "Choose a JPG or a screenshot instead.");
+    }
   };
 
   const handleMedicalDocsSelected = (files:FileList|null) => {
@@ -1569,7 +1586,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                 <input
                   ref={receiptInputRef}
                   type="file"
-                  accept="image/jpeg,image/png,image/webp"
+                  accept={receiptPhotoTypes}
                   capture="environment"
                   aria-label="Take a receipt photo"
                   className="hidden"
@@ -1578,7 +1595,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                 <input
                   ref={receiptLibraryRef}
                   type="file"
-                  accept="image/jpeg,image/png,image/webp"
+                  accept={receiptPhotoTypes}
                   aria-label="Choose a receipt photo or screenshot"
                   className="hidden"
                   onChange={(e) => handleReceiptSelected(e.target.files)}
@@ -2150,6 +2167,13 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                   )}
 
                   {/* Per-photo Receipt AI OCR Consent Card */}
+                  {preparingReceipt && (
+                    <div role="status" className="rounded-2xl bg-white border border-[#D4E2C3] p-4 text-xs">
+                      Preparing your receipt on this device…
+                      <button type="button" className="ml-2 text-[#587538] underline"
+                        onClick={() => changePendingReceipt(null)}>Cancel attachment</button>
+                    </div>
+                  )}
                   {pendingReceipt && (
                     <div className="cmp-msg-enter rounded-2xl bg-white border border-[#D4E2C3] p-4 space-y-2.5 shadow-2xs">
                       <p className="break-all text-xs font-bold text-[#352D2A]">Selected receipt: {pendingReceipt.name}</p>
@@ -2164,11 +2188,10 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                           onClick={() => void scanReceiptWithAI()}
                           className="px-4 py-1.5 rounded-full bg-[#587538] hover:bg-[#47602C] text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
                         >
-                          {isReadingReceipt ? "Reading receipt…" : "Send photo for AI reading"}
+                          {isReadingReceipt ? "Reading receipt… This may take a minute." : "Send photo for AI reading"}
                         </button>
                         <button
                           type="button"
-                          disabled={isReadingReceipt}
                           onClick={() => {
                             acceptReceipt(pendingReceipt, spendingDraft && !spendingSaved ? spendingDraft : {
                               merchant: "", description: "", amount: "",
@@ -2178,7 +2201,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                           }}
                           className="px-3.5 py-1.5 rounded-full border border-[#DECFC7] text-xs font-semibold text-[#587538] cursor-pointer"
                         >
-                          Continue manually
+                          {isReadingReceipt ? "Ignore AI result and continue manually" : "Continue manually"}
                         </button>
                         <button type="button" className="px-2 py-1.5 text-xs text-[#587538] underline"
                           onClick={() => changePendingReceipt(null)}>

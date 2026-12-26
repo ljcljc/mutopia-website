@@ -4449,7 +4449,11 @@ export async function extractPetSpendReceipt(file: File, externalAiConsent: bool
     currency: string | null;
     spend_date: string | null;
     category: PetSpendingCategory;
-  }>("/api/companion/spending/receipt/extract?external_ai_consent=true", form);
+  }>("/api/companion/spending/receipt/extract?external_ai_consent=true", form, {
+    // Vision can take longer than the normal API timeout. Never retry a photo automatically.
+    timeout: 110_000,
+    retry: 0,
+  });
   return response.data;
 }
 
