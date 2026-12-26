@@ -219,6 +219,113 @@ describe("Pet identity across notifications and handoffs", () => {
         spend_date:date,category:"supplies",pet_id:null}));
   });
 
+  describe("Voice dictation", () => {
+    type RecognitionResult = {results: {transcript: string}[][]};
+    const sessions: Recognition[] = [];
+    class Recognition {
+      onresult: ((event: RecognitionResult) => void) | null = null;
+      onerror: ((event: {error: string}) => void) | null = null;
+      onend: (() => void) | null = null;
+      start = vi.fn();
+      stop = vi.fn();
+      abort = vi.fn();
+      constructor() { sessions.push(this); }
+    }
+    const speak = (text: string) => ({ results: [[{transcript:text}]] });
+    const voice = () => fireEvent.click(screen.getByRole("button", {name:"Voice"}));
+    const box = () => screen.getByLabelText("Message Pet Companion about Clover") as HTMLTextAreaElement;
+    beforeEach(async () => {
+      sessions.length=0;
+      vi.stubGlobal("SpeechRecognition", Recognition);
+      openPage(<Companion/>, "?pet_id=2&scenario=spending");
+      await screen.findByLabelText("Message Pet Companion about Clover");
+    });
+    afterEach(() => { vi.unstubAllGlobals(); });
+
+    it("keeps typed words, replaces partial speech and waits for Send", () => {
+      fireEvent.change(box(), {target:{value:"Food:"}});
+      voice();
+      const rec=sessions[0];
+      act(()=>rec.onresult?.(speak("two")));
+      act(()=>rec.onresult?.(speak("two bags")));
+      expect(box().value).toBe("Food: two bags");
+      fireEvent.click(screen.getByRole("button",{name:"Listening…"}));
+      act(()=>rec.onresult?.(speak("two bags of treats")));
+      act(()=>rec.onend?.());
+      expect(box().value).toBe("Food: two bags of treats");
+      expect(mocks.spend).not.toHaveBeenCalled();
+      expect(mocks.chat).not.toHaveBeenCalled();
+    });
+
+    it.each(["typed edit","new chat","send","page hidden"])("drops delayed speech after %s",action=>{
+      voice();
+      const rec=sessions[0], late=rec.onresult!;
+      act(()=>rec.onresult?.(speak("Toy $12")));
+      if(action==="typed edit")fireEvent.change(box(),{target:{value:"My correction"}});
+      if(action==="new chat")fireEvent.click(screen.getAllByRole("button",{name:"New chat"})[0]);
+      if(action==="send")fireEvent.click(screen.getByRole("button",{name:"Send message"}));
+      if(action==="page hidden")act(()=>{window.dispatchEvent(new Event("pagehide"));});
+      const expected=box().value;
+      act(()=>late(speak("delayed words")));
+      expect(box().value).toBe(expected);
+      expect(rec.abort).toHaveBeenCalledTimes(1);
+      expect(screen.getByRole("button",{name:"Voice"}).getAttribute("aria-pressed")).toBe("false");
+    });
+
+    it.each([["no-speech",/didn’t catch/i],["not-allowed",/microphone access/i],["network",/connection/i],["audio-capture",/microphone is unavailable/i]])(
+      "keeps the correct %s message after the browser ends a session", (error,expected) => {
+        voice();
+        const rec=sessions[0], end=rec.onend!;
+        act(()=>{rec.onerror?.({error:String(error)}); end();});
+        expect(screen.getByText(expected as RegExp)).toBeTruthy();
+        voice();
+        act(()=>end());
+        expect(screen.getByRole("button",{name:"Listening…"})).toBeTruthy();
+      }
+    );
+
+    it("blocks a previous recording when the owner starts another one",()=>{
+      voice();
+      const rec=sessions[0], late=rec.onresult!, end=rec.onend!;
+      fireEvent.click(screen.getByRole("button",{name:"Listening…"}));
+      voice();
+      act(()=>{sessions[1].onresult?.(speak("Current"));late(speak("Older"));end();});
+      expect(box().value).toBe("Current");
+      expect(screen.getByRole("button",{name:"Listening…"})).toBeTruthy();
+    });
+
+    it("aborts recognition when switching pets and leaves the new composer empty",async()=>{
+      voice();
+      const previous=sessions[0], late=previous.onresult!;
+      fireEvent.click(screen.getByRole("button",{name:/^Clover/}));
+      fireEvent.click(screen.getByRole("button",{name:/^Mochi/}));
+      const next=await screen.findByLabelText("Message Pet Companion about Mochi") as HTMLTextAreaElement;
+      act(()=>late(speak("Clover’s notes")));
+      expect(previous.abort).toHaveBeenCalledTimes(1);
+      expect(next.value).toBe("");
+    });
+
+    it("supports the prefixed recognizer and leaves a fallback on unsupported browsers",()=>{
+      vi.stubGlobal("SpeechRecognition",undefined);
+      vi.stubGlobal("webkitSpeechRecognition",undefined);
+      voice();
+      expect(screen.getByText(/device dictation/)).toBeTruthy();
+      vi.stubGlobal("webkitSpeechRecognition",Recognition);
+      voice();
+      expect(sessions[0].start).toHaveBeenCalledTimes(1);
+    });
+
+    it("offers typed input when speech cannot start and does not discard text",()=>{
+      vi.stubGlobal("SpeechRecognition",class extends Recognition {
+        start=vi.fn(()=>{throw new Error("offline");});
+      });
+      fireEvent.change(box(),{target:{value:"My notes"}});
+      voice();
+      expect(screen.getByText(/couldn’t start voice input/i)).toBeTruthy();
+      expect(box().value).toBe("My notes");
+    });
+  });
+
   describe("Receipt review", () => {
     const sample = {
       merchant: "Test Pets", description: "Dry food", amount: "23.45",

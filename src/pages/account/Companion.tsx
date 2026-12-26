@@ -1,3 +1,4 @@
+import { useCompanionVoice } from "./useCompanionVoice";
 import { useOfferReach } from "./useOfferReach";
 import { ChooseAvailablePet, usePetRoute } from "./usePetRoute";
 import PetCareSharingSection from "./PetCareSharingSection";
@@ -100,21 +101,6 @@ interface QuickReply {
   onSelect: () => void;
 }
 
-interface SpeechRecognitionEventLike {
-  results: ArrayLike<ArrayLike<{ transcript: string }>>;
-}
-
-interface SpeechRecognitionLike {
-  lang: string;
-  interimResults: boolean;
-  continuous: boolean;
-  onresult: ((event: SpeechRecognitionEventLike) => void) | null;
-  onerror: (() => void) | null;
-  onend: (() => void) | null;
-  start: () => void;
-  stop: () => void;
-}
-
 const previewPets: PetOut[] = [
   {
     id: -1,
@@ -167,15 +153,6 @@ function makeIdempotencyKey(prefix: string) {
   return typeof crypto !== "undefined" && "randomUUID" in crypto
     ? crypto.randomUUID()
     : `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-}
-
-function getSpeechRecognitionCtor(): (new () => SpeechRecognitionLike) | null {
-  if (typeof window === "undefined") return null;
-  const win = window as unknown as {
-    SpeechRecognition?: new () => SpeechRecognitionLike;
-    webkitSpeechRecognition?: new () => SpeechRecognitionLike;
-  };
-  return win.SpeechRecognition || win.webkitSpeechRecognition || null;
 }
 
 function PetAvatar({ pet, size = "sm" }: { pet: PetOut; size?: "sm" | "lg" }) {
@@ -305,8 +282,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
   const [quickReplies, setQuickReplies] = useState<QuickReply[]>([]);
   const [inputText, setInputText] = useState("");
   const [attachMenuOpen, setAttachMenuOpen] = useState(false);
-  const [listening, setListening] = useState(false);
-  const [voiceNotice, setVoiceNotice] = useState("");
+  const { listening, voiceNotice, toggleVoice, cancelVoice } = useCompanionVoice(inputText, setInputText);
 
   // Real AI chat capability & per-session privacy consent
   const [chatAvailable, setChatAvailable] = useState(false);
@@ -320,6 +296,10 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
   // The candidate image isn't part of the expense until this specific choice is confirmed.
   const [pendingReceipt, setPendingReceipt] = useState<File | null>(null);
   const receiptConsentOpen = pendingReceipt !== null;
+  const voicePaused = receiptConsentOpen || !!calendarDraft || isSendingAi;
+  useEffect(() => {
+    if (voicePaused) cancelVoice();
+  }, [voicePaused, cancelVoice]);
   const receiptVersion = useRef(0);
   const [isReadingReceipt, setIsReadingReceipt] = useState(false);
   const [medicalFiles, setMedicalFiles] = useState<File[]>([]);
@@ -381,7 +361,6 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
   const receiptInputRef = useRef<HTMLInputElement | null>(null);
   const receiptLibraryRef = useRef<HTMLInputElement | null>(null);
   const medicalInputRef = useRef<HTMLInputElement | null>(null);
-  const speechRef = useRef<SpeechRecognitionLike | null>(null);
   const spendKeyRef = useRef("");
   const medicalKeyRef = useRef("");
   const aiRequestIdRef = useRef(0);
@@ -482,7 +461,6 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
     document.addEventListener("click", closeMenus);
     return () => {
       document.removeEventListener("click", closeMenus);
-      speechRef.current?.stop();
     };
   }, []);
 
@@ -628,9 +606,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
     medicalKeyRef.current = "";
     setVisitStep(null);
     setSavedVisit(null);
-    speechRef.current?.stop();
-    setListening(false);
-    setVoiceNotice("");
+    cancelVoice();
     setStarted(false);
     setMode("free");
     setCheckinStep(0);
@@ -1023,6 +999,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
 
   // Guided one-question-at-a-time daily check-in
   const startGuidedCheckin = (petOverride?: PetOut) => {
+    cancelVoice();
     const target = petOverride ?? activePet;
     if (!target) return;
     pinDailyDate();
@@ -1199,6 +1176,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
 
   // Handle free-form input: auto-extract structured data + route to real AI chat (or local guidance)
   const handleFreeInput = (rawText: string) => {
+    cancelVoice();
     if (!activePet) return;
     const text = rawText.trim();
     if (!text) return;
@@ -1439,48 +1417,8 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
     handleFreeInput(val);
   };
 
-  const toggleVoice = () => {
-    if (listening) {
-      speechRef.current?.stop();
-      setListening(false);
-      setVoiceNotice("");
-      return;
-    }
-    const SpeechCtor = getSpeechRecognitionCtor();
-    if (!SpeechCtor) {
-      setVoiceNotice("Voice input isn’t supported in this browser — you can type or use device dictation.");
-      return;
-    }
-    try {
-      const rec = new SpeechCtor();
-      rec.lang = "en-CA";
-      rec.interimResults = true;
-      rec.continuous = false;
-      rec.onresult = (event) => {
-        const spoken = Array.from(event.results)
-          .map((r) => r[0]?.transcript ?? "")
-          .join(" ")
-          .trim();
-        if (spoken) setInputText(spoken);
-      };
-      rec.onerror = () => {
-        setListening(false);
-        setVoiceNotice("Microphone permission wasn’t available. Check browser settings and try again.");
-      };
-      rec.onend = () => {
-        setListening(false);
-        setVoiceNotice("");
-      };
-      speechRef.current = rec;
-      setListening(true);
-      setVoiceNotice("Listening… tap again to stop.");
-      rec.start();
-    } catch {
-      setListening(false);
-    }
-  };
-
   const handleReceiptSelected = (files: FileList | null) => {
+    cancelVoice();
     const file = files?.[0];
     if (receiptInputRef.current) receiptInputRef.current.value = "";
     if (receiptLibraryRef.current) receiptLibraryRef.current.value = "";
@@ -1503,6 +1441,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
   };
 
   const handleMedicalDocsSelected = (files:FileList|null) => {
+    cancelVoice();
     if(!files?.length || !activePet || savingMedical.current)return;
     const selected=Array.from(files);
     if(medicalInputRef.current)medicalInputRef.current.value="";
@@ -1584,7 +1523,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
           ref={inputRef}
           rows={started ? 1 : 2}
           value={inputText}
-          onChange={(e) => setInputText(e.target.value)}
+          onChange={(e) => { cancelVoice(); setInputText(e.target.value); }}
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
               e.preventDefault();
@@ -1692,6 +1631,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
             <button
               type="button"
               onClick={toggleVoice}
+              disabled={voicePaused}
               aria-pressed={listening}
               className={`inline-flex items-center gap-1.5 h-9 px-3 rounded-full border text-xs font-medium transition-all cursor-pointer ${
                 listening
@@ -2374,7 +2314,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                         <button
                           key={qr.id}
                           type="button"
-                          onClick={qr.onSelect}
+                          onClick={() => { cancelVoice(); qr.onSelect(); }}
                           className="cmp-chip-reply max-w-full [overflow-wrap:anywhere] px-3.5 py-1.5 rounded-full text-xs font-semibold cursor-pointer"
                         >
                           {qr.label}
