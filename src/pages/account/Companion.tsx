@@ -1,5 +1,6 @@
 import { prepareReceiptPhoto, receiptPhotoTypes } from "@/lib/receiptPhoto";
 import { useCompanionVoice } from "./useCompanionVoice";
+import { useCompanionSession } from "./useCompanionSession";
 import { useOfferReach } from "./useOfferReach";
 import { ChooseAvailablePet, usePetRoute } from "./usePetRoute";
 import PetCareSharingSection from "./PetCareSharingSection";
@@ -204,6 +205,7 @@ export default function Companion({
 }) {
   const [searchParams] = useSearchParams();
   const account = useAuthStore(state => state.userInfo?.id);
+  const session = useCompanionSession(previewMode ? undefined : account);
   const { pets: accountPets, isLoadingPets, fetchPets } = useAccountStore();
   const pets = previewMode ? previewPets : accountPets;
   const { activePet, unavailable, choosePet } = usePetRoute(pets);
@@ -227,6 +229,11 @@ export default function Companion({
     };
   }, [fetchPets, previewMode]);
 
+  if (session.status === "ended") return <section role="status" className="m-5 rounded-xl bg-[#F1F6EB] p-5 text-[#315B42]">
+    <h1 className="font-bold">Your session changed</h1>
+    <p className="my-2 text-sm">This conversation was closed to keep your pet records private.</p>
+    <a href="/account/companion" className="font-semibold underline">Reopen Pet Companion</a>
+  </section>;
   if (unavailable && pets.length) return <ChooseAvailablePet pets={pets} choosePet={choosePet} />;
   const linkedDay = requestedScenario === "daily" ? searchParams.get("log_date") : null;
   if (linkedDay !== null && (!isCareDate(linkedDay) || searchParams.getAll("log_date").length !== 1 || !searchParams.has("pet_id"))) {
@@ -235,12 +242,23 @@ export default function Companion({
       <Link className="ml-2 underline" to="/account/reports">Choose a day in Care History</Link>
     </div>;
   }
-  return <PetSession key={String(account) + ":" + `${activePet?.id}:${requestedScenario}:${linkedDay}`} linkedDay={linkedDay} returnEnd={searchParams.get("end_date")} activePet={activePet} pets={pets}
-    choosePet={choosePet} requestedScenario={requestedScenario} previewMode={previewMode}
-    isLoadingPets={!previewMode && isLoadingPets} hasCheckedPets={hasCheckedPets} />;
+  return <>
+    {session.status !== "ready" && <div role="status" className="m-5 rounded-xl bg-[#F1F6EB] p-5 text-[#315B42]">
+      {session.status === "checking" ? "Checking your account…" : <>
+        We couldn’t confirm your account. Your draft is hidden for privacy.
+        <button type="button" className="ml-2 font-semibold underline" onClick={() => void session.check()}>Check again</button>
+      </>}
+    </div>}
+    <div style={{ display: session.status === "ready" ? "contents" : "none" }}>
+      <PetSession key={String(account) + ":" + `${activePet?.id}:${requestedScenario}:${linkedDay}`} linkedDay={linkedDay} returnEnd={searchParams.get("end_date")} activePet={activePet} pets={pets}
+        choosePet={choosePet} requestedScenario={requestedScenario} previewMode={previewMode} canContinue={session.canContinue}
+        isLoadingPets={!previewMode && isLoadingPets} hasCheckedPets={hasCheckedPets} />
+    </div>
+  </>;
 }
 
-function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode, isLoadingPets, hasCheckedPets, linkedDay, returnEnd }: {
+function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode, isLoadingPets, hasCheckedPets, linkedDay, returnEnd, canContinue }: {
+  canContinue: () => boolean;
   linkedDay: string | null;
   returnEnd: string | null;
   activePet: PetOut | null;
@@ -671,15 +689,15 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
   // Quick replies outlive the render in which they were created.
   const latestDraft = useRef({ captured, dailyTarget });
   const savingDaily = useRef(false);
-  const dailySessionActive = useRef(true);
+  const petSessionActive = useRef(true);
   useEffect(() => {
-    dailySessionActive.current = true;
-    return () => { dailySessionActive.current = false; };
+    petSessionActive.current = true;
+    return () => { petSessionActive.current = false; };
   }, []);
   useEffect(() => { latestDraft.current = { captured, dailyTarget }; }, [captured, dailyTarget]);
 
   const saveDailyToBackend = async (confirmedDate?: string, approved?: DailyReview) => {
-    if (!activePet || savingDaily.current || !dailySessionActive.current) return;
+    if (!activePet || savingDaily.current || !petSessionActive.current) return;
     setDailyReview(null);
     if (approved && approved.draft !== latestDraft.current.captured) return;
     const { captured: daily, dailyTarget: target } = latestDraft.current;
@@ -707,7 +725,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
       if (!previewMode) {
         const petId = activePet.id;
         const read = async () => checkDailyRecord(await getPetDailyLog(petId, date), petId, date);
-        const current = () => dailySessionActive.current && latestDraft.current.captured === daily
+        const current = () => petSessionActive.current && canContinue() && latestDraft.current.captured === daily
           && (latestDraft.current.dailyTarget?.date ?? date) === date;
         const previous = await read();
         if (!current()) return;
@@ -816,7 +834,8 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
         const keptReceipt = Boolean(receiptFile && saved.receipt_url);
         if (receiptFile && !keptReceipt) {
           try {
-            await uploadPetSpendReceipt(saved.id, receiptFile, saved.revision);
+            if (petSessionActive.current && canContinue()) await uploadPetSpendReceipt(saved.id, receiptFile, saved.revision);
+            else missingReceipt = true;
           } catch {
             missingReceipt = true;
           }
@@ -919,6 +938,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
         const missed:string[]=[];
         for (const file of medicalFiles) {
           if(visit.documents.some(doc=>doc.filename===file.name && doc.size_bytes===file.size))continue;
+          if (!petSessionActive.current || !canContinue()) { missed.push(file.name); continue; }
           try { await uploadMedicalVisitDocument(visit.id,file); }
           catch {missed.push(file.name);}
         }
