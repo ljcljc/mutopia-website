@@ -85,15 +85,13 @@ describe("Household spending", () => {
       amount: "10.00",
       id: 89,
     };
+    const totals = {
+      total_count: 2, total_amount: 34.4,
+      category_totals: [...month.category_totals,{ category: "supplies", amount: "10.00", count: 1 }],
+    };
     api.list
-      .mockResolvedValueOnce({
-        ...month,
-        total_amount: 34.4,
-        items: [other],
-        total_count: 2,
-        has_more: true,
-      })
-      .mockResolvedValueOnce({ ...month, total_count: 2 });
+      .mockResolvedValueOnce({ ...month, ...totals, items: [other], has_more: true })
+      .mockResolvedValueOnce({ ...month, ...totals });
     show();
     expect(await screen.findByText("Edit purchase")).toBeTruthy();
     expect(api.list).toHaveBeenLastCalledWith({ month: "2026-12", offset: 1 });
@@ -106,6 +104,42 @@ describe("Household spending", () => {
     expect(screen.getByText(/1 matching.*24.40.*34.40/)).toBeTruthy();
   });
 
+  it.each(["conflict","new version","mixed totals","overlap","different categories"])(
+    "reads the month again once rather than mixing transactions (%s)", async kind => {
+      const first={...month,month:"2026-12",total_amount:"48.80",total_count:2,
+        category_totals:[{category:"food",amount:48.8,count:2}],has_more:true,
+        page_version:kind==="overlap"||kind==="mixed totals"?undefined:"A"};
+      api.list.mockResolvedValueOnce(first);
+      if(kind==="conflict")api.list.mockRejectedValueOnce({status:409});
+      else api.list.mockResolvedValueOnce({...first,has_more:false,
+        page_version:kind==="new version"?"B":first.page_version,
+        total_amount:kind==="mixed totals"?48.99:first.total_amount,
+        items:[{...entry,id:kind==="overlap"?88:87,category:kind==="different categories"?"medical":"food",merchant:"Stale purchase"}]});
+      api.list.mockResolvedValueOnce({...month,items:[{...entry,merchant:"Reconciled purchase"}],page_version:"C"});
+      show();
+      await screen.findByText("Reconciled purchase");
+      expect(screen.queryByText("Stale purchase")).toBeNull();
+      expect(screen.getByText(/spending changed/i)).toBeTruthy();
+      expect(api.list).toHaveBeenCalledTimes(3);
+      if(first.page_version)expect(api.list.mock.calls[1][0].pageVersion).toBe("A");
+      expect(api.list).toHaveBeenLastCalledWith({month:"2026-12"});
+    }
+  );
+
+  it("stops after two conflicts and never displays a partial month",async()=>{
+    const first={...month,has_more:true,page_version:"v1",total_count:2};
+    api.list.mockResolvedValueOnce(first).mockRejectedValueOnce({status:409})
+      .mockResolvedValueOnce({...first,page_version:"v2"}).mockRejectedValueOnce({status:409});
+    show();
+    await screen.findByText("Retry");
+    expect(api.list).toHaveBeenCalledTimes(4);
+    expect(screen.queryByText("Sample Market")).toBeNull();
+    expect(screen.queryByRole("img")).toBeNull();
+    api.list.mockResolvedValueOnce(month);
+    click("Retry");
+    await screen.findByText("Sample Market");
+  });
+
   it("moves an edited purchase to another month and keeps the same ID", async () => {
     const moved = {
       ...entry,
@@ -115,7 +149,7 @@ describe("Household spending", () => {
     };
     api.list
       .mockResolvedValueOnce(month)
-      .mockResolvedValueOnce({ ...month, items: [moved], total_amount: 16 });
+      .mockResolvedValueOnce({ ...month, items: [moved], total_amount: 16, category_totals: [{ category:"food", count:1, amount:16 }] });
     api.change.mockResolvedValueOnce(moved);
     show();
     fireEvent.click(await screen.findByText("Edit purchase"));
