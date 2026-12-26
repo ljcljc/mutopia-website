@@ -6,13 +6,13 @@ import { StoreVisitHistorySection } from "@/components/common/StoreVisitHistoryS
 import StoreQR from "./StoreQR";
 
 const mocks = vi.hoisted(() => ({
-  user: { id: "owner" }, fetchPets: vi.fn(), create: vi.fn(), check: vi.fn(),
+  user: { id: "owner" }, pets: undefined as { id: number; name: string }[] | undefined, fetchPets: vi.fn(), add: vi.fn(), create: vi.fn(), check: vi.fn(),
   reports: vi.fn(), retry: vi.fn(), qr: vi.fn(),
 }));
 vi.mock("@/components/auth/authStore", () => ({ useAuthStore: () => mocks.user }));
 vi.mock("@/components/account/accountStore", () => ({
   useAccountStore: () => ({
-    pets: [{ id: 1, name: "Clover" }, { id: 2, name: "Maple" }],
+    pets: mocks.pets ?? [{ id: 1, name: "Clover" }, { id: 2, name: "Maple" }],
     fetchPets: mocks.fetchPets, isLoadingPets: false,
   }),
 }));
@@ -21,7 +21,7 @@ vi.mock("@/components/common", () => {
   return { OrangeButton: Button, BrownOutlineButton: Button };
 });
 vi.mock("@/lib/api", () => ({
-  createStoreVisit: mocks.create, getStoreVisit: mocks.check, listMyStoreVisits: mocks.reports,
+  createPet: mocks.add, createStoreVisit: mocks.create, getStoreVisit: mocks.check, listMyStoreVisits: mocks.reports,
   retryMyStoreVisitAnalysis: mocks.retry, getPetBreeds: async () => [], buildImageUrl: (url: string) => url,
 }));
 vi.mock("qrcode", () => ({ toDataURL: mocks.qr }));
@@ -61,6 +61,112 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.resetAllMocks();
   mocks.user = { id: "owner" };
+  mocks.pets = undefined;
+});
+
+describe("Quick pet creation during a salon handoff", () => {
+  const saved = { id: 77, name: "Pip", pet_type: "other", precise_type: "Rabbit" };
+  function fillPet() {
+    fireEvent.click(screen.getByText("+ Add a new pet"));
+    fireEvent.change(screen.getByLabelText(/Pet name/), { target: { value: "Pip" } });
+    fireEvent.change(screen.getByLabelText(/Pet type \*/), { target: { value: "other" } });
+    fireEvent.change(screen.getByLabelText(/Pet type details/), { target: { value: "Rabbit" } });
+  }
+  const save = () => fireEvent.click(screen.getByText("Save pet and continue"));
+
+  it("can issue a code for a saved pet even when refreshing My Pets fails", async () => {
+    mocks.add.mockResolvedValueOnce(saved);
+    open();
+    fillPet();
+    mocks.fetchPets.mockRejectedValueOnce(new Error("offline"));
+    await act(async () => { save(); });
+    expect(screen.queryByText("Save pet and continue")).toBeNull();
+    expect(screen.getByRole("combobox")).toHaveValue("77");
+    mocks.create.mockResolvedValueOnce({ ...draft, pet_id: 77, pet_name: "Pip" });
+    mocks.qr.mockResolvedValueOnce("data:image/png;base64,AA==");
+    fireEvent.click(screen.getByText("Create Store QR Code"));
+    expect(await screen.findByAltText("Store visit QR code for Pip")).toBeVisible();
+    expect(mocks.create).toHaveBeenCalledWith({ pet_id: 77 });
+    expect(mocks.add).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps a confirmed pet selected until the account list catches up and clears the next form", async () => {
+    mocks.add.mockResolvedValueOnce(saved);
+    open();
+    fillPet();
+    await act(async () => { save(); });
+    expect(screen.getByRole("combobox")).toHaveValue("77");
+    expect(screen.getByText("Create Store QR Code")).toBeVisible();
+    fireEvent.click(screen.getByText("+ Add a new pet"));
+    expect(screen.getByLabelText(/Pet name/)).toHaveValue("");
+    expect(screen.getByLabelText(/Pet type \*/)).toHaveValue("dog");
+    expect(screen.queryByDisplayValue("Rabbit")).toBeNull();
+  });
+
+  it("lets a first-time owner continue if the list is empty, without retaining a removed pet", async () => {
+    mocks.pets = [];
+    mocks.add.mockResolvedValueOnce(saved);
+    const update = open("/grooming/store-qr");
+    fireEvent.change(screen.getByLabelText(/Pet name/), { target: { value: "Pip" } });
+    fireEvent.change(screen.getByLabelText(/Pet type \*/), { target: { value: "other" } });
+    fireEvent.change(screen.getByLabelText(/Pet type details/), { target: { value: "Rabbit" } });
+    await act(async () => { save(); });
+    expect(screen.getByRole("combobox")).toHaveValue("77");
+    expect(screen.getByText("Create Store QR Code")).toBeVisible();
+    fireEvent.click(screen.getByText("Refresh My Pets"));
+    expect(mocks.add).toHaveBeenCalledTimes(1);
+    mocks.pets = [saved];
+    update();
+    expect(screen.getAllByRole("option", { name: "Pip" })).toHaveLength(1);
+    expect(screen.queryByText("Refresh My Pets")).toBeNull();
+    mocks.pets = [];
+    update();
+    expect(screen.queryByText("Create Store QR Code")).toBeNull();
+    expect(screen.queryByText("Pip")).toBeNull();
+  });
+
+  it("does not use an incomplete create response to issue a QR", async () => {
+    mocks.add.mockResolvedValueOnce({ ...saved, id: 0 });
+    open();
+    fillPet();
+    await act(async () => { save(); });
+    expect(screen.getByRole("alert")).toHaveTextContent(/check my pets/i);
+    expect(screen.queryByText("Create Store QR Code")).toBeNull();
+    fireEvent.click(screen.getByText("Back to details"));
+    expect(screen.getByLabelText(/Pet name/)).toHaveValue("Pip");
+    expect(mocks.add).toHaveBeenCalledTimes(1);
+  });
+
+  it("blocks double submission while saving and ignores a late result after the owner changes", async () => {
+    let finish!: (pet: unknown) => void;
+    mocks.add.mockReturnValue(new Promise(resolve => { finish = resolve; }));
+    const update = open();
+    fillPet();
+    const form = screen.getByText("Save pet and continue").closest("form")!;
+    fireEvent.submit(form);
+    fireEvent.submit(form);
+    expect(mocks.add).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("Cancel")).toBeDisabled();
+    mocks.user = { id: "other" };
+    update();
+    const calls = mocks.fetchPets.mock.calls.length;
+    await act(async () => finish(saved));
+    expect(mocks.fetchPets).toHaveBeenCalledTimes(calls);
+    expect(screen.queryByText("Pip")).toBeNull();
+    expect(screen.getByRole("combobox")).toHaveValue("2");
+  });
+
+  it("does not suggest saving again after losing the creation response", async () => {
+    mocks.add.mockRejectedValueOnce(new Error("timeout"));
+    open();
+    fillPet();
+    await act(async () => { save(); });
+    expect(screen.getByRole("alert")).toHaveTextContent(/check my pets/i);
+    expect(screen.queryByText("Save pet and continue")).toBeNull();
+    expect(screen.getByRole("link", { name: /check my pets/i })).toHaveAttribute("href", "/account/pets");
+    expect(mocks.add).toHaveBeenCalledTimes(1);
+    expect(mocks.create).not.toHaveBeenCalled();
+  });
 });
 
 describe("Owner handoff", () => {

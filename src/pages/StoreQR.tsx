@@ -2,12 +2,12 @@ import { usePetRoute } from "./account/usePetRoute";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { HttpError } from "@/lib/http";
 import { useVisibleVisitRefresh } from "@/hooks/useVisibleVisitRefresh";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { useAuthStore } from "@/components/auth/authStore";
 import { useAccountStore } from "@/components/account/accountStore";
 import { OrangeButton, BrownOutlineButton } from "@/components/common";
-import { createPet, createStoreVisit, getStoreVisit, getPetBreeds, type PetBreedOut, type StoreVisitOut } from "@/lib/api";
+import { createPet, createStoreVisit, getStoreVisit, getPetBreeds, type PetBreedOut, type PetOut, type StoreVisitOut } from "@/lib/api";
 import type { Gender, PetType } from "@/components/booking/bookingStore";
 import { getPetBreedOptions } from "@/lib/petBreeds";
 
@@ -44,7 +44,18 @@ export default function StoreQR() {
 function OwnerStoreQR() {
   const navigate = useNavigate();
   const userInfo = useAuthStore((state) => state.userInfo);
-  const { pets, isLoadingPets, fetchPets } = useAccountStore();
+  const { pets: accountPets, isLoadingPets, fetchPets } = useAccountStore();
+  // The router may commit the new pet after the form closes. Until then
+  // never expose a QR action for the previous selection, even for one frame.
+  const { key: locationKey } = useLocation();
+  const [replacingLocation, setReplacingLocation] = useState<string | null>(null);
+  // A confirmed profile can be used while the My Pets list catches up.
+  const [recentPet, setRecentPet] = useState<PetOut | null>(null);
+  const awaitingList = recentPet && !accountPets.some(pet => pet.id === recentPet.id);
+  const pets = awaitingList ? [...accountPets, recentPet] : accountPets;
+  useEffect(() => {
+    if (recentPet && !awaitingList) setRecentPet(null);
+  }, [recentPet, awaitingList]);
   const { activePet, unavailable, choosePet } = usePetRoute(pets);
   const selectedPetId = activePet?.id ?? "";
   const [issuedVisit, setVisit] = useState<StoreVisitOut | null>(null);
@@ -68,6 +79,9 @@ function OwnerStoreQR() {
   const [newPetGender, setNewPetGender] = useState<Gender>("unknown");
   const [newPetBirthday, setNewPetBirthday] = useState("");
   const [isSavingPet, setIsSavingPet] = useState(false);
+  const [saveUncertain, setSaveUncertain] = useState(false);
+  const savingPet = useRef<symbol | null>(null);
+  useEffect(() => () => { savingPet.current = null; }, []);
   const [petBreeds, setPetBreeds] = useState<PetBreedOut[]>([]);
   const [isLoadingBreeds, setIsLoadingBreeds] = useState(false);
   const [breedLoadError, setBreedLoadError] = useState(false);
@@ -121,8 +135,29 @@ function OwnerStoreQR() {
     }
   };
 
+  function resetQuickPet() {
+    setShowAddPet(false);
+    setSaveUncertain(false);
+    setNewPetName("");
+    setNewPetType("dog");
+    setNewPetBreed("");
+    setNewPetIsMixedBreed(false);
+    setNewPetPreciseType("");
+    setNewPetGender("unknown");
+    setNewPetBirthday("");
+  }
+
+  async function refreshPetList() {
+    try {
+      await fetchPets({ force: true });
+    } catch {
+      toast.error("Could not refresh My Pets. Check your connection and refresh the list.");
+    }
+  }
+
   const saveQuickPet = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (!userInfo?.id || savingPet.current || saveUncertain) return;
     if (!newPetName.trim() || (newPetType !== "other" && !newPetBreed.trim()) || (newPetType === "other" && !newPetPreciseType.trim())) {
       toast.error(newPetType === "other" ? "Enter your pet’s name and pet type to continue." : "Enter your pet’s name and choose a breed to continue.");
       return;
@@ -131,6 +166,8 @@ function OwnerStoreQR() {
       toast.error("Choose a breed from the list before saving.");
       return;
     }
+    const request = Symbol();
+    savingPet.current = request;
     setIsSavingPet(true);
     try {
       const pet = await createPet({
@@ -140,15 +177,30 @@ function OwnerStoreQR() {
         gender: newPetGender,
         birthday: newPetBirthday || null,
       });
-      await fetchPets({ force: true });
+      if (savingPet.current !== request) return;
+      if (!Number.isSafeInteger(pet.id) || pet.id <= 0 || !pet.name?.trim()) {
+        setSaveUncertain(true);
+        return;
+      }
+      setReplacingLocation(locationKey);
+      setRecentPet(pet);
       choosePet(pet.id);
-      setShowAddPet(false);
+      resetQuickPet();
       setVisit(null);
       toast.success("Pet profile saved. You can add more details later in My Pets.");
-    } catch {
-      toast.error("Could not save this pet profile. Please try again.");
+      await refreshPetList();
+    } catch (cause) {
+      if (savingPet.current !== request) return;
+      if (cause instanceof HttpError && [400, 422].includes(cause.status)) {
+        toast.error("Check the pet details and try again.");
+      } else {
+        setSaveUncertain(true);
+      }
     } finally {
-      setIsSavingPet(false);
+      if (savingPet.current === request) {
+        savingPet.current = null;
+        setIsSavingPet(false);
+      }
     }
   };
 
@@ -173,11 +225,26 @@ function OwnerStoreQR() {
         </p>
       </div>
 
-      {isLoadingPets ? (
+      {replacingLocation === locationKey || (isLoadingPets && !awaitingList) ? (
         <p className="text-[14px] text-[#64748B]">Loading your pets…</p>
       ) : (
         <div className="flex w-full max-w-[420px] flex-col gap-4">
-          {pets.length > 0 && !showAddPet && (
+          {saveUncertain && (
+            <div role="alert" className="space-y-3 rounded-xl border border-[#D8E8D9] bg-white p-4 text-sm leading-6 text-[#315B42]">
+              <p>We couldn’t confirm the save. Check My Pets before adding this pet again.</p>
+              <div className="flex flex-wrap gap-3">
+                <Link to="/account/pets" className="py-2 font-semibold underline">Check My Pets</Link>
+                <button type="button" className="py-2 font-semibold underline" onClick={() => setSaveUncertain(false)}>Back to details</button>
+              </div>
+            </div>
+          )}
+          {awaitingList && selectedPetId === recentPet.id && !showAddPet && !visit && (
+            <div role="status" className="text-sm leading-6 text-[#315B42]">
+              {recentPet.name} is saved. You can continue while My Pets updates.{" "}
+              <button type="button" className="font-semibold underline" disabled={isLoadingPets} onClick={() => void refreshPetList()}>Refresh My Pets</button>
+            </div>
+          )}
+          {pets.length > 0 && !showAddPet && !saveUncertain && (
             <>
               <label className="flex flex-col gap-2 text-[13px] font-medium text-[#4a3c2a]">
                 Pet
@@ -196,17 +263,22 @@ function OwnerStoreQR() {
                 </select>
               </label>
               {unavailable && <p role="alert" className="text-sm text-[#9B4E35]">This pet profile is unavailable. Choose another pet or add a new one.</p>}
-              <button type="button" onClick={() => setShowAddPet(true)} className="self-start text-sm font-semibold text-[#3F7652] hover:underline">
+              <button type="button" disabled={isSavingPet} onClick={() => setShowAddPet(true)} className="self-start text-sm font-semibold text-[#3F7652] hover:underline">
                 + Add a new pet
               </button>
             </>
           )}
 
-          {(pets.length === 0 || showAddPet) && (
+          {!saveUncertain && (pets.length === 0 || showAddPet) && (
             <form onSubmit={(event) => void saveQuickPet(event)} className="rounded-[16px] border border-[#D8E8D9] bg-white p-5 shadow-sm">
               <h3 className="font-comfortaa text-base font-bold text-[#315B42]">{pets.length === 0 ? "Create a quick pet profile" : "Add another pet"}</h3>
               <p className="mt-1 text-xs leading-5 text-[#718174]">This saves to the same My Pets list. You can fill in the rest of the profile later.</p>
-              <div className="mt-4 grid gap-3">
+              {pets.length === 0 && (
+                <button type="button" disabled={isSavingPet} className="mt-2 text-sm font-semibold text-[#315B42] underline" onClick={() => void refreshPetList()}>
+                  Already have a profile? Refresh My Pets
+                </button>
+              )}
+              <fieldset disabled={isSavingPet} className="mt-4 grid min-w-0 gap-3">
                 <label className="text-xs font-semibold text-[#45634D]">Pet name *
                   <input required maxLength={120} value={newPetName} onChange={(event) => setNewPetName(event.target.value)} className="mt-1.5 w-full rounded-lg border border-[#D8E8D9] px-3 py-2.5 text-sm font-normal" placeholder="e.g. Coco" />
                 </label>
@@ -245,10 +317,10 @@ function OwnerStoreQR() {
                     <input type="date" max={new Date().toISOString().slice(0, 10)} value={newPetBirthday} onChange={(event) => setNewPetBirthday(event.target.value)} className="mt-1.5 w-full rounded-lg border border-[#D8E8D9] bg-white px-3 py-2.5 text-sm font-normal" />
                   </label>
                 </div>
-              </div>
+              </fieldset>
               <div className="mt-4 flex flex-wrap gap-3">
                 <button type="submit" disabled={isSavingPet || (newPetType !== "other" && (isLoadingBreeds || breedLoadError || breedOptions.length === 0))} className="rounded-lg bg-[#3F7652] px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60">{isSavingPet ? "Saving…" : "Save pet and continue"}</button>
-                {pets.length > 0 && <button type="button" onClick={() => setShowAddPet(false)} className="rounded-lg border border-[#D8E8D9] px-4 py-2.5 text-sm font-semibold text-[#58715D]">Cancel</button>}
+                {pets.length > 0 && <button type="button" disabled={isSavingPet} onClick={resetQuickPet} className="rounded-lg border border-[#D8E8D9] px-4 py-2.5 text-sm font-semibold text-[#58715D]">Cancel</button>}
               </div>
             </form>
           )}
@@ -260,11 +332,11 @@ function OwnerStoreQR() {
                 : "We couldn’t create a code. Check your connection and try again."}
             </p>
           )}
-          {activePet && !showAddPet && !visit ? (
+          {activePet && !showAddPet && !saveUncertain && !visit ? (
             <OrangeButton onClick={() => void createVisitCode()} loading={isCreating}>
               Create Store QR Code
             </OrangeButton>
-          ) : pets.length > 0 && !showAddPet && visit ? (
+          ) : pets.length > 0 && !showAddPet && !saveUncertain && visit ? (
             <OwnerVisitCode key={visit.id} visit={visit} replacing={isCreating} createNew={() => void createVisitCode()} />
           ) : null}
         </div>
