@@ -3,6 +3,7 @@ import type { ComponentProps, ReactNode } from "react";
 import { MemoryRouter, Routes, Route as Page, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import CareReports from "./CareReports";
+import { careDateLabel, careToday } from "./carePeriod";
 import Companion from "./Companion";
 import LocalOffers from "./LocalOffers";
 import StoreQR from "../StoreQR";
@@ -311,6 +312,81 @@ describe("Pet identity across notifications and handoffs", () => {
     });
   });
 
+  describe("Daily check-in across Vancouver midnight", () => {
+    const before = new Date("2027-01-04T06:59:59Z");
+    const after = new Date("2027-01-04T07:00:01Z");
+    const oldDay = "2027-01-03";
+    const nextDay = "2027-01-04";
+    const open = async (params = "?pet_id=2") => {
+      await act(async () => openPage(<Companion />, params));
+    };
+    const click = (name: string | RegExp) => fireEvent.click(screen.getAllByRole("button", { name })[0]);
+    const finish = async () => {
+      for (const answer of ["Skip", "Skip", "Skip", "15 min"]) click(answer);
+      await act(async () => { click("Save to Clover’s record"); });
+    };
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+      vi.setSystemTime(before);
+    });
+    afterEach(() => { cleanup(); vi.useRealTimers(); });
+
+    it("refreshes the welcome screen at midnight and ignores yesterday’s late response", async () => {
+      let resolve!: (log: unknown) => void;
+      mocks.daily.mockImplementationOnce(() => new Promise(done => { resolve = done; }));
+      await open();
+      expect(mocks.daily).toHaveBeenCalledWith(2, oldDay);
+      await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
+      expect(mocks.daily).toHaveBeenLastCalledWith(2, nextDay);
+      await act(async () => resolve({ pet_id: 2, log_date: oldDay, mood_status: "different" }));
+      expect(screen.queryByText(/logged for today/)).toBeNull();
+      click("Start today’s check-in");
+      await finish();
+      expect(mocks.save).toHaveBeenCalledExactlyOnceWith(2, expect.objectContaining({ log_date: nextDay }));
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+
+    it("checks the day on click even before a suspended timer resumes", async () => {
+      await open();
+      vi.setSystemTime(after);
+      click("Start today’s check-in");
+      await finish();
+      expect(mocks.save).toHaveBeenCalledExactlyOnceWith(2, expect.objectContaining({ log_date: nextDay }));
+    });
+
+    it.each([oldDay, nextDay])("preserves a draft and waits for confirmation before saving on %s", async day => {
+      await open("?scenario=daily&pet_id=2");
+      click("Eating normally");
+      vi.setSystemTime(after);
+      await act(async () => { window.dispatchEvent(new Event("pageshow")); });
+      for (const answer of ["Skip", "Skip", "30 min"]) click(answer);
+      click("Save to Clover’s record");
+      expect(mocks.save).not.toHaveBeenCalled();
+      expect(screen.getByRole("dialog").textContent).toContain("Clover");
+      click("Keep editing");
+      expect(mocks.save).not.toHaveBeenCalled();
+      click("Save to Clover’s record");
+      await act(async () => { click("Save for " + careDateLabel(day)); });
+      expect(mocks.save).toHaveBeenCalledExactlyOnceWith(2, expect.objectContaining({
+        log_date: day, appetite_status: "normal", activity_minutes: 30,
+      }));
+      expect(screen.getByRole("link", { name: /View record/ }).getAttribute("href")).toContain("#check-in-" + day);
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+
+    it("retains a historical link across a day change without prompting to move it", async () => {
+      await open("?scenario=daily&pet_id=2&log_date=2026-12-26&end_date=2027-01-03");
+      vi.setSystemTime(after);
+      await act(async () => { window.dispatchEvent(new Event("focus")); });
+      await finish();
+      expect(mocks.save).toHaveBeenCalledExactlyOnceWith(2, expect.objectContaining({ log_date: "2026-12-26" }));
+      expect(screen.getByRole("link", { name: /View record/ }).getAttribute("href")).toBe(
+        "/account/reports?pet_id=2&end_date=2027-01-03#check-in-2026-12-26");
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+  });
+
   describe("Companion care updates", () => {
     const bath = { kind: "bath", label: "Bath", due: "2026-12-25", remind_on: "2026-12-23" };
     const birthday = { kind: "birthday", label: "Birthday", due: "2027-01-01", remind_on: "2026-12-25" };
@@ -364,7 +440,7 @@ describe("Pet identity across notifications and handoffs", () => {
         { ...low, pet_id: 2, id: 45, name: "Food" }, { ...low, pet_id: null, id: 46, name: "Pads" },
       ]);
       mocks.daily.mockResolvedValueOnce({
-        pet_id: 2, appetite_status: "changed", appetite_details: "Skipped breakfast",
+        pet_id: 2, log_date: careToday(), appetite_status: "changed", appetite_details: "Skipped breakfast",
         mood_status: "different", mood_details: "Quiet", stool_status: "normal",
       });
       await act(async () => openPage(<Companion />, "?pet_id=2"));
