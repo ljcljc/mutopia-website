@@ -1,4 +1,5 @@
-import { useHistoryPage } from "@/hooks/useHistoryPage";
+import PartnerCouponCheckout from "@/modules/partner/PartnerCouponCheckout";
+import { usePartnerOffers } from "@/modules/partner/usePartnerOffers";
 import BoostHistory from "@/modules/partner/BoostHistory";
 import { OfferResults, PromotionSummary } from "@/modules/partner/PromotionResults";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
@@ -26,12 +27,12 @@ function localDateTimeInput(value: string | null) {
 
 export default function GroomerPromotionsPage() {
   const [profile, setProfile] = useState<PartnerProfileOut | null>(null);
-  const { page: offerPage, replace: replaceOffers, setItems: setOffers, more: olderOffers } = useHistoryPage(getPartnerOffers, "offers");
-  const offers = offerPage.items;
   const [boost, setBoost] = useState<PartnerBoostBalanceOut | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const { offers, replaceOffers, setOffers, olderOffers, couponTools, refreshRedemptionMetrics } =
+    usePartnerOffers(profile?.id, setBoost, setError);
   const [notice, setNotice] = useState("");
   const [title, setTitle] = useState("");
   const [discount, setDiscount] = useState("");
@@ -75,6 +76,7 @@ export default function GroomerPromotionsPage() {
   }, [replaceOffers]);
 
   useEffect(() => { void refresh(); }, [refresh]);
+
 
   const savePartnerDetails = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -219,6 +221,7 @@ export default function GroomerPromotionsPage() {
           {notice && <p role="status" className="rounded-lg bg-[#F1F8F1] px-4 py-3 text-sm text-[#416B4A]">{notice}</p>}
           {error && <p role="alert" className="rounded-lg bg-[#FFF5F1] px-4 py-3 text-sm text-[#9B4E35]">{error}</p>}
           {loading ? <p className="rounded-xl bg-white p-8 text-center text-sm text-[#718174]">Loading partner tools…</p> : <>
+            {profile && <PartnerCouponCheckout key={profile.id} {...couponTools} onRedeemed={refreshRedemptionMetrics} />}
             <form onSubmit={(event) => void savePartnerDetails(event)} className="grid gap-3 rounded-2xl border border-white/15 bg-white p-4 sm:grid-cols-3 sm:items-end">
               <label className="block text-xs font-semibold text-[#5F5264]">Public business name<input required maxLength={160} value={partnerName} onChange={(event) => setPartnerName(event.target.value)} className="mt-1 block w-full rounded-lg border border-[#DED5E3] px-3 py-2.5 text-sm font-normal" /></label>
               <label className="block text-xs font-semibold text-[#5F5264]">Contact email<input required type="email" maxLength={254} value={partnerEmail} onChange={(event) => setPartnerEmail(event.target.value)} className="mt-1 block w-full rounded-lg border border-[#DED5E3] px-3 py-2.5 text-sm font-normal" /></label>

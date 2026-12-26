@@ -1,8 +1,10 @@
+import DailyRedemptions from "./DailyRedemptions";
 import { useState, type FormEvent } from "react";
 import { useCouponClock } from "@/hooks/useCouponClock";
 import { BadgeCheck, CheckCircle2, TicketCheck } from "lucide-react";
 import {
   checkPartnerOfferCode,
+  getPartnerClaimStatus,
   redeemPartnerOfferCode,
   type PartnerCouponReview,
 } from "@/lib/api";
@@ -26,9 +28,15 @@ function localTime(value: string) {
 
 export default function PartnerCouponCheckout({
   onRedeemed,
+  canCheckStatus = false,
+  canViewHistory = false,
 }: {
+  canCheckStatus?: boolean;
+  canViewHistory?: boolean;
   onRedeemed: () => void;
 }) {
+  const [uncertain, setUncertain] = useState(false);
+  const [revision, setRevision] = useState(0);
   const [input, setInput] = useState("");
   const [review, setReview] = useState<PartnerCouponReview | null>(null);
   const [busy, setBusy] = useState(false);
@@ -39,6 +47,7 @@ export default function PartnerCouponCheckout({
   const deadline = review ? Date.parse(review.expires_at) : NaN;
 
   function clear() {
+    setUncertain(false);
     setInput("");
     setReview(null);
     setError("");
@@ -65,8 +74,50 @@ export default function PartnerCouponCheckout({
     }
   }
 
+  function confirmed(result: PartnerCouponReview) {
+    setReview(result);
+    setInput("");
+    setUncertain(false);
+    setError("");
+    setRevision(current => current + 1);
+    onRedeemed();
+  }
+
+  async function checkStatus() {
+    if (!review || busy || !uncertain || !code) return;
+    setBusy(true);
+    setError("");
+    try {
+      // Never retry a write after losing a response. Older servers can only
+      // verify whether the same code is still active.
+      const result = canCheckStatus
+        ? await getPartnerClaimStatus(code, review.id)
+        : await checkPartnerOfferCode(code);
+      if (result.id !== review.id || result.offer_id !== review.offer_id) {
+        throw new Error("The coupon could not be matched. Verify the bill before continuing.");
+      }
+      if (canCheckStatus && result.status === "redeemed" && result.redeemed_at &&
+          Number.isFinite(Date.parse(result.redeemed_at))) {
+        confirmed(result);
+      } else if (result.status === "active" && !result.redeemed_at && Date.parse(result.expires_at) > Date.now()) {
+        setReview(result);
+        setUncertain(false);
+        setError("Still active. Check that the discount was applied only once before marking it used.");
+      } else if (result.status === "expired") {
+        clear();
+        setError("This coupon has expired. Check the bill before continuing.");
+      } else {
+        setError("Status is still unclear. Check the bill before continuing.");
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn’t verify the coupon. Check again when connected.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function redeem() {
-    if (busy || review?.status !== "active") return;
+    if (busy || uncertain || review?.status !== "active") return;
     // The screen may have been suspended before its expiry timer fired.
     if (!(deadline > Date.now())) {
       clear();
@@ -85,15 +136,13 @@ export default function PartnerCouponCheckout({
         throw new Error(
           "Check this coupon again before applying the discount."
         );
-      setReview(result);
-      setInput("");
-      onRedeemed();
+      confirmed(result);
     } catch (err) {
-      setReview(null);
+      setUncertain(true);
       setError(
         err instanceof Error
           ? err.message
-          : "Could not confirm. Check the code again before retrying."
+          : "Could not confirm. Check the coupon status."
       );
     } finally {
       setBusy(false);
@@ -146,12 +195,25 @@ export default function PartnerCouponCheckout({
           <p className="my-2 break-words text-sm">
             {review.offer_title} · {review.discount_label}
           </p>
+          <p className="mb-1 text-xs">Ref #{review.id}</p>
           {review.redeemed_at && (
             <p className="mb-4 text-xs">{localTime(review.redeemed_at)}</p>
           )}
           <button type="button" className={secondary} onClick={clear}>
             Check another coupon
           </button>
+        </div>
+      ) : uncertain ? (
+        <div className="mt-4 space-y-3 text-sm">
+          <p className="font-semibold">Redemption not confirmed</p>
+          <p className="break-words">{review.offer_title} · {review.discount_label}</p>
+          <p>Don’t apply the discount again. Check the coupon status first. This won’t redeem it.</p>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className={action} disabled={busy} onClick={checkStatus}>
+              {busy ? "Checking…" : "Check status"}
+            </button>
+            <button type="button" className={secondary} disabled={busy} onClick={clear}>Close</button>
+          </div>
         </div>
       ) : busy ? (
         <p role="status" className="mt-4 text-sm">
@@ -223,6 +285,7 @@ export default function PartnerCouponCheckout({
           {error}
         </p>
       )}
+      {canViewHistory && <DailyRedemptions revision={revision} />}
     </section>
   );
 }
