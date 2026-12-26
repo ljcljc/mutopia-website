@@ -16,6 +16,8 @@ const mocks = vi.hoisted(() => ({
   history: vi.fn().mockResolvedValue({ items: [], summary: { log_count: 0 } }),
   messages: vi.fn().mockResolvedValue({ items: [] }),
   supplies: vi.fn().mockResolvedValue([]),
+  focus: vi.fn().mockImplementation(async (pet_id) => ({ pet_id, goal_keys: [], notes: "", updated_at: null })),
+  writeFocus: vi.fn(),
   daily: vi.fn().mockResolvedValue(null),
   save: vi.fn().mockImplementation(async (pet_id, data) => ({ pet_id, ...data })),
   summary: vi.fn().mockResolvedValue(null),
@@ -52,7 +54,7 @@ vi.mock("@/lib/api", () => ({
   getCompanionChatCapability: mocks.capability, sendCompanionChat: mocks.chat, getPetDailyLog: mocks.daily,
   getPetCareSharing: mocks.sharing, updatePetCareSharing: mocks.grant,
   getMessages: mocks.messages, savePetDailyLog: mocks.save,
-  getPetCareGoals: async () => ({ goal_keys: [], notes: "" }), getReminders: mocks.reminders, saveReminders: mocks.saveReminders,
+  getPetCareGoals: mocks.focus, savePetCareGoals: mocks.writeFocus, getReminders: mocks.reminders, saveReminders: mocks.saveReminders,
   getPetSupplyItems: mocks.supplies, getMyOfferClaims: async () => ({ items: [], balance: 0 }),
 }));
 
@@ -384,6 +386,99 @@ describe("Pet identity across notifications and handoffs", () => {
       expect(screen.getByRole("link", { name: /View record/ }).getAttribute("href")).toBe(
         "/account/reports?pet_id=2&end_date=2027-01-03#check-in-2026-12-26");
       expect(screen.queryByRole("dialog")).toBeNull();
+    });
+  });
+
+  describe("care focus settings", () => {
+    const first = { pet_id: 2, goal_keys: ["activity"], notes: "Walks", updated_at: "2026-12-26T08:00:00Z" };
+    const newer = { ...first, notes: "Indoor games", updated_at: "2026-12-26T08:01:00Z" };
+    const button = (name: string) => screen.getByRole("button", { name }) as HTMLButtonElement;
+    const note = () => screen.getByPlaceholderText(/Optional focus note/) as HTMLTextAreaElement;
+    const change = (value: string) => fireEvent.change(note(), { target: { value } });
+    async function open() {
+      await act(async () => openPage(<Companion />, "?pet_id=2"));
+      fireEvent.click(button("Open pet record and history"));
+      fireEvent.click(screen.getByText("Care Focus Settings"));
+    }
+    beforeEach(() => {
+      mocks.focus.mockReset().mockResolvedValue(first);
+      mocks.writeFocus.mockReset().mockImplementation(async (pet_id, data) => ({ ...newer, ...data, pet_id }));
+    });
+
+    it("blocks blank saves on load failure and retries only the current pet", async () => {
+      mocks.focus.mockRejectedValueOnce(new Error("Offline"));
+      await open();
+      expect(button("Save focus").disabled).toBe(true);
+      expect(note().disabled).toBe(true);
+      fireEvent.click(button("Retry loading"));
+      await waitFor(() => expect(note().value).toBe(first.notes));
+      expect(mocks.writeFocus).not.toHaveBeenCalled();
+    });
+
+    it("never adopts a different pet's response", async () => {
+      mocks.focus.mockResolvedValueOnce({ ...newer, pet_id: 1 });
+      await open();
+      expect(note().value).toBe("");
+      expect(button("Save focus").disabled).toBe(true);
+      expect(mocks.writeFocus).not.toHaveBeenCalled();
+    });
+
+    it("sends an explicit null on first save and the exact returned timestamp on edits", async () => {
+      mocks.focus.mockResolvedValue({ ...first, goal_keys: [], notes: "", updated_at: null });
+      await open();
+      change("Walks");
+      fireEvent.click(button("Save focus"));
+      await screen.findByText("Saved for this pet.");
+      expect(mocks.writeFocus).toHaveBeenCalledWith(2, { goal_keys: [], notes: "Walks", revision: null });
+      mocks.focus.mockResolvedValue({ ...newer, notes: "Walks", goal_keys: [] });
+      change("");
+      fireEvent.click(button("Save focus"));
+      await screen.findByText("Saved for this pet.");
+      expect(mocks.writeFocus).toHaveBeenLastCalledWith(2, { goal_keys: [], notes: "", revision: newer.updated_at });
+    });
+
+    it("shows a newer saved note before writing, preserving the draft and requiring explicit confirmation", async () => {
+      await open();
+      change("My draft");
+      mocks.focus.mockResolvedValue(newer);
+      fireEvent.click(button("Save focus"));
+      await screen.findByText("Indoor games");
+      expect(mocks.writeFocus).not.toHaveBeenCalled();
+      expect(note().value).toBe("My draft");
+      expect(button("Save focus").disabled).toBe(true);
+      fireEvent.click(button("Keep editing my draft"));
+      expect(mocks.writeFocus).not.toHaveBeenCalled();
+      fireEvent.click(button("Save focus"));
+      await screen.findByText("Saved for this pet.");
+      expect(mocks.writeFocus).toHaveBeenCalledWith(2, { goal_keys: ["activity"], notes: "My draft", revision: newer.updated_at });
+    });
+
+    it("keeps the draft after a 409 and failed refresh, then offers the latest version without a second write", async () => {
+      await open();
+      change("My draft");
+      mocks.focus.mockResolvedValueOnce(first).mockRejectedValueOnce(new Error("Offline")).mockResolvedValue(newer);
+      mocks.writeFocus.mockRejectedValueOnce(Object.assign(new Error("Conflict"), { status: 409 }));
+      fireEvent.click(button("Save focus"));
+      await screen.findByText("Retry loading");
+      expect(note().value).toBe("My draft");
+      expect(button("Save focus").disabled).toBe(true);
+      fireEvent.click(button("Retry loading"));
+      await screen.findByText("Indoor games");
+      fireEvent.click(button("Use saved version"));
+      expect(note().value).toBe("Indoor games");
+      expect(mocks.writeFocus).toHaveBeenCalledTimes(1);
+    });
+
+    it("recognizes a saved draft after a lost reply without a duplicate write", async () => {
+      await open();
+      change("Indoor games");
+      mocks.writeFocus.mockRejectedValueOnce(new Error("Timeout"));
+      fireEvent.click(button("Save focus"));
+      await screen.findByText(/could not confirm/i);
+      mocks.focus.mockResolvedValue(newer);
+      fireEvent.click(button("Save focus"));
+      await screen.findByText("Saved for this pet.");
+      expect(mocks.writeFocus).toHaveBeenCalledTimes(1);
     });
   });
 

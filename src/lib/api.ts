@@ -4336,13 +4336,13 @@ export interface PetCareGoalsOut {
   updated_at: string | null;
 }
 
-export async function getPetCareGoals(petId: number): Promise<PetCareGoalsOut> {
-  const response = await http.get<PetCareGoalsOut>(`/api/companion/pets/${petId}/care-goals`);
+export async function getPetCareGoals(petId: number, signal?: AbortSignal): Promise<PetCareGoalsOut> {
+  const response = await http.get<PetCareGoalsOut>(`/api/companion/pets/${petId}/care-goals`, { signal, cache: "no-store" });
   return response.data;
 }
 
-export async function savePetCareGoals(petId: number, data: Pick<PetCareGoalsOut, "goal_keys" | "notes">): Promise<PetCareGoalsOut> {
-  const response = await http.put<PetCareGoalsOut>(`/api/companion/pets/${petId}/care-goals`, data);
+export async function savePetCareGoals(petId: number, data: Pick<PetCareGoalsOut, "goal_keys" | "notes"> & { revision?: string | null }): Promise<PetCareGoalsOut> {
+  const response = await http.put<PetCareGoalsOut>(`/api/companion/pets/${petId}/care-goals`, data, { retry: 0 });
   return response.data;
 }
 
