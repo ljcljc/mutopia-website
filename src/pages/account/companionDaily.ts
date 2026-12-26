@@ -30,7 +30,10 @@ export function movementTotals(input: string, allowBareMinutes = false) {
 }
 
 function addNote(previous = "", next = "") {
-  return [...new Set([previous, next].flatMap(note => note.trim().split("\n")).filter(Boolean))].join("\n");
+  // Keep existing free-form notes intact. Only de-duplicate the newly added lines.
+  const existing = new Set(previous.split("\n"));
+  const additions = [...new Set(next.trim().split("\n"))].filter(line => line && !existing.has(line));
+  return [previous, ...additions].filter(Boolean).join("\n");
 }
 
 export function dailyUpdate(daily: CapturedDaily, date: string, previous: PetDailyLogOut | null) {
@@ -53,6 +56,56 @@ export function dailyUpdate(daily: CapturedDaily, date: string, previous: PetDai
     notes: addNote(old?.notes, addNote(activityNote, daily.extra ?? "")),
   };
   return data;
+}
+
+type DailyValues = ReturnType<typeof dailyUpdate>;
+
+export function dailyMatches(saved: PetDailyLogOut, next: DailyValues) {
+  return (Object.keys(next) as (keyof DailyValues)[]).every(key => {
+    const a = saved[key], b = next[key];
+    if (key === "activity_distance_km" && a != null && b != null) return Number(a) === Number(b);
+    return a === b;
+  });
+}
+
+// Only values that would actually be replaced need confirmation. Notes are additive.
+export function dailyReplacements(saved: PetDailyLogOut, next: DailyValues) {
+  const rows: { label: string; before: string; after: string }[] = [];
+  const describe = (status: string, detail: string) =>
+    [status.charAt(0).toUpperCase() + status.slice(1), detail].filter(Boolean).join(" · ");
+  for (const field of ["appetite", "stool", "mood"] as const) {
+    const status = `${field}_status` as const;
+    const details = `${field}_details` as const;
+    if (saved[status] === "unrecorded" || next[status] === "unrecorded") continue;
+    if (saved[status] !== next[status] || saved[details] !== next[details]) {
+      rows.push({
+        label: { appetite: "Appetite", stool: "Stool", mood: "Mood" }[field],
+        before: describe(saved[status], saved[details]), after: describe(next[status], next[details]),
+      });
+    }
+  }
+  for (const [field, label, unit] of [
+    ["activity_minutes", "Activity", "min"], ["activity_distance_km", "Distance", "km"],
+  ] as const) {
+    if (saved[field] != null && next[field] != null && Number(saved[field]) !== Number(next[field])) {
+      rows.push({ label, before: saved[field] + " " + unit, after: next[field] + " " + unit });
+    }
+  }
+  return rows;
+}
+
+export function checkDailyRecord(log: PetDailyLogOut | null, petId: number, day: string) {
+  if (log === null) return null;
+  if (!log || log.pet_id !== petId || log.log_date !== day || typeof log.updated_at !== "string" || !log.updated_at.trim()
+    || !["normal", "changed", "unrecorded"].includes(log.appetite_status)
+    || !["normal", "changed", "unrecorded"].includes(log.stool_status)
+    || !["good", "different", "unrecorded"].includes(log.mood_status)
+    || [log.appetite_details, log.mood_details, log.stool_details, log.water_note, log.medication_note, log.notes]
+      .some(value => typeof value !== "string")
+    || log.activity_minutes === undefined || log.activity_distance_km === undefined) {
+    throw new Error("We couldn’t verify this pet’s check-in. Your draft is here. Please try again.");
+  }
+  return log;
 }
 
 type Suggestion = { text: string; label: string; to: string };

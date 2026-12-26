@@ -389,6 +389,93 @@ describe("Pet identity across notifications and handoffs", () => {
     });
   });
 
+  describe("daily check-in review", () => {
+    const day = "2024-02-29";
+    const saved = {
+      pet_id: 2, id: 91, log_date: day, updated_at: "2026-12-26T08:30:00Z",
+      appetite_status: "changed", appetite_details: "Skipped breakfast",
+      stool_status: "normal", stool_details: "", mood_status: "good", mood_details: "",
+      activity_minutes: 30, activity_distance_km: "2.50", water_note: "", medication_note: "With lunch", notes: "",
+    };
+    const save = () => fireEvent.click(screen.getAllByRole("button", { name: "Save to Clover’s record" })[0]);
+    const setup = async (first = "Skip") => {
+      openPage(<Companion />, "?scenario=daily&pet_id=2&log_date=" + day);
+      for (const name of [first, "Skip", "Skip", "15 min"]) {
+        fireEvent.click(await screen.findByRole("button", { name }));
+      }
+    };
+    afterEach(() => {
+      mocks.daily.mockReset().mockResolvedValue(null);
+      mocks.save.mockReset().mockImplementation(async (pet_id, data) => ({ pet_id, ...data }));
+    });
+
+    it("sends an explicit first-write revision for a missing day", async () => {
+      await setup();
+      save();
+      await screen.findByRole("link", { name: /View record/ });
+      expect(mocks.save).toHaveBeenCalledExactlyOnceWith(2, expect.objectContaining({ revision: null, log_date: day }));
+    });
+
+    it("asks before overwriting different answers and preserves skipped fields when confirmed", async () => {
+      await setup("Eating normally");
+      mocks.daily.mockResolvedValue(saved);
+      save();
+      const prompt = await screen.findByRole("dialog");
+      expect(prompt.textContent).toContain("Skipped breakfast");
+      expect(prompt.textContent).toContain("30 min");
+      expect(prompt.textContent).not.toContain("With lunch");
+      expect(mocks.save).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole("button", { name: "Keep editing" }));
+      expect(mocks.save).not.toHaveBeenCalled();
+      save();
+      fireEvent.click(await screen.findByRole("button", { name: "Save my changes" }));
+      await screen.findByRole("link", { name: /View record/ });
+      expect(mocks.save).toHaveBeenCalledExactlyOnceWith(2, expect.objectContaining({
+        revision: saved.updated_at, appetite_status: "normal", mood_status: "good",
+        activity_minutes: 15, activity_distance_km: "2.50", medication_note: "With lunch",
+      }));
+    });
+
+    it("rechecks after a 409 and does not reuse confirmation if the other device changed the day again", async () => {
+      await setup();
+      mocks.daily.mockResolvedValueOnce(null).mockResolvedValue(saved);
+      mocks.save.mockRejectedValueOnce(Object.assign(new Error("Conflict"), { status: 409 }));
+      save();
+      await screen.findByText("30 min");
+      expect(mocks.save).toHaveBeenCalledTimes(1);
+      const newer = { ...saved, updated_at: "2026-12-26T08:31:00Z", activity_minutes: 45 };
+      mocks.daily.mockResolvedValue(newer);
+      fireEvent.click(screen.getByRole("button", { name: "Save my changes" }));
+      await screen.findByText("45 min");
+      expect(mocks.save).toHaveBeenCalledTimes(1);
+      fireEvent.click(screen.getByRole("button", { name: "Save my changes" }));
+      await screen.findByRole("link", { name: /View record/ });
+      expect(mocks.save).toHaveBeenLastCalledWith(2, expect.objectContaining({ revision: newer.updated_at }));
+    });
+
+    it("does not save again after a lost reply when the record already matches", async () => {
+      await setup();
+      mocks.save.mockRejectedValueOnce(new Error("Offline"));
+      save();
+      await screen.findByText(/could not confirm/i);
+      const body = mocks.save.mock.calls[0][1];
+      mocks.daily.mockResolvedValue({ ...body, id: 92, pet_id: 2, updated_at: saved.updated_at });
+      save();
+      await screen.findByRole("link", { name: /View record/ });
+      expect(mocks.save).toHaveBeenCalledTimes(1);
+    });
+
+    it("does not treat a malformed or wrong-pet response as a blank day", async () => {
+      await setup();
+      for (const bad of [undefined, { ...saved, updated_at: null }, { ...saved, pet_id: 1 }]) {
+        mocks.daily.mockResolvedValueOnce(bad);
+        await act(async () => { save(); });
+        expect(mocks.save).not.toHaveBeenCalled();
+        expect(screen.queryByRole("link", { name: /View record/ })).toBeNull();
+      }
+    });
+  });
+
   describe("care focus settings", () => {
     const first = { pet_id: 2, goal_keys: ["activity"], notes: "Walks", updated_at: "2026-12-26T08:00:00Z" };
     const newer = { ...first, notes: "Indoor games", updated_at: "2026-12-26T08:01:00Z" };

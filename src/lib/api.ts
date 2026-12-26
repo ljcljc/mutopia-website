@@ -4314,14 +4314,14 @@ export interface PetSupplyItemIn {
 export async function getPetDailyLog(petId: number, logDate: string): Promise<PetDailyLogOut | null> {
   const query = new URLSearchParams({ log_date: logDate });
   const response = await http.get<{ log: PetDailyLogOut | null }>(
-    `/api/companion/pets/${petId}/daily?${query.toString()}`
+    `/api/companion/pets/${petId}/daily?${query.toString()}`, { cache: "no-store" }
   );
   return response.data.log;
 }
 
 export async function savePetDailyLog(
   petId: number,
-  data: Omit<PetDailyLogOut, "id" | "pet_id" | "updated_at">
+  data: Omit<PetDailyLogOut, "id" | "pet_id" | "updated_at"> & { revision?: string | null }
 ): Promise<PetDailyLogOut> {
   const response = await http.put<PetDailyLogOut>(`/api/companion/pets/${petId}/daily`, data);
   return response.data;
