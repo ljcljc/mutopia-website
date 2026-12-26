@@ -51,6 +51,8 @@ export default defineConfig(({ mode }) => {
     build: {
       rollupOptions: {
         output: {
+          // Rotate the entry URL so even browsers with a cached HTML fallback fetch the bundle.
+          entryFileNames: "assets/[name]-[hash:12].js",
           manualChunks: (id) => {
             if (!id.includes("node_modules")) return;
             // React 相关库
