@@ -69,8 +69,17 @@ describe("AccountLayout guard", () => {
 
   it.each([
     ["/account/reports?pet_id=2#grooming-visit-44", true],
+    ["/account/companion?pet_id=2", true],
+    ["/account/expenses?month=2026-12", true],
+    ["/account/supplies/", true],
+    ["/account/offers?view=coupons", true],
+    ["/account/rewards", true],
     ["/account/orders", false],
-  ] as const)("limits the compact report header to the care page at %s", (path, compact) => {
+    ["/account/bookings/4", false],
+    ["/account/dashboard#my-credit", false],
+    ["/account/pets", false],
+    ["/account/offers/other", false],
+  ] as const)("selects the compact header only on owner care and rewards pages at %s", (path, compact) => {
     window.localStorage.setItem(STORAGE_KEYS.ACCESS_TOKEN, "fixture");
     render(
       <MemoryRouter initialEntries={[path]}>

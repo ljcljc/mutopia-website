@@ -1,6 +1,12 @@
 // Dates here are calendar days in the service region, independent of the device time zone.
 export function careToday() {
-  return new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Vancouver" }).format(new Date());
+  const now = new Date();
+  // Older device timezone databases still roll the clock back in November.
+  // BC's year-round UTC-7 started on 2026-03-08 (news.gov.bc.ca/33415).
+  if (now.getTime() >= Date.parse("2026-03-08T10:00:00Z")) {
+    return new Date(now.getTime() - 7 * 3_600_000).toISOString().slice(0, 10);
+  }
+  return new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Vancouver" }).format(now);
 }
 
 export function isCareDate(value: string | null, today = careToday()): value is string {

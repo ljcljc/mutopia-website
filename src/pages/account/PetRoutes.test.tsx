@@ -3,6 +3,7 @@ import type { ComponentProps, ReactNode } from "react";
 import { MemoryRouter, Routes, Route as Page, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import CareReports from "./CareReports";
+import { careDateLabel, careToday } from "./carePeriod";
 import Companion from "./Companion";
 import LocalOffers from "./LocalOffers";
 import StoreQR from "../StoreQR";
@@ -18,6 +19,7 @@ const mocks = vi.hoisted(() => ({
   },
   history: vi.fn().mockResolvedValue({ items: [], summary: { log_count: 0 } }),
   messages: vi.fn().mockResolvedValue({ items: [] }),
+  supplies: vi.fn().mockResolvedValue([]),
   daily: vi.fn().mockResolvedValue(null),
   save: vi.fn().mockImplementation(async (pet_id, data) => ({ pet_id, ...data })),
   summary: vi.fn().mockResolvedValue(null),
@@ -57,7 +59,7 @@ vi.mock("@/lib/api", () => ({
   getPetCareSharing: mocks.sharing, updatePetCareSharing: mocks.grant,
   getMessages: mocks.messages, savePetDailyLog: mocks.save,
   getPetCareGoals: async () => ({ goal_keys: [], notes: "" }), getReminders: mocks.reminders, saveReminders: mocks.saveReminders,
-  getPetSupplyItems: async () => [], getMyOfferClaims: mocks.wallet,
+  getPetSupplyItems: mocks.supplies, getMyOfferClaims: mocks.wallet,
 }));
 
 function Route() {
@@ -316,6 +318,161 @@ describe("Pet identity across notifications and handoffs", () => {
       expect(screen.queryByText("Old scan failed")).toBeNull();
       expect(screen.queryByLabelText("Purchase date")).toBeNull();
       expect(mocks.spend).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("Daily check-in across Vancouver midnight", () => {
+    const before = new Date("2027-01-04T06:59:59Z");
+    const after = new Date("2027-01-04T07:00:01Z");
+    const oldDay = "2027-01-03";
+    const nextDay = "2027-01-04";
+    const open = async (params = "?pet_id=2") => {
+      await act(async () => openPage(<Companion />, params));
+    };
+    const click = (name: string | RegExp) => fireEvent.click(screen.getAllByRole("button", { name })[0]);
+    const finish = async () => {
+      for (const answer of ["Skip", "Skip", "Skip", "15 min"]) click(answer);
+      await act(async () => { click("Save to Clover’s record"); });
+    };
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+      vi.setSystemTime(before);
+    });
+    afterEach(() => { cleanup(); vi.useRealTimers(); });
+
+    it("refreshes the welcome screen at midnight and ignores yesterday’s late response", async () => {
+      let resolve!: (log: unknown) => void;
+      mocks.daily.mockImplementationOnce(() => new Promise(done => { resolve = done; }));
+      await open();
+      expect(mocks.daily).toHaveBeenCalledWith(2, oldDay);
+      await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
+      expect(mocks.daily).toHaveBeenLastCalledWith(2, nextDay);
+      await act(async () => resolve({ pet_id: 2, log_date: oldDay, mood_status: "different" }));
+      expect(screen.queryByText(/logged for today/)).toBeNull();
+      click("Start today’s check-in");
+      await finish();
+      expect(mocks.save).toHaveBeenCalledExactlyOnceWith(2, expect.objectContaining({ log_date: nextDay }));
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+
+    it("checks the day on click even before a suspended timer resumes", async () => {
+      await open();
+      vi.setSystemTime(after);
+      click("Start today’s check-in");
+      await finish();
+      expect(mocks.save).toHaveBeenCalledExactlyOnceWith(2, expect.objectContaining({ log_date: nextDay }));
+    });
+
+    it.each([oldDay, nextDay])("preserves a draft and waits for confirmation before saving on %s", async day => {
+      await open("?scenario=daily&pet_id=2");
+      click("Eating normally");
+      vi.setSystemTime(after);
+      await act(async () => { window.dispatchEvent(new Event("pageshow")); });
+      for (const answer of ["Skip", "Skip", "30 min"]) click(answer);
+      click("Save to Clover’s record");
+      expect(mocks.save).not.toHaveBeenCalled();
+      expect(screen.getByRole("dialog").textContent).toContain("Clover");
+      click("Keep editing");
+      expect(mocks.save).not.toHaveBeenCalled();
+      click("Save to Clover’s record");
+      await act(async () => { click("Save for " + careDateLabel(day)); });
+      expect(mocks.save).toHaveBeenCalledExactlyOnceWith(2, expect.objectContaining({
+        log_date: day, appetite_status: "normal", activity_minutes: 30,
+      }));
+      expect(screen.getByRole("link", { name: /View record/ }).getAttribute("href")).toContain("#check-in-" + day);
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+
+    it("retains a historical link across a day change without prompting to move it", async () => {
+      await open("?scenario=daily&pet_id=2&log_date=2026-12-26&end_date=2027-01-03");
+      vi.setSystemTime(after);
+      await act(async () => { window.dispatchEvent(new Event("focus")); });
+      await finish();
+      expect(mocks.save).toHaveBeenCalledExactlyOnceWith(2, expect.objectContaining({ log_date: "2026-12-26" }));
+      expect(screen.getByRole("link", { name: /View record/ }).getAttribute("href")).toBe(
+        "/account/reports?pet_id=2&end_date=2027-01-03#check-in-2026-12-26");
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+  });
+
+  describe("Companion care updates", () => {
+    const bath = { kind: "bath", label: "Bath", due: "2026-12-25", remind_on: "2026-12-23" };
+    const birthday = { kind: "birthday", label: "Birthday", due: "2027-01-01", remind_on: "2026-12-25" };
+    const base = { pet_id: 2, today: "2026-12-25", plan: { favourite_kind: "salon", vet_dates: [] } };
+
+    it("opens every due care entry for the selected pet, including bath and birthday, without counting future dates", async () => {
+      mocks.reminders.mockResolvedValueOnce({ ...base, upcoming: [
+        bath, birthday,
+        { kind: "grooming_due", label: "Grooming", due: "2026-12-31", remind_on: "2026-12-24", note: "Contact Fixture Salon." },
+        { kind: "wellness", label: "Checkup", due: "2027-01-07", remind_on: "2026-12-24", vet_index: 0 },
+        { kind: "vaccine", label: "Later vaccination", due: "2027-01-02", remind_on: "2026-12-26", vet_index: 1 },
+      ] });
+      await act(async () => openPage(<Companion />, "?pet_id=2"));
+      const shortcut = screen.getByRole("button", { name: "4 care updates" });
+      fireEvent.click(shortcut);
+      const title = screen.getByText("Updates & Reminders");
+      const panel = title.closest("details")!;
+      expect(panel.open).toBe(true);
+      expect(document.activeElement).toBe(title.closest("summary"));
+      expect(panel.textContent).toContain("Contact Fixture Salon.");
+      expect(panel.textContent).not.toContain("Later vaccination");
+      const links = Array.from(panel.querySelectorAll("a[href*='reminders=1']"));
+      expect(links).toHaveLength(4);
+      for (const label of ["Birthday", "Bath", "Checkup", "Grooming"]) {
+        const link = links.find(item => item.textContent?.includes(label));
+        expect(link?.getAttribute("href")).toBe("/account/reports?reminders=1&pet_id=2");
+      }
+      fireEvent.click(title);
+      expect(panel.open).toBe(false);
+      fireEvent.click(shortcut);
+      expect(panel.open).toBe(true);
+      expect(mocks.saveReminders).not.toHaveBeenCalled();
+    });
+
+    it("shows the supply update it counts and keeps the selected pet on a household stock check", async () => {
+      const low = { is_low: true, remind_when_low: true, pet_id: null, id: 45, name: "Fixture kibble" };
+      mocks.supplies.mockResolvedValueOnce([low, { ...low, id: 46, pet_id: 1, name: "Other food" },
+        { ...low, id: 47, remind_when_low: false, name: "Muted item" }]);
+      await act(async () => openPage(<Companion />, "?pet_id=2"));
+      fireEvent.click(screen.getByRole("button", { name: "1 care update" }));
+      const panel = screen.getByText("Updates & Reminders").closest("details")!;
+      expect(panel.open).toBe(true);
+      expect(panel.textContent).toContain("Fixture kibble");
+      expect(panel.textContent).not.toMatch(/Other food|Muted item/);
+      expect(panel.querySelector("a[href*='supplies']")?.getAttribute("href")).toBe("/account/supplies?item=45&pet_id=2");
+    });
+
+    it("groups multiple low supplies alongside a single notice about today's changes", async () => {
+      const low = { is_low: true, remind_when_low: true };
+      mocks.supplies.mockResolvedValueOnce([
+        { ...low, pet_id: 2, id: 45, name: "Food" }, { ...low, pet_id: null, id: 46, name: "Pads" },
+      ]);
+      mocks.daily.mockResolvedValueOnce({
+        pet_id: 2, log_date: careToday(), appetite_status: "changed", appetite_details: "Skipped breakfast",
+        mood_status: "different", mood_details: "Quiet", stool_status: "normal",
+      });
+      await act(async () => openPage(<Companion />, "?pet_id=2"));
+      fireEvent.click(screen.getByRole("button", { name: "2 care updates" }));
+      const panel = screen.getByText("Updates & Reminders").closest("details")!;
+      expect(panel.textContent).toContain("Skipped breakfast");
+      expect(panel.textContent).toContain("Quiet");
+      expect(panel.textContent).toContain("2 supplies running low");
+      expect(panel.querySelector("a[href*='supplies']")?.getAttribute("href")).toBe("/account/supplies");
+    });
+
+    it("keeps birthday updates on their pet and the regular record drawer collapsed", async () => {
+      mocks.reminders.mockResolvedValueOnce({ ...base, upcoming: [birthday] })
+        .mockResolvedValueOnce({ ...base, pet_id: 1, today: "2026-12-24", upcoming: [birthday] });
+      await act(async () => openPage(<Companion />, "?pet_id=2"));
+      expect(screen.getByRole("button", { name: "1 care update" })).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "Open pet record and history" }));
+      expect(screen.getByText("Updates & Reminders").closest("details")?.open).toBe(false);
+      fireEvent.click(screen.getByRole("button", { name: "Close record drawer" }));
+      fireEvent.click(screen.getByRole("button", { name: /^Clover/ }));
+      await act(async () => { fireEvent.click(screen.getByRole("button", { name: /^Mochi/ })); });
+      expect(mocks.reminders).toHaveBeenLastCalledWith(1);
+      expect(screen.queryByRole("button", { name: /care update/ })).toBeNull();
     });
   });
 

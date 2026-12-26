@@ -60,6 +60,8 @@ import {
 import type { CompanionScenario } from "./CompanionConversation";
 import { careDateLabel, careToday, isCareDate, shiftDay } from "./carePeriod";
 import { dailyUpdate, movementTotals, nextCareStep, supplyLink, type CapturedDaily, type CapturedField } from "./companionDaily";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { useCareDay } from "./useCareDay";
 import "./Companion.css";
 
 interface SpendingDraft {
@@ -351,8 +353,19 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
 
   // Captured structured records
   const [captured, setCaptured] = useState<CapturedDaily>(EMPTY_CAPTURED);
-  const [recordDate, setRecordDate] = useState(() => linkedDay ?? careToday());
-  const earlier = recordDate !== careToday();
+  const { today, refreshDay } = useCareDay();
+  // An idle session follows the clock. Only a started check-in or an explicit
+  // date selection stays pinned, including a link from Care History.
+  const [dailyTarget, setDailyTarget] = useState<{ date: string; explicit: boolean } | null>(
+    linkedDay ? { date: linkedDay, explicit: true } : null
+  );
+  const [reviewDay, setReviewDay] = useState(false);
+  const recordDate = dailyTarget?.date ?? today;
+  const earlier = recordDate !== today;
+  const pinDailyDate = () => {
+    const date = refreshDay();
+    setDailyTarget(current => current ?? { date, explicit: false });
+  };
   const reportEnd = isCareDate(returnEnd) && recordDate <= returnEnd && recordDate >= shiftDay(returnEnd, -13)
     ? returnEnd : recordDate;
   const savedRecordLink = !previewMode && activePetId
@@ -376,6 +389,17 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
   const [trayExpanded, setTrayExpanded] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const updatesPanel = useRef<HTMLDetailsElement>(null);
+  const [updatesRequest, setUpdatesRequest] = useState(0);
+
+  // A click on the count should reveal the updates, even in an already open drawer.
+  useEffect(() => {
+    const panel = updatesPanel.current;
+    if (!updatesRequest || !panel) return;
+    panel.open = true;
+    panel.querySelector("summary")?.focus({ preventScroll: true });
+    panel.scrollIntoView?.({ block: "start" });
+  }, [updatesRequest]);
 
   const stageScrollRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
@@ -411,32 +435,40 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
     };
   }, [previewMode]);
 
-  // Load pet-scoped backend data whenever activePetId changes
+  const dailyReadVersion = useRef(0);
+  useEffect(() => {
+    if (!activePetId) return;
+    setTodayLog(null);
+    if (previewMode) {
+      setTodayCheckIn("missing");
+      return;
+    }
+    const version = ++dailyReadVersion.current;
+    setTodayCheckIn("loading");
+    void getPetDailyLog(activePetId, today)
+      .then((entry) => {
+        if (version !== dailyReadVersion.current) return;
+        if (entry && (entry.pet_id !== activePetId || entry.log_date !== today)) {
+          setTodayCheckIn("unavailable");
+          return;
+        }
+        setTodayLog(entry);
+        setTodayCheckIn(entry ? "saved" : "missing");
+      })
+      .catch(() => {
+        if (version === dailyReadVersion.current) setTodayCheckIn("unavailable");
+      });
+    return () => { dailyReadVersion.current += 1; };
+  }, [activePetId, previewMode, today]);
+
   useEffect(() => {
     if (!activePetId) return;
     if (previewMode) {
-      setTodayCheckIn("missing");
       setCareGoalKeys(["daily_routine", "activity", "coat_care"]);
       setCareGoalNotes("");
       return;
     }
     let active = true;
-    setTodayLog(null);
-    setTodayCheckIn("loading");
-    getPetDailyLog(activePetId, careToday())
-      .then((entry) => {
-        if (active) {
-          setTodayLog(entry);
-          setTodayCheckIn(entry ? "saved" : "missing");
-        }
-      })
-      .catch(() => {
-        if (active) {
-          setTodayLog(null);
-          setTodayCheckIn("unavailable");
-        }
-      });
-
     getPetSupplyItems()
       .then((items) => {
         if (active) {
@@ -532,8 +564,8 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
         || todayLog.stool_status === "changed"
         || todayLog.mood_status === "different"),
   );
-  const vetAlerts = schedule?.upcoming.filter(row => row.vet_index != null && row.remind_on <= schedule.today) ?? [];
-  const alertCount = vetAlerts.length + Number(lowSupplyItems.length > 0) + Number(groomingDue) + Number(todayHasChangeNotice);
+  const calendarAlerts = schedule?.upcoming.filter(row => row.remind_on <= schedule.today) ?? [];
+  const alertCount = calendarAlerts.length + Number(lowSupplyItems.length > 0) + Number(todayHasChangeNotice);
 
   const dailyCount = (["appetite", "stool", "mood", "activity", "water", "medication", "extra"] as const).filter((k) =>
     Boolean(captured[k]),
@@ -654,7 +686,9 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
     changePendingReceipt(null);
     setMedicalFiles([]);
     setCaptured(EMPTY_CAPTURED);
-    setRecordDate(careToday());
+    refreshDay();
+    setDailyTarget(null);
+    setReviewDay(false);
     setDailySavedInSession(false);
     setSpendingDraft(null);
     setSpendingSaved(false);
@@ -717,17 +751,27 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
 
   // Save daily check-in to real backend
   // Quick replies outlive the render in which they were created.
-  const latestDraft = useRef({ captured, recordDate });
+  const latestDraft = useRef({ captured, dailyTarget });
   const savingDaily = useRef(false);
-  useEffect(() => { latestDraft.current = { captured, recordDate }; }, [captured, recordDate]);
+  useEffect(() => { latestDraft.current = { captured, dailyTarget }; }, [captured, dailyTarget]);
 
-  const saveDailyToBackend = async () => {
+  const saveDailyToBackend = async (confirmedDate?: string) => {
     if (!activePet || savingDaily.current) return;
-    const { captured: daily, recordDate: date } = latestDraft.current;
+    const { captured: daily, dailyTarget: target } = latestDraft.current;
     const hasDaily = (["appetite", "stool", "mood", "activity", "water", "medication", "extra"] as const).some((k) =>
       Boolean(daily[k]),
     );
     if (!hasDaily) return;
+    const now = refreshDay();
+    if (!confirmedDate && target && !target.explicit && target.date !== now) {
+      setReviewDay(true);
+      return;
+    }
+    const date = confirmedDate ?? target?.date ?? now;
+    if (confirmedDate) {
+      setReviewDay(false);
+      setDailyTarget({ date, explicit: true });
+    }
 
     savingDaily.current = true;
     setIsSaving(true);
@@ -739,13 +783,17 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
           throw new Error("Please reopen the record for this pet and date.");
         }
         const saved = await savePetDailyLog(activePet.id, dailyUpdate(daily, date, previous));
+        if (saved.pet_id !== activePet.id || saved.log_date !== date) {
+          throw new Error("Couldn’t confirm this pet and date. Check Care History before retrying.");
+        }
         if (date === careToday()) {
+          dailyReadVersion.current += 1;
           setTodayLog(saved);
           setTodayCheckIn("saved");
         }
       }
 
-      if (latestDraft.current.captured !== daily || latestDraft.current.recordDate !== date) return;
+      if (latestDraft.current.captured !== daily) return;
       const parts: string[] = [date];
       if (daily.appetite) parts.push(`Appetite: ${daily.appetite.status}`);
       if (daily.stool) parts.push(`Stool: ${daily.stool.status}`);
@@ -990,6 +1038,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
   const startGuidedCheckin = (petOverride?: PetOut) => {
     const target = petOverride ?? activePet;
     if (!target) return;
+    pinDailyDate();
     setStarted(true);
     dismissAiPrompt();
     setMode("checkin");
@@ -1324,6 +1373,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
       tags.push("Daily note captured");
     }
 
+    pinDailyDate();
     setCaptured(nextCaptured);
     setDailySavedInSession(false);
 
@@ -1715,6 +1765,30 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
 
   return (
     <div className="companion-workspace flex flex-col w-full min-h-[calc(100dvh-160px)] lg:min-h-[calc(100dvh-140px)] px-2 sm:px-4 pb-4">
+      {reviewDay && (
+        <Dialog open onOpenChange={setReviewDay}>
+          <DialogContent
+            overlayClassName="z-[60] bg-[#183322]/35"
+            className="pet-care-theme z-[61] max-h-[90dvh] overflow-y-auto overscroll-contain rounded-2xl bg-white p-5 [overflow-wrap:anywhere] sm:max-w-md"
+          >
+            <DialogTitle className="pr-7 font-comfortaa text-lg font-bold text-[#315B42]">
+              Which day is {petName}’s check-in for?
+            </DialogTitle>
+            <DialogDescription className="text-sm leading-6 text-[#526B57]">
+              It’s a new day in Vancouver. You started this check-in on {careDateLabel(recordDate)}.
+              Choose one date to save your notes.
+            </DialogDescription>
+            {[recordDate, today].map(day => (
+              <button key={day} type="button" onClick={() => void saveDailyToBackend(day)}
+                className="min-h-11 rounded-full border border-[#ACC5A6] px-3 text-sm font-semibold text-[#315B42] hover:bg-[#EFF7EF]">
+                Save for {careDateLabel(day)}
+              </button>
+            ))}
+            <button type="button" className="min-h-11 text-sm font-semibold text-[#526B57] underline"
+              onClick={() => setReviewDay(false)}>Keep editing</button>
+          </DialogContent>
+        </Dialog>
+      )}
       <div className="flex-1 flex flex-col rounded-2xl sm:rounded-3xl bg-[#FAF7F4] border border-[#DECFC7]/80 overflow-hidden shadow-xs min-h-[600px]">
         {/* SLIM COMPANION TOP BAR (Zero redundancy with AccountLayout header) */}
         <div className="bg-[#FAF7F4]/95 border-b border-[#DECFC7]/75 px-3.5 sm:px-5 h-14 flex items-center justify-between gap-2 shrink-0">
@@ -1978,7 +2052,10 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                         {" · "}
                         <button
                           type="button"
-                          onClick={() => setDrawerOpen(true)}
+                          onClick={() => {
+                            setDrawerOpen(true);
+                            setUpdatesRequest(n => n + 1);
+                          }}
                           className="underline text-[#DE6A07] hover:text-[#B95705] cursor-pointer"
                         >
                           {alertCount} care {alertCount === 1 ? "update" : "updates"}
@@ -2577,7 +2654,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                       value={recordDate}
                       disabled={dailySavedInSession || isSaving}
                       onChange={(e) => {
-                        if (isCareDate(e.target.value)) setRecordDate(e.target.value);
+                        if (isCareDate(e.target.value)) setDailyTarget({ date: e.target.value, explicit: true });
                       }}
                       className="rounded-lg border border-[#DECFC7] bg-white px-2 py-1 text-xs text-[#352D2A] disabled:opacity-60"
                     />
@@ -2913,7 +2990,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                   </details>
 
                   {/* Updates & Reminders */}
-                  <details className="group rounded-2xl border border-[#E5D9D2] bg-white overflow-hidden">
+                  <details ref={updatesPanel} className="group rounded-2xl border border-[#E5D9D2] bg-white overflow-hidden">
                     <summary className="px-3.5 py-2.5 text-xs font-semibold text-[#352D2A] flex items-center justify-between cursor-pointer list-none hover:bg-[#FAF7F4]">
                       <span className="flex items-center gap-2">
                         <span>🔔</span>
@@ -2939,15 +3016,26 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                           )}
                         </div>
                       )}
-                      {vetAlerts.map(item => <Link key={item.vet_index}
-                        className="block rounded-xl bg-[#F1F6EB] p-2.5 text-[#546741]"
-                        to={"/account/reports?reminders=1&pet_id=" + activePet.id}>
-                        {item.label} · {item.due}
-                      </Link>)}
-                      {groomingDue && (
-                        <div className="p-2.5 rounded-xl bg-[#F1F6EB] text-[#546741]">
-                          {nextGrooming?.due} · {nextGrooming?.note}
-                        </div>
+                      {calendarAlerts.map(item => (
+                        <Link key={item.kind + "-" + (item.vet_index ?? item.due)}
+                          className="flex min-h-11 items-center justify-between gap-2 rounded-xl bg-[#F1F6EB] p-2.5 text-[#546741]"
+                          to={"/account/reports?reminders=1&pet_id=" + activePet.id}>
+                          <span className="min-w-0 break-words">
+                            <span className="font-semibold">{item.label} · {careDateLabel(item.due)}</span>
+                            {item.kind === "grooming_due" && <span className="mt-1 block">{item.note}</span>}
+                          </span>
+                          <ArrowRight className="size-4 shrink-0" aria-hidden />
+                        </Link>
+                      ))}
+                      {lowSupplyItems.length > 0 && (
+                        <Link className="flex min-h-11 items-center justify-between gap-2 rounded-xl bg-[#FFFDF6] p-2.5 font-semibold text-[#74664C]"
+                          to={lowSupplyItems.length === 1 ? supplyLink(lowSupplyItems[0], activePet.id) : "/account/supplies"}>
+                          <span className="min-w-0 break-words">
+                            {lowSupplyItems.length === 1 ? "Running low · " + lowSupplyItems[0].name
+                              : lowSupplyItems.length + " supplies running low"}
+                          </span>
+                          <ArrowRight className="size-4 shrink-0" aria-hidden />
+                        </Link>
                       )}
                       <Link
                         to="/account/notifications"
