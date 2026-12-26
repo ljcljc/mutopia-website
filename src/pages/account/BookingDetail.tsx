@@ -486,7 +486,9 @@ function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) 
 
   const petName = (petSnapshot.name as string | undefined) ?? "Duke";
   const bookingCode = formatBookingCode(detail?.order_code, detail?.id);
-  const serviceName = (packageSnapshot.name as string | undefined) ?? "Full grooming";
+  const serviceName = [packageSnapshot.service_name, packageSnapshot.name]
+    .find((value): value is string => typeof value === "string" && value.trim() !== "")
+    ?.trim() ?? "Service";
   const serviceType =
     (packageSnapshot.service_type as string | undefined) ??
     (packageSnapshot.type as string | undefined) ??

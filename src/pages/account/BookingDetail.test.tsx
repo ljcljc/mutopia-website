@@ -106,6 +106,17 @@ describe("BookingDetail", () => {
     useBookingStore.getState().reset();
   });
 
+  it.each([
+    [{ service_name: "Premium bath" }, "Premium bath"],
+    [{ service_name: "Premium bath", name: "Full grooming" }, "Premium bath"],
+    [{ name: "Basic bath" }, "Basic bath"],
+    [{}, "Service"],
+  ] as const)("shows the refunded booking's service from %j", async (package_snapshot, expected) => {
+    renderBookingDetail(makeCompletedBooking({ status: "refunded", package_snapshot }));
+
+    expect(await screen.findByText(new RegExp(`^${expected} - Mobile`))).toBeInTheDocument();
+  });
+
   it("shows confirmed booking status without the pet passport card", async () => {
     renderBookingDetail(makeCompletedBooking({ status: "confirmed" }));
 
