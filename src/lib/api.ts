@@ -6,13 +6,7 @@ import {
   setAuthToken,
   setRefreshToken,
   clearAuthTokens,
-  getAuthToken,
 } from "./http";
-import {
-  cacheHealthReportPdf,
-  getCachedHealthReportPdf,
-  getHealthReportPdfCacheKey,
-} from "./healthReportPdfCache";
 import { getEncryptedItem } from "./encryption";
 import { STORAGE_KEYS } from "./storageKeys";
 import {
@@ -2925,16 +2919,19 @@ export async function fetchAuthenticatedBlob(
   url: string,
   signal?: AbortSignal
 ): Promise<Blob> {
-  const authToken = await getAuthToken();
-  const cacheKey = await getHealthReportPdfCacheKey(url, authToken);
-  if (cacheKey) {
-    const cachedBlob = await getCachedHealthReportPdf(cacheKey);
-    if (cachedBlob) return cachedBlob;
+  const { data, headers, status } = await http.get<Blob>(url, { signal, cache: "no-store" });
+  const length = headers.get("content-length");
+  if (
+    status !== 200 ||
+    !(data instanceof Blob) ||
+    data.type.split(";")[0].trim() !== "application/pdf" ||
+    (length !== null && !headers.has("content-encoding") && Number(length) !== data.size) ||
+    (await data.slice(0, 5).text()) !== "%PDF-" ||
+    !(await data.slice(-1024).text()).trimEnd().endsWith("%%EOF")
+  ) {
+    throw new Error("Invalid health report PDF");
   }
-
-  const response = await http.get<Blob>(url, signal ? { signal } : undefined);
-  if (cacheKey) await cacheHealthReportPdf(cacheKey, response.data);
-  return response.data;
+  return data;
 }
 
 export async function publishPhotoHealthReport(bookingId: number): Promise<{

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { toast } from "sonner";
 import {
   CustomTextarea,
   Icon,
@@ -214,7 +215,9 @@ export function PhotoHealthReportReview({
           type="button"
           fullWidth
           className="mt-7"
-          onClick={() => void openPdfPreview(onViewPdf)}
+          onClick={() => void openPdfPreview(onViewPdf).catch(() => {
+            toast.error("Could not open the health report. Please try again.");
+          })}
         >
           View published PDF
         </OrangeButton>

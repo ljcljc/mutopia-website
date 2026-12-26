@@ -61,6 +61,8 @@ export function usePdfPreview(): UsePdfPreviewResult {
       });
     } catch (error) {
       if (controller.signal.aborted) return;
+      setOpen(false);
+      setBlobUrl("");
       throw error;
     } finally {
       if (requestId === requestIdRef.current) {

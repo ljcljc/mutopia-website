@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
-import { getPaymentSessionRedirectUrl, type PaymentSessionOut } from "./api";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { http } from "./http";
+import { getPetHealthReportPdf, getPaymentSessionRedirectUrl, type PaymentSessionOut } from "./api";
 
 const baseSession: PaymentSessionOut = {
   url: "https://checkout.stripe.com/c/pay/session",
@@ -16,5 +17,41 @@ describe("getPaymentSessionRedirectUrl", () => {
 
   it("rejects relative values so they are not treated as app routes", () => {
     expect(getPaymentSessionRedirectUrl({ ...baseSession, url: "30" })).toBeNull();
+  });
+});
+
+describe("getPetHealthReportPdf", () => {
+  const pdf = "%PDF-1.7\nreport\n%%EOF\n";
+  const response = (body: string, type = "application/pdf", length = body.length) => ({
+    data: new Blob([body], { type }),
+    headers: new Headers({ "Content-Length": String(length) }),
+    status: 200,
+    statusText: "OK",
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("requests a fresh authenticated PDF on each open and preserves cancellation", async () => {
+    const get = vi.spyOn(http, "get").mockResolvedValue(response(pdf));
+    const { signal } = new AbortController();
+    for (let i = 0; i < 2; i++) {
+      expect(await (await getPetHealthReportPdf(7, 42, signal)).text()).toBe(pdf);
+    }
+    expect(get).toHaveBeenCalledTimes(2);
+    expect(get).toHaveBeenCalledWith("/api/pets/7/health_reports/42/pdf", { cache: "no-store", signal });
+  });
+
+  it.each([
+    response(""),
+    response(pdf, "text/html"),
+    response("invalid\n%%EOF"),
+    response("%PDF-1.7\ntruncated"),
+    response(pdf, "application/pdf", pdf.length + 20),
+  ])("rejects invalid responses and allows a fresh retry", async (bad) => {
+    vi.spyOn(http, "get").mockResolvedValueOnce(bad).mockResolvedValueOnce(response(pdf));
+    await expect(getPetHealthReportPdf(7, 42)).rejects.toThrow();
+    await expect(getPetHealthReportPdf(7, 42)).resolves.toBeInstanceOf(Blob);
   });
 });

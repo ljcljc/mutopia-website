@@ -224,7 +224,8 @@ export default function MyPets() {
           window.setTimeout(() => healthReportRef.current?.scrollIntoView({ behavior: "smooth", block: "center" }), 0);
           const requested = Number(searchParams.get("report"));
           if (reports.some((report) => report.id === requested)) {
-            void openReportPdf((signal) => getPetHealthReportPdf(activePetId, requested, signal));
+            void openReportPdf((signal) => getPetHealthReportPdf(activePetId, requested, signal))
+              .catch(() => toast.error("Could not open the health report. Please try again."));
           }
         }
       })
@@ -236,7 +237,7 @@ export default function MyPets() {
     try {
       await openReportPdf((signal) => getPetHealthReportPdf(activePetId, report.reportId, signal));
     } catch {
-      toast.error("Report not found or unavailable");
+      toast.error("Could not open the health report. Please try again.");
     }
   };
 

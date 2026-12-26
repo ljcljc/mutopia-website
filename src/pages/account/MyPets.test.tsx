@@ -106,7 +106,7 @@ describe("MyPets", () => {
 
   it("lists published reports newest-first and opens the selected immutable PDF", async () => {
     vi.mocked(listPetHealthReports).mockResolvedValue([{ id: 8, service_date: "2026-08-01T10:00:00Z", groomer_name: "Alex", service_name: "Full Groom", grade: "B", published_at: "2026-08-01T12:00:00Z" }]);
-    vi.mocked(getPetHealthReportPdf).mockResolvedValue(new Blob(["pdf"], { type: "application/pdf" }));
+    vi.mocked(getPetHealthReportPdf).mockRejectedValueOnce(new Error("Invalid health report PDF")).mockResolvedValue(new Blob(["pdf"], { type: "application/pdf" }));
     vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:report");
     renderMyPets();
 
@@ -115,6 +115,9 @@ describe("MyPets", () => {
     fireEvent.click(reportButton);
 
     await waitFor(() => expect(getPetHealthReportPdf).toHaveBeenCalledWith(42, 8, expect.any(AbortSignal)));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    fireEvent.click(reportButton);
+    expect(await screen.findByRole("link", { name: "Download" })).toHaveAttribute("href", "blob:report");
     expect(await screen.findByRole("dialog", { name: "PDF preview" })).toBeInTheDocument();
   });
 });
