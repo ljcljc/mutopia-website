@@ -1,3 +1,5 @@
+import WalletActivity from "@/components/common/WalletActivity";
+import { useHistoryPage } from "@/hooks/useHistoryPage";
 import RewardReviews from "@/components/common/RewardReviews";
 import { ArrowRight, Check, Gift, HeartPulse, ShieldCheck, Sparkles, Users } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -129,6 +131,7 @@ const rewardGroups = [
 ];
 
 export default function Rewards() {
+  const { page, more, replace } = useHistoryPage(getMyPoints, "activity");
   const [points, setPoints] = useState<PointsBalanceOut | null>(null);
   const [loadingPoints, setLoadingPoints] = useState(true);
   const [pointsError, setPointsError] = useState("");
@@ -139,13 +142,13 @@ export default function Rewards() {
   useEffect(() => {
     let active = true;
     void getMyPoints()
-      .then((result) => { if (active) setPoints(result); })
+      .then((result) => { if (active) { setPoints(result); replace(result); } })
       .catch((error: unknown) => {
         if (active) setPointsError(error instanceof Error ? error.message : "Could not load your points.");
       })
       .finally(() => { if (active) setLoadingPoints(false); });
     return () => { active = false; };
-  }, []);
+  }, [replace]);
 
   useEffect(() => {
     let active = true;
@@ -180,12 +183,11 @@ export default function Rewards() {
             <p className="mt-5 text-sm font-semibold text-[#75685D]">Connected balance</p>
             <p className="mt-1 font-comfortaa text-3xl font-bold text-[#4A3C2A]">{loadingPoints ? "Loading…" : pointsError ? "Unavailable" : `${points?.balance ?? 0} points`}</p>
             {pointsError && <p role="alert" className="mt-2 text-xs text-[#9B4E35]">{pointsError}</p>}
-            {points && !pointsError && <RewardReviews wallet="points" entries={points.items} />}
-            {!loadingPoints && !pointsError && points?.items?.length ? (
-              <ul className="mt-4 space-y-2">
-                {points.items.map((entry) => <li key={entry.id} className="flex items-start justify-between gap-3 rounded-lg bg-[#F7FBF7] px-3 py-2 text-xs"><span className="text-[#66796A]">{entry.description}<span className="mt-1 block text-[10px] text-[#829184]">{new Date(entry.created_at).toLocaleDateString()}</span></span><strong className="shrink-0 text-[#315B42]">{entry.points_delta > 0 ? "+" : ""}{entry.points_delta}</strong></li>)}
-              </ul>
-            ) : !loadingPoints && !pointsError ? <p className="mt-3 text-xs leading-5 text-[#829184]">Your points activity will appear here.</p> : null}
+            {points && !pointsError && <>
+              <RewardReviews wallet="points" entries={page.items} />
+              <WalletActivity wallet="points" entries={page.items} more={more}
+                limited={points.has_more === undefined && points.items.length === 50} />
+            </>}
             <div className="mt-5 rounded-xl bg-[#F7FBF7] p-4">
               <div className="flex items-center gap-2 text-sm font-bold text-[#315B42]"><ShieldCheck className="size-4 text-[#4F8060]" aria-hidden="true" /> Your choice and privacy</div>
               <p className="mt-2 text-xs leading-5 text-[#66796A]">Points do not depend on sharing medical details, diagnoses, or private care notes with a business.</p>
