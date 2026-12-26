@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   },
   history: vi.fn().mockResolvedValue({ items: [], summary: { log_count: 0 } }),
   messages: vi.fn().mockResolvedValue({ items: [] }),
+  supplies: vi.fn().mockResolvedValue([]),
   daily: vi.fn().mockResolvedValue(null),
   save: vi.fn().mockImplementation(async (pet_id, data) => ({ pet_id, ...data })),
   summary: vi.fn().mockResolvedValue(null),
@@ -51,7 +52,7 @@ vi.mock("@/lib/api", () => ({
   getPetCareSharing: mocks.sharing, updatePetCareSharing: mocks.grant,
   getMessages: mocks.messages, savePetDailyLog: mocks.save,
   getPetCareGoals: async () => ({ goal_keys: [], notes: "" }), getReminders: mocks.reminders, saveReminders: mocks.saveReminders,
-  getPetSupplyItems: async () => [], getMyOfferClaims: async () => ({ items: [], balance: 0 }),
+  getPetSupplyItems: mocks.supplies, getMyOfferClaims: async () => ({ items: [], balance: 0 }),
 }));
 
 function Route() {
@@ -307,6 +308,86 @@ describe("Pet identity across notifications and handoffs", () => {
       expect(screen.queryByText("Old scan failed")).toBeNull();
       expect(screen.queryByLabelText("Purchase date")).toBeNull();
       expect(mocks.spend).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("Companion care updates", () => {
+    const bath = { kind: "bath", label: "Bath", due: "2026-12-25", remind_on: "2026-12-23" };
+    const birthday = { kind: "birthday", label: "Birthday", due: "2027-01-01", remind_on: "2026-12-25" };
+    const base = { pet_id: 2, today: "2026-12-25", plan: { favourite_kind: "salon", vet_dates: [] } };
+
+    it("opens every due care entry for the selected pet, including bath and birthday, without counting future dates", async () => {
+      mocks.reminders.mockResolvedValueOnce({ ...base, upcoming: [
+        bath, birthday,
+        { kind: "grooming_due", label: "Grooming", due: "2026-12-31", remind_on: "2026-12-24", note: "Contact Fixture Salon." },
+        { kind: "wellness", label: "Checkup", due: "2027-01-07", remind_on: "2026-12-24", vet_index: 0 },
+        { kind: "vaccine", label: "Later vaccination", due: "2027-01-02", remind_on: "2026-12-26", vet_index: 1 },
+      ] });
+      await act(async () => openPage(<Companion />, "?pet_id=2"));
+      const shortcut = screen.getByRole("button", { name: "4 care updates" });
+      fireEvent.click(shortcut);
+      const title = screen.getByText("Updates & Reminders");
+      const panel = title.closest("details")!;
+      expect(panel.open).toBe(true);
+      expect(document.activeElement).toBe(title.closest("summary"));
+      expect(panel.textContent).toContain("Contact Fixture Salon.");
+      expect(panel.textContent).not.toContain("Later vaccination");
+      const links = Array.from(panel.querySelectorAll("a[href*='reminders=1']"));
+      expect(links).toHaveLength(4);
+      for (const label of ["Birthday", "Bath", "Checkup", "Grooming"]) {
+        const link = links.find(item => item.textContent?.includes(label));
+        expect(link?.getAttribute("href")).toBe("/account/reports?reminders=1&pet_id=2");
+      }
+      fireEvent.click(title);
+      expect(panel.open).toBe(false);
+      fireEvent.click(shortcut);
+      expect(panel.open).toBe(true);
+      expect(mocks.saveReminders).not.toHaveBeenCalled();
+    });
+
+    it("shows the supply update it counts and keeps the selected pet on a household stock check", async () => {
+      const low = { is_low: true, remind_when_low: true, pet_id: null, id: 45, name: "Fixture kibble" };
+      mocks.supplies.mockResolvedValueOnce([low, { ...low, id: 46, pet_id: 1, name: "Other food" },
+        { ...low, id: 47, remind_when_low: false, name: "Muted item" }]);
+      await act(async () => openPage(<Companion />, "?pet_id=2"));
+      fireEvent.click(screen.getByRole("button", { name: "1 care update" }));
+      const panel = screen.getByText("Updates & Reminders").closest("details")!;
+      expect(panel.open).toBe(true);
+      expect(panel.textContent).toContain("Fixture kibble");
+      expect(panel.textContent).not.toMatch(/Other food|Muted item/);
+      expect(panel.querySelector("a[href*='supplies']")?.getAttribute("href")).toBe("/account/supplies?item=45&pet_id=2");
+    });
+
+    it("groups multiple low supplies alongside a single notice about today's changes", async () => {
+      const low = { is_low: true, remind_when_low: true };
+      mocks.supplies.mockResolvedValueOnce([
+        { ...low, pet_id: 2, id: 45, name: "Food" }, { ...low, pet_id: null, id: 46, name: "Pads" },
+      ]);
+      mocks.daily.mockResolvedValueOnce({
+        pet_id: 2, appetite_status: "changed", appetite_details: "Skipped breakfast",
+        mood_status: "different", mood_details: "Quiet", stool_status: "normal",
+      });
+      await act(async () => openPage(<Companion />, "?pet_id=2"));
+      fireEvent.click(screen.getByRole("button", { name: "2 care updates" }));
+      const panel = screen.getByText("Updates & Reminders").closest("details")!;
+      expect(panel.textContent).toContain("Skipped breakfast");
+      expect(panel.textContent).toContain("Quiet");
+      expect(panel.textContent).toContain("2 supplies running low");
+      expect(panel.querySelector("a[href*='supplies']")?.getAttribute("href")).toBe("/account/supplies");
+    });
+
+    it("keeps birthday updates on their pet and the regular record drawer collapsed", async () => {
+      mocks.reminders.mockResolvedValueOnce({ ...base, upcoming: [birthday] })
+        .mockResolvedValueOnce({ ...base, pet_id: 1, today: "2026-12-24", upcoming: [birthday] });
+      await act(async () => openPage(<Companion />, "?pet_id=2"));
+      expect(screen.getByRole("button", { name: "1 care update" })).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "Open pet record and history" }));
+      expect(screen.getByText("Updates & Reminders").closest("details")?.open).toBe(false);
+      fireEvent.click(screen.getByRole("button", { name: "Close record drawer" }));
+      fireEvent.click(screen.getByRole("button", { name: /^Clover/ }));
+      await act(async () => { fireEvent.click(screen.getByRole("button", { name: /^Mochi/ })); });
+      expect(mocks.reminders).toHaveBeenLastCalledWith(1);
+      expect(screen.queryByRole("button", { name: /care update/ })).toBeNull();
     });
   });
 
