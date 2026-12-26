@@ -57,11 +57,17 @@ import {
 } from "@/lib/api";
 import type { CompanionScenario } from "./CompanionConversation";
 import { careDateLabel, careToday, isCareDate, shiftDay } from "./carePeriod";
-import { dailyUpdate, movementTotals, nextCareStep, supplyLink, type CapturedDaily, type CapturedField } from "./companionDaily";
+import { checkDailyRecord, dailyMatches, dailyReplacements, dailyUpdate, movementTotals, nextCareStep, supplyLink, type CapturedDaily, type CapturedField } from "./companionDaily";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { useCareFocus } from "./useCareFocus";
 import { useCareDay } from "./useCareDay";
 import "./Companion.css";
+
+interface DailyReview {
+  record: PetDailyLogOut;
+  changes: ReturnType<typeof dailyReplacements>;
+  draft: CapturedDaily;
+}
 
 interface SpendingDraft {
   merchant: string;
@@ -325,6 +331,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
   const [dailyTarget, setDailyTarget] = useState<{ date: string; explicit: boolean } | null>(
     linkedDay ? { date: linkedDay, explicit: true } : null
   );
+  const [dailyReview, setDailyReview] = useState<DailyReview | null>(null);
   const [reviewDay, setReviewDay] = useState(false);
   const recordDate = dailyTarget?.date ?? today;
   const earlier = recordDate !== today;
@@ -634,6 +641,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
     setCaptured(EMPTY_CAPTURED);
     refreshDay();
     setDailyTarget(null);
+    setDailyReview(null);
     setReviewDay(false);
     setDailySavedInSession(false);
     setSpendingDraft(null);
@@ -682,10 +690,17 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
   // Quick replies outlive the render in which they were created.
   const latestDraft = useRef({ captured, dailyTarget });
   const savingDaily = useRef(false);
+  const dailySessionActive = useRef(true);
+  useEffect(() => {
+    dailySessionActive.current = true;
+    return () => { dailySessionActive.current = false; };
+  }, []);
   useEffect(() => { latestDraft.current = { captured, dailyTarget }; }, [captured, dailyTarget]);
 
-  const saveDailyToBackend = async (confirmedDate?: string) => {
-    if (!activePet || savingDaily.current) return;
+  const saveDailyToBackend = async (confirmedDate?: string, approved?: DailyReview) => {
+    if (!activePet || savingDaily.current || !dailySessionActive.current) return;
+    setDailyReview(null);
+    if (approved && approved.draft !== latestDraft.current.captured) return;
     const { captured: daily, dailyTarget: target } = latestDraft.current;
     const hasDaily = (["appetite", "stool", "mood", "activity", "water", "medication", "extra"] as const).some((k) =>
       Boolean(daily[k]),
@@ -699,7 +714,9 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
     const date = confirmedDate ?? target?.date ?? now;
     if (confirmedDate) {
       setReviewDay(false);
-      setDailyTarget({ date, explicit: true });
+      const nextTarget = { date, explicit: true };
+      latestDraft.current = { captured: daily, dailyTarget: nextTarget };
+      setDailyTarget(nextTarget);
     }
 
     savingDaily.current = true;
@@ -707,12 +724,47 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
     setSaveError("");
     try {
       if (!previewMode) {
-        const previous = await getPetDailyLog(activePet.id, date);
-        if (previous && (previous.pet_id !== activePet.id || previous.log_date !== date)) {
-          throw new Error("Please reopen the record for this pet and date.");
+        const petId = activePet.id;
+        const read = async () => checkDailyRecord(await getPetDailyLog(petId, date), petId, date);
+        const current = () => dailySessionActive.current && latestDraft.current.captured === daily
+          && (latestDraft.current.dailyTarget?.date ?? date) === date;
+        const previous = await read();
+        if (!current()) return;
+
+        const data = dailyUpdate(daily, date, previous);
+        const changes = previous ? dailyReplacements(previous, data) : [];
+        if (approved && !previous) throw new Error("This record is no longer available. Please review your draft.");
+        // Confirm only the exact snapshot that the owner just reviewed.
+        if (previous && changes.length && (!approved || !dailyMatches(approved.record, previous))) {
+          setDailyReview({ record: previous, changes, draft: daily });
+          return;
         }
-        const saved = await savePetDailyLog(activePet.id, dailyUpdate(daily, date, previous));
-        if (saved.pet_id !== activePet.id || saved.log_date !== date) {
+
+        // A lost response can leave the exact check-in already saved.
+        let saved = previous;
+        if (!previous || !dailyMatches(previous, data)) {
+          try {
+            saved = await savePetDailyLog(petId, { ...data, revision: previous?.updated_at ?? null });
+          } catch (error) {
+            if (!current()) return;
+            const status = error && typeof error === "object" && "status" in error ? error.status : undefined;
+            if (status === 409) {
+              const latest = await read();
+              if (!current()) return;
+              if (!latest) throw new Error("This check-in changed. Review your draft and try saving again.");
+              const merged = dailyUpdate(daily, date, latest);
+              if (!dailyMatches(latest, merged)) {
+                setDailyReview({ record: latest, changes: dailyReplacements(latest, merged), draft: daily });
+                return;
+              }
+              saved = latest;
+            } else if (!status || status === 408 || (typeof status === "number" && status >= 500)) {
+              throw new Error("We could not confirm the save. Your draft is here. Try again to check what was saved.");
+            } else throw error;
+          }
+        }
+        if (!current()) return;
+        if (!saved || saved.pet_id !== petId || saved.log_date !== date) {
           throw new Error("Couldn’t confirm this pet and date. Check Care History before retrying.");
         }
         if (date === careToday()) {
@@ -1694,6 +1746,34 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
 
   return (
     <div className="companion-workspace flex flex-col w-full min-h-[calc(100dvh-160px)] lg:min-h-[calc(100dvh-140px)] px-2 sm:px-4 pb-4">
+      {dailyReview && (
+        <Dialog open onOpenChange={open => { if (!open) setDailyReview(null); }}>
+          <DialogContent
+            overlayClassName="z-[60] bg-[#183322]/35"
+            className="pet-care-theme z-[61] max-h-[90dvh] overflow-y-auto overscroll-contain rounded-2xl bg-white p-5 [overflow-wrap:anywhere] sm:max-w-md"
+          >
+            <DialogTitle className="pr-7 font-comfortaa text-lg font-bold text-[#315B42]">
+              Review {petName}’s check-in
+            </DialogTitle>
+            <DialogDescription className="text-sm leading-6 text-[#526B57]">
+              {careDateLabel(dailyReview.record.log_date)} · {dailyReview.changes.length
+                ? "These answers will replace the ones already saved. Skipped questions keep their answers."
+                : "This record changed while you were saving. You can add your answers to the latest check-in."}
+            </DialogDescription>
+            {dailyReview.changes.map(row => (
+              <section key={row.label} className="space-y-1 rounded-xl bg-[#F1F6EB] p-3 text-sm text-[#315B42]">
+                <h3 className="font-semibold">{row.label}</h3>
+                <p>Saved · <span>{row.before}</span></p>
+                <p>Your draft · <strong>{row.after}</strong></p>
+              </section>
+            ))}
+            <button type="button" className="min-h-11 rounded-full border border-[#ACC5A6] text-sm font-semibold text-[#315B42]"
+              onClick={() => setDailyReview(null)}>Keep editing</button>
+            <button type="button" className="min-h-11 rounded-full bg-[#315B42] px-3 text-sm font-semibold text-white"
+              onClick={() => void saveDailyToBackend(dailyReview.record.log_date, dailyReview)}>Save my changes</button>
+          </DialogContent>
+        </Dialog>
+      )}
       {reviewDay && (
         <Dialog open onOpenChange={setReviewDay}>
           <DialogContent
@@ -2643,6 +2723,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                     </p>
                   )}
 
+                  {hasSavableDaily && saveError && <p role="alert" className="text-xs text-[#9B4E35]">{saveError}</p>}
                   {hasSavableDaily && (
                     <button
                       type="button"
