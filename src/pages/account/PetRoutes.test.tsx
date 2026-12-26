@@ -407,6 +407,45 @@ describe("Pet identity across notifications and handoffs", () => {
       expect(mocks.uploadReceipt).toHaveBeenCalledWith(66, second, "r1");
     });
 
+    it("keeps the same receipt after an upstream failure and prompts only for missing fields", async () => {
+      mocks.extract.mockRejectedValueOnce(new HttpError("Unavailable", 502, "Bad Gateway"))
+        .mockResolvedValueOnce({ ...sample, amount: null, currency: null });
+      const original = selectReceipt("order.png");
+      click(scan);
+      await screen.findByText(/Nothing was saved. Try again/);
+      expect(mocks.spend).not.toHaveBeenCalled();
+      click(scan);
+      expect(mocks.extract).toHaveBeenLastCalledWith(original, true);
+      await screen.findByText(/I need your help with the total paid in CAD\./);
+      expect((screen.getByLabelText("Receipt merchant") as HTMLInputElement).value).toBe(sample.merchant);
+      expect((screen.getByLabelText("Purchase date") as HTMLInputElement).value).toBe(sample.spend_date);
+      expect((screen.getByLabelText("Expense amount in CAD") as HTMLInputElement).value).toBe("");
+      click("Save expense");
+      expect(mocks.spend).not.toHaveBeenCalled();
+      fireEvent.change(screen.getByLabelText("Expense amount in CAD"), { target: { value: "29.12" } });
+      click("Save expense");
+      await screen.findByText("View purchase →");
+      expect(mocks.spend).toHaveBeenCalledTimes(1);
+      expect(mocks.uploadReceipt).toHaveBeenCalledWith(66, original, "r1");
+    });
+
+    it("can finish manually while AI is slow without a late reply overwriting the purchase", async () => {
+      let finish!: (result: typeof sample) => void;
+      mocks.extract.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+      const original = selectReceipt("bowl.png");
+      click(scan);
+      click("Ignore AI result and continue manually");
+      const amount = screen.getByLabelText("Expense amount in CAD") as HTMLInputElement;
+      fireEvent.change(amount, { target: { value: "15.10" } });
+      await act(async () => finish(sample));
+      expect(amount.value).toBe("15.10");
+      expect(screen.queryByText(/I’ve read the receipt/)).toBeNull();
+      click("Save expense");
+      await screen.findByText("View purchase →");
+      expect(mocks.spend).toHaveBeenCalledWith(expect.objectContaining({ amount: 15.1 }));
+      expect(mocks.uploadReceipt).toHaveBeenCalledWith(66, original, "r1");
+    });
+
     it("does not assume today or a CAD total when the receipt is incomplete", async () => {
       mocks.extract.mockResolvedValueOnce({ ...sample, spend_date: null, currency: "USD" });
       selectReceipt("undated.png");
