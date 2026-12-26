@@ -3791,6 +3791,7 @@ export interface LocalOfferOut {
 }
 
 export interface OwnerOfferPreferencesOut {
+  revision?: string;
   preferred_categories: string[];
 }
 
@@ -3948,9 +3949,9 @@ export async function getOwnerOfferPreferences(): Promise<OwnerOfferPreferencesO
   return response.data;
 }
 
-export async function updateOwnerOfferPreferences(preferredCategories: string[]): Promise<OwnerOfferPreferencesOut> {
+export async function updateOwnerOfferPreferences(preferredCategories: string[], revision?: string): Promise<OwnerOfferPreferencesOut> {
   const response = await http.put<OwnerOfferPreferencesOut>("/api/local-offers/preferences", {
-    preferred_categories: preferredCategories,
+    preferred_categories: preferredCategories, revision,
   });
   return response.data;
 }
@@ -4489,8 +4490,8 @@ export async function getOfferInterests() {
   return checkedInterests(response.data);
 }
 
-export async function setOfferInterests(topics: string[], preferred_categories: string[]) {
-  return checkedInterests((await http.put<OfferInterests>("/api/local-offers/interests", { topics, preferred_categories })).data);
+export async function setOfferInterests(topics: string[], preferred_categories: string[], revision?: string) {
+  return checkedInterests((await http.put<OfferInterests>("/api/local-offers/interests", { topics, preferred_categories, revision })).data);
 }
 
 export type OfferAction = "hide" | "undo" | "restore_all" | "save" | "remove";
