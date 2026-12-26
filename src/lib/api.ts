@@ -3814,6 +3814,8 @@ export interface PartnerOfferCreateIn {
 }
 
 export interface PartnerOffersOut {
+  claim_status_available?: boolean;
+  redemption_history_available?: boolean;
   boost_balance: number;
   items: LocalOfferOut[];
   has_more?: boolean;
@@ -3844,6 +3846,37 @@ export type PartnerCouponReview = Omit<PartnerOfferClaimOut, "pet_id" | "points_
 
 export async function checkPartnerOfferCode(code: string): Promise<PartnerCouponReview> {
   const response = await http.post<PartnerCouponReview>("/api/local-offers/partner/claims/check", { code });
+  return response.data;
+}
+
+export async function getPartnerClaimStatus(code: string, claimId: number) {
+  const response = await http.post<PartnerCouponReview>("/api/local-offers/partner/claims/status",
+    { code, claim_id: claimId }, { retry: 0, cache: "no-store" });
+  return response.data;
+}
+
+export interface PartnerRedemption {
+  id: number;
+  offer_id: number;
+  offer_title: string;
+  discount_label: string;
+  redeemed_at: string;
+}
+
+export interface PartnerRedemptionsPage {
+  day: string;
+  total: number;
+  items: PartnerRedemption[];
+  has_more: boolean;
+  next_before_id: number | null;
+}
+
+export async function getPartnerRedemptions(day: string, beforeId?: number) {
+  const params = new URLSearchParams({ day, limit: "25" });
+  if (beforeId !== undefined) params.set("before_id", String(beforeId));
+  const response = await http.request<PartnerRedemptionsPage>(
+    `/api/local-offers/partner/redemptions?${params}`, { method: "GET", cache: "no-store" },
+  );
   return response.data;
 }
 
