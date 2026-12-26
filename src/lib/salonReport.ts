@@ -1,3 +1,5 @@
+import type { PartnerProfileOut, StoreVisitOut } from "./api";
+
 export const AREA_LABELS: Record<string, string> = {
   coat_skin: "Coat and skin",
   skin: "Coat and skin",
@@ -12,3 +14,17 @@ export const AREA_LABELS: Record<string, string> = {
   mobility: "Posture and body condition",
   posture: "Posture and body condition",
 };
+
+// Blank fields on a fresh QR are populated by the signed-in salon. Once
+// someone has entered details, compare them before allowing a quick link.
+export function salonNeedsReview(
+  details: Partial<Pick<StoreVisitOut, "store_name" | "store_email" | "store_address">>,
+  profile: Pick<PartnerProfileOut, "business_name" | "contact_email" | "address">,
+): boolean {
+  const normalize = (value?: string) => (value ?? "").trim().replace(/\s+/g, " ").toLowerCase();
+  const differs = (entered?: string, saved?: string) =>
+    !!normalize(entered) && normalize(entered) !== normalize(saved);
+  return differs(details.store_name, profile.business_name)
+    || differs(details.store_email, profile.contact_email)
+    || differs(details.store_address, profile.address);
+}

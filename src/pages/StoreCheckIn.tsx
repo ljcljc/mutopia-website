@@ -6,6 +6,7 @@ import { LoginModal } from "@/components/auth/LoginModal";
 import { useAuthStore } from "@/components/auth/authStore";
 import { Spinner } from "@/components/common/Spinner";
 import { claimStoreVisitAsPartner, getMyPartnerProfile, getStoreVisit, updateStoreVisit, type StoreVisitOut } from "@/lib/api";
+import { salonNeedsReview } from "@/lib/salonReport";
 import { HttpError } from "@/lib/http";
 
 export default function StoreCheckIn() {
@@ -27,6 +28,7 @@ function SalonEntry({ token }: { token: string }) {
   const [loginOpen, setLoginOpen] = useState(false);
   const [loginMessage, setLoginMessage] = useState("");
   const [checkingPartner, setCheckingPartner] = useState(false);
+  const edited = useRef<Partial<Pick<StoreVisitOut, "store_name" | "store_email" | "store_address">>>({});
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [linkAttempt, setLinkAttempt] = useState(0);
   const mounted = useRef(false);
@@ -72,16 +74,31 @@ function SalonEntry({ token }: { token: string }) {
     }
     let current = true;
     setCheckingPartner(true);
+    const controller = new AbortController();
+    const stillHere = () => current && userId === useAuthStore.getState().userInfo?.id;
     const linkSalon = async () => {
       try {
-        const profile = await getMyPartnerProfile();
-        if (!current) return;
+        const profile = await getMyPartnerProfile(controller.signal);
+        if (!stillHere()) return;
         if (profile.partner_type !== "salon") {
           setLoginMessage("This account is not set up as a salon. You can still complete the report below.");
           return;
         }
-        await claimStoreVisitAsPartner(token);
-        if (current) navigate(`/grooming/check-in/inspection?token=${encodeURIComponent(token)}`, { replace: true });
+        if (!profile.id || !profile.business_name?.trim() || !profile.contact_email?.trim()) {
+          setLoginMessage("We couldn’t confirm the salon details. You can still complete this report below.");
+          return;
+        }
+        if (salonNeedsReview(visit, profile) || salonNeedsReview(edited.current, profile)) {
+          setLoginMessage("The salon details differ from the signed-in workspace. Continue below without linking. You can review the salon after submitting.");
+          return;
+        }
+        const result = await claimStoreVisitAsPartner(token);
+        if (!stillHere()) return;
+        if (!result?.ok || result.partner?.id !== profile.id) {
+          setLoginMessage("We couldn’t confirm the salon link. Check the account before continuing.");
+          return;
+        }
+        navigate(`/grooming/check-in/inspection?token=${encodeURIComponent(token)}`, { replace: true });
       } catch (error) {
         if (!current) return;
         if (error instanceof HttpError && error.status === 404) {
@@ -94,7 +111,7 @@ function SalonEntry({ token }: { token: string }) {
       }
     };
     void linkSalon();
-    return () => { current = false; };
+    return () => { current = false; controller.abort(); };
   }, [navigate, token, visit, userId, linkAttempt]);
 
   const continueToReport = async () => {
@@ -159,7 +176,7 @@ function SalonEntry({ token }: { token: string }) {
         <p className="text-[12px] font-semibold uppercase tracking-[0.12em] text-[#6A9B6D]">In-store grooming</p>
         <h2 className="font-comfortaa text-[22px] font-bold text-[#4a3c2a]">Start {visit.pet_name}’s report</h2>
         <p className="text-[14px] text-[#64748B]">
-          No account is needed to submit the report. Signed-in salon accounts link the visit to their workspace automatically; other salons can connect it after submission.
+          No account is needed. If the details match your signed-in salon, we’ll link the visit automatically. You can also connect a salon after submitting.
         </p>
       </div>
 
@@ -183,8 +200,9 @@ function SalonEntry({ token }: { token: string }) {
           Salon name <span className="text-[#DC2626]">*</span>
           <input
             autoComplete="organization"
+            disabled={checkingPartner || saving}
             value={storeName}
-            onChange={(event) => setStoreName(event.target.value)}
+            onChange={(event) => { edited.current.store_name = event.target.value; setStoreName(event.target.value); }}
             placeholder="e.g. Happy Paws Grooming"
             className="mt-2 w-full rounded-[10px] border border-[rgba(0,0,0,0.12)] px-4 py-3 text-[15px] outline-none focus:border-[#82AA7B]"
           />
@@ -193,8 +211,9 @@ function SalonEntry({ token }: { token: string }) {
           Address <span className="font-normal text-[#94A3B8]">(optional)</span>
           <input
             autoComplete="street-address"
+            disabled={checkingPartner || saving}
             value={storeAddress}
-            onChange={(event) => setStoreAddress(event.target.value)}
+            onChange={(event) => { edited.current.store_address = event.target.value; setStoreAddress(event.target.value); }}
             placeholder="Salon address"
             className="mt-2 w-full rounded-[10px] border border-[rgba(0,0,0,0.12)] px-4 py-3 text-[15px] outline-none focus:border-[#82AA7B]"
           />
@@ -207,8 +226,9 @@ function SalonEntry({ token }: { token: string }) {
             required
             aria-invalid={Boolean(emailError)}
             aria-describedby={emailError ? "store-email-error" : undefined}
+            disabled={checkingPartner || saving}
             value={storeEmail}
-            onChange={(event) => { setStoreEmail(event.target.value); setEmailError(""); }}
+            onChange={(event) => { edited.current.store_email = event.target.value; setStoreEmail(event.target.value); setEmailError(""); }}
             placeholder="salon@example.com"
             className="mt-2 w-full rounded-[10px] border border-[rgba(0,0,0,0.12)] px-4 py-3 text-[15px] outline-none focus:border-[#82AA7B]"
           />

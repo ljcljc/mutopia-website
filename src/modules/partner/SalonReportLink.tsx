@@ -8,6 +8,7 @@ import {
   createOrUpdatePartnerProfile, getMyPartnerProfile, getStoreVisit,
   type MeOut, type PartnerProfileOut, type StoreVisitOut,
 } from "@/lib/api";
+import { salonNeedsReview } from "@/lib/salonReport";
 import { HttpError } from "@/lib/http";
 
 type Account = Pick<MeOut, "id" | "email">;
@@ -148,7 +149,7 @@ export default function SalonReportLink({ account, params }: { account: Account 
       <p className="mb-2 flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-[#4E8060]"><Store className="size-4" /> In-store grooming</p>
       <h1 className="font-comfortaa text-2xl font-bold text-[#315B42]">Keep this report for your salon</h1>
       <p className="mt-3 text-sm leading-6 text-[#58715D]">Save this visit with the pet’s profile for future appointments. Your salon can also reach local pet families and promote services and products.</p>
-      <section className="my-5 space-y-4 break-words rounded-2xl border border-[#D8E8D9] bg-white p-5 text-sm leading-6 text-[#45634D] shadow-sm">
+      <section className="my-5 space-y-4 break-words [overflow-wrap:anywhere] rounded-2xl border border-[#D8E8D9] bg-white p-5 text-sm leading-6 text-[#45634D] shadow-sm">
         {step.mode === "checking" && <p role="status">Checking salon details…</p>}
         {step.mode === "guest" && <>
           <p>Use the Mutopia account that manages your salon, or create one. You’ll review the salon before linking the report.</p>
@@ -163,6 +164,14 @@ export default function SalonReportLink({ account, params }: { account: Account 
         {step.mode === "review" && <form className="space-y-4" onSubmit={event => void confirm(event)} noValidate>
           <p>Signed in as <strong>{account?.email}</strong></p>
           {step.visit && <p>Grooming report for <strong>{step.visit.pet_name}</strong> at {step.visit.store_name}</p>}
+          {step.visit && step.salon && salonNeedsReview(step.visit, step.salon) && (
+            <div role="alert" className="space-y-1 rounded-xl bg-[#FFF5F1] p-4 text-[#803D2A] [overflow-wrap:anywhere]">
+              <p className="font-bold">The report and workspace details differ.</p>
+              {step.visit.store_email && <p>{step.visit.store_email}</p>}
+              {step.visit.store_address && <p>{step.visit.store_address}</p>}
+              <p>Only link this report if the workspace below is the salon that provided the service. Otherwise, go back and email the salon owner.</p>
+            </div>
+          )}
           {step.salon ? <div className="space-y-1 rounded-xl bg-[#F7FBF7] p-4">
             <h2 className="text-lg font-bold text-[#315B42]">{step.salon.business_name}</h2>
             <p>{step.salon.contact_email}</p>
