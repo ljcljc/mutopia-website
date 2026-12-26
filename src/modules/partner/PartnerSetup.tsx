@@ -69,6 +69,7 @@ async function readProfile(signal: AbortSignal): Promise<Profile> {
       !Number.isSafeInteger(profile?.id) ||
       profile.id < 1 ||
       !profile.partner_type ||
+      (profile.revision !== undefined && (typeof profile.revision !== "string" || !profile.revision.trim())) ||
       [profile.business_name, profile.contact_email, profile.address].some(
         (field) => typeof field !== "string",
       )
@@ -92,7 +93,8 @@ function matches(profile: Profile, details: Details) {
 
 function unchanged(before: Profile, now: Profile) {
   if (!before || !now) return before === now;
-  return before.id === now.id && before.partner_type === now.partner_type && matches(now, before);
+  return before.id === now.id && before.revision === now.revision
+    && before.partner_type === now.partner_type && matches(now, before);
 }
 
 function PartnerProfileEditor({ account, params }: { account: Account | null; params: URLSearchParams }) {
@@ -188,6 +190,8 @@ function PartnerProfileEditor({ account, params }: { account: Account | null; pa
       try {
         result = await createOrUpdatePartnerProfile({
           partner_type: partnerType,
+          // A null version means "create only". Older profiles may not include a version.
+          ...(profile === null ? { revision: null } : profile.revision ? { revision: profile.revision } : {}),
           ...details,
           ...(partnerInviteCode ? { partner_invite_code: partnerInviteCode } : {}),
           ...(ownerInviteCode ? { owner_invite_code: ownerInviteCode } : {}),

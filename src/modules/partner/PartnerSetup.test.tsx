@@ -303,7 +303,31 @@ describe("Partner profile setup without a report", () => {
       address: "",
       contact_email: user.email,
       owner_invite_code: "INVITE",
+      revision: null,
     });
+  });
+  it("echoes the original profile revision and keeps a draft after a save conflict", async () => {
+    auth.userInfo = user;
+    api.getMyPartnerProfile.mockResolvedValue({ ...existing, revision: "v1+saved" });
+    save.mockRejectedValueOnce(new HttpError("Conflict", 409, ""));
+    open(basic);
+    const field = await screen.findByDisplayValue(salon.business_name);
+    fireEvent.change(field, { target: { value: "Mine" } });
+    fireEvent.click(saveButton());
+    await screen.findByText(/changed since/i);
+    expect(field).toHaveValue("Mine");
+    expect(save).toHaveBeenCalledWith({ ...salon, business_name: "Mine", revision: "v1+saved" });
+    expect(save).toHaveBeenCalledTimes(1);
+  });
+  it("uses a version change to catch a reverted edit even when visible details match", async () => {
+    auth.userInfo = user;
+    api.getMyPartnerProfile.mockResolvedValueOnce({ ...existing, revision: "first" })
+      .mockResolvedValue({ ...existing, revision: "second" });
+    open(basic);
+    await screen.findByDisplayValue(salon.business_name);
+    fireEvent.click(saveButton());
+    await screen.findByText(/changed since/i);
+    expect(save).not.toHaveBeenCalled();
   });
   it("blocks setup for a different existing partner type", async () => {
     auth.userInfo = user;
@@ -439,6 +463,6 @@ describe("Partner profile setup without a report", () => {
     fireEvent.change(screen.getByLabelText(/Contact email/), { target: { value: salon.contact_email } });
     fireEvent.click(saveButton());
     await screen.findByText("/partner/workspace");
-    expect(save).toHaveBeenCalledWith({ ...salon, address: "", partner_invite_code: "FROMPARTNER" });
+    expect(save).toHaveBeenCalledWith({ ...salon, address: "", partner_invite_code: "FROMPARTNER", revision: null });
   });
 });
