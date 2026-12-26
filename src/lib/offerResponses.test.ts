@@ -43,3 +43,10 @@ describe("optional offer responses", () => {
     expect(result.offers).toEqual([coupon]);
   });
 });
+
+it("accepts an omitted interest revision but rejects malformed versions before editing", () => {
+  expect(checkedInterests({ ...preferences, revision: "current" }).revision).toBe("current");
+  for (const revision of ["", "   ", null, 3]) {
+    expect(() => checkedInterests({ ...preferences, revision } as OfferInterests)).toThrow(/interests/);
+  }
+});
