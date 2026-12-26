@@ -3473,6 +3473,8 @@ export interface PointsLedgerEntryOut {
 }
 
 export interface PointsBalanceOut {
+  has_more?: boolean;
+  next_before_id?: number | null;
   balance: number;
   items: PointsLedgerEntryOut[];
   name?: string;
@@ -3583,8 +3585,9 @@ export async function claimStoreVisitAsPartner(visitToken: string): Promise<{ ok
   return response.data;
 }
 
-export async function getMyPoints(): Promise<PointsBalanceOut> {
-  const response = await http.get<PointsBalanceOut>("/api/rewards/points");
+export async function getMyPoints(beforeId?: number): Promise<PointsBalanceOut> {
+  const query = beforeId === undefined ? "" : `?before_id=${beforeId}&limit=50`;
+  const response = await http.request<PointsBalanceOut>(`/api/rewards/points${query}`, { method: "GET", cache: "no-store" });
   return response.data;
 }
 
@@ -3810,8 +3813,16 @@ export interface PartnerOfferCreateIn {
   promoted: boolean;
 }
 
-export async function getPartnerOffers(): Promise<{ boost_balance: number; items: LocalOfferOut[] }> {
-  const response = await http.request<{ boost_balance: number; items: LocalOfferOut[] }>("/api/local-offers/partner", { method: "GET", cache: "no-store" });
+export interface PartnerOffersOut {
+  boost_balance: number;
+  items: LocalOfferOut[];
+  has_more?: boolean;
+  next_before_id?: number | null;
+}
+
+export async function getPartnerOffers(beforeId?: number): Promise<PartnerOffersOut> {
+  const query = beforeId === undefined ? "" : `?before_id=${beforeId}&limit=100`;
+  const response = await http.request<PartnerOffersOut>(`/api/local-offers/partner${query}`, { method: "GET", cache: "no-store" });
   return response.data;
 }
 
