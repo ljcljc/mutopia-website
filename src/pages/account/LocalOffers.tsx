@@ -1,3 +1,4 @@
+import { useOfferReach } from "./useOfferReach";
 import { ChooseAvailablePet, usePetRoute } from "./usePetRoute";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowRight, ArrowUpRight, BadgePercent, Check, CheckCircle2, Clock3, Gift, MapPin, PawPrint, Search, ShieldCheck, Sparkles, Store, X } from "lucide-react";
@@ -6,7 +7,7 @@ import { useAuthStore } from "@/components/auth/authStore";
 import { useAccountStore } from "@/components/account/accountStore";
 import AccountContentContainer from "@/components/layout/AccountContentContainer";
 import { readPreviewPartnerOffers } from "@/lib/previewPartnerOffers";
-import { buildImageUrl, claimLocalOffer, getDiscoveryFeed, getMyOfferClaims, getMyPoints, recordLocalOfferReach, setOfferFeedback, type OfferAction, type OfferInterests, type LocalOfferOut, type PartnerOfferClaimOut, type PetOut, type PublicDiscoveryListingOut } from "@/lib/api";
+import { buildImageUrl, claimLocalOffer, getDiscoveryFeed, getMyOfferClaims, getMyPoints, setOfferFeedback, type OfferAction, type OfferInterests, type LocalOfferOut, type PartnerOfferClaimOut, type PetOut, type PublicDiscoveryListingOut } from "@/lib/api";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import CouponWallet from "./CouponWallet";
 import { useCurrentListings } from "./useCurrentListings";
@@ -74,25 +75,7 @@ function matchesPet(offer: LocalOffer, petType?: string) {
 }
 
 function ReachTrackedOffer({ offerId, petId, enabled, imageUrl, children }: { offerId?: number; petId?: number; enabled: boolean; imageUrl?: string; children: ReactNode }) {
-  const elementRef = useRef<HTMLElement | null>(null);
-  useEffect(() => {
-    if (!enabled || !offerId || !elementRef.current || typeof IntersectionObserver === "undefined") return;
-    let timer: ReturnType<typeof setTimeout> | null = null;
-    let sent = false;
-    const observer = new IntersectionObserver(([entry]) => {
-      if (entry.isIntersecting && entry.intersectionRatio >= 0.5) {
-        if (!timer && !sent) timer = setTimeout(() => {
-          sent = true;
-          void recordLocalOfferReach(offerId, petId).catch(() => undefined);
-        }, 1000);
-      } else if (timer) {
-        clearTimeout(timer);
-        timer = null;
-      }
-    }, { threshold: [0.5] });
-    observer.observe(elementRef.current);
-    return () => { if (timer) clearTimeout(timer); observer.disconnect(); };
-  }, [enabled, offerId, petId]);
+  const elementRef = useOfferReach(offerId, petId, enabled);
   return <article ref={elementRef} className="rounded-2xl border border-[#D8E8D9] bg-white p-4 shadow-sm sm:p-5">{imageUrl && <img src={imageUrl} alt="" className="mb-3 aspect-[16/7] w-full rounded-xl object-cover" />}{children}</article>;
 }
 
@@ -488,7 +471,7 @@ function PetOffers({ activePet, visiblePets, choosePet, previewMode, cycle, view
         {visibleOffers.length > 0 ? <div className="grid gap-3 md:grid-cols-2">{visibleOffers.map((offer) => {
           const saved = savedIds.includes(offer.id);
           const petMatch = matchesPet(offer, activePet?.pet_type);
-          return <ReachTrackedOffer key={offer.id} offerId={offer.backendId} petId={feedPetId} enabled={!previewMode && view !== "coupons"} imageUrl={offer.imageUrl}>
+          return <ReachTrackedOffer key={offer.id} offerId={offer.backendId} petId={feedPetId} enabled={!previewMode && view !== "coupons" && !selectedOffer} imageUrl={offer.imageUrl}>
             <div className="flex items-start justify-between gap-3"><span className="flex size-10 items-center justify-center rounded-full bg-[#EAF4EA] text-[#4F8060]"><BadgePercent className="size-5" /></span><span className="rounded-full bg-[#F1F8F1] px-2.5 py-1 text-[10px] font-bold text-[#416B4A]">{offer.discount}</span></div>
             <h3 className="mt-3 font-comfortaa text-sm font-bold text-[#315B42]">{offer.title}</h3><p className="mt-1 text-xs text-[#66796A]">{offer.partner} · {offer.region}</p>
             <p className="mt-3 flex items-center gap-1 text-[11px] text-[#718174]"><Clock3 className="size-3.5" /> Expires {offer.expiry} · {offer.audience === "all" ? "All pets" : offer.audience}</p>

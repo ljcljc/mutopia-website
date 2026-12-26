@@ -927,6 +927,44 @@ describe("Pet identity across notifications and handoffs", () => {
     fireEvent.click(await screen.findByText("Local Offers for Clover"));
   }
 
+  it("does not count Companion picks while the page is away or the offers drawer is collapsed", async () => {
+    const observers: Array<(entries: Partial<IntersectionObserverEntry>[]) => void> = [];
+    vi.stubGlobal("IntersectionObserver", class {
+      constructor(callback: (entries: Partial<IntersectionObserverEntry>[]) => void) { observers.push(callback); }
+      observe() {}
+      disconnect() {}
+      takeRecords() { return []; }
+    });
+    try {
+      mocks.feed.mockResolvedValueOnce(mixedFeed);
+      mocks.reach.mockResolvedValue({ counted: true });
+      await showPicks();
+      const panel = (await screen.findByText("Grooming coupon")).closest("details")!;
+      const visible = [{ isIntersecting: true, intersectionRatio: 0.9 }];
+      vi.useFakeTimers();
+      expect(observers).toHaveLength(1);
+      observers[0](visible);
+      vi.advanceTimersByTime(800);
+      window.dispatchEvent(new Event("pagehide"));
+      vi.advanceTimersByTime(1500);
+      window.dispatchEvent(new Event("pageshow"));
+      observers[0](visible);
+      vi.advanceTimersByTime(1500);
+      expect(mocks.reach).not.toHaveBeenCalled();
+      observers[1](visible);
+      panel.open = false;
+      vi.advanceTimersByTime(1000);
+      expect(mocks.reach).not.toHaveBeenCalled();
+      panel.open = true;
+      observers[1](visible);
+      vi.advanceTimersByTime(1000);
+      expect(mocks.reach).toHaveBeenCalledExactlyOnceWith(2, 2);
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("keeps cross-source order and hides expired, unsafe and unwanted picks in Companion", async () => {
     mocks.feed.mockResolvedValueOnce(mixedFeed);
     await showPicks();

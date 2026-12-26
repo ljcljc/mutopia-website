@@ -1,3 +1,4 @@
+import { useOfferReach } from "./useOfferReach";
 import { ChooseAvailablePet, usePetRoute } from "./usePetRoute";
 import PetCareSharingSection from "./PetCareSharingSection";
 import { VetReminderEditor, careKind } from "./VetReminderEditor";
@@ -43,7 +44,6 @@ import {
   type MessageOut,
   getPetDailyLog,
   getPetSupplyItems,
-  recordLocalOfferReach,
   savePetCareGoals,
   savePetDailyLog,
   sendCompanionChat,
@@ -189,35 +189,8 @@ function PetAvatar({ pet, size = "sm" }: { pet: PetOut; size?: "sm" | "lg" }) {
   );
 }
 
-function CompanionOfferCard({ offer, petId }: { offer: LocalOfferOut; petId: number }) {
-  const elementRef = useRef<HTMLElement | null>(null);
-  useEffect(() => {
-    if (!elementRef.current || typeof IntersectionObserver === "undefined") return;
-    let timer: ReturnType<typeof setTimeout> | null = null;
-    let sent = false;
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (entry.isIntersecting && entry.intersectionRatio >= 0.5) {
-          if (!timer && !sent) {
-            timer = setTimeout(() => {
-              sent = true;
-              void recordLocalOfferReach(offer.id, petId).catch(() => undefined);
-            }, 1000);
-          }
-        } else if (timer) {
-          clearTimeout(timer);
-          timer = null;
-        }
-      },
-      { threshold: [0.5] },
-    );
-    observer.observe(elementRef.current);
-    return () => {
-      if (timer) clearTimeout(timer);
-      observer.disconnect();
-    };
-  }, [offer.id, petId]);
-
+function CompanionOfferCard({ offer, petId, enabled }: { offer: LocalOfferOut; petId: number; enabled: boolean }) {
+  const elementRef = useOfferReach(offer.id, petId, enabled);
   return (
     <article ref={elementRef} className="rounded-xl border border-[#E5D9D2] bg-[#FAF7F4] p-2.5">
       <div className="flex items-start justify-between gap-2">
@@ -3066,7 +3039,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                         {picks.failed ? (
                           <p role="alert">Couldn’t load local picks. <button type="button" onClick={picks.refresh} className="font-semibold underline">Try again</button></p>
                         ) : picks.cards.length ? picks.cards.map(card => {
-                          if ("offer" in card) return <CompanionOfferCard key={card.key} offer={card.offer} petId={activePet.id} />;
+                          if ("offer" in card) return <CompanionOfferCard key={card.key} offer={card.offer} petId={activePet.id} enabled={!reviewDay} />;
                           const { listing } = card;
                           const event = listing.kind === "activity";
                           const date = event ? listing.starts_at : listing.visible_until ?? listing.ends_at;
