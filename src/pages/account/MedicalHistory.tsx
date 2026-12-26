@@ -9,6 +9,7 @@ import {
   type MedicalVisitOut,
   type PetOut,
 } from "@/lib/api";
+import { HttpError } from "@/lib/http";
 import { careDateLabel } from "./carePeriod";
 
 const action =
@@ -340,9 +341,27 @@ function VisitDocuments({
                 )
               )
                 void work(async () => {
-                  await deleteMedicalVisitDocument(doc.id);
+                  let message = "Document removed. Visit saved.";
+                  try {
+                    await deleteMedicalVisitDocument(doc.id);
+                  } catch (error) {
+                    if (!(error instanceof HttpError) || error.status !== 503)
+                      throw error;
+                    // Storage cleanup can fail after the row was already removed.
+                    const result = error.data;
+                    if (
+                      !result ||
+                      typeof result !== "object" ||
+                      !("deleted" in result) ||
+                      result.deleted !== true
+                    )
+                      throw new Error(
+                        "Removal couldn’t be confirmed. Refresh this visit before trying again."
+                      );
+                    message = "Document removed from this visit. File cleanup is incomplete. No need to retry.";
+                  }
                   update(visit.documents.filter((d) => d.id !== doc.id));
-                  setNotice("Document removed. Visit saved.");
+                  setNotice(message);
                 });
             }}
           >

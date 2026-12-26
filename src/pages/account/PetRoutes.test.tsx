@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import type { ComponentProps, ReactNode } from "react";
 import { MemoryRouter, Routes, Route as Page, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { HttpError } from "@/lib/http";
 import CareReports from "./CareReports";
 import { careDateLabel, careToday } from "./carePeriod";
 import Companion from "./Companion";
@@ -21,7 +22,7 @@ const mocks = vi.hoisted(() => ({
   daily: vi.fn().mockResolvedValue(null),
   save: vi.fn().mockImplementation(async (pet_id, data) => ({ pet_id, ...data })),
   summary: vi.fn().mockResolvedValue(null),
-  medical: vi.fn().mockResolvedValue({ items: [] }), createVisit:vi.fn(),visitFile:vi.fn(),
+  medical: vi.fn().mockResolvedValue({ items: [] }), createVisit:vi.fn(),visitFile:vi.fn(),removeFile:vi.fn(),
   sharing: vi.fn().mockImplementation(async (pet_id) => ({ pet_id, partners: [] })),
   grant: vi.fn(),
   reminders: vi.fn().mockResolvedValue(undefined), saveReminders: vi.fn(),
@@ -48,6 +49,7 @@ vi.mock("./CareReminders", () => ({
 vi.mock("qrcode", () => ({ toDataURL: async () => "data:image/png;base64,AA==" }));
 vi.mock("@/lib/api", () => ({
   extractPetSpendReceipt: mocks.extract, uploadPetSpendReceipt: mocks.uploadReceipt,
+  deleteMedicalVisitDocument: mocks.removeFile,
   createMedicalVisit: mocks.createVisit, uploadMedicalVisitDocument:mocks.visitFile, createPetSpend: mocks.spend, getPetDailyHistory: mocks.history, getPetCareSummary: mocks.summary, getMedicalVisits: mocks.medical,
   setOfferFeedback: mocks.feedback, recordLocalOfferReach: mocks.reach,
   getDiscoveryFeed: mocks.feed, createStoreVisit: mocks.visit, getPetBreeds: async () => [],
@@ -1039,6 +1041,42 @@ describe("Pet identity across notifications and handoffs", () => {
     await screen.findByText("Download · test.png");
     expect(mocks.visitFile).toHaveBeenCalledWith(24,file);
     expect(mocks.createVisit).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    {status:200,deleted:undefined,removed:true},
+    {status:503,deleted:true,removed:true},
+    {status:503,deleted:undefined,removed:false},
+    {status:503,deleted:false,removed:false},
+    {status:503,deleted:"true",removed:false},
+    {status:404,deleted:true,removed:false},
+  ])("keeps the visit and reconciles a single document after $status with deleted=$deleted",async({status,deleted,removed})=>{
+    const visit={pet_id:2,id:9,reason:"Clinic follow-up",summary:"Keep these notes",visit_date:"2025-12-01",
+      documents:[{id:77,filename:"advice.pdf"},{id:78,filename:"scan.png"}]};
+    mocks.medical.mockResolvedValueOnce({pet_id:2,page:1,total:1,has_more:false,items:[visit]});
+    if(status===200) mocks.removeFile.mockResolvedValueOnce(undefined);
+    else mocks.removeFile.mockRejectedValueOnce(new HttpError("Storage unavailable",status,"Error",{deleted}));
+    const confirm=vi.spyOn(window,"confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
+    try {
+      openPage(<CareReports/>,"?pet_id=2");
+      const button=await screen.findByRole("button",{name:"Delete advice.pdf"});
+      fireEvent.click(button);
+      expect(mocks.removeFile).not.toHaveBeenCalled();
+      fireEvent.click(button);
+      if(removed) {
+        await screen.findByText(status===200?/Document removed\. Visit saved/:/File cleanup is incomplete/);
+        expect(screen.queryByLabelText("Delete advice.pdf")).toBeNull();
+        expect(screen.queryByText(/Download · advice.pdf/)).toBeNull();
+      } else {
+        await screen.findByText(status===503?/Removal couldn’t be confirmed/:/Storage unavailable/);
+        expect(screen.getByLabelText("Delete advice.pdf")).toBeTruthy();
+      }
+      expect(mocks.removeFile.mock.calls).toEqual([[77]]);
+      expect(screen.getByText("Keep these notes")).toBeTruthy();
+      expect(screen.getByText("Download · scan.png")).toBeTruthy();
+    } finally {
+      confirm.mockRestore();
+    }
   });
 
   it("restarts a stale medical search on request and reuses only the new version",async()=>{
