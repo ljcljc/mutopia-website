@@ -64,6 +64,78 @@ afterEach(() => {
 });
 
 describe("Owner handoff", () => {
+  it("keeps the current QR and its report check after a replacement fails", async () => {
+    await issue();
+    mocks.create.mockRejectedValueOnce(new Error("offline"));
+    await act(async () => { fireEvent.click(screen.getByText("Create New Code")); });
+    expect(screen.getByAltText(/QR code for Maple/)).toBeVisible();
+    expect(screen.getByRole("alert")).toHaveTextContent(/couldn’t confirm a new code/i);
+    mocks.check.mockResolvedValueOnce(submitted);
+    fireEvent.click(screen.getByText("Check for report"));
+    expect((await screen.findByText("View grooming report")).closest("a")).toHaveAttribute("href", url);
+    expect(mocks.check).toHaveBeenCalledWith(draft.visit_token, expect.any(AbortSignal));
+    expect(mocks.create).toHaveBeenCalledTimes(2);
+  });
+
+  it("preserves a finished handoff if the new response is for another pet", async () => {
+    await issue();
+    mocks.check.mockResolvedValueOnce(submitted);
+    fireEvent.click(screen.getByText("Check for report"));
+    await screen.findByText("View grooming report");
+    mocks.create.mockResolvedValueOnce({ ...draft, pet_id: 1, id: 55 });
+    await act(async () => { fireEvent.click(screen.getByText("Create New Code")); });
+    expect(screen.getByText("View grooming report").closest("a")).toHaveAttribute("href", url);
+    expect(screen.queryByText("Copy Link")).toBeNull();
+  });
+
+  it("hides the old QR during replacement and switches to the confirmed new visit", async () => {
+    await issue();
+    let finish!: (value: unknown) => void;
+    mocks.create.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+    const next = { ...draft, id: 56, visit_token: "second-fixture" };
+    mocks.qr.mockResolvedValueOnce("data:image/png;base64,Ag==");
+    fireEvent.click(screen.getByText("Create New Code"));
+    expect(screen.queryByText("Copy Link")).toBeNull();
+    expect(screen.queryByRole("img")).toBeNull();
+    await act(async () => finish(next));
+    expect(await screen.findByAltText(/QR code for Maple/)).toHaveAttribute("src", "data:image/png;base64,Ag==");
+    mocks.check.mockResolvedValueOnce({ ...submitted, id: 56 });
+    fireEvent.click(screen.getByText("Check for report"));
+    expect((await screen.findByText("View grooming report")).closest("a")?.getAttribute("href")).toContain("#grooming-visit-56");
+    expect(mocks.check).toHaveBeenCalledWith(next.visit_token, expect.any(AbortSignal));
+  });
+
+  it("ignores a late replacement even after switching away and back to that pet", async () => {
+    await issue();
+    let finish!: (value: unknown) => void;
+    mocks.create.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+    fireEvent.click(screen.getByText("Create New Code"));
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "1" } });
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "2" } });
+    mocks.qr.mockResolvedValueOnce("data:image/png;base64,Ag==");
+    await act(async () => finish({ ...draft, id: 56, visit_token: "late-fixture" }));
+    expect(screen.queryByText("Copy Link")).toBeNull();
+    expect(screen.getByText("Create Store QR Code")).toBeVisible();
+  });
+
+  it("does not restore an expired QR when an offline replacement finally fails", async () => {
+    vi.useFakeTimers();
+    const created_at = new Date(Date.now() - 86400000 + 1500).toISOString();
+    mocks.create.mockResolvedValueOnce({ ...draft, created_at });
+    mocks.qr.mockResolvedValueOnce("data:image/png;base64,AA==");
+    open();
+    await act(async () => { fireEvent.click(screen.getByText("Create Store QR Code")); });
+    let fail!: () => void;
+    mocks.create.mockImplementationOnce(() => new Promise((_, reject) => { fail = () => reject(new Error("offline")); }));
+    fireEvent.click(screen.getByText("Create New Code"));
+    await act(async () => { await vi.advanceTimersByTimeAsync(1600); });
+    await act(async () => { fail(); });
+    expect(screen.getByText(/no longer active/i)).toBeVisible();
+    expect(screen.queryByRole("img")).toBeNull();
+    expect(screen.queryByText("Copy Link")).toBeNull();
+    expect(mocks.create).toHaveBeenCalledTimes(2);
+  });
+
   it("replaces the finished QR with the exact report even while its AI summary is pending", async () => {
     mocks.check.mockResolvedValueOnce(submitted);
     mocks.reports.mockResolvedValueOnce([{ ...finished, id: 40, store_name: "Previous salon" }, submitted]);
