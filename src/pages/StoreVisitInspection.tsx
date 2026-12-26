@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, Camera, Check, PawPrint, Store } from "lucide-react";
+import { ArrowLeft, ArrowRight, Camera, Check, Images, PawPrint, Store } from "lucide-react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { BrownOutlineButton, OrangeButton } from "@/components/common";
@@ -19,7 +19,7 @@ import {
 } from "@/lib/api";
 import { useSalonWriteRecovery } from "@/hooks/useSalonWriteRecovery";
 import { useSalonDraft } from "@/hooks/useSalonDraft";
-import { compressInspectionImage } from "@/lib/imageCompression";
+import { prepareSalonPhoto, salonPhotoTypes } from "@/lib/salonPhoto";
 import { InspectionAreaSection } from "@/modules/groomer/components/InspectionAreaSection";
 import { InspectionPhotoReview } from "@/modules/groomer/components/InspectionPhotoReview";
 import { INSPECTION_STEPS, OBSERVATION_GROUPS } from "@/modules/groomer/photoHealthConfig";
@@ -120,7 +120,8 @@ function InspectionDraft({ token, previewMode }: { token: string | null; preview
   const [visit, setVisit] = useState<StoreVisitOut | null>(null);
   const [photos, setPhotos] = useState<StoreVisitPhotoOut[]>([]);
   const [loading, setLoading] = useState(true);
-  const [uploadingArea, setUploadingArea] = useState<string | null>(null);
+  const [uploadProgress, setUploadProgress] = useState("");
+  const uploading = useRef(false);
   const [removingPhoto, setRemovingPhoto] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [returnToNotes, setReturnToNotes] = useState(false);
@@ -199,7 +200,7 @@ function InspectionDraft({ token, previewMode }: { token: string | null; preview
   const recovery = useSalonWriteRecovery(token, draft.handleConflict);
   const [notice, setNotice] = useState("");
   const noticeRef = useRef<HTMLDivElement>(null);
-  const busy = Boolean(uploadingArea) || savingPhoto || removingPhoto || submitting || draft.readOnly || recovery.checking;
+  const busy = Boolean(uploadProgress) || savingPhoto || removingPhoto || submitting || draft.readOnly || recovery.checking;
   const message = recovery.checking
     ? recovery.failed
       ? "We couldn’t check what was saved. Keep this page open and check again when connected."
@@ -266,7 +267,7 @@ function InspectionDraft({ token, previewMode }: { token: string | null; preview
   };
 
   const uploadPhotos = async (area: InspectionArea, files: File[]) => {
-    if (files.length === 0 || busy) return;
+    if (files.length === 0 || busy || uploading.current) return;
     if (previewMode) {
       const uploaded = files.map((file) => {
         const url = URL.createObjectURL(file);
@@ -289,11 +290,26 @@ function InspectionDraft({ token, previewMode }: { token: string | null; preview
     if (!token) return;
     const storeArea = toStoreArea(area);
     setNotice("");
-    setUploadingArea(storeArea);
+    const label = getConfigForArea(area)?.label.replace(/ photo$/i, "") ?? "Inspection";
+    uploading.current = true;
     try {
       for (const [index, selectedFile] of files.entries()) {
-        const compressed = await compressInspectionImage(selectedFile);
+        const position = (index + 1) + " of " + files.length;
+        setUploadProgress(label + " · preparing photo " + position);
+        let compressed: File;
+        try {
+          compressed = await prepareSalonPhoto(selectedFile);
+        } catch {
+          if (!mounted.current) return;
+          const left = files.length - index - 1;
+          const skipped = left ? " " + left + (left === 1 ? " more photo was" : " more photos were") + " not uploaded." : "";
+          setReviewPhotoId(null);
+          setNotice(label + " · photo " + position + " couldn’t be prepared." + skipped +
+            " Check the saved photos, then add only the missing ones as JPG, PNG or WebP (up to 10 MB each).");
+          return;
+        }
         if (!mounted.current) return;
+        setUploadProgress(label + " · uploading photo " + position);
         try {
           const uploaded = await uploadStoreVisitPhoto(token, storeArea, compressed);
           if (!mounted.current) return;
@@ -304,12 +320,9 @@ function InspectionDraft({ token, previewMode }: { token: string | null; preview
           return;
         }
       }
-    } catch {
-      if (!mounted.current) return;
-      setReviewPhotoId(null);
-      setNotice("We couldn’t open this image. Check which photos are saved and add missing photos as JPG, PNG or WebP.");
     } finally {
-      if (mounted.current) setUploadingArea(null);
+      uploading.current = false;
+      if (mounted.current) setUploadProgress("");
     }
   };
 
@@ -499,6 +512,12 @@ function InspectionDraft({ token, previewMode }: { token: string | null; preview
           <div className="mt-4 h-2 overflow-hidden rounded-full bg-[#E7F0E7]"><div className="h-full rounded-full bg-[#315B42] transition-all" style={{ width: `${(Math.min(step, 6) / 6) * 100}%` }} /></div>
         </header>
 
+        {uploadProgress && (
+          <p role="status" className="mt-4 rounded-xl bg-[#F1F8F1] px-4 py-3 text-sm font-semibold text-[#315B42]">
+            {uploadProgress}
+          </p>
+        )}
+
         {message && (
           <div ref={noticeRef} tabIndex={-1} role={recovery.failed ? "alert" : "status"}
             className="mt-4 flex scroll-my-24 flex-wrap items-center gap-3 rounded-2xl bg-white p-4 text-sm leading-6 text-[#315B42]">
@@ -542,10 +561,25 @@ function InspectionDraft({ token, previewMode }: { token: string | null; preview
                               <button type="button" disabled={busy} onClick={() => void removePhoto(photo.id)} className="mt-1 w-full text-left text-xs font-semibold text-[#315B42]">Remove photo</button>
                             </div>
                           ))}
-                          <label className={`flex aspect-square cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-[#A7C5AA] bg-white p-2 text-center text-xs font-semibold text-[#315B42] ${uploadingArea === toStoreArea(config.area) ? "pointer-events-none opacity-60" : ""}`}>
-                            <input type="file" accept="image/jpeg,image/png,image/webp" capture="environment" multiple className="sr-only" disabled={busy} onChange={(event) => { const files = Array.from(event.currentTarget.files ?? []); event.currentTarget.value = ""; void uploadPhotos(config.area, files); }} />
-                            <Camera className="size-5" />{uploadingArea === toStoreArea(config.area) ? "Uploading…" : "Take / add photo"}
-                          </label>
+                        </div>
+                        <div className="mt-2 flex flex-wrap gap-2">
+                          {(["camera", "library"] as const).map(source => {
+                            const camera = source === "camera";
+                            const title = camera ? "Take photo" : "Choose photos";
+                            const Icon = camera ? Camera : Images;
+                            return (
+                              <label key={source} className={`flex min-h-11 flex-1 basis-28 items-center justify-center gap-1.5 rounded-lg border border-[#A7C5AA] bg-white px-2 py-2 text-center text-xs font-semibold text-[#315B42] focus-within:ring-2 focus-within:ring-[#315B42] ${busy ? "cursor-wait opacity-60" : "cursor-pointer"}`}>
+                                <input type="file" accept={salonPhotoTypes} capture={camera ? "environment" : undefined}
+                                  multiple={!camera} aria-label={title + " for " + config.label}
+                                  className="sr-only" disabled={busy} onChange={event => {
+                                    const files = Array.from(event.currentTarget.files ?? []);
+                                    event.currentTarget.value = "";
+                                    void uploadPhotos(config.area, files);
+                                  }} />
+                                <Icon className="size-4 shrink-0" aria-hidden />{title}
+                              </label>
+                            );
+                          })}
                         </div>
                       </div>
                     );
@@ -571,7 +605,7 @@ function InspectionDraft({ token, previewMode }: { token: string | null; preview
                   Back to notes
                 </button>
               )}
-              <OrangeButton className="h-auto min-h-12 max-w-full px-4" disabled={busy} onClick={goToNextStep}><span className="inline-flex items-center justify-center">{uploadingArea ? "Uploading…" : step === 5 ? "Add Notes & Generate Report" : "Next step"}<ArrowRight className="ml-2 size-4 shrink-0" /></span></OrangeButton>
+              <OrangeButton className="h-auto min-h-12 max-w-full px-4" disabled={busy} onClick={goToNextStep}><span className="inline-flex items-center justify-center">{uploadProgress ? "Uploading…" : step === 5 ? "Add Notes & Generate Report" : "Next step"}<ArrowRight className="ml-2 size-4 shrink-0" /></span></OrangeButton>
             </div>
           </div>
         ) : (
