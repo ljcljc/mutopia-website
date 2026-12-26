@@ -3638,6 +3638,8 @@ export async function getMyReferralProgress(): Promise<{ items: ReferralProgress
 }
 
 export interface PartnerBoostBalanceOut {
+  has_more?: boolean;
+  next_before_id?: number | null;
   balance: number;
   name: string;
   unit: string;
@@ -3646,8 +3648,9 @@ export interface PartnerBoostBalanceOut {
   items: Array<{ id: number; event_type: string; credits_delta: number; description: string; created_at: string }>;
 }
 
-export async function getPartnerBoostBalance(): Promise<PartnerBoostBalanceOut> {
-  const response = await http.get<PartnerBoostBalanceOut>("/api/rewards/partner-boost");
+export async function getPartnerBoostBalance(beforeId?: number): Promise<PartnerBoostBalanceOut> {
+  const query = beforeId === undefined ? "" : `?before_id=${beforeId}&limit=50`;
+  const response = await http.request<PartnerBoostBalanceOut>(`/api/rewards/partner-boost${query}`, { method: "GET", cache: "no-store" });
   return response.data;
 }
 
@@ -3773,7 +3776,15 @@ export interface LocalOfferOut {
   moderation_note?: string;
   promoted: boolean;
   created_at: string;
-  metrics?: { unique_reach: number; claims: number; redemptions: number; boost_credits_spent: number };
+  metrics?: {
+    unique_reach: number;
+    claims: number;
+    redemptions: number;
+    boost_credits_spent: number;
+    distinct_viewers?: number;
+    active_claims?: number;
+    expired_claims?: number;
+  };
 }
 
 export interface OwnerOfferPreferencesOut {
@@ -3800,7 +3811,7 @@ export interface PartnerOfferCreateIn {
 }
 
 export async function getPartnerOffers(): Promise<{ boost_balance: number; items: LocalOfferOut[] }> {
-  const response = await http.get<{ boost_balance: number; items: LocalOfferOut[] }>("/api/local-offers/partner");
+  const response = await http.request<{ boost_balance: number; items: LocalOfferOut[] }>("/api/local-offers/partner", { method: "GET", cache: "no-store" });
   return response.data;
 }
 
