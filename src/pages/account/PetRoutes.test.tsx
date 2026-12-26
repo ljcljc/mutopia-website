@@ -1041,6 +1041,52 @@ describe("Pet identity across notifications and handoffs", () => {
     expect(mocks.createVisit).not.toHaveBeenCalled();
   });
 
+  it("restarts a stale medical search on request and reuses only the new version",async()=>{
+    const visit={pet_id:2,id:5,reason:"Previous clinic",summary:"Note",visit_date:"2025-12-01",documents:[]};
+    const first={pet_id:2,page:1,total:2,has_more:true,items:[visit],page_version:"previous"};
+    mocks.medical.mockResolvedValueOnce(first)
+      .mockRejectedValueOnce({status:409,data:{code:"page_version_conflict"}})
+      .mockResolvedValueOnce({...first,page_version:"next",items:[{...visit,id:6,reason:"Latest clinic"}]})
+      .mockResolvedValueOnce({...first,page_version:"next",page:2,has_more:false,items:[{...visit,id:3,reason:"Other clinic"}]});
+    openPage(<CareReports/>,"?pet_id=2");
+    fireEvent.change(await screen.findByLabelText("Search medical visits"),{target:{value:"clinic"}});
+    const refresh=await screen.findByText("Refresh visit history");
+    expect(mocks.medical.mock.calls).toEqual([[2],[2,2,"previous"]]);
+    expect(screen.queryByText("No matching visits.")).toBeNull();
+    fireEvent.click(refresh);
+    await screen.findByText("Other clinic");
+    expect(screen.getByText("Latest clinic")).toBeTruthy();
+    expect(screen.queryByText("Previous clinic")).toBeNull();
+    expect((screen.getByLabelText("Search medical visits") as HTMLInputElement).value).toBe("clinic");
+    expect(mocks.medical.mock.calls).toEqual([[2],[2,2,"previous"],[2],[2,2,"next"]]);
+  });
+
+  it.each(["changed version","version missing","legacy overlap","legacy total"])("stops a shifted medical history without looping on a deep link (%s)",async(mode)=>{
+    const visit={pet_id:2,id:12,reason:"Known visit",summary:"Note",visit_date:"2025-12-01",documents:[]};
+    const first={pet_id:2,page:1,total:2,has_more:true,items:[visit],page_version:mode.startsWith("legacy")?undefined:"one"};
+    mocks.medical.mockResolvedValueOnce(first)
+      .mockResolvedValueOnce({...first,page:2,has_more:false,total:mode==="legacy total"?3:2,
+        page_version:mode==="changed version"?"two":undefined,
+        items:[{...visit,id:mode==="legacy overlap"?12:7,reason:"Shifted visit"}]});
+    openPage(<CareReports/>,"?pet_id=2#medical-visit-2-7");
+    await screen.findByText("Refresh visit history");
+    expect(screen.queryByText("Shifted visit")).toBeNull();
+    expect(screen.queryByText(/couldn’t find this visit/i)).toBeNull();
+    expect(mocks.medical).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps the snapshot when retrying a temporary outage on an older visit",async()=>{
+    const visit={pet_id:2,id:12,reason:"Newer visit",summary:"Note",visit_date:"2025-12-01",documents:[]};
+    const first={pet_id:2,page:1,total:2,has_more:true,items:[visit],page_version:"same"};
+    mocks.medical.mockResolvedValueOnce(first).mockRejectedValueOnce({status:503})
+      .mockResolvedValueOnce({...first,page:2,has_more:false,items:[{...visit,id:7,reason:"Recovered visit"}]});
+    openPage(<CareReports/>,"?pet_id=2#medical-visit-2-7");
+    fireEvent.click(await screen.findByText("Retry"));
+    await screen.findByText("Recovered visit");
+    expect(document.activeElement?.id).toBe("medical-visit-2-7");
+    expect(mocks.medical.mock.calls).toEqual([[2],[2,2,"same"],[2,2,"same"]]);
+  });
+
   it("keeps loaded visits after a later page fails and excludes another pet",async()=>{
     const first={pet_id:2,id:11,reason:"Current visit",summary:"Note",visit_date:"2025-12-01",documents:[]};
     mocks.medical.mockResolvedValueOnce({pet_id:2,page:1,total:2,has_more:true,items:[first]})

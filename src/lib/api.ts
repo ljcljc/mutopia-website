@@ -4005,8 +4005,20 @@ export async function createMedicalVisit(petId: number, data: MedicalVisitIn): P
   return response.data;
 }
 
-export async function getMedicalVisits(petId: number, page = 1): Promise<{ pet_id: number; total: number; page: number; page_size: number; has_more: boolean; items: MedicalVisitOut[] }> {
-  const response = await http.get<{ pet_id: number; total: number; page: number; page_size: number; has_more: boolean; items: MedicalVisitOut[] }>(`/api/medical/pets/${petId}/visits?page=${page}`);
+interface MedicalVisitPage {
+  pet_id: number;
+  total: number;
+  page: number;
+  page_size: number;
+  page_version?: string;
+  has_more: boolean;
+  items: MedicalVisitOut[];
+}
+
+export async function getMedicalVisits(petId: number, page = 1, pageVersion = ""): Promise<MedicalVisitPage> {
+  // An empty version requests a fresh snapshot. Older servers omit the response field.
+  const query = new URLSearchParams({ page: String(page), page_size: "25", page_version: pageVersion });
+  const response = await http.get<MedicalVisitPage>(`/api/medical/pets/${petId}/visits?${query}`);
   return response.data;
 }
 
