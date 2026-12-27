@@ -2,93 +2,163 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowUpRight, CreditCard, Gift } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
 import { createPartnerBoostPurchase, getPartnerBoostPurchase, type PartnerBoostBalanceOut } from "@/lib/api";
+import { HttpError } from "@/lib/http";
+import { useAuthStore } from "@/components/auth/authStore";
+import { checkoutKey, finishCheckout, recordCheckout } from "./boostCheckoutAttempt";
 
 type Props = {
   balance: PartnerBoostBalanceOut | null;
   onPaid: () => void | Promise<void>;
 };
 
-export default function PartnerBoostPurchasePanel({ balance, onPaid }: Props) {
+export default function PartnerBoostPurchasePanel(props: Props) {
+  const account = useAuthStore(state => state.userInfo?.id);
+  if (!account) return null;
+  return <Checkout key={account} account={account} {...props} />;
+}
+
+function Checkout({ account, balance, onPaid }: Props & { account: string }) {
   const [searchParams, setSearchParams] = useSearchParams();
   const [packId, setPackId] = useState<number | null>(null);
   const [starting, setStarting] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const [retry, setRetry] = useState(0);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const onPaidRef = useRef(onPaid);
-  const purchaseId = Number(searchParams.get("boost_purchase")) || null;
+  const busy = useRef(false);
+  const mounted = useRef(false);
+  const returnedId = Number(searchParams.get("boost_purchase"));
+  const purchaseId = Number.isSafeInteger(returnedId) && returnedId > 0 ? returnedId : null;
   const wasCancelled = searchParams.get("boost_cancelled") === "1";
   const packs = balance?.packs ?? [];
+  const selected = packs.some(pack => pack.id === packId) ? packId : packs[0]?.id;
+  const current = () => mounted.current && useAuthStore.getState().userInfo?.id === account;
 
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
   useEffect(() => { onPaidRef.current = onPaid; }, [onPaid]);
-  useEffect(() => {
-    if (packs.length && (packId == null || !packs.some((pack) => pack.id === packId))) setPackId(packs[0].id);
-  }, [packs, packId]);
+
+  const refreshBalance = async () => {
+    try {
+      await onPaidRef.current();
+    } catch {
+      if (current()) setError("Payment confirmed. Refresh the page to update your balance.");
+    }
+  };
 
   useEffect(() => {
-    if (wasCancelled) {
-      setNotice("Checkout was cancelled. No Boost Credits were added.");
+    if (wasCancelled && !purchaseId) {
+      setNotice("You left checkout. Choose the same package to resume it.");
       const next = new URLSearchParams(searchParams);
       next.delete("boost_cancelled");
       setSearchParams(next, { replace: true });
     }
-  }, [wasCancelled, searchParams, setSearchParams]);
+  }, [wasCancelled, purchaseId, searchParams, setSearchParams]);
 
   useEffect(() => {
-    if (!purchaseId) return;
+    if (!purchaseId || !current()) return;
     let active = true;
+    let timer: number | undefined;
     const clearReturnParameter = () => {
-      const next = new URLSearchParams(window.location.search);
+      const next = new URLSearchParams(searchParams);
       next.delete("boost_purchase");
-      const query = next.toString();
-      window.history.replaceState({}, "", `${window.location.pathname}${query ? `?${query}` : ""}${window.location.hash}`);
+      next.delete("boost_cancelled");
+      setSearchParams(next, { replace: true });
     };
-    const checkPurchase = async () => {
-      setNotice("Checking your Stripe payment…");
+    setError("");
+    setChecking(true);
+    setNotice("Checking your Stripe payment…");
+    const checkPurchase = async (attempt: number) => {
+      if (!active || !current()) return;
       try {
-        for (let attempt = 0; attempt < 8 && active; attempt += 1) {
-          const purchase = await getPartnerBoostPurchase(purchaseId);
-          if (!active) return;
+        const purchase = await getPartnerBoostPurchase(purchaseId);
+        if (!active || !current()) return;
+        if (purchase.id !== purchaseId) throw new Error("Could not verify this purchase.");
+        if (["paid", "expired", "failed"].includes(purchase.status)) {
+          finishCheckout(account, purchaseId);
+          setChecking(false);
+          clearReturnParameter();
           if (purchase.status === "paid") {
             setNotice(`${purchase.credits.toLocaleString()} Boost Credits were added to your balance.`);
-            clearReturnParameter();
-            await onPaidRef.current();
-            return;
+            await refreshBalance();
+          } else {
+            setNotice("");
+            setError("This checkout closed. Check your payment activity before starting a new purchase.");
           }
-          if (["expired", "failed", "review"].includes(purchase.status)) {
-            setError("The payment is not confirmed. Your Boost balance has not changed.");
-            clearReturnParameter();
-            return;
-          }
-          await new Promise((resolve) => window.setTimeout(resolve, 1500));
+          return;
         }
-        if (active) {
-          setNotice("Payment is still processing. Your balance updates after Stripe confirms it; refresh this page in a moment.");
+        if (purchase.status === "review" || attempt >= 8) {
+          setChecking(false);
+          setNotice(purchase.status === "review"
+            ? "This payment needs review. Please contact support before paying again."
+            : "Your payment is still processing. Check again before starting another purchase.");
+          return;
+        }
+        timer = window.setTimeout(() => void checkPurchase(attempt + 1), 1500);
+      } catch (failure) {
+        if (!active || !current()) return;
+        setChecking(false);
+        setNotice("");
+        if (failure instanceof HttpError && failure.status === 404) {
+          // A return URL from a different account must not block this account's panel.
           clearReturnParameter();
+          setError("This checkout is unavailable for the current account.");
+          return;
         }
-      } catch (purchaseError) {
-        if (active) setError(purchaseError instanceof Error ? purchaseError.message : "Could not check the payment status.");
+        setError("Could not verify this payment. Check its status before trying again.");
       }
     };
-    void checkPurchase();
-    return () => { active = false; };
-  }, [purchaseId]);
+    void checkPurchase(1);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [account, purchaseId, retry, searchParams, setSearchParams]);
+
+  const trackPurchase = (id: number) => {
+    const next = new URLSearchParams(searchParams);
+    next.set("boost_purchase", String(id));
+    setSearchParams(next, { replace: true });
+  };
 
   const beginPurchase = async () => {
-    if (!packId) return;
+    if (!selected || busy.current || !current() || !balance?.checkout_enabled || purchaseId) return;
+    busy.current = true;
     setStarting(true);
     setError("");
     setNotice("");
     try {
-      const result = await createPartnerBoostPurchase(packId, window.crypto.randomUUID());
-      if (result.url) window.location.assign(result.url);
-      else if (result.status === "paid") {
+      const key = checkoutKey(account, selected);
+      const result = await createPartnerBoostPurchase(selected, key).catch(error => {
+        // A bare 409 can mean a package conflict. Only query an identified attempt,
+        // and leave the key in place until the account-scoped read confirms its state.
+        if (error instanceof HttpError && [409, 502].includes(error.status)) {
+          const data = error.data as { purchase_id?: number; status?: string } | undefined;
+          if (data?.purchase_id && data.status && ["review", "failed", "expired"].includes(data.status)) {
+            return { purchase_id: data.purchase_id, status: data.status, url: undefined };
+          }
+        }
+        throw error;
+      });
+      if (!current()) return;
+      recordCheckout(account, selected, key, result.purchase_id);
+      if (result.status === "paid") {
+        finishCheckout(account, result.purchase_id);
         setNotice("This purchase is already confirmed.");
-        await onPaidRef.current();
-      } else setNotice("Stripe is confirming this payment. Your balance will update shortly.");
+        await refreshBalance();
+      } else if (result.status === "pending" && result.url) {
+        window.location.assign(result.url);
+      } else {
+        trackPurchase(result.purchase_id);
+      }
     } catch (purchaseError) {
-      setError(purchaseError instanceof Error ? purchaseError.message : "Could not start Stripe checkout.");
+      if (current()) setError(purchaseError instanceof Error ? purchaseError.message : "Could not start Stripe checkout.");
     } finally {
-      setStarting(false);
+      busy.current = false;
+      if (current()) setStarting(false);
     }
   };
 
@@ -96,11 +166,11 @@ export default function PartnerBoostPurchasePanel({ balance, onPaid }: Props) {
     <h3 id="boost-purchase-title" className="flex items-center gap-2 font-comfortaa text-sm font-bold text-[#315B42]"><CreditCard className="size-4" aria-hidden="true" />Add Boost Credits</h3>
     {notice && <p role="status" className="mt-3 rounded-lg bg-[#F1F8F1] px-3 py-2 text-xs leading-5 text-[#416B4A]">{notice}</p>}
     {error && <p role="alert" className="mt-3 rounded-lg bg-[#FFF5F1] px-3 py-2 text-xs leading-5 text-[#9B4E35]">{error}</p>}
-    {balance?.checkout_enabled ? <>
+    {purchaseId ? <button type="button" className="mt-3 text-sm font-semibold text-[#315B42] underline" disabled={checking} onClick={() => setRetry(value => value + 1)}>Check payment status</button> : balance?.checkout_enabled ? <>
       <p className="mt-2 text-xs leading-5 text-[#718174]">Choose a package. Applicable tax is calculated by Stripe at checkout.</p>
       {packs.length ? <>
-        <div className="mt-3 grid gap-2 sm:grid-cols-3">{packs.map((pack) => <button key={pack.id} type="button" onClick={() => setPackId(pack.id)} aria-pressed={packId === pack.id} className={`rounded-lg border p-3 text-left transition-colors ${packId === pack.id ? "border-[#6E9A74] bg-[#F1F8F1]" : "border-[#E1EAE1] bg-white hover:border-[#A9C8AD]"}`}><span className="block text-xs font-bold text-[#315B42]">{pack.name}</span><span className="mt-1 block text-sm font-semibold text-[#526B57]">{pack.credits.toLocaleString()} credits</span><span className="mt-1 block text-xs text-[#718174]">C${Number(pack.price).toFixed(2)}</span></button>)}</div>
-        <button type="button" disabled={starting || !packId} onClick={() => void beginPurchase()} className="mt-3 inline-flex items-center gap-2 rounded-lg bg-[#3F7652] px-3 py-2.5 text-xs font-bold text-white disabled:cursor-wait disabled:opacity-60"><Gift className="size-4" aria-hidden="true" />{starting ? "Opening checkout…" : "Continue to secure checkout"}<ArrowUpRight className="size-3.5" aria-hidden="true" /></button>
+        <div className="mt-3 grid gap-2 sm:grid-cols-3">{packs.map((pack) => <button key={pack.id} type="button" disabled={starting} onClick={() => { setPackId(pack.id); setError(""); setNotice(""); }} aria-pressed={selected === pack.id} className={`rounded-lg border p-3 text-left transition-colors ${selected === pack.id ? "border-[#6E9A74] bg-[#F1F8F1]" : "border-[#E1EAE1] bg-white hover:border-[#A9C8AD]"}`}><span className="block text-xs font-bold text-[#315B42]">{pack.name}</span><span className="mt-1 block text-sm font-semibold text-[#526B57]">{pack.credits.toLocaleString()} credits</span><span className="mt-1 block text-xs text-[#718174]">C${Number(pack.price).toFixed(2)}</span></button>)}</div>
+        <button type="button" disabled={starting || !selected} onClick={() => void beginPurchase()} className="mt-3 inline-flex items-center gap-2 rounded-lg bg-[#3F7652] px-3 py-2.5 text-xs font-bold text-white disabled:cursor-wait disabled:opacity-60"><Gift className="size-4" aria-hidden="true" />{starting ? "Opening checkout…" : "Continue to secure checkout"}<ArrowUpRight className="size-3.5" aria-hidden="true" /></button>
       </> : <p className="mt-3 text-xs text-[#718174]">No Boost packages are available right now.</p>}
     </> : <p className="mt-2 text-xs leading-5 text-[#718174]">Paid top-ups are not available yet. Earn credits through verified partner activity and referrals.</p>}
   </section>;
