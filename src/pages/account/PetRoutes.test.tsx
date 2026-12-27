@@ -1370,7 +1370,7 @@ describe("Pet identity across notifications and handoffs", () => {
     action_url: "https://shop.example.invalid/item", ends_at: new Date(Date.now() + 86400000).toISOString(),
   };
   const mixedFeed = {
-    offers: [{ id: 2, title: "Grooming coupon", partner_name: "Salon" }],
+    offers: [{ id: 2, title: "Grooming coupon", partner_name: "Salon", promoted: true, updated_at: "2026-12-27T12:00:00.123456Z" }],
     listings: [
       publicPick,
       { ...publicPick, id: 4, kind: "activity", title: "Park walk", starts_at: publicPick.ends_at },
@@ -1418,7 +1418,7 @@ describe("Pet identity across notifications and handoffs", () => {
       panel.open = true;
       observers[1](visible);
       vi.advanceTimersByTime(1000);
-      expect(mocks.reach).toHaveBeenCalledExactlyOnceWith(2, 2);
+      expect(mocks.reach).toHaveBeenCalledExactlyOnceWith(2, 2, mixedFeed.offers[0].updated_at, true);
     } finally {
       vi.useRealTimers();
       vi.unstubAllGlobals();

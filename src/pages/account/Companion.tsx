@@ -176,7 +176,7 @@ function PetAvatar({ pet, size = "sm" }: { pet: PetOut; size?: "sm" | "lg" }) {
 }
 
 function CompanionOfferCard({ offer, petId, enabled }: { offer: LocalOfferOut; petId: number; enabled: boolean }) {
-  const elementRef = useOfferReach(offer.id, petId, enabled);
+  const elementRef = useOfferReach(offer.id, petId, enabled, offer.updated_at, offer.promoted);
   return (
     <article ref={elementRef} className="rounded-xl border border-[#E5D9D2] bg-[#FAF7F4] p-2.5">
       <div className="flex items-start justify-between gap-2">

@@ -8,7 +8,7 @@ const fixture = vi.hoisted(() => ({
   account: { pets: [{ id: 4, name: "Maple", pet_type: "dog" }], fetchPets: vi.fn() },
   wallet: vi.fn().mockResolvedValue({items:[],balance:15}),
   coupon: {
-    id: 8, title: "Salon discount", partner_name: "Test salon", category: "grooming",
+    id: 8, promoted: false, title: "Salon discount", partner_name: "Test salon", category: "grooming",
     pet_types: ["dog"], pet_breeds: [], pet_sizes: [], pet_life_stages: [], description: "Weekdays only",
     points_cost: 5, updated_at: "2026-12-01T12:00:00Z", discount_label: "$5 off",
   },
@@ -104,7 +104,7 @@ describe("Partner coupon visibility", () => {
     vi.advanceTimersByTime(999);
     expect(recordLocalOfferReach).not.toHaveBeenCalled();
     vi.advanceTimersByTime(1);
-    expect(recordLocalOfferReach).toHaveBeenCalledExactlyOnceWith(8, 4);
+    expect(recordLocalOfferReach).toHaveBeenCalledExactlyOnceWith(8, 4, fixture.coupon.updated_at, false);
   });
 
   it("honours the last visibility change in a batch and resets after any dip below half", () => {
@@ -119,7 +119,7 @@ describe("Partner coupon visibility", () => {
     vi.advanceTimersByTime(1);
     show(0.2, 1);
     vi.advanceTimersByTime(1500);
-    expect(recordLocalOfferReach).toHaveBeenCalledExactlyOnceWith(8, 4);
+    expect(recordLocalOfferReach).toHaveBeenCalledExactlyOnceWith(8, 4, fixture.coupon.updated_at, false);
   });
 
   it("does not count the page under a coupon dialog or a stale observer callback", () => {
