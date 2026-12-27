@@ -3865,7 +3865,7 @@ export async function updatePartnerOffer(offerId: number, data: PartnerOfferCrea
   return response.data;
 }
 
-export type PartnerCouponReview = Omit<PartnerOfferClaimOut, "pet_id" | "points_charged" | "claim_code" | "claimed_at">;
+export type PartnerCouponReview = Omit<PartnerOfferClaimOut, "pet_id" | "points_charged" | "points_return_status" | "claim_code" | "claimed_at">;
 
 export async function checkPartnerOfferCode(code: string): Promise<PartnerCouponReview> {
   const response = await http.post<PartnerCouponReview>("/api/local-offers/partner/claims/check", { code });
@@ -3921,6 +3921,7 @@ export interface PartnerOfferClaimOut {
   discount_label: string;
   minimum_spend: string | null;
   points_charged: number;
+  points_return_status?: "returned" | "review";
   claim_code: string;
   status: "active" | "redeemed" | "expired";
   claimed_at: string;
