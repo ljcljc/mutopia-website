@@ -1,4 +1,5 @@
 import { Alert } from "./LoginModalUI";
+import { hasLetterAndDigit, hasMinimumPasswordLength } from "./authSchemas";
 
 // Password validation icon components
 export function ValidationIcon({ isValid }: { isValid: boolean }) {
@@ -7,26 +8,14 @@ export function ValidationIcon({ isValid }: { isValid: boolean }) {
 
 export interface PasswordValidation {
   hasMinLength: boolean;
-  hasNumberOrSymbol: boolean;
-  strength: "weak" | "medium" | "strong";
+  hasLetterAndDigit: boolean;
 }
 
 export function validatePassword(password: string): PasswordValidation {
-  const hasMinLength = password.length >= 8;
-  const hasNumberOrSymbol = /[0-9!@#$%^&*(),.?":{}|<>]/.test(password);
-
-  let strength: "weak" | "medium" | "strong" = "weak";
-  if (hasMinLength && hasNumberOrSymbol) {
-    const hasUpperCase = /[A-Z]/.test(password);
-    const hasLowerCase = /[a-z]/.test(password);
-    if (hasUpperCase && hasLowerCase && password.length >= 12) {
-      strength = "strong";
-    } else if (hasUpperCase || hasLowerCase) {
-      strength = "medium";
-    }
-  }
-
-  return { hasMinLength, hasNumberOrSymbol, strength };
+  return {
+    hasMinLength: hasMinimumPasswordLength(password),
+    hasLetterAndDigit: hasLetterAndDigit(password),
+  };
 }
 
 export function PasswordValidationMessages({
@@ -34,28 +23,20 @@ export function PasswordValidationMessages({
 }: {
   validation: PasswordValidation;
 }) {
-  const allValid = validation.hasMinLength && validation.hasNumberOrSymbol;
-  const strengthText =
-    validation.strength === "weak"
-      ? "weak"
-      : validation.strength === "medium" || validation.strength === "strong"
-        ? "Good"
-        : validation.strength;
+  const allValid = validation.hasMinLength && validation.hasLetterAndDigit;
 
   return (
     <div className="flex flex-col items-start relative shrink-0">
       <div className="flex gap-[4px] items-center relative shrink-0">
-        <ValidationIcon
-          isValid={allValid && validation.strength !== "weak"}
-        />
+        <ValidationIcon isValid={allValid} />
         <p
           className={`font-comfortaa font-medium leading-[17.5px] relative shrink-0 text-[12px] text-nowrap whitespace-pre ${
-            allValid && validation.strength !== "weak"
+            allValid
               ? "text-[#22C55E]"
               : "text-[#de1507]"
           }`}
         >
-          Password strength: {strengthText}
+          Password strength: {allValid ? "Good" : "weak"}
         </p>
       </div>
       <div className="flex gap-[4px] items-center relative shrink-0">
@@ -69,13 +50,13 @@ export function PasswordValidationMessages({
         </p>
       </div>
       <div className="flex gap-[4px] items-center relative shrink-0">
-        <ValidationIcon isValid={validation.hasNumberOrSymbol} />
+        <ValidationIcon isValid={validation.hasLetterAndDigit} />
         <p
           className={`font-comfortaa font-medium leading-[17.5px] relative shrink-0 text-[12px] text-nowrap whitespace-pre ${
-            validation.hasNumberOrSymbol ? "text-[#22C55E]" : "text-[#de1507]"
+            validation.hasLetterAndDigit ? "text-[#22C55E]" : "text-[#de1507]"
           }`}
         >
-          Contains a number or symbol
+          Contains a letter and a digit
         </p>
       </div>
     </div>

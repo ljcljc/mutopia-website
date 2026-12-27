@@ -60,6 +60,23 @@ describe("BookingRequestInteraction", () => {
     });
   });
 
+  it.each([true, false])("allows confirmation with canProposeNewTime=%s", (canProposeNewTime) => {
+    render(
+      <BookingRequestInteraction
+        request={{ ...proposedRequest, invitationStatus: "pending", proposedTimeOptions: [], canProposeNewTime }}
+        expanded
+        passAppointmentContextLabel="BOOKING REQUEST"
+        passAppointmentReturnLabel="Go back"
+        onConfirmOriginalTime={vi.fn()}
+        onProposeNewTime={vi.fn()}
+        onDecline={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole("button", { name: "Confirm" })).toBeInTheDocument();
+    expect(Boolean(screen.queryByRole("button", { name: "Propose new time" }))).toBe(canProposeNewTime);
+  });
+
   it("does not show modify actions after proposing times to the pet owner", () => {
     render(
       <BookingRequestInteraction

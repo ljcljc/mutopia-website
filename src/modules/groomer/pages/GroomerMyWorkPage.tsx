@@ -42,6 +42,7 @@ type PendingJobCard = GroomerUpNextAppointment & {
   id: string;
   bookingId: number;
   invitationId: number;
+  canProposeNewTime: boolean;
   proposalSlots: string[];
   proposedTimeOptions: BookingRequestDecisionTimeOption[];
   businessTimezone?: string;
@@ -299,6 +300,7 @@ function mapPendingJob(item: Record<string, unknown>, dateKey: string): PendingJ
     id: `pending-${invitationId || bookingId || `${dateKey}-${petName}`}`,
     bookingId,
     invitationId,
+    canProposeNewTime: item.can_propose_new_time !== false,
     petName,
     breed: getString(item, ["pet_breed", "breed"], "Breed"),
     owner: getString(item, ["owner_name"], "Pet owner"),
@@ -985,12 +987,12 @@ export default function GroomerMyWorkPage() {
       return;
     }
     try {
-      await decideInvitation(request.invitationId, {
+      const result = await decideInvitation(request.invitationId, {
         action: "confirm_original_time",
         confirmed_time: confirmedTime,
         note: "",
       });
-      toast.success("Appointment confirmed");
+      toast.success(result.waitlisted ? "You’re on the waiting list." : "Appointment confirmed");
       await refreshMyWorkAfterAction();
     } catch (error) {
       console.error("Failed to confirm booking invitation:", error);
@@ -1005,12 +1007,12 @@ export default function GroomerMyWorkPage() {
       return;
     }
     try {
-      await decideInvitation(request.invitationId, {
+      const result = await decideInvitation(request.invitationId, {
         action: "propose_new_time",
         time_options: timeOptions,
         note: "",
       });
-      toast.success("New time proposed");
+      toast.success(result.waitlisted ? "You’re on the waiting list." : "New time proposed");
       await refreshMyWorkAfterAction();
     } catch (error) {
       console.error("Failed to propose new time:", error);

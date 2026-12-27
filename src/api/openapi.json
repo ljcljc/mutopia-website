@@ -1264,15 +1264,9 @@
             "required": true
           }
         ],
+        "deprecated": true,
         "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": { "$ref": "#/components/schemas/OkOut" }
-              }
-            }
-          }
+          "409": { "description": "Please respond through the booking invitation." }
         },
         "tags": ["bookings"],
         "requestBody": {
@@ -2323,7 +2317,29 @@
             "required": false
           }
         ],
-        "responses": { "200": { "description": "OK" } },
+        "responses": {
+          "200": {
+            "description": "Pending invitations",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "can_propose_new_time": { "type": "boolean" }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
         "tags": ["groomer-portal"],
         "security": [{ "JWTAuth": [] }]
       }
@@ -2340,7 +2356,22 @@
             "required": true
           }
         ],
-        "responses": { "200": { "description": "OK" } },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": { "type": "boolean" },
+                    "waitlisted": { "type": "boolean" }
+                  }
+                }
+              }
+            }
+          }
+        },
         "tags": ["groomer-portal"],
         "requestBody": {
           "content": {

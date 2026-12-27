@@ -14,15 +14,15 @@ export const passwordSchema = z
   .min(6, "Password must be at least 6 characters")
   .max(100, "Password is too long");
 
-// Strong password validation (for sign up)
+export const hasMinimumPasswordLength = (value: string) => Array.from(value).length >= 8;
+export const hasLetterAndDigit = (value: string) => /\p{L}/u.test(value) && /\p{Nd}/u.test(value);
+
+// Shared by signup and password reset.
 export const strongPasswordSchema = z
   .string()
-  .min(8, "Password must be at least 8 characters")
-  .regex(
-    /[0-9!@#$%^&*(),.?":{}|<>]/,
-    "Password must contain a number or symbol"
-  )
-  .max(100, "Password is too long");
+  .max(100, "Password is too long")
+  .refine(hasMinimumPasswordLength, "Password must be at least 8 characters")
+  .refine(hasLetterAndDigit, "Password must contain a letter and a digit");
 
 // Login form schema
 export const loginFormSchema = z.object({

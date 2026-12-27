@@ -57,6 +57,7 @@ export type DashboardAppointment = GroomerUpNextAppointment & {
   hasPublishedHealthReport?: boolean;
   healthReportPreparationStatus?: "preparing" | "failed";
   invitationId?: number;
+  canProposeNewTime?: boolean;
   proposalSlots?: string[];
   proposedTimeOptions?: Array<{ date: string; slot: "am" | "pm"; time: string; datetime_local: string }>;
   businessTimezone?: string;
@@ -626,6 +627,7 @@ function mapPendingBookingRequest(raw: unknown): DashboardAppointment | null {
   return {
     id: getNumber(record, ["booking_id"], Number.NaN),
     invitationId: getNumber(record, ["invitation_id"], Number.NaN),
+    canProposeNewTime: record.can_propose_new_time !== false,
     petName: getString(record, ["pet_name"]),
     breed: getString(record, ["pet_breed"]),
     owner: getString(record, ["owner_name"]),

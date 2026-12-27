@@ -2298,12 +2298,13 @@ export default function GroomerDashboardPage() {
     }
 
     try {
-      await decideGroomerInvitation(request.invitationId, {
+      const result = await decideGroomerInvitation(request.invitationId, {
         action: "confirm_original_time",
         confirmed_time: confirmedTime,
         note: "",
       });
-      setBookingRequestSuccessAlert("confirm");
+      if (result.waitlisted) toast.success("You’re on the waiting list.");
+      else setBookingRequestSuccessAlert("confirm");
       fetchPendingBookingRequests().catch((refreshError) => {
         console.error(
           "Failed to refresh pending booking requests:",
@@ -2329,12 +2330,13 @@ export default function GroomerDashboardPage() {
     }
 
     try {
-      await decideGroomerInvitation(request.invitationId, {
+      const result = await decideGroomerInvitation(request.invitationId, {
         action: "propose_new_time",
         time_options: timeOptions,
         note: "",
       });
-      setBookingRequestSuccessAlert("propose");
+      if (result.waitlisted) toast.success("You’re on the waiting list.");
+      else setBookingRequestSuccessAlert("propose");
       fetchPendingBookingRequests().catch((refreshError) => {
         console.error(
           "Failed to refresh pending booking requests:",

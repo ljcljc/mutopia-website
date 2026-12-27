@@ -301,7 +301,7 @@ async function getCurrentUser() {
 - `updateAddress(addressId, data)` - 更新地址
 - `deleteAddress(addressId)` - 删除地址
 - `setDefaultAddress(addressId)` - 设置默认地址
-- `groomerConfirmBooking(bookingId, confirm?)` - 美容师确认预约
+- `decideGroomerInvitation(invitationId, data)` - 美容师响应预约邀请，候补时返回 `waitlisted: true`
 - `checkInBooking(bookingId)` - 签到
 - `checkOutBooking(bookingId)` - 签退
 - `createAddOnRequest(bookingId, amount, description?)` - 创建附加服务请求

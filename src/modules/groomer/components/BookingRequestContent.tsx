@@ -13,6 +13,7 @@ import { serviceTimeZoneLabel, toLocalDateTimeString } from "@/lib/localDateTime
 import { toast } from "sonner";
 
 export type BookingRequestContentData = {
+  canProposeNewTime?: boolean;
   petName: string;
   breed: string;
   owner: string;
@@ -151,6 +152,7 @@ export function BookingRequestContent({
   const contentHeightRef = useRef(contentHeight);
   const collapseContentRef = useRef<HTMLDivElement | null>(null);
   const expiryBadgeColor = request.expiresInLabel === "Expired" ? "#DE1507" : "#DE6A07";
+  const canProposeNewTime = request.canProposeNewTime !== false;
   const hasProposedTime = isProposedInvitation(request);
   const selectedAvailableTime = selectedProposalSlot ? availableTimeBySlot[selectedProposalSlot] ?? "" : "";
   const selectedTimeOption = useMemo(
@@ -193,7 +195,7 @@ export function BookingRequestContent({
       element.removeEventListener("transitionend", handleTransitionEnd);
       if (frameId) window.cancelAnimationFrame(frameId);
     };
-  }, [expanded, hasProposedTime, request.proposedTimeOptions?.length]);
+  }, [expanded, canProposeNewTime, hasProposedTime, request.proposedTimeOptions?.length]);
 
   useEffect(() => {
     if (!selectedTimeOption) {
@@ -422,15 +424,17 @@ export function BookingRequestContent({
                     <Icon name="target" className="size-5 text-white" aria-hidden="true" />
                     {isSubmittingAction === "confirm" ? "Confirming..." : "Confirm"}
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => setIsProposeModalOpen(true)}
-                    disabled={isSubmittingAction !== null}
-                    className="inline-flex h-12 items-center justify-center gap-[11px] rounded-full border-[1.5px] border-[#F59E0B] bg-white px-4 font-comfortaa text-[15px] font-bold leading-[22.5px] text-[#F59E0B] transition-[transform,background-color] duration-150 active:scale-[0.98] active:bg-[#FFF7ED] cursor-pointer"
-                  >
-                    <Icon name="calendar" className="size-5 text-[#F59E0B]" aria-hidden="true" />
-                    Propose new time
-                  </button>
+                  {canProposeNewTime && (
+                    <button
+                      type="button"
+                      onClick={() => setIsProposeModalOpen(true)}
+                      disabled={isSubmittingAction !== null}
+                      className="inline-flex h-12 items-center justify-center gap-[11px] rounded-full border-[1.5px] border-[#F59E0B] bg-white px-4 font-comfortaa text-[15px] font-bold leading-[22.5px] text-[#F59E0B] transition-[transform,background-color] duration-150 active:scale-[0.98] active:bg-[#FFF7ED] cursor-pointer"
+                    >
+                      <Icon name="calendar" className="size-5 text-[#F59E0B]" aria-hidden="true" />
+                      Propose new time
+                    </button>
+                  )}
                 </>
               ) : null}
               <button
@@ -455,7 +459,7 @@ export function BookingRequestContent({
         isSubmitting={isSubmittingAction === "decline"}
       />
       <ProposeNewTimeModal
-        open={isProposeModalOpen}
+        open={canProposeNewTime && isProposeModalOpen}
         onClose={() => setIsProposeModalOpen(false)}
         initialServiceSlot={request.proposalSlots?.includes(selectedProposalSlot) ? selectedProposalSlot : undefined}
         initialServiceSlots={request.proposalSlots ?? []}

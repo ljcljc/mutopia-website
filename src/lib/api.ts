@@ -1856,10 +1856,6 @@ export interface ReviewCreatedOut {
   review_id: number;
 }
 
-export interface GroomerConfirmIn {
-  confirm?: boolean; // default: true
-}
-
 export interface AddOnRequestIn {
   amount: number;
   description?: string; // default: ""
@@ -2216,6 +2212,7 @@ export interface GroomerPendingTimeSlotOut {
 }
 
 export interface GroomerPendingInvitationOut {
+  can_propose_new_time?: boolean;
   invitation_id: number;
   invitation_status?: string;
   booking_id: number;
@@ -2234,7 +2231,10 @@ export interface GroomerPendingInvitationOut {
 export type GroomerPendingInvitationListOut =
   | UnknownPageOut<GroomerPendingInvitationOut>
   | GroomerPendingInvitationOut[];
-export type InvitationDecisionOut = UnknownObjectOut;
+export interface InvitationDecisionOut {
+  ok: boolean;
+  waitlisted?: boolean;
+}
 export type GroomerCheckUpOut = UnknownObjectOut;
 export type GroomerCompleteServiceOut = UnknownObjectOut;
 export type GroomerTerminateServiceOut = UnknownObjectOut;
@@ -2265,20 +2265,6 @@ export type GroomerMyWorkCalendarOut = UnknownObjectOut;
 export type GroomerMyWorkScheduleOut = UnknownObjectOut;
 export interface GroomerHistoryDetailOut extends UnknownObjectOut {
   receipt_services?: ReceiptServicesOut | null;
-}
-
-/**
- * 美容师确认预约
- */
-export async function groomerConfirmBooking(
-  bookingId: number,
-  confirm: boolean = true
-): Promise<OkOut> {
-  const response = await http.post<OkOut>(
-    `/api/bookings/${bookingId}/groomer_confirm`,
-    { confirm } satisfies GroomerConfirmIn
-  );
-  return response.data;
 }
 
 /**

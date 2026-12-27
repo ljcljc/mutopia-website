@@ -12,7 +12,6 @@ import {
   type GroomerHistoryIn,
   type GroomerHistoryOut,
   type GroomerMyWorkOut,
-  type InvitationDecisionIn,
 } from "@/lib/api";
 
 interface GroomerMyWorkState {
@@ -29,7 +28,7 @@ interface GroomerMyWorkState {
   fetchHistory: (params?: GroomerHistoryIn, append?: boolean) => Promise<void>;
   fetchHistoryDetail: (historyDetailRef: number | string) => Promise<void>;
   clearHistoryDetail: () => void;
-  decideInvitation: (invitationId: number, data: InvitationDecisionIn) => Promise<void>;
+  decideInvitation: typeof decideGroomerInvitation;
   startTravel: (bookingId: number) => Promise<void>;
 }
 
@@ -139,9 +138,7 @@ export const useGroomerMyWorkStore = create<GroomerMyWorkState>((set) => ({
     set({ selectedHistoryDetail: null, isLoadingHistoryDetail: false });
   },
 
-  decideInvitation: async (invitationId, data) => {
-    await decideGroomerInvitation(invitationId, data);
-  },
+  decideInvitation: decideGroomerInvitation,
 
   startTravel: async (bookingId) => {
     set({ isStartingTravel: true });

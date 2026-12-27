@@ -36,14 +36,14 @@ describe("HistoryDetailsModal review", () => {
         gst_label: "GST (5%)", has_refund: true, groups: [
           {
             id: 1, kind: "deposit", created_at: "Dec 12, 2026 · 6:33 PM",
-            items: [{ label: "Premium bath", amount: "73.36" }], subtotal: "73.36", gst: "5.82", total: "79.18",
+            items: [{ label: "Premium bath", amount: "42.00" }], subtotal: "42.00", gst: "2.10", total: "44.10",
             refunds: [{
               id: 3, status: "paid", subtotal: "10.00", gst: "0.50", total: "10.50", created_at: "Dec 20, 2026 · 8:00 AM",
             }],
           },
           {
             id: 2, kind: "additional", created_at: "Dec 19, 2026 · 7:34 AM",
-            items: [{ label: "Additional service", amount: "37.25" }], subtotal: "37.25", gst: "5.82", total: "43.07",
+            items: [{ label: "Paw Treatment", amount: "18.00" }], subtotal: "18.00", gst: "0.90", total: "18.90",
             refunds: [],
           },
         ],
@@ -56,6 +56,9 @@ describe("HistoryDetailsModal review", () => {
     expect(screen.getByRole("heading", { name: "Service paid 2 · Dec 19, 2026 · 7:34 AM" })).toBeInTheDocument();
     expect(screen.getAllByText("Subtotal")).toHaveLength(2);
     expect(screen.getAllByText("GST (5%)")).toHaveLength(3);
+    expect(screen.getByText("$2.10")).toBeInTheDocument();
+    expect(screen.getByText("$0.90")).toBeInTheDocument();
+    expect(screen.getByText("Paw Treatment")).toBeInTheDocument();
     expect(screen.getAllByText("Service total (Paid)")).toHaveLength(2);
     expect(screen.getByText("-$10.50")).toBeInTheDocument();
     expect(screen.getAllByText("Refund total")).toHaveLength(2);

@@ -1,10 +1,12 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { mapTransactionPage } from "./transactionUtils";
 
 describe("mapTransactionPage", () => {
+  afterEach(() => { vi.useRealTimers(); });
+
   it("uses comma-separated labels for both today and non-today items", () => {
     vi.useFakeTimers();
-    vi.setSystemTime(new Date("2026-05-30T12:00:00Z"));
+    vi.setSystemTime(new Date("2026-05-30T12:00:00"));
 
     const result = mapTransactionPage({
       total: 2,
@@ -17,21 +19,19 @@ describe("mapTransactionPage", () => {
           amount: "10.00",
           booking_id: 10,
           booking: { pet_name: "Milo", service_name: "Bath" },
-          created_at: "2026-05-30T03:31:00Z",
+          created_at: new Date("2026-05-30T03:31:00").toISOString(),
         },
         {
           id: 2,
           kind: "cash_out",
           amount: "20.00",
-          created_at: "2026-05-24T00:50:00Z",
+          created_at: new Date("2026-05-24T00:50:00").toISOString(),
         },
       ],
     });
 
-    expect(result.items[0]?.subtitle).toMatch(/^Today, \d{1,2}:\d{2} [AP]M$/);
-    expect(result.items[1]?.subtitle).toMatch(/^May 24, \d{1,2}:\d{2} [AP]M$/);
-
-    vi.useRealTimers();
+    expect(result.items[0]?.subtitle).toBe("Today, 3:31 AM");
+    expect(result.items[1]?.subtitle).toBe("May 24, 12:50 AM");
   });
 
   it("builds service detail from payment summary instead of addons amount", () => {
