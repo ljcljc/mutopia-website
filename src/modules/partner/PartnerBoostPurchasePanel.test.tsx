@@ -50,7 +50,9 @@ afterEach(() => {
 });
 
 async function lostReply() {
-  fireEvent.click(start());
+  // Router transitions can commit after the result announcement.
+  const button = await screen.findByRole("button", { name: "Continue to secure checkout" });
+  fireEvent.click(button);
   await screen.findByText("Connection lost");
 }
 
@@ -225,7 +227,7 @@ it("a return link for a different account does not erase this account’s attemp
   get.mockRejectedValueOnce(new HttpError("Not found", 404, "Not found"));
   render(view("&boost_purchase=10"));
   await screen.findByText(/unavailable for the current account/);
-  expect(screen.getByTestId("query").textContent).toBe("?tab=credits");
+  await waitFor(() => expect(screen.getByTestId("query").textContent).toBe("?tab=credits"));
   expect(checkoutKey("a", 1)).toBe(key);
   expect(create).not.toHaveBeenCalled();
 });

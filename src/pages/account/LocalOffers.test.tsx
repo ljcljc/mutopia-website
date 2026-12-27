@@ -174,3 +174,23 @@ it("retries the same wallet page after a temporary error and keeps the snapshot"
   await screen.findByText("Older reward");
   expect(fixture.wallet.mock.calls.slice(1)).toEqual([[100,"first"],[100,"first"]]);
 });
+
+it.each([
+  { promoted: false, sponsored: undefined, label: null },
+  { promoted: true, sponsored: undefined, label: "Promoted" },
+  { promoted: true, sponsored: false, label: "Promoted" },
+  { promoted: true, sponsored: true, label: "Sponsored" },
+])("labels the offer and its details without treating point costs as ad spend ($label)", async ({ promoted, sponsored, label }) => {
+  const original = fixture.coupon;
+  fixture.coupon = { ...original, ...{ promoted, sponsored } };
+  try {
+    const { dialog, container } = await openCoupon();
+    for (const root of [container, dialog]) {
+      const labels = within(root).queryAllByText(/^(Sponsored|Promoted)$/);
+      expect(labels.map(item => item.textContent)).toEqual(label ? [label] : []);
+    }
+    expect(claimLocalOffer).not.toHaveBeenCalled();
+  } finally {
+    fixture.coupon = original;
+  }
+});

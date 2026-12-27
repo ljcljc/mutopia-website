@@ -3781,6 +3781,8 @@ export interface LocalOfferOut {
   status: "draft" | "pending_review" | "live" | "paused" | "rejected" | "ended";
   moderation_note?: string;
   promoted: boolean;
+  /** Set only by the server for paid placements. Never inferred from a coupon price. */
+  sponsored?: boolean;
   created_at: string;
   metrics?: {
     unique_reach: number;
