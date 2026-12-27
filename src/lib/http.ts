@@ -48,6 +48,10 @@ export interface HttpResponse<T = unknown> {
 
 const inFlightGetRequests = new Map<string, Promise<HttpResponse<unknown>>>();
 
+function isPartnerRequest(url: string): boolean {
+  return url.startsWith("/api/partners/");
+}
+
 function getGetRequestKey(url: string, config?: RequestConfig): string {
   const skipAuth = config?.skipAuth ? "skip-auth" : "with-auth";
   return `GET:${url}:${skipAuth}`;
@@ -215,7 +219,7 @@ const request = async <T = unknown>(
   }
 
   // 请求函数
-  const privateResponse = url.startsWith("/api/partners/me") ||
+  const privateResponse = isPartnerRequest(url) ||
     url.startsWith("/api/local-offers") || url.startsWith("/api/rewards/reviews/");
   const makeRequest = async (): Promise<Response> => {
     // 动态构建请求头，每次都获取最新的 token
@@ -334,7 +338,7 @@ const request = async <T = unknown>(
 
       const response = await makeRequest();
 
-      debugLog("Response:", {
+      if (!isPartnerRequest(url)) debugLog("Response:", {
         status: response.status,
         statusText: response.statusText,
         headers: Object.fromEntries(response.headers.entries()),
@@ -431,6 +435,11 @@ export const http = {
     url: string,
     config?: RequestConfig
   ): Promise<HttpResponse<T>> => {
+    // A new session or a sharing change can occur while the previous read is
+    // pending. Browser cache controls alone don't isolate the promise map.
+    if (isPartnerRequest(url)) {
+      return request<T>(url, { ...config, method: "GET", cache: "no-store" });
+    }
     if (config?.signal) {
       return request<T>(url, { ...config, method: "GET" });
     }
