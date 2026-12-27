@@ -3978,8 +3978,12 @@ export async function updateOwnerOfferPreferences(preferredCategories: string[],
   return response.data;
 }
 
-export async function recordLocalOfferReach(offerId: number, petId?: number): Promise<{ counted: boolean; charged_credit?: boolean; reason?: string }> {
-  const response = await http.post<{ counted: boolean; charged_credit?: boolean; reason?: string }>(`/api/local-offers/${offerId}/reach`, { pet_id: petId ?? null });
+export async function recordLocalOfferReach(
+  offerId: number, petId: number | undefined, updatedAt: string, promoted: boolean,
+): Promise<{ counted: boolean; charged_credit?: boolean; reason?: string }> {
+  const response = await http.post<{ counted: boolean; charged_credit?: boolean; reason?: string }>(`/api/local-offers/${offerId}/reach`, {
+    pet_id: petId ?? null, offer_updated_at: updatedAt, expected_promoted: promoted,
+  });
   return response.data;
 }
 

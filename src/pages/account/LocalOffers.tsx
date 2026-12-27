@@ -76,8 +76,11 @@ function matchesPet(offer: LocalOffer, petType?: string) {
   return offer.audience === "dogs" ? normalized.includes("dog") : normalized.includes("cat");
 }
 
-function ReachTrackedOffer({ offerId, petId, enabled, imageUrl, children }: { offerId?: number; petId?: number; enabled: boolean; imageUrl?: string; children: ReactNode }) {
-  const elementRef = useOfferReach(offerId, petId, enabled);
+function ReachTrackedOffer({ offer, petId, enabled, children }: {
+  offer: LocalOffer; petId?: number; enabled: boolean; children: ReactNode;
+}) {
+  const { imageUrl } = offer;
+  const elementRef = useOfferReach(offer.backendId, petId, enabled, offer.updatedAt, offer.promoted);
   return <article ref={elementRef} className="rounded-2xl border border-[#D8E8D9] bg-white p-4 shadow-sm sm:p-5">{imageUrl && <img src={imageUrl} alt="" className="mb-3 aspect-[16/7] w-full rounded-xl object-cover" />}{children}</article>;
 }
 
@@ -492,7 +495,7 @@ function PetOffers({ activePet, visiblePets, choosePet, previewMode, cycle, view
         {visibleOffers.length > 0 ? <div className="grid gap-3 md:grid-cols-2">{visibleOffers.map((offer) => {
           const saved = savedIds.includes(offer.id);
           const petMatch = matchesPet(offer, activePet?.pet_type);
-          return <ReachTrackedOffer key={offer.id} offerId={offer.backendId} petId={feedPetId} enabled={!previewMode && view !== "coupons" && !selectedOffer} imageUrl={offer.imageUrl}>
+          return <ReachTrackedOffer key={offer.id} offer={offer} petId={feedPetId} enabled={!previewMode && view !== "coupons" && !selectedOffer}>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="flex size-10 items-center justify-center rounded-full bg-[#EAF4EA] text-[#4F8060]"><BadgePercent className="size-5" /></span>
               <OfferPromotionLabel promoted={offer.promoted} sponsored={offer.sponsored} />

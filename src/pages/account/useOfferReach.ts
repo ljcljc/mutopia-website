@@ -3,13 +3,16 @@ import { recordLocalOfferReach } from "@/lib/api";
 
 // The server owns audience checks, the 30-day window and the credit ledger.
 // The browser only reports a card visible at least halfway for one continuous second.
-export function useOfferReach(offerId: number | undefined, petId: number | undefined, enabled: boolean) {
+export function useOfferReach(offerId: number | undefined, petId: number | undefined, enabled: boolean, updatedAt?: string, promoted?: boolean) {
   const element = useRef<HTMLElement | null>(null);
-  const reported = useRef<number | null>(null);
+  const reported = useRef<string | null>(null);
 
   useLayoutEffect(() => {
+    // A new revision needs its own continuous second of visibility.
+    if (!updatedAt || typeof promoted !== "boolean") return;
+    const revision = JSON.stringify([offerId, updatedAt, promoted]);
     const card = element.current;
-    if (!enabled || !offerId || reported.current === offerId || !card || typeof IntersectionObserver === "undefined") return;
+    if (!enabled || !offerId || reported.current === revision || !card || typeof IntersectionObserver === "undefined") return;
 
     let observer: IntersectionObserver | null = null;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -28,7 +31,7 @@ export function useOfferReach(offerId: number | undefined, petId: number | undef
     }
 
     const resume = () => {
-      if (observer || document.hidden || reported.current === offerId) return;
+      if (observer || document.hidden || reported.current === revision) return;
       const current = new IntersectionObserver(entries => {
         // A disconnected observer can still have a queued callback.
         if (current !== observer) return;
@@ -46,9 +49,9 @@ export function useOfferReach(offerId: number | undefined, petId: number | undef
                 resume();
                 return;
               }
-              reported.current = offerId;
+              reported.current = revision;
               pause();
-              void recordLocalOfferReach(offerId, petId).catch(() => undefined);
+              void recordLocalOfferReach(offerId, petId, updatedAt, promoted).catch(() => undefined);
             }, 1000);
           }
         }
@@ -71,6 +74,6 @@ export function useOfferReach(offerId: number | undefined, petId: number | undef
       window.removeEventListener("pageshow", resume);
       pause();
     };
-  }, [offerId, petId, enabled]);
+  }, [offerId, petId, enabled, updatedAt, promoted]);
   return element;
 }
