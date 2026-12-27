@@ -1,3 +1,4 @@
+import { DigestSettings } from "@/components/account/DigestSettings";
 import { useEffect, useRef } from "react";
 import { useAccountStore } from "@/components/account/accountStore";
 import { useAuthStore } from "@/components/auth/authStore";
@@ -49,6 +50,8 @@ export default function MyAccount() {
         <div className="mb-5 sm:mb-6">
           <PersonalInfoCard />
         </div>
+
+        <DigestSettings />
 
         {/* Addresses Card */}
         <div className="mb-5 sm:mb-6">

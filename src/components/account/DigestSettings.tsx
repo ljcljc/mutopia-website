@@ -1,0 +1,292 @@
+import { useEffect, useRef, useState } from "react";
+import { BellRing, CalendarHeart, SlidersHorizontal, Tags } from "lucide-react";
+import { toast } from "sonner";
+import { useAuthStore } from "@/components/auth/authStore";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
+import { Switch } from "@/components/ui/switch";
+import { http, HttpError } from "@/lib/http";
+
+const endpoint = "/api/messages/digest-preferences";
+type Options = {
+  owner_id: string;
+  revision: number;
+  marketing_allowed: boolean;
+  care_weeks: number;
+  offer_weeks: number;
+  start_hour: number;
+};
+
+function verified(value: Options, owner: string) {
+  if (
+    !owner ||
+    value?.owner_id !== owner ||
+    !Number.isInteger(value.revision) ||
+    value.revision < 0 ||
+    typeof value.marketing_allowed !== "boolean" ||
+    ![0, 2, 4].includes(value.care_weeks) ||
+    ![0, 2, 4].includes(value.offer_weeks) ||
+    ![0, 9, 13, 18].includes(value.start_hour)
+  ) {
+    throw new Error("Invalid notification settings");
+  }
+  return value;
+}
+
+const selectStyle =
+  "mt-1.5 block min-h-11 w-full rounded-xl border border-[#CFDFD3] bg-white px-3 text-base text-[#234732] outline-offset-2 focus-visible:outline-[#377651] sm:text-sm";
+const channels = [
+  {
+    key: "care_weeks",
+    name: "Care Summary",
+    icon: CalendarHeart,
+    detail:
+      "A look at your pets’ last 14 days, when there’s something new to share.",
+  },
+  {
+    key: "offer_weeks",
+    name: "For You",
+    icon: Tags,
+    detail: "A selection of Local Offers that match your pets and interests.",
+  },
+] as const;
+
+function DigestForm({ owner, close }: { owner: string; close: () => void }) {
+  const [options, setOptions] = useState<Options | null>(null);
+  const [reload, setReload] = useState(0);
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+  const sending = useRef(false);
+  const previous = useRef({ care_weeks: 2, offer_weeks: 2 });
+  const active = useRef(false);
+
+  useEffect(() => {
+    const ctrl = new AbortController();
+    active.current = true;
+    setError("");
+    setOptions(null);
+    void http
+      .get<Options>(endpoint, { signal: ctrl.signal })
+      .then(({ data }) => {
+        if (ctrl.signal.aborted) return;
+        const saved = verified(data, owner);
+        previous.current = {
+          care_weeks: saved.care_weeks || 2,
+          offer_weeks: saved.offer_weeks || 2,
+        };
+        setOptions(saved);
+      })
+      .catch(() => {
+        if (!ctrl.signal.aborted)
+          setError("We couldn’t load your settings. Try again.");
+      });
+    return () => {
+      active.current = false;
+      ctrl.abort();
+    };
+  }, [owner, reload]);
+
+  async function save() {
+    if (!options || sending.current) return;
+    sending.current = true;
+    setSaving(true);
+    try {
+      const { data } = await http.put<Options>(endpoint, options);
+      if (!active.current) return;
+      const saved = verified(data, owner);
+      if (
+        saved.revision !== options.revision + 1 ||
+        saved.care_weeks !== options.care_weeks ||
+        saved.offer_weeks !== options.offer_weeks ||
+        saved.start_hour !== options.start_hour ||
+        saved.marketing_allowed !== options.marketing_allowed
+      )
+        throw new Error("Unconfirmed save");
+      toast.success("Notification settings saved.");
+      close();
+    } catch (reason) {
+      if (!active.current) return;
+      setError(
+        reason instanceof HttpError && reason.status === 409
+          ? "These settings changed elsewhere. Reload them before making changes."
+          : "We couldn’t confirm your changes. Reload to check what was saved."
+      );
+    } finally {
+      sending.current = false;
+      if (active.current) setSaving(false);
+    }
+  }
+
+  if (error)
+    return (
+      <div className="space-y-3 text-sm">
+        <p role="alert">{error}</p>
+        <button
+          type="button"
+          className="min-h-11 font-bold text-[#316443] underline"
+          onClick={() => setReload((n) => n + 1)}
+        >
+          Reload settings
+        </button>
+      </div>
+    );
+  if (!options)
+    return (
+      <p role="status" className="py-4 text-sm">
+        Loading your preferences…
+      </p>
+    );
+  const enabled =
+    options.care_weeks > 0 ||
+    (options.marketing_allowed && options.offer_weeks > 0);
+
+  return (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        void save();
+      }}
+      className="space-y-4"
+    >
+      <fieldset disabled={saving} className="min-w-0 space-y-3">
+        {channels.map(({ key, name, detail, icon: Icon }) => {
+          const blocked = key === "offer_weeks" && !options.marketing_allowed;
+          const on = !blocked && options[key] > 0;
+          return (
+            <div
+              key={key}
+              className="rounded-2xl border border-[#DBE8DC] bg-[#F6FAF5] px-4 py-3"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="flex items-center gap-2 text-[15px] font-bold text-[#245237]">
+                  <Icon aria-hidden="true" size={18} />
+                  {name}
+                </span>
+                <Switch
+                  aria-label={name}
+                  checked={on}
+                  disabled={blocked || saving}
+                  className="my-1.5 data-[state=checked]:border-[#32734B] data-[state=checked]:bg-[#32734B]"
+                  onCheckedChange={(checked) => {
+                    if (!checked) previous.current[key] = options[key];
+                    setOptions({
+                      ...options,
+                      [key]: checked ? previous.current[key] : 0,
+                    });
+                  }}
+                />
+              </div>
+              <p className="mt-1 text-[13px] leading-5 text-[#506557]">
+                {blocked
+                  ? "Marketing messages are off for your account. You can still browse Local Offers."
+                  : detail}
+              </p>
+              {on && (
+                <select
+                  aria-label={name + " frequency"}
+                  className={selectStyle}
+                  value={options[key]}
+                  onChange={(event) =>
+                    setOptions({
+                      ...options,
+                      [key]: Number(event.target.value),
+                    })
+                  }
+                >
+                  <option value={2}>Every 2 weeks</option>
+                  <option value={4}>Every 4 weeks</option>
+                </select>
+              )}
+            </div>
+          );
+        })}
+        {enabled && (
+          <label className="block text-sm font-bold text-[#245237]">
+            Monday delivery · Vancouver time
+            <select
+              className={selectStyle + " font-normal"}
+              value={options.start_hour}
+              onChange={(event) =>
+                setOptions({
+                  ...options,
+                  start_hour: Number(event.target.value),
+                })
+              }
+            >
+              <option value={0}>Default schedule</option>
+              <option value={9}>Morning · after 9 am</option>
+              <option value={13}>Afternoon · after 1 pm</option>
+              <option value={18}>Evening · after 6 pm</option>
+            </select>
+          </label>
+        )}
+      </fieldset>
+      <p className="text-xs leading-5 text-[#52695B]">
+        You can always open reports and offers. Booking updates and care
+        reminders won’t change.
+      </p>
+      <button
+        type="submit"
+        disabled={saving}
+        className="min-h-12 w-full rounded-xl bg-[#2F6947] px-4 py-3 text-sm font-bold text-white hover:bg-[#245237] disabled:opacity-60"
+      >
+        {saving ? "Saving…" : "Save preferences"}
+      </button>
+    </form>
+  );
+}
+
+function DigestDialog({ owner, compact }: { owner: string; compact: boolean }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        <button
+          type="button"
+          className={
+            compact
+              ? "mb-3 inline-flex min-h-11 shrink-0 items-center gap-2 self-start rounded-xl border border-[#D7E6D9] bg-white px-3 text-sm font-semibold text-[#316443] hover:bg-[#F6FAF5]"
+              : "mb-5 flex min-h-16 w-full items-center gap-3 rounded-2xl border border-[#D7E6D9] bg-white px-5 py-4 text-left text-[#316443] hover:bg-[#F6FAF5] sm:mb-6"
+          }
+        >
+          {compact ? (
+            <SlidersHorizontal size={16} aria-hidden="true" />
+          ) : (
+            <BellRing size={20} aria-hidden="true" />
+          )}
+          <span className="flex-1 font-bold">
+            Notification settings
+            {!compact && (
+              <span className="mt-1 block text-xs font-normal text-[#52695B]">
+                Care Summary and For You recommendations
+              </span>
+            )}
+          </span>
+          {!compact && <SlidersHorizontal size={18} aria-hidden="true" />}
+        </button>
+      </DialogTrigger>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto rounded-3xl bg-white p-5 font-comfortaa text-[#224A33] sm:max-w-[440px] sm:p-6">
+        <DialogTitle className="pr-6 text-xl font-bold">
+          Notification settings
+        </DialogTitle>
+        <DialogDescription className="text-sm leading-5 text-[#506557]">
+          Choose what appears in your Mutopia inbox. Care and offers arrive on
+          alternate Mondays.
+        </DialogDescription>
+        <DigestForm owner={owner} close={() => setOpen(false)} />
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export function DigestSettings({ compact = false }: { compact?: boolean }) {
+  const owner = useAuthStore((state) => state.userInfo?.id);
+  return owner ? (
+    <DigestDialog key={owner} owner={owner} compact={compact} />
+  ) : null;
+}
