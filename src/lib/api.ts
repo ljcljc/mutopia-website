@@ -3604,6 +3604,7 @@ export interface RewardReviewRequest {
 }
 
 export interface RewardReview {
+  evidence?: "matching_reversal" | "reply_only" | "missing_evidence" | "amount_mismatch" | null;
   id: number;
   reason: RewardReviewRequest["reason"];
   entry_id: number | null;
@@ -3617,7 +3618,7 @@ export interface RewardReview {
 
 export async function getRewardReviews(wallet: RewardWallet, before?: number) {
   const response = await http.get<{ items: RewardReview[]; has_more: boolean }>(
-    `/api/rewards/reviews/${wallet}${before ? "?before=" + before : ""}`
+    `/api/rewards/reviews/${wallet}?evidence=true${before ? "&before=" + before : ""}`
   );
   return response.data;
 }
