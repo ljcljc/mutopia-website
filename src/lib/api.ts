@@ -3564,6 +3564,15 @@ export async function getMyPartnerProfile(signal?: AbortSignal): Promise<Partner
   return response.data;
 }
 
+export async function checkSalonReportLink(
+  reference: { store_visit_token: string } | { store_visit_claim_token: string }
+): Promise<{ linked_visit_id: number | null }> {
+  const response = await http.post<{ linked_visit_id: number | null }>(
+    "/api/partners/me/report-link-status", reference, { retry: 0, cache: "no-store" }
+  );
+  return response.data;
+}
+
 export async function createOrUpdatePartnerProfile(
   data: PartnerProfileCreateIn
 ): Promise<PartnerProfileOut> {

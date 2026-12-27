@@ -7,6 +7,7 @@ import PartnerSetup from "./PartnerSetup";
 const api = vi.hoisted(() => ({
   getMyPartnerProfile: vi.fn(),
   getStoreVisit: vi.fn(),
+  checkSalonReportLink: vi.fn(),
   createOrUpdatePartnerProfile: vi.fn(),
 }));
 const auth = vi.hoisted(() => ({
@@ -194,6 +195,55 @@ describe("Grooming report setup", () => {
     await screen.findByRole("alert");
     expect(screen.queryByText(/workspace\?tab=visits/)).toBeNull();
   });
+  it("opens a saved report after losing the invitation response without resubmitting", async () => {
+    auth.userInfo = user;
+    api.getMyPartnerProfile.mockResolvedValue(salon);
+    save.mockRejectedValueOnce(new Error("offline"));
+    api.checkSalonReportLink.mockResolvedValue({ linked_visit_id: 42 });
+    open(invitation);
+    fireEvent.click(await link());
+    const button = await screen.findByRole("button", { name: "Check link status" });
+    expect(api.checkSalonReportLink).not.toHaveBeenCalled();
+    fireEvent.click(button);
+    await screen.findByText("/partner/workspace?tab=visits&visit_id=42");
+    expect(api.checkSalonReportLink).toHaveBeenCalledExactlyOnceWith({ store_visit_claim_token: "email" });
+    expect(save).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not reopen a missing or foreign invitation and never retries the write", async () => {
+    auth.userInfo = user;
+    api.getMyPartnerProfile.mockResolvedValue(salon);
+    save.mockRejectedValueOnce(missing);
+    api.checkSalonReportLink.mockResolvedValue({ linked_visit_id: null });
+    open(invitation);
+    fireEvent.click(await link());
+    fireEvent.click(await screen.findByText("Check link status"));
+    await screen.findByText(/No matching report confirmed/);
+    expect(screen.queryByText(/workspace\?tab=visits/)).toBeNull();
+    expect(save).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects a mismatched QR report and ignores a status reply after switching accounts", async () => {
+    auth.userInfo = user;
+    api.getMyPartnerProfile.mockResolvedValue(salon);
+    api.getStoreVisit.mockResolvedValue(visit);
+    save.mockRejectedValueOnce(new Error("offline"));
+    let finish!: (result: unknown) => void;
+    api.checkSalonReportLink.mockResolvedValueOnce({ linked_visit_id: 25 })
+      .mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+    open();
+    fireEvent.click(await link());
+    fireEvent.click(await screen.findByText("Check link status"));
+    await screen.findByText(/No matching report confirmed/);
+    expect(api.checkSalonReportLink).toHaveBeenCalledWith({ store_visit_token: "first" });
+    fireEvent.click(screen.getByText("Check link status"));
+    expect(screen.getByText("Link report to salon")).toBeDisabled();
+    auth.userInfo = { ...user, id: 6 };
+    await act(async () => { finish({ linked_visit_id: visit.id }); });
+    expect(screen.queryByText(/workspace\?tab=visits/)).toBeNull();
+    expect(save).toHaveBeenCalledTimes(1);
+  });
+
   it("handles a used invitation without replaying it", async () => {
     auth.userInfo = user;
     api.getMyPartnerProfile.mockResolvedValue(salon);
