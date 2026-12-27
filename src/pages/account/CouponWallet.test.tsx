@@ -61,9 +61,22 @@ describe("My Coupons", () => {
     expect(screen.queryByText(coupon.claim_code)).not.toBeInTheDocument();
     expect(screen.queryByText(/Points returned/)).not.toBeInTheDocument();
     view.rerender(
-      <CouponWallet {...input} claims={[{ ...coupon, status: "expired" }]} />
+      <CouponWallet {...input} claims={[{ ...coupon, status: "expired", points_return_status: "returned" }]} />
     );
     expect(screen.getByText("5 Paw Points returned")).toBeVisible();
+  });
+
+  it.each([undefined, "review"] as const)("only claims a return with a matching receipt (%s)", (state) => {
+    render(
+      <CouponWallet
+        {...props()}
+        claims={[{ ...coupon, status: "expired", points_return_status: state }]}
+      />
+    );
+    expect(screen.queryByText(/Paw Points returned/)).not.toBeInTheDocument();
+    expect(screen.getByText(/couldn’t verify the return of 5 Paw Points/)).toBeVisible();
+    expect(screen.getByRole("link", { name: /request a review/ })).toHaveAttribute("href", "/account/rewards");
+    expect(screen.queryByText(/Show code at checkout/)).toBeNull();
   });
 
   it("requests one server refresh for a batch expiring together, even on a stale response", () => {
@@ -82,7 +95,7 @@ describe("My Coupons", () => {
     view.rerender(
       <CouponWallet
         {...input}
-        claims={input.claims.map((item) => ({ ...item, status: "expired" }))}
+        claims={input.claims.map((item) => ({ ...item, status: "expired", points_return_status: "returned" }))}
       />
     );
     expect(screen.getByText("5 Paw Points returned")).toBeVisible();
