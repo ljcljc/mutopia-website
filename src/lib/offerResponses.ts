@@ -3,6 +3,7 @@ import type { DiscoveryFeed, OfferInterests } from "./api";
 
 const keys = z.array(z.string());
 const preferences = z.object({
+  revision: z.string().trim().min(1).optional(),
   reviewed: z.boolean(), topics: keys, preferred_categories: keys, hidden_keys: keys, saved_keys: keys,
 });
 

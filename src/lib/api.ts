@@ -1,4 +1,5 @@
 // API utility functions
+import { confirmedPurchase, confirmedVisit } from "./ownerSubmission";
 import { checkedDiscovery, checkedInterests } from "./offerResponses";
 import {
   http,
@@ -3438,6 +3439,7 @@ export interface StoreVisitCreateIn {
 }
 
 export interface PartnerProfileOut {
+  revision?: string;
   id: number;
   partner_type: "salon" | "independent_groomer" | "veterinary" | "daycare" | "boarding" | "training" | "pet_retail" | "activity" | "other_service";
   business_name: string;
@@ -3450,6 +3452,7 @@ export interface PartnerProfileOut {
 }
 
 export interface PartnerProfileCreateIn {
+  revision?: string | null;
   partner_type: Exclude<PartnerProfileOut["partner_type"], "independent_groomer">;
   business_name: string;
   contact_email: string;
@@ -3788,6 +3791,7 @@ export interface LocalOfferOut {
 }
 
 export interface OwnerOfferPreferencesOut {
+  revision?: string;
   preferred_categories: string[];
 }
 
@@ -3945,9 +3949,9 @@ export async function getOwnerOfferPreferences(): Promise<OwnerOfferPreferencesO
   return response.data;
 }
 
-export async function updateOwnerOfferPreferences(preferredCategories: string[]): Promise<OwnerOfferPreferencesOut> {
+export async function updateOwnerOfferPreferences(preferredCategories: string[], revision?: string): Promise<OwnerOfferPreferencesOut> {
   const response = await http.put<OwnerOfferPreferencesOut>("/api/local-offers/preferences", {
-    preferred_categories: preferredCategories,
+    preferred_categories: preferredCategories, revision,
   });
   return response.data;
 }
@@ -3965,13 +3969,14 @@ export async function claimLocalOffer(offerId: number, petId: number | undefined
 }
 
 export interface CouponWalletOut {
+  page_version?: string;
   items: PartnerOfferClaimOut[];
   balance?: number;
   has_more?: boolean;
 }
 
-export async function getMyOfferClaims(offset = 0): Promise<CouponWalletOut> {
-  const response = await http.request<CouponWalletOut>(`/api/local-offers/my-claims?offset=${offset}`, { method: "GET", cache: "no-store" });
+export async function getMyOfferClaims(offset = 0, pageVersion = ""): Promise<CouponWalletOut> {
+  const response = await http.request<CouponWalletOut>(`/api/local-offers/my-claims?offset=${offset}&page_version=${encodeURIComponent(pageVersion)}`, { method: "GET", cache: "no-store" });
   return response.data;
 }
 
@@ -3997,12 +4002,23 @@ export interface MedicalVisitOut extends MedicalVisitIn {
 }
 
 export async function createMedicalVisit(petId: number, data: MedicalVisitIn): Promise<MedicalVisitOut> {
-  const response = await http.post<MedicalVisitOut>(`/api/medical/pets/${petId}/visits`, data);
-  return response.data;
+  return confirmedVisit(petId, data, http.post<MedicalVisitOut>(`/api/medical/pets/${petId}/visits`, data, { retry: 0 }));
 }
 
-export async function getMedicalVisits(petId: number, page = 1): Promise<{ pet_id: number; total: number; page: number; page_size: number; has_more: boolean; items: MedicalVisitOut[] }> {
-  const response = await http.get<{ pet_id: number; total: number; page: number; page_size: number; has_more: boolean; items: MedicalVisitOut[] }>(`/api/medical/pets/${petId}/visits?page=${page}`);
+interface MedicalVisitPage {
+  pet_id: number;
+  total: number;
+  page: number;
+  page_size: number;
+  page_version?: string;
+  has_more: boolean;
+  items: MedicalVisitOut[];
+}
+
+export async function getMedicalVisits(petId: number, page = 1, pageVersion = ""): Promise<MedicalVisitPage> {
+  // An empty version requests a fresh snapshot. Older servers omit the response field.
+  const query = new URLSearchParams({ page: String(page), page_size: "25", page_version: pageVersion });
+  const response = await http.get<MedicalVisitPage>(`/api/medical/pets/${petId}/visits?${query}`);
   return response.data;
 }
 
@@ -4270,6 +4286,7 @@ export interface PetSpendCreateIn {
 }
 
 export interface PetSpendingSummaryOut {
+  page_version?: string;
   total_count?: number;
   month: string;
   total_amount: number | string;
@@ -4311,14 +4328,14 @@ export interface PetSupplyItemIn {
 export async function getPetDailyLog(petId: number, logDate: string): Promise<PetDailyLogOut | null> {
   const query = new URLSearchParams({ log_date: logDate });
   const response = await http.get<{ log: PetDailyLogOut | null }>(
-    `/api/companion/pets/${petId}/daily?${query.toString()}`
+    `/api/companion/pets/${petId}/daily?${query.toString()}`, { cache: "no-store" }
   );
   return response.data.log;
 }
 
 export async function savePetDailyLog(
   petId: number,
-  data: Omit<PetDailyLogOut, "id" | "pet_id" | "updated_at">
+  data: Omit<PetDailyLogOut, "id" | "pet_id" | "updated_at"> & { revision?: string | null }
 ): Promise<PetDailyLogOut> {
   const response = await http.put<PetDailyLogOut>(`/api/companion/pets/${petId}/daily`, data);
   return response.data;
@@ -4333,13 +4350,13 @@ export interface PetCareGoalsOut {
   updated_at: string | null;
 }
 
-export async function getPetCareGoals(petId: number): Promise<PetCareGoalsOut> {
-  const response = await http.get<PetCareGoalsOut>(`/api/companion/pets/${petId}/care-goals`);
+export async function getPetCareGoals(petId: number, signal?: AbortSignal): Promise<PetCareGoalsOut> {
+  const response = await http.get<PetCareGoalsOut>(`/api/companion/pets/${petId}/care-goals`, { signal, cache: "no-store" });
   return response.data;
 }
 
-export async function savePetCareGoals(petId: number, data: Pick<PetCareGoalsOut, "goal_keys" | "notes">): Promise<PetCareGoalsOut> {
-  const response = await http.put<PetCareGoalsOut>(`/api/companion/pets/${petId}/care-goals`, data);
+export async function savePetCareGoals(petId: number, data: Pick<PetCareGoalsOut, "goal_keys" | "notes"> & { revision?: string | null }): Promise<PetCareGoalsOut> {
+  const response = await http.put<PetCareGoalsOut>(`/api/companion/pets/${petId}/care-goals`, data, { retry: 0 });
   return response.data;
 }
 
@@ -4368,9 +4385,10 @@ export async function getPetCareSummary(petId: number, endDate?: string | null):
 export async function getPetSpending(params: {
   month: string;
   offset?: number;
+  pageVersion?: string;
   petId?: number | null;
 }): Promise<PetSpendingSummaryOut> {
-  const query = new URLSearchParams({ month: params.month });
+  const query = new URLSearchParams({ month: params.month, page_version: params.pageVersion ?? "" });
   if (params.petId) query.set("pet_id", String(params.petId));
   if (params.offset) query.set("offset", String(params.offset));
   const response = await http.get<PetSpendingSummaryOut>(`/api/companion/spending?${query.toString()}`);
@@ -4378,8 +4396,7 @@ export async function getPetSpending(params: {
 }
 
 export async function createPetSpend(data: PetSpendCreateIn): Promise<PetSpendOut> {
-  const response = await http.post<PetSpendOut>("/api/companion/spending", data);
-  return response.data;
+  return confirmedPurchase(data, http.post<PetSpendOut>("/api/companion/spending", data, { retry: 0 }));
 }
 
 export async function updatePetSpend(
@@ -4429,7 +4446,11 @@ export async function extractPetSpendReceipt(file: File, externalAiConsent: bool
     currency: string | null;
     spend_date: string | null;
     category: PetSpendingCategory;
-  }>("/api/companion/spending/receipt/extract?external_ai_consent=true", form);
+  }>("/api/companion/spending/receipt/extract?external_ai_consent=true", form, {
+    // Vision can take longer than the normal API timeout. Never retry a photo automatically.
+    timeout: 110_000,
+    retry: 0,
+  });
   return response.data;
 }
 
@@ -4486,8 +4507,8 @@ export async function getOfferInterests() {
   return checkedInterests(response.data);
 }
 
-export async function setOfferInterests(topics: string[], preferred_categories: string[]) {
-  return checkedInterests((await http.put<OfferInterests>("/api/local-offers/interests", { topics, preferred_categories })).data);
+export async function setOfferInterests(topics: string[], preferred_categories: string[], revision?: string) {
+  return checkedInterests((await http.put<OfferInterests>("/api/local-offers/interests", { topics, preferred_categories, revision })).data);
 }
 
 export type OfferAction = "hide" | "undo" | "restore_all" | "save" | "remove";

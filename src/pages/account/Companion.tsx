@@ -1,3 +1,6 @@
+import { prepareReceiptPhoto, receiptPhotoTypes } from "@/lib/receiptPhoto";
+import { useCompanionVoice } from "./useCompanionVoice";
+import { useCompanionSession } from "./useCompanionSession";
 import { useOfferReach } from "./useOfferReach";
 import { ChooseAvailablePet, usePetRoute } from "./usePetRoute";
 import PetCareSharingSection from "./PetCareSharingSection";
@@ -25,6 +28,7 @@ import {
   X,
 } from "lucide-react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { SubmissionConflict } from "@/lib/ownerSubmission";
 import { useAuthStore } from "@/components/auth/authStore";
 import { useAccountStore } from "@/components/account/accountStore";
 import { Icon } from "@/components/common/Icon";
@@ -38,13 +42,11 @@ import {
   saveReminders,
   type VetDate,
   type PetReminders,
-  getPetCareGoals,
   getPetCareSummary,
   getMessages,
   type MessageOut,
   getPetDailyLog,
   getPetSupplyItems,
-  savePetCareGoals,
   savePetDailyLog,
   sendCompanionChat,
   uploadMedicalVisitDocument,
@@ -59,10 +61,17 @@ import {
 } from "@/lib/api";
 import type { CompanionScenario } from "./CompanionConversation";
 import { careDateLabel, careToday, isCareDate, shiftDay } from "./carePeriod";
-import { dailyUpdate, movementTotals, nextCareStep, supplyLink, type CapturedDaily, type CapturedField } from "./companionDaily";
+import { checkDailyRecord, dailyMatches, dailyReplacements, dailyUpdate, movementTotals, nextCareStep, supplyLink, type CapturedDaily, type CapturedField } from "./companionDaily";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { useCareFocus } from "./useCareFocus";
 import { useCareDay } from "./useCareDay";
 import "./Companion.css";
+
+interface DailyReview {
+  record: PetDailyLogOut;
+  changes: ReturnType<typeof dailyReplacements>;
+  draft: CapturedDaily;
+}
 
 interface SpendingDraft {
   merchant: string;
@@ -92,21 +101,6 @@ interface QuickReply {
   id: string;
   label: string;
   onSelect: () => void;
-}
-
-interface SpeechRecognitionEventLike {
-  results: ArrayLike<ArrayLike<{ transcript: string }>>;
-}
-
-interface SpeechRecognitionLike {
-  lang: string;
-  interimResults: boolean;
-  continuous: boolean;
-  onresult: ((event: SpeechRecognitionEventLike) => void) | null;
-  onerror: (() => void) | null;
-  onend: (() => void) | null;
-  start: () => void;
-  stop: () => void;
 }
 
 const previewPets: PetOut[] = [
@@ -163,15 +157,6 @@ function makeIdempotencyKey(prefix: string) {
     : `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
 
-function getSpeechRecognitionCtor(): (new () => SpeechRecognitionLike) | null {
-  if (typeof window === "undefined") return null;
-  const win = window as unknown as {
-    SpeechRecognition?: new () => SpeechRecognitionLike;
-    webkitSpeechRecognition?: new () => SpeechRecognitionLike;
-  };
-  return win.SpeechRecognition || win.webkitSpeechRecognition || null;
-}
-
 function PetAvatar({ pet, size = "sm" }: { pet: PetOut; size?: "sm" | "lg" }) {
   const photo = pet.primary_photo || pet.photos?.[0];
   const dim = size === "lg" ? "w-14 h-14" : "w-6 h-6";
@@ -220,6 +205,7 @@ export default function Companion({
 }) {
   const [searchParams] = useSearchParams();
   const account = useAuthStore(state => state.userInfo?.id);
+  const session = useCompanionSession(previewMode ? undefined : account);
   const { pets: accountPets, isLoadingPets, fetchPets } = useAccountStore();
   const pets = previewMode ? previewPets : accountPets;
   const { activePet, unavailable, choosePet } = usePetRoute(pets);
@@ -243,6 +229,11 @@ export default function Companion({
     };
   }, [fetchPets, previewMode]);
 
+  if (session.status === "ended") return <section role="status" className="m-5 rounded-xl bg-[#F1F6EB] p-5 text-[#315B42]">
+    <h1 className="font-bold">Your session changed</h1>
+    <p className="my-2 text-sm">This conversation was closed to keep your pet records private.</p>
+    <a href="/account/companion" className="font-semibold underline">Reopen Pet Companion</a>
+  </section>;
   if (unavailable && pets.length) return <ChooseAvailablePet pets={pets} choosePet={choosePet} />;
   const linkedDay = requestedScenario === "daily" ? searchParams.get("log_date") : null;
   if (linkedDay !== null && (!isCareDate(linkedDay) || searchParams.getAll("log_date").length !== 1 || !searchParams.has("pet_id"))) {
@@ -251,12 +242,23 @@ export default function Companion({
       <Link className="ml-2 underline" to="/account/reports">Choose a day in Care History</Link>
     </div>;
   }
-  return <PetSession key={String(account) + ":" + `${activePet?.id}:${requestedScenario}:${linkedDay}`} linkedDay={linkedDay} returnEnd={searchParams.get("end_date")} activePet={activePet} pets={pets}
-    choosePet={choosePet} requestedScenario={requestedScenario} previewMode={previewMode}
-    isLoadingPets={!previewMode && isLoadingPets} hasCheckedPets={hasCheckedPets} />;
+  return <>
+    {session.status !== "ready" && <div role="status" className="m-5 rounded-xl bg-[#F1F6EB] p-5 text-[#315B42]">
+      {session.status === "checking" ? "Checking your account…" : <>
+        We couldn’t confirm your account. Your draft is hidden for privacy.
+        <button type="button" className="ml-2 font-semibold underline" onClick={() => void session.check()}>Check again</button>
+      </>}
+    </div>}
+    <div style={{ display: session.status === "ready" ? "contents" : "none" }}>
+      <PetSession key={String(account) + ":" + `${activePet?.id}:${requestedScenario}:${linkedDay}`} linkedDay={linkedDay} returnEnd={searchParams.get("end_date")} activePet={activePet} pets={pets}
+        choosePet={choosePet} requestedScenario={requestedScenario} previewMode={previewMode} canContinue={session.canContinue}
+        isLoadingPets={!previewMode && isLoadingPets} hasCheckedPets={hasCheckedPets} />
+    </div>
+  </>;
 }
 
-function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode, isLoadingPets, hasCheckedPets, linkedDay, returnEnd }: {
+function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode, isLoadingPets, hasCheckedPets, linkedDay, returnEnd, canContinue }: {
+  canContinue: () => boolean;
   linkedDay: string | null;
   returnEnd: string | null;
   activePet: PetOut | null;
@@ -288,13 +290,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
   const [interestRevision, setInterestRevision] = useState(0);
   const picks = useCompanionPicks(previewMode ? null : activePetId, interestRevision);
 
-  // Care focus preferences (folded in Record drawer)
-  const [careGoalKeys, setCareGoalKeys] = useState<PetCareGoalKey[]>([]);
-  const [careGoalNotes, setCareGoalNotes] = useState("");
-  const [careGoalsLoading, setCareGoalsLoading] = useState(false);
-  const [careGoalsSaving, setCareGoalsSaving] = useState(false);
-  const [careGoalsNotice, setCareGoalsNotice] = useState("");
-  const [careGoalsError, setCareGoalsError] = useState("");
+  const focus = useCareFocus(activePetId, previewMode);
 
   // Conversation & live extraction state
   const [started, setStarted] = useState(false);
@@ -305,8 +301,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
   const [quickReplies, setQuickReplies] = useState<QuickReply[]>([]);
   const [inputText, setInputText] = useState("");
   const [attachMenuOpen, setAttachMenuOpen] = useState(false);
-  const [listening, setListening] = useState(false);
-  const [voiceNotice, setVoiceNotice] = useState("");
+  const { listening, voiceNotice, toggleVoice, cancelVoice } = useCompanionVoice(inputText, setInputText);
 
   // Real AI chat capability & per-session privacy consent
   const [chatAvailable, setChatAvailable] = useState(false);
@@ -319,7 +314,12 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
   const [receiptFile, setReceiptFile] = useState<File | null>(null);
   // The candidate image isn't part of the expense until this specific choice is confirmed.
   const [pendingReceipt, setPendingReceipt] = useState<File | null>(null);
-  const receiptConsentOpen = pendingReceipt !== null;
+  const [preparingReceipt, setPreparingReceipt] = useState(false);
+  const receiptConsentOpen = preparingReceipt || pendingReceipt !== null;
+  const voicePaused = receiptConsentOpen || !!calendarDraft || isSendingAi;
+  useEffect(() => {
+    if (voicePaused) cancelVoice();
+  }, [voicePaused, cancelVoice]);
   const receiptVersion = useRef(0);
   const [isReadingReceipt, setIsReadingReceipt] = useState(false);
   const [medicalFiles, setMedicalFiles] = useState<File[]>([]);
@@ -332,6 +332,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
   const [dailyTarget, setDailyTarget] = useState<{ date: string; explicit: boolean } | null>(
     linkedDay ? { date: linkedDay, explicit: true } : null
   );
+  const [dailyReview, setDailyReview] = useState<DailyReview | null>(null);
   const [reviewDay, setReviewDay] = useState(false);
   const recordDate = dailyTarget?.date ?? today;
   const earlier = recordDate !== today;
@@ -347,7 +348,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
   const [dailySavedInSession, setDailySavedInSession] = useState(false);
   const [spendingDraft, setSpendingDraft] = useState<SpendingDraft | null>(null);
   const [spendingSaved, setSpendingSaved] = useState(false);
-  const [savedExpense, setSavedExpense] = useState<{ link: string; date: string; missingReceipt: boolean } | null>(null);
+  const [savedExpense, setSavedExpense] = useState<{ link: string; date: string; missingReceipt: boolean; keptReceipt: boolean } | null>(null);
   const savingSpend = useRef(false);
   const [visitStep,setVisitStep] = useState<VisitStep|null>(null);
   const savingMedical=useRef(false);
@@ -357,6 +358,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
 
   // Saving & UI surfaces
   const [isSaving, setIsSaving] = useState(false);
+  const [recordConflict, setRecordConflict] = useState<SubmissionConflict | null>(null);
   const [saveError, setSaveError] = useState("");
   const [savedBannerSummary, setSavedBannerSummary] = useState<string | null>(null);
   const [trayExpanded, setTrayExpanded] = useState(false);
@@ -379,7 +381,6 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
   const receiptInputRef = useRef<HTMLInputElement | null>(null);
   const receiptLibraryRef = useRef<HTMLInputElement | null>(null);
   const medicalInputRef = useRef<HTMLInputElement | null>(null);
-  const speechRef = useRef<SpeechRecognitionLike | null>(null);
   const spendKeyRef = useRef("");
   const medicalKeyRef = useRef("");
   const aiRequestIdRef = useRef(0);
@@ -436,11 +437,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
 
   useEffect(() => {
     if (!activePetId) return;
-    if (previewMode) {
-      setCareGoalKeys(["daily_routine", "activity", "coat_care"]);
-      setCareGoalNotes("");
-      return;
-    }
+    if (previewMode) return;
     let active = true;
     getPetSupplyItems()
       .then((items) => {
@@ -464,22 +461,6 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
         if (active) setCareSummary(null);
       });
 
-    setCareGoalsLoading(true);
-    setCareGoalsError("");
-    getPetCareGoals(activePetId)
-      .then((result) => {
-        if (active) {
-          setCareGoalKeys(result.goal_keys);
-          setCareGoalNotes(result.notes);
-        }
-      })
-      .catch((error: unknown) => {
-        if (active) setCareGoalsError(error instanceof Error ? error.message : "Could not load care focus.");
-      })
-      .finally(() => {
-        if (active) setCareGoalsLoading(false);
-      });
-
     return () => {
       active = false;
     };
@@ -500,7 +481,6 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
     document.addEventListener("click", closeMenus);
     return () => {
       document.removeEventListener("click", closeMenus);
-      speechRef.current?.stop();
     };
   }, []);
 
@@ -640,14 +620,13 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
     setCalendarDraft(undefined);
     setCalendarSaving(false);
     turnOffAi();
+    setRecordConflict(null);
     spendKeyRef.current = "";
     setSavedExpense(null);
     medicalKeyRef.current = "";
     setVisitStep(null);
     setSavedVisit(null);
-    speechRef.current?.stop();
-    setListening(false);
-    setVoiceNotice("");
+    cancelVoice();
     setStarted(false);
     setMode("free");
     setCheckinStep(0);
@@ -661,6 +640,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
     setCaptured(EMPTY_CAPTURED);
     refreshDay();
     setDailyTarget(null);
+    setDailyReview(null);
     setReviewDay(false);
     setDailySavedInSession(false);
     setSpendingDraft(null);
@@ -670,23 +650,6 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
     setSaveError("");
     setSavedBannerSummary(null);
     setTrayExpanded(false);
-  };
-
-  const saveCareGoalsHandler = async () => {
-    if (!activePetId || previewMode) return;
-    setCareGoalsSaving(true);
-    setCareGoalsError("");
-    setCareGoalsNotice("");
-    try {
-      const saved = await savePetCareGoals(activePetId, { goal_keys: careGoalKeys, notes: careGoalNotes });
-      setCareGoalKeys(saved.goal_keys);
-      setCareGoalNotes(saved.notes);
-      setCareGoalsNotice("Saved for this pet.");
-    } catch (error) {
-      setCareGoalsError(error instanceof Error ? error.message : "Could not save care focus.");
-    } finally {
-      setCareGoalsSaving(false);
-    }
   };
 
   // Call real backend AI chat (only after per-session privacy consent)
@@ -726,10 +689,17 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
   // Quick replies outlive the render in which they were created.
   const latestDraft = useRef({ captured, dailyTarget });
   const savingDaily = useRef(false);
+  const petSessionActive = useRef(true);
+  useEffect(() => {
+    petSessionActive.current = true;
+    return () => { petSessionActive.current = false; };
+  }, []);
   useEffect(() => { latestDraft.current = { captured, dailyTarget }; }, [captured, dailyTarget]);
 
-  const saveDailyToBackend = async (confirmedDate?: string) => {
-    if (!activePet || savingDaily.current) return;
+  const saveDailyToBackend = async (confirmedDate?: string, approved?: DailyReview) => {
+    if (!activePet || savingDaily.current || !petSessionActive.current) return;
+    setDailyReview(null);
+    if (approved && approved.draft !== latestDraft.current.captured) return;
     const { captured: daily, dailyTarget: target } = latestDraft.current;
     const hasDaily = (["appetite", "stool", "mood", "activity", "water", "medication", "extra"] as const).some((k) =>
       Boolean(daily[k]),
@@ -743,7 +713,9 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
     const date = confirmedDate ?? target?.date ?? now;
     if (confirmedDate) {
       setReviewDay(false);
-      setDailyTarget({ date, explicit: true });
+      const nextTarget = { date, explicit: true };
+      latestDraft.current = { captured: daily, dailyTarget: nextTarget };
+      setDailyTarget(nextTarget);
     }
 
     savingDaily.current = true;
@@ -751,12 +723,47 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
     setSaveError("");
     try {
       if (!previewMode) {
-        const previous = await getPetDailyLog(activePet.id, date);
-        if (previous && (previous.pet_id !== activePet.id || previous.log_date !== date)) {
-          throw new Error("Please reopen the record for this pet and date.");
+        const petId = activePet.id;
+        const read = async () => checkDailyRecord(await getPetDailyLog(petId, date), petId, date);
+        const current = () => petSessionActive.current && canContinue() && latestDraft.current.captured === daily
+          && (latestDraft.current.dailyTarget?.date ?? date) === date;
+        const previous = await read();
+        if (!current()) return;
+
+        const data = dailyUpdate(daily, date, previous);
+        const changes = previous ? dailyReplacements(previous, data) : [];
+        if (approved && !previous) throw new Error("This record is no longer available. Please review your draft.");
+        // Confirm only the exact snapshot that the owner just reviewed.
+        if (previous && changes.length && (!approved || !dailyMatches(approved.record, previous))) {
+          setDailyReview({ record: previous, changes, draft: daily });
+          return;
         }
-        const saved = await savePetDailyLog(activePet.id, dailyUpdate(daily, date, previous));
-        if (saved.pet_id !== activePet.id || saved.log_date !== date) {
+
+        // A lost response can leave the exact check-in already saved.
+        let saved = previous;
+        if (!previous || !dailyMatches(previous, data)) {
+          try {
+            saved = await savePetDailyLog(petId, { ...data, revision: previous?.updated_at ?? null });
+          } catch (error) {
+            if (!current()) return;
+            const status = error && typeof error === "object" && "status" in error ? error.status : undefined;
+            if (status === 409) {
+              const latest = await read();
+              if (!current()) return;
+              if (!latest) throw new Error("This check-in changed. Review your draft and try saving again.");
+              const merged = dailyUpdate(daily, date, latest);
+              if (!dailyMatches(latest, merged)) {
+                setDailyReview({ record: latest, changes: dailyReplacements(latest, merged), draft: daily });
+                return;
+              }
+              saved = latest;
+            } else if (!status || status === 408 || (typeof status === "number" && status >= 500)) {
+              throw new Error("We could not confirm the save. Your draft is here. Try again to check what was saved.");
+            } else throw error;
+          }
+        }
+        if (!current()) return;
+        if (!saved || saved.pet_id !== petId || saved.log_date !== date) {
           throw new Error("Couldn’t confirm this pet and date. Check Care History before retrying.");
         }
         if (date === careToday()) {
@@ -824,15 +831,17 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
           description: spend.description.trim(),
         });
         let missingReceipt = false;
-        if (receiptFile) {
+        const keptReceipt = Boolean(receiptFile && saved.receipt_url);
+        if (receiptFile && !keptReceipt) {
           try {
-            await uploadPetSpendReceipt(saved.id, receiptFile, saved.revision);
+            if (petSessionActive.current && canContinue()) await uploadPetSpendReceipt(saved.id, receiptFile, saved.revision);
+            else missingReceipt = true;
           } catch {
             missingReceipt = true;
           }
         }
         setSavedExpense({
-          date: saved.spend_date, missingReceipt,
+          date: saved.spend_date, missingReceipt, keptReceipt,
           link: '/account/expenses?month=' + saved.spend_date.slice(0, 7) + '&expense=' + saved.id,
         });
       }
@@ -846,6 +855,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
         'Expense saved · ' + (spend.description || spend.merchant || "Pet purchase") + ' ($' + amount.toFixed(2) + ' CAD)',
       );
     } catch (error) {
+      setRecordConflict(error instanceof SubmissionConflict ? error : null);
       setSaveError(error instanceof Error ? error.message : "Could not save this spending record.");
     } finally {
       savingSpend.current = false;
@@ -928,6 +938,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
         const missed:string[]=[];
         for (const file of medicalFiles) {
           if(visit.documents.some(doc=>doc.filename===file.name && doc.size_bytes===file.size))continue;
+          if (!petSessionActive.current || !canContinue()) { missed.push(file.name); continue; }
           try { await uploadMedicalVisitDocument(visit.id,file); }
           catch {missed.push(file.name);}
         }
@@ -943,6 +954,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
       setTrayExpanded(false);
       setSavedBannerSummary(previewMode?"Preview only · visit not saved.":"Visit saved to Care History · "+medicalDraft.reason);
     } catch (error) {
+      setRecordConflict(error instanceof SubmissionConflict ? error : null);
       setSaveError(error instanceof Error ? error.message : "Couldn’t save this visit. Your draft is still here.");
     } finally {
       savingMedical.current=false;
@@ -953,6 +965,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
   function changePendingReceipt(file: File | null) {
     // Replacement, cancellation and New chat must all invalidate a delayed response.
     receiptVersion.current += 1;
+    setPreparingReceipt(false);
     setPendingReceipt(file);
     setIsReadingReceipt(false);
     setSaveError("");
@@ -996,12 +1009,17 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
       acceptReceipt(pendingReceipt, draft);
       appendMessage({
         role: "assistant",
-        text: "I’ve read the receipt. Check the items, purchase date and CAD total before saving.",
+        text: !draft.amount || !draft.spendDate
+          ? `I need your help with the ${[!draft.amount && "total paid in CAD", !draft.spendDate && "purchase date"].filter(Boolean).join(" and ")}. Check the receipt and fill in what’s missing before saving.`
+          : "I’ve read the receipt. Check the items, purchase date and CAD total before saving.",
         capturedTags: [draft.amount ? `Expense: $${draft.amount} CAD` : "Receipt extracted"],
       });
     } catch (error) {
       if (version !== receiptVersion.current) return;
-      setSaveError(error instanceof Error ? error.message : "Could not read this receipt. You can enter the details manually.");
+      const status = error && typeof error === "object" && "status" in error ? error.status : undefined;
+      setSaveError(status === 408 || status === 502 || status === 503 || status === 504
+        ? "AI couldn’t finish reading this photo. Nothing was saved. Try again or continue manually with the same photo."
+        : error instanceof Error ? error.message : "Could not read this receipt. You can enter the details manually.");
     } finally {
       if (version === receiptVersion.current) setIsReadingReceipt(false);
     }
@@ -1009,6 +1027,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
 
   // Guided one-question-at-a-time daily check-in
   const startGuidedCheckin = (petOverride?: PetOut) => {
+    cancelVoice();
     const target = petOverride ?? activePet;
     if (!target) return;
     pinDailyDate();
@@ -1185,6 +1204,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
 
   // Handle free-form input: auto-extract structured data + route to real AI chat (or local guidance)
   const handleFreeInput = (rawText: string) => {
+    cancelVoice();
     if (!activePet) return;
     const text = rawText.trim();
     if (!text) return;
@@ -1425,58 +1445,12 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
     handleFreeInput(val);
   };
 
-  const toggleVoice = () => {
-    if (listening) {
-      speechRef.current?.stop();
-      setListening(false);
-      setVoiceNotice("");
-      return;
-    }
-    const SpeechCtor = getSpeechRecognitionCtor();
-    if (!SpeechCtor) {
-      setVoiceNotice("Voice input isn’t supported in this browser — you can type or use device dictation.");
-      return;
-    }
-    try {
-      const rec = new SpeechCtor();
-      rec.lang = "en-CA";
-      rec.interimResults = true;
-      rec.continuous = false;
-      rec.onresult = (event) => {
-        const spoken = Array.from(event.results)
-          .map((r) => r[0]?.transcript ?? "")
-          .join(" ")
-          .trim();
-        if (spoken) setInputText(spoken);
-      };
-      rec.onerror = () => {
-        setListening(false);
-        setVoiceNotice("Microphone permission wasn’t available. Check browser settings and try again.");
-      };
-      rec.onend = () => {
-        setListening(false);
-        setVoiceNotice("");
-      };
-      speechRef.current = rec;
-      setListening(true);
-      setVoiceNotice("Listening… tap again to stop.");
-      rec.start();
-    } catch {
-      setListening(false);
-    }
-  };
-
-  const handleReceiptSelected = (files: FileList | null) => {
+  const handleReceiptSelected = async (files: FileList | null) => {
+    cancelVoice();
     const file = files?.[0];
     if (receiptInputRef.current) receiptInputRef.current.value = "";
     if (receiptLibraryRef.current) receiptLibraryRef.current.value = "";
     if (!file || !activePet || savingSpend.current) return;
-    if (file.size > 10 * 1024 * 1024 || !["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
-      changePendingReceipt(null);
-      setAttachMenuOpen(false);
-      setSaveError("Choose a JPG, PNG or WebP receipt image up to 10 MB.");
-      return;
-    }
     if(visitStep){
       setSaveError("Use Add clinic documents for this visit. You can record the expense separately in Pet Spending.");
       setAttachMenuOpen(false);
@@ -1484,11 +1458,27 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
     }
     setStarted(true);
     dismissAiPrompt();
-    changePendingReceipt(file);
     setAttachMenuOpen(false);
+    changePendingReceipt(null);
+    const version = receiptVersion.current;
+    try {
+      const candidate = prepareReceiptPhoto(file);
+      if (candidate instanceof File) {
+        changePendingReceipt(candidate);
+        return;
+      }
+      setPreparingReceipt(true);
+      const jpeg = await candidate;
+      if (version === receiptVersion.current) changePendingReceipt(jpeg);
+    } catch (error) {
+      if (version !== receiptVersion.current) return;
+      setPreparingReceipt(false);
+      setSaveError(error instanceof Error ? error.message : "Choose a JPG or a screenshot instead.");
+    }
   };
 
   const handleMedicalDocsSelected = (files:FileList|null) => {
+    cancelVoice();
     if(!files?.length || !activePet || savingMedical.current)return;
     const selected=Array.from(files);
     if(medicalInputRef.current)medicalInputRef.current.value="";
@@ -1570,7 +1560,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
           ref={inputRef}
           rows={started ? 1 : 2}
           value={inputText}
-          onChange={(e) => setInputText(e.target.value)}
+          onChange={(e) => { cancelVoice(); setInputText(e.target.value); }}
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
               e.preventDefault();
@@ -1616,7 +1606,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                 <input
                   ref={receiptInputRef}
                   type="file"
-                  accept="image/jpeg,image/png,image/webp"
+                  accept={receiptPhotoTypes}
                   capture="environment"
                   aria-label="Take a receipt photo"
                   className="hidden"
@@ -1625,7 +1615,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                 <input
                   ref={receiptLibraryRef}
                   type="file"
-                  accept="image/jpeg,image/png,image/webp"
+                  accept={receiptPhotoTypes}
                   aria-label="Choose a receipt photo or screenshot"
                   className="hidden"
                   onChange={(e) => handleReceiptSelected(e.target.files)}
@@ -1678,6 +1668,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
             <button
               type="button"
               onClick={toggleVoice}
+              disabled={voicePaused}
               aria-pressed={listening}
               className={`inline-flex items-center gap-1.5 h-9 px-3 rounded-full border text-xs font-medium transition-all cursor-pointer ${
                 listening
@@ -1738,6 +1729,34 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
 
   return (
     <div className="companion-workspace flex flex-col w-full min-h-[calc(100dvh-160px)] lg:min-h-[calc(100dvh-140px)] px-2 sm:px-4 pb-4">
+      {dailyReview && (
+        <Dialog open onOpenChange={open => { if (!open) setDailyReview(null); }}>
+          <DialogContent
+            overlayClassName="z-[60] bg-[#183322]/35"
+            className="pet-care-theme z-[61] max-h-[90dvh] overflow-y-auto overscroll-contain rounded-2xl bg-white p-5 [overflow-wrap:anywhere] sm:max-w-md"
+          >
+            <DialogTitle className="pr-7 font-comfortaa text-lg font-bold text-[#315B42]">
+              Review {petName}’s check-in
+            </DialogTitle>
+            <DialogDescription className="text-sm leading-6 text-[#526B57]">
+              {careDateLabel(dailyReview.record.log_date)} · {dailyReview.changes.length
+                ? "These answers will replace the ones already saved. Skipped questions keep their answers."
+                : "This record changed while you were saving. You can add your answers to the latest check-in."}
+            </DialogDescription>
+            {dailyReview.changes.map(row => (
+              <section key={row.label} className="space-y-1 rounded-xl bg-[#F1F6EB] p-3 text-sm text-[#315B42]">
+                <h3 className="font-semibold">{row.label}</h3>
+                <p>Saved · <span>{row.before}</span></p>
+                <p>Your draft · <strong>{row.after}</strong></p>
+              </section>
+            ))}
+            <button type="button" className="min-h-11 rounded-full border border-[#ACC5A6] text-sm font-semibold text-[#315B42]"
+              onClick={() => setDailyReview(null)}>Keep editing</button>
+            <button type="button" className="min-h-11 rounded-full bg-[#315B42] px-3 text-sm font-semibold text-white"
+              onClick={() => void saveDailyToBackend(dailyReview.record.log_date, dailyReview)}>Save my changes</button>
+          </DialogContent>
+        </Dialog>
+      )}
       {reviewDay && (
         <Dialog open onOpenChange={setReviewDay}>
           <DialogContent
@@ -2168,6 +2187,13 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                   )}
 
                   {/* Per-photo Receipt AI OCR Consent Card */}
+                  {preparingReceipt && (
+                    <div role="status" className="rounded-2xl bg-white border border-[#D4E2C3] p-4 text-xs">
+                      Preparing your receipt on this device…
+                      <button type="button" className="ml-2 text-[#587538] underline"
+                        onClick={() => changePendingReceipt(null)}>Cancel attachment</button>
+                    </div>
+                  )}
                   {pendingReceipt && (
                     <div className="cmp-msg-enter rounded-2xl bg-white border border-[#D4E2C3] p-4 space-y-2.5 shadow-2xs">
                       <p className="break-all text-xs font-bold text-[#352D2A]">Selected receipt: {pendingReceipt.name}</p>
@@ -2182,11 +2208,10 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                           onClick={() => void scanReceiptWithAI()}
                           className="px-4 py-1.5 rounded-full bg-[#587538] hover:bg-[#47602C] text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
                         >
-                          {isReadingReceipt ? "Reading receipt…" : "Send photo for AI reading"}
+                          {isReadingReceipt ? "Reading receipt… This may take a minute." : "Send photo for AI reading"}
                         </button>
                         <button
                           type="button"
-                          disabled={isReadingReceipt}
                           onClick={() => {
                             acceptReceipt(pendingReceipt, spendingDraft && !spendingSaved ? spendingDraft : {
                               merchant: "", description: "", amount: "",
@@ -2196,7 +2221,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                           }}
                           className="px-3.5 py-1.5 rounded-full border border-[#DECFC7] text-xs font-semibold text-[#587538] cursor-pointer"
                         >
-                          Continue manually
+                          {isReadingReceipt ? "Ignore AI result and continue manually" : "Continue manually"}
                         </button>
                         <button type="button" className="px-2 py-1.5 text-xs text-[#587538] underline"
                           onClick={() => changePendingReceipt(null)}>
@@ -2218,6 +2243,25 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                       className="rounded-xl bg-[#FFF5F1] border border-[#F0C8B8] px-3.5 py-2.5 text-xs text-[#9B4E35]"
                     >
                       {saveError}
+                      {recordConflict && recordConflict.message === saveError && (
+                        <div className="mt-2 flex flex-wrap items-center gap-3">
+                          <Link target="_blank" rel="noopener noreferrer" className="underline"
+                            to={recordConflict.kind === "visit"
+                              ? "/account/reports?pet_id=" + activePetId + "#medical-visits"
+                              : "/account/expenses?month=" + spendingDraft?.spendDate.slice(0, 7)}>
+                            Check saved records
+                          </Link>
+                          <button type="button" disabled={isSaving} className="min-h-10 rounded-lg border px-3 font-bold"
+                            onClick={() => {
+                              if (recordConflict.kind === "visit") medicalKeyRef.current = "";
+                              else spendKeyRef.current = "";
+                              setRecordConflict(null);
+                              setSaveError("");
+                            }}>
+                            {recordConflict.kind === "visit" ? "Keep draft as a separate visit" : "Keep draft as a separate expense"}
+                          </button>
+                        </div>
+                      )}
                     </div>
                   )}
 
@@ -2241,6 +2285,9 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                            {savedVisit && savedVisit.missed.length>0 && <p role="alert" className="mt-2 break-all text-sm">
                             Saved the visit. These files didn’t upload: {savedVisit.missed.join(", ")}. Open the visit to attach them.
                           </p>}
+                          {savedExpense?.keptReceipt && (
+                            <p role="status" className="mt-2 text-sm">This purchase already has a receipt. Open the purchase to review it before replacing it.</p>
+                          )}
                           {savedExpense?.missingReceipt && (
                              <p role="alert" className="mt-2 text-sm">The photo didn’t upload. Open this purchase to add the receipt without recording it twice.</p>
                            )}
@@ -2310,7 +2357,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                         <button
                           key={qr.id}
                           type="button"
-                          onClick={qr.onSelect}
+                          onClick={() => { cancelVoice(); qr.onSelect(); }}
                           className="cmp-chip-reply max-w-full [overflow-wrap:anywhere] px-3.5 py-1.5 rounded-full text-xs font-semibold cursor-pointer"
                         >
                           {qr.label}
@@ -2565,7 +2612,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
 
           {/* COLLAPSIBLE RECORD & ON-DEMAND DRAWER (Full-screen on mobile; side panel on lg+) */}
           {drawerOpen && activePet && (
-            <aside className="fixed inset-0 h-[100dvh] w-full lg:static lg:inset-auto lg:h-auto lg:w-[350px] bg-white lg:border-l border-[#DECFC7] z-50 lg:z-30 flex flex-col shrink-0">
+            <aside className="fixed inset-0 h-[100dvh] w-full pb-[calc(80px+env(safe-area-inset-bottom))] sm:pb-0 lg:static lg:inset-auto lg:h-auto lg:w-[350px] bg-white lg:border-l border-[#DECFC7] z-50 lg:z-30 flex flex-col shrink-0">
               <div className="px-4 sm:px-5 py-3.5 border-b border-[#EFE5DF] flex items-center justify-between gap-2 shrink-0 bg-[#FAF7F4]/90 lg:bg-white">
                 <div>
                   <h2 className="cmp-brand-font text-sm font-bold text-[#352D2A]">{activePet.name}’s Record</h2>
@@ -2594,7 +2641,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                 </div>
               </div>
 
-              <div className="flex-1 overflow-y-auto p-4 space-y-4">
+              <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 space-y-4">
                 {/* 1. Daily Check-in Card */}
                 <section className="rounded-2xl bg-[#FAF7F4] border border-[#E5D9D2] p-3.5 space-y-3">
                   <div className="flex items-center justify-between gap-2">
@@ -2687,6 +2734,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                     </p>
                   )}
 
+                  {hasSavableDaily && saveError && <p role="alert" className="text-xs text-[#9B4E35]">{saveError}</p>}
                   {hasSavableDaily && (
                     <button
                       type="button"
@@ -3093,21 +3141,36 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                       <p className="text-[#7B665D]">
                         Saved per pet · never used for offers or sent with free-form AI chat.
                       </p>
-                      {careGoalsError && <p className="text-[#9B4E35]">{careGoalsError}</p>}
+                      {focus.error && <p role="alert" className="text-[#9B4E35]">{focus.error}</p>}
+                      {focus.retry && (
+                        <button type="button" onClick={focus.retry} className="font-semibold text-[#45632C] underline py-2">
+                          Retry loading
+                        </button>
+                      )}
+                      {focus.conflict && (
+                        <section role="alert" className="space-y-2 rounded-xl bg-[#F1F6EB] p-3 text-[#315B42]">
+                          <p className="font-semibold">Care focus changed since you opened it.</p>
+                          <p>Saved for {activePet.name}</p>
+                          <p>{careGoalOptions.filter(goal => focus.conflict?.goal_keys.includes(goal.id))
+                            .map(goal => goal.label).join(", ") || "No focus areas"}</p>
+                          <p className="whitespace-pre-wrap break-words">{focus.conflict.notes || "No note"}</p>
+                          <div className="flex flex-wrap gap-2">
+                            <button type="button" className="font-semibold underline py-2" onClick={focus.useSaved}>Use saved version</button>
+                            <button type="button" className="font-semibold underline py-2" onClick={focus.keepDraft}>Keep editing my draft</button>
+                          </div>
+                          <p className="font-semibold">Your draft</p>
+                        </section>
+                      )}
                       <div className="flex flex-wrap gap-1.5">
                         {careGoalOptions.map((goal) => {
-                          const selected = careGoalKeys.includes(goal.id);
+                          const selected = focus.keys.includes(goal.id);
                           return (
                             <button
                               key={goal.id}
                               type="button"
-                              disabled={careGoalsLoading || previewMode}
-                              onClick={() => {
-                                setCareGoalsNotice("");
-                                setCareGoalKeys((current) =>
-                                  selected ? current.filter((k) => k !== goal.id) : [...current, goal.id],
-                                );
-                              }}
+                              disabled={focus.locked}
+                              aria-pressed={selected}
+                              onClick={() => focus.toggle(goal.id)}
                               className={`px-2.5 py-1 rounded-full border cursor-pointer disabled:opacity-60 ${
                                 selected
                                   ? "border-[#94B46E] bg-[#F1F6EB] text-[#587538] font-semibold"
@@ -3123,27 +3186,25 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                       <textarea
                         rows={2}
                         maxLength={600}
-                        disabled={previewMode}
-                        value={careGoalNotes}
-                        onChange={(e) => {
-                          setCareGoalsNotice("");
-                          setCareGoalNotes(e.target.value);
-                        }}
+                        disabled={focus.locked}
+                        aria-label="Care focus note"
+                        value={focus.notes}
+                        onChange={(e) => focus.edit(e.target.value)}
                         placeholder="Optional focus note (e.g. steadier walking routine)…"
                         className="w-full rounded-xl border border-[#DECFC7] bg-[#FAF7F4] px-2.5 py-1.5 text-xs text-[#352D2A]"
                       />
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-[11px] text-[#587538]">
-                          {careGoalsLoading ? "Loading…" : careGoalsNotice}
+                        <span className="text-[11px] text-[#587538]" role="status">
+                          {focus.loading ? "Loading…" : focus.notice}
                         </span>
                         {!previewMode && (
                           <button
                             type="button"
-                            disabled={careGoalsLoading || careGoalsSaving}
-                            onClick={() => void saveCareGoalsHandler()}
+                            disabled={focus.locked || !focus.changed}
+                            onClick={focus.save}
                             className="px-3.5 py-1.5 rounded-full bg-[#587538] hover:bg-[#47602C] text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
                           >
-                            {careGoalsSaving ? "Saving…" : "Save focus"}
+                            {focus.saving ? "Saving…" : "Save focus"}
                           </button>
                         )}
                       </div>

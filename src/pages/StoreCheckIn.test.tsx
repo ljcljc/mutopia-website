@@ -8,6 +8,7 @@ import {
 } from "@testing-library/react";
 import { MemoryRouter, useNavigate, useLocation } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { HttpError } from "@/lib/http";
 import StoreCheckIn from "./StoreCheckIn";
 
 const api = vi.hoisted(() => ({
@@ -22,7 +23,7 @@ const auth = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/api", () => api);
 vi.mock("@/components/auth/authStore", () => ({
-  useAuthStore: () => auth.user,
+  useAuthStore: Object.assign(() => auth.user, { getState: () => ({ userInfo: auth.user }) }),
 }));
 vi.mock("@/components/auth/LoginModal", () => ({
   LoginModal: ({ onSuccess }: { onSuccess?: () => void }) => {
@@ -40,6 +41,7 @@ const draft = {
   store_name: "Test salon",
   store_email: "salon@example.invalid",
 };
+const profile = { id: 77, partner_type: "salon", business_name: "Test Salon", contact_email: "SALON@example.invalid", address: "" };
 function Container() {
   const navigate = useNavigate();
   const { pathname } = useLocation();
@@ -86,9 +88,118 @@ describe("salon QR entry", () => {
     );
     expect(api.claimStoreVisitAsPartner).not.toHaveBeenCalled();
   });
+  it.each([
+    ["salon name", { business_name: "Another Salon" }],
+    ["contact email", { contact_email: "other@example.invalid" }],
+    ["address", { address: "Another branch" }],
+  ])("keeps a saved guest draft separate when the %s differs", async (_, diff) => {
+    auth.user = { id: 42 };
+    api.getStoreVisit.mockResolvedValue({ ...draft, store_address: "Main branch" });
+    api.getMyPartnerProfile.mockResolvedValue({ ...profile, address: "Main branch", ...diff });
+    render(open());
+    await screen.findByText(/details differ/i);
+    expect(api.claimStoreVisitAsPartner).not.toHaveBeenCalled();
+    expect(screen.getByDisplayValue("Test salon")).toBeInTheDocument();
+    fireEvent.click(screen.getByText("Continue to grooming check"));
+    await screen.findByText("/grooming/check-in/inspection");
+    expect(api.claimStoreVisitAsPartner).not.toHaveBeenCalled();
+    expect(api.updateStoreVisit).toHaveBeenCalledWith("first", expect.objectContaining({
+      store_email: draft.store_email, store_name: draft.store_name,
+    }));
+  });
+  it("protects typed contact details when sign-in finishes after editing", async () => {
+    api.getStoreVisit.mockResolvedValue({ ...draft, store_email: "", store_name: "" });
+    api.getMyPartnerProfile.mockResolvedValue(profile);
+    const root = render(open());
+    fireEvent.change(await screen.findByPlaceholderText("salon@example.com"), {
+      target: { value: "personal@example.invalid" },
+    });
+    auth.user = { id: 42 };
+    root.rerender(open());
+    await screen.findByText(/details differ/i);
+    expect(screen.getByDisplayValue("personal@example.invalid")).toBeInTheDocument();
+    expect(api.claimStoreVisitAsPartner).not.toHaveBeenCalled();
+  });
+  it("keeps the fast path for a fresh QR and a confirmed signed-in salon", async () => {
+    auth.user = { id: 42 };
+    api.getStoreVisit.mockResolvedValue({ ...draft, store_email: "", store_name: "" });
+    api.getMyPartnerProfile.mockResolvedValue(profile);
+    api.claimStoreVisitAsPartner.mockResolvedValue({ ok: true, partner: profile });
+    render(open());
+    await screen.findByText("/grooming/check-in/inspection");
+    expect(api.claimStoreVisitAsPartner).toHaveBeenCalledTimes(1);
+    expect(api.updateStoreVisit).not.toHaveBeenCalled();
+  });
+  it("never sends a claim on an incomplete signed-in profile", async () => {
+    auth.user = { id: 42 };
+    api.getStoreVisit.mockResolvedValue({ ...draft, store_email: "", store_name: "" });
+    api.getMyPartnerProfile.mockResolvedValue({ partner_type: "salon" });
+    render(open());
+    await screen.findByText(/couldn’t confirm the salon details/i);
+    expect(api.claimStoreVisitAsPartner).not.toHaveBeenCalled();
+    expect(screen.getByText("Continue to grooming check")).toBeEnabled();
+  });
+  it("does not treat an unconfirmed link as a successful claim", async () => {
+    auth.user = { id: 42 };
+    api.getStoreVisit.mockResolvedValue(draft);
+    api.getMyPartnerProfile.mockResolvedValue(profile);
+    api.claimStoreVisitAsPartner.mockResolvedValue({ ok: false });
+    render(open());
+    await screen.findByText(/couldn’t confirm/i);
+    expect(screen.queryByText("/grooming/check-in/inspection")).toBeNull();
+    expect(api.claimStoreVisitAsPartner).toHaveBeenCalledTimes(1);
+  });
+  it("keeps the draft on conflict, then reviews the saved one without an automatic claim", async () => {
+    api.getStoreVisit.mockResolvedValueOnce({ ...draft, draft_version: "v1" })
+      .mockRejectedValueOnce(new Error("Offline"))
+      .mockResolvedValueOnce({ ...draft, draft_version: "v2", store_name: "Second Salon" });
+    api.updateStoreVisit.mockRejectedValueOnce(new HttpError("Changed", 409, ""))
+      .mockResolvedValueOnce({ ...draft, draft_version: "v3" });
+    render(open());
+    const name = await screen.findByDisplayValue("Test salon");
+    fireEvent.change(name, { target: { value: "Draft name" } });
+    fireEvent.click(screen.getByText("Continue to grooming check"));
+    await screen.findByText(/changed on another device/i);
+    expect(name).toHaveValue("Draft name");
+    expect(api.updateStoreVisit).toHaveBeenCalledWith("first", expect.objectContaining({ expected_draft_version: "v1" }));
+    fireEvent.click(screen.getByText("Review saved details"));
+    await screen.findByText(/couldn’t reload/i);
+    expect(name).toHaveValue("Draft name");
+    fireEvent.click(screen.getByText("Review saved details"));
+    await screen.findByDisplayValue("Second Salon");
+    expect(api.claimStoreVisitAsPartner).not.toHaveBeenCalled();
+    expect(api.updateStoreVisit).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByText("Continue to grooming check"));
+    await screen.findByText("/grooming/check-in/inspection");
+    expect(api.updateStoreVisit).toHaveBeenLastCalledWith("first", expect.objectContaining({
+      store_name: "Second Salon", expected_draft_version: "v2",
+    }));
+  });
+  it("opens a report submitted on another device without another write", async () => {
+    api.getStoreVisit.mockResolvedValueOnce({ ...draft, draft_version: "v1" })
+      .mockResolvedValueOnce({ ...draft, status: "submitted" });
+    api.updateStoreVisit.mockRejectedValueOnce(new HttpError("Not a draft", 404, ""));
+    render(open());
+    fireEvent.click(await screen.findByText("Continue to grooming check"));
+    fireEvent.click(await screen.findByText("Review saved details"));
+    await screen.findByText("/grooming/check-in/complete");
+    expect(api.updateStoreVisit).toHaveBeenCalledTimes(1);
+  });
+  it("never rewrites salon details on a draft already linked by another device", async () => {
+    auth.user = { id: 42 };
+    api.getStoreVisit.mockResolvedValueOnce({ ...draft, partner_claimed: true });
+    render(open());
+    await screen.findByText(/already linked/i);
+    expect(screen.queryByDisplayValue("Test salon")).toBeNull();
+    fireEvent.click(screen.getByText("Continue to grooming check"));
+    await screen.findByText("/grooming/check-in/inspection");
+    expect(api.updateStoreVisit).not.toHaveBeenCalled();
+    expect(api.claimStoreVisitAsPartner).not.toHaveBeenCalled();
+  });
   it("links once even when a delayed login callback follows an account update", async () => {
     api.getStoreVisit.mockResolvedValue(draft);
-    api.getMyPartnerProfile.mockResolvedValue({ partner_type: "salon" });
+    api.getMyPartnerProfile.mockResolvedValue(profile);
+    api.claimStoreVisitAsPartner.mockResolvedValue({ ok: true, partner: profile });
     const root = render(open());
     await screen.findByText("Start Maple’s report");
     const afterLogin = auth.success;

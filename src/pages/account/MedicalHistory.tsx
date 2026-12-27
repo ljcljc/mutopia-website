@@ -9,6 +9,7 @@ import {
   type MedicalVisitOut,
   type PetOut,
 } from "@/lib/api";
+import { HttpError } from "@/lib/http";
 import { careDateLabel } from "./carePeriod";
 
 const action =
@@ -23,23 +24,28 @@ export function MedicalHistory({ pet }: { pet: PetOut }) {
   const [more, setMore] = useState(false);
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
-  const [failure, setFailure] = useState(false);
+  const [failure, setFailure] = useState<"load" | "changed" | null>(null);
+  const snapshot = useRef<{ version?: string; total: number; ids: Set<number> } | null>(null);
   const [retry, setRetry] = useState(0);
   const [search, setSearch] = useState("");
   const focus = useRef<HTMLElement>(null);
   const section = useRef<HTMLElement>(null);
+  const refresh = useRef<HTMLButtonElement>(null);
   const found = visits.some((v) => v.id === target);
   const query = search.toLowerCase().trim();
 
   useEffect(() => {
     let active = true;
     setLoading(true);
-    setFailure(false);
+    setFailure(null);
     async function load() {
+      const previous = page > 1 ? snapshot.current : null;
       const result =
         page === 1
           ? await getMedicalVisits(pet.id)
-          : await getMedicalVisits(pet.id, page);
+          : previous?.version
+            ? await getMedicalVisits(pet.id, page, previous.version)
+            : await getMedicalVisits(pet.id, page);
       if (!active) return;
       if (
         (result.pet_id !== undefined && result.pet_id !== pet.id) ||
@@ -48,16 +54,34 @@ export function MedicalHistory({ pet }: { pet: PetOut }) {
         (result.has_more && !result.items.length)
       )
         throw new Error("Unexpected visit history");
-      setVisits((current) => {
-        const seen = new Set(current.map((v) => v.id));
-        return [...current, ...result.items.filter((v) => !seen.has(v.id))];
-      });
-      setTotal(result.total ?? result.items.length);
+      const ids = new Set(result.items.map((visit) => visit.id));
+      if (ids.size !== result.items.length) throw new Error("Duplicate medical visit");
+      const count = result.total ?? result.items.length;
+      // Legacy servers can shift an entry onto the next page after an insert.
+      // Dropping the duplicate would still leave an incomplete history.
+      if (previous && (
+        previous.version !== result.page_version ||
+        previous.total !== count ||
+        result.items.some((visit) => previous.ids.has(visit.id))
+      )) {
+        setFailure("changed");
+        return;
+      }
+      snapshot.current = {
+        version: result.page_version,
+        total: count,
+        ids: previous ? new Set([...previous.ids, ...ids]) : ids,
+      };
+      setVisits((current) => previous ? [...current, ...result.items] : result.items);
+      setTotal(count);
       setMore(Boolean(result.has_more));
     }
     void load()
-      .catch(() => {
-        if (active) setFailure(true);
+      .catch((error: unknown) => {
+        if (!active) return;
+        const changed = page > 1 && error && typeof error === "object"
+          && "status" in error && error.status === 409;
+        setFailure(changed ? "changed" : "load");
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -84,6 +108,10 @@ export function MedicalHistory({ pet }: { pet: PetOut }) {
       item.scrollIntoView?.({ block: "start" });
     }
   }, [hash, found]);
+  useEffect(() => {
+    if (failure === "changed") refresh.current?.scrollIntoView?.({ block: "center" });
+  }, [failure]);
+
   const shown = visits.filter(
     (v) =>
       !query ||
@@ -130,7 +158,29 @@ export function MedicalHistory({ pet }: { pet: PetOut }) {
           Add a visit for {pet.name}
         </Link>
       </div>
-      {visits.length > 0 && (
+      {failure === "changed" && (
+        <div role="alert" className="my-3 rounded-xl bg-[#F1F8F1] p-3 text-sm">
+          <p>{pet.name}’s visit history changed. Refresh to see the latest visits.</p>
+          <button
+            ref={refresh}
+            type="button"
+            className={action + " mt-2"}
+            onClick={() => {
+              section.current?.focus({ preventScroll: true });
+              snapshot.current = null;
+              setVisits([]);
+              setMore(false);
+              setTotal(0);
+              setLoading(true);
+              setFailure(null);
+              setPage(1);
+            }}
+          >
+            Refresh visit history
+          </button>
+        </div>
+      )}
+      {(visits.length > 0 || search) && (
         <div className="my-4 flex flex-wrap items-center gap-3">
           <input
             type="search"
@@ -187,7 +237,7 @@ export function MedicalHistory({ pet }: { pet: PetOut }) {
           </article>
         ))}
       </div>
-      {failure ? (
+      {failure === "changed" ? null : failure ? (
         <p role="alert" className="mt-3 text-sm">
           Couldn’t load {page > 1 ? "earlier " : ""}visits.{" "}
           <button
@@ -291,9 +341,27 @@ function VisitDocuments({
                 )
               )
                 void work(async () => {
-                  await deleteMedicalVisitDocument(doc.id);
+                  let message = "Document removed. Visit saved.";
+                  try {
+                    await deleteMedicalVisitDocument(doc.id);
+                  } catch (error) {
+                    if (!(error instanceof HttpError) || error.status !== 503)
+                      throw error;
+                    // Storage cleanup can fail after the row was already removed.
+                    const result = error.data;
+                    if (
+                      !result ||
+                      typeof result !== "object" ||
+                      !("deleted" in result) ||
+                      result.deleted !== true
+                    )
+                      throw new Error(
+                        "Removal couldn’t be confirmed. Refresh this visit before trying again."
+                      );
+                    message = "Document removed from this visit. File cleanup is incomplete. No need to retry.";
+                  }
                   update(visit.documents.filter((d) => d.id !== doc.id));
-                  setNotice("Document removed. Visit saved.");
+                  setNotice(message);
                 });
             }}
           >

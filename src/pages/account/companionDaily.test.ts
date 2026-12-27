@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PetDailyLogOut, PetReminders, PetSupplyItemOut } from "@/lib/api";
-import { dailyUpdate, movementTotals, nextCareStep, type CapturedDaily } from "./companionDaily";
+import { dailyMatches, dailyReplacements, dailyUpdate, movementTotals, nextCareStep, type CapturedDaily } from "./companionDaily";
 
 const day = "2026-12-24";
 const pet = { id: 7, name: "Clover" };
@@ -50,6 +50,24 @@ describe("Companion daily records", () => {
       expect(movementTotals(text).minutes).toBeUndefined();
       expect(movementTotals(text).km).toBeUndefined();
     }
+  });
+
+  it("compares actual answers and precise distances without asking about skipped fields or appended notes", () => {
+    const saved: PetDailyLogOut = { ...dailyUpdate(draft, day, null), id: 8, pet_id: pet.id, updated_at: day,
+      activity_minutes: 40, activity_distance_km: "2.50", stool_status: "changed", stool_details: "Soft",
+      mood_status: "different", mood_details: "Quiet", water_note: "Normal" };
+    const next = dailyUpdate({ ...draft, water: "More", stool: { status: "Changed", note: "Hard" },
+      activity: { status: "Movement", note: "0 min and 2.5 km" } }, day, saved);
+    expect(dailyReplacements(saved, next)).toEqual([
+      { label: "Stool", before: "Changed · Soft", after: "Changed · Hard" },
+      { label: "Activity", before: "40 min", after: "0 min" },
+    ]);
+    expect(next.water_note).toBe("Normal\nMore");
+    expect(dailyMatches(saved, next)).toBe(false);
+    const prior = { ...saved, notes: "First\n\nSecond\nFirst" };
+    expect(dailyUpdate(draft, day, prior).notes).toBe(prior.notes);
+    expect(dailyMatches({ ...saved, ...next, activity_distance_km: "2.50" }, next)).toBe(true);
+    expect(dailyMatches({ ...saved, ...next, activity_minutes: null }, next)).toBe(false);
   });
 
   it("preserves fields on a partial update and never borrows a different date", () => {

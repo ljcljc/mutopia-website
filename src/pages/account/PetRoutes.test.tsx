@@ -2,6 +2,8 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import type { ComponentProps, ReactNode } from "react";
 import { MemoryRouter, Routes, Route as Page, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { SubmissionConflict } from "@/lib/ownerSubmission";
+import { HttpError } from "@/lib/http";
 import CareReports from "./CareReports";
 import { careDateLabel, careToday } from "./carePeriod";
 import Companion from "./Companion";
@@ -16,10 +18,12 @@ const mocks = vi.hoisted(() => ({
   history: vi.fn().mockResolvedValue({ items: [], summary: { log_count: 0 } }),
   messages: vi.fn().mockResolvedValue({ items: [] }),
   supplies: vi.fn().mockResolvedValue([]),
+  focus: vi.fn().mockImplementation(async (pet_id) => ({ pet_id, goal_keys: [], notes: "", updated_at: null })),
+  writeFocus: vi.fn(),
   daily: vi.fn().mockResolvedValue(null),
   save: vi.fn().mockImplementation(async (pet_id, data) => ({ pet_id, ...data })),
   summary: vi.fn().mockResolvedValue(null),
-  medical: vi.fn().mockResolvedValue({ items: [] }), createVisit:vi.fn(),visitFile:vi.fn(),
+  medical: vi.fn().mockResolvedValue({ items: [] }), createVisit:vi.fn(),visitFile:vi.fn(),removeFile:vi.fn(),
   sharing: vi.fn().mockImplementation(async (pet_id) => ({ pet_id, partners: [] })),
   grant: vi.fn(),
   reminders: vi.fn().mockResolvedValue(undefined), saveReminders: vi.fn(),
@@ -46,13 +50,14 @@ vi.mock("./CareReminders", () => ({
 vi.mock("qrcode", () => ({ toDataURL: async () => "data:image/png;base64,AA==" }));
 vi.mock("@/lib/api", () => ({
   extractPetSpendReceipt: mocks.extract, uploadPetSpendReceipt: mocks.uploadReceipt,
+  deleteMedicalVisitDocument: mocks.removeFile,
   createMedicalVisit: mocks.createVisit, uploadMedicalVisitDocument:mocks.visitFile, createPetSpend: mocks.spend, getPetDailyHistory: mocks.history, getPetCareSummary: mocks.summary, getMedicalVisits: mocks.medical,
   setOfferFeedback: mocks.feedback, recordLocalOfferReach: mocks.reach,
   getDiscoveryFeed: mocks.feed, createStoreVisit: mocks.visit, getPetBreeds: async () => [],
   getCompanionChatCapability: mocks.capability, sendCompanionChat: mocks.chat, getPetDailyLog: mocks.daily,
   getPetCareSharing: mocks.sharing, updatePetCareSharing: mocks.grant,
   getMessages: mocks.messages, savePetDailyLog: mocks.save,
-  getPetCareGoals: async () => ({ goal_keys: [], notes: "" }), getReminders: mocks.reminders, saveReminders: mocks.saveReminders,
+  getPetCareGoals: mocks.focus, savePetCareGoals: mocks.writeFocus, getReminders: mocks.reminders, saveReminders: mocks.saveReminders,
   getPetSupplyItems: mocks.supplies, getMyOfferClaims: async () => ({ items: [], balance: 0 }),
 }));
 
@@ -214,6 +219,113 @@ describe("Pet identity across notifications and handoffs", () => {
         spend_date:date,category:"supplies",pet_id:null}));
   });
 
+  describe("Voice dictation", () => {
+    type RecognitionResult = {results: {transcript: string}[][]};
+    const sessions: Recognition[] = [];
+    class Recognition {
+      onresult: ((event: RecognitionResult) => void) | null = null;
+      onerror: ((event: {error: string}) => void) | null = null;
+      onend: (() => void) | null = null;
+      start = vi.fn();
+      stop = vi.fn();
+      abort = vi.fn();
+      constructor() { sessions.push(this); }
+    }
+    const speak = (text: string) => ({ results: [[{transcript:text}]] });
+    const voice = () => fireEvent.click(screen.getByRole("button", {name:"Voice"}));
+    const box = () => screen.getByLabelText("Message Pet Companion about Clover") as HTMLTextAreaElement;
+    beforeEach(async () => {
+      sessions.length=0;
+      vi.stubGlobal("SpeechRecognition", Recognition);
+      openPage(<Companion/>, "?pet_id=2&scenario=spending");
+      await screen.findByLabelText("Message Pet Companion about Clover");
+    });
+    afterEach(() => { vi.unstubAllGlobals(); });
+
+    it("keeps typed words, replaces partial speech and waits for Send", () => {
+      fireEvent.change(box(), {target:{value:"Food:"}});
+      voice();
+      const rec=sessions[0];
+      act(()=>rec.onresult?.(speak("two")));
+      act(()=>rec.onresult?.(speak("two bags")));
+      expect(box().value).toBe("Food: two bags");
+      fireEvent.click(screen.getByRole("button",{name:"Listening…"}));
+      act(()=>rec.onresult?.(speak("two bags of treats")));
+      act(()=>rec.onend?.());
+      expect(box().value).toBe("Food: two bags of treats");
+      expect(mocks.spend).not.toHaveBeenCalled();
+      expect(mocks.chat).not.toHaveBeenCalled();
+    });
+
+    it.each(["typed edit","new chat","send","page hidden"])("drops delayed speech after %s",action=>{
+      voice();
+      const rec=sessions[0], late=rec.onresult!;
+      act(()=>rec.onresult?.(speak("Toy $12")));
+      if(action==="typed edit")fireEvent.change(box(),{target:{value:"My correction"}});
+      if(action==="new chat")fireEvent.click(screen.getAllByRole("button",{name:"New chat"})[0]);
+      if(action==="send")fireEvent.click(screen.getByRole("button",{name:"Send message"}));
+      if(action==="page hidden")act(()=>{window.dispatchEvent(new Event("pagehide"));});
+      const expected=box().value;
+      act(()=>late(speak("delayed words")));
+      expect(box().value).toBe(expected);
+      expect(rec.abort).toHaveBeenCalledTimes(1);
+      expect(screen.getByRole("button",{name:"Voice"}).getAttribute("aria-pressed")).toBe("false");
+    });
+
+    it.each([["no-speech",/didn’t catch/i],["not-allowed",/microphone access/i],["network",/connection/i],["audio-capture",/microphone is unavailable/i]])(
+      "keeps the correct %s message after the browser ends a session", (error,expected) => {
+        voice();
+        const rec=sessions[0], end=rec.onend!;
+        act(()=>{rec.onerror?.({error:String(error)}); end();});
+        expect(screen.getByText(expected as RegExp)).toBeTruthy();
+        voice();
+        act(()=>end());
+        expect(screen.getByRole("button",{name:"Listening…"})).toBeTruthy();
+      }
+    );
+
+    it("blocks a previous recording when the owner starts another one",()=>{
+      voice();
+      const rec=sessions[0], late=rec.onresult!, end=rec.onend!;
+      fireEvent.click(screen.getByRole("button",{name:"Listening…"}));
+      voice();
+      act(()=>{sessions[1].onresult?.(speak("Current"));late(speak("Older"));end();});
+      expect(box().value).toBe("Current");
+      expect(screen.getByRole("button",{name:"Listening…"})).toBeTruthy();
+    });
+
+    it("aborts recognition when switching pets and leaves the new composer empty",async()=>{
+      voice();
+      const previous=sessions[0], late=previous.onresult!;
+      fireEvent.click(screen.getByRole("button",{name:/^Clover/}));
+      fireEvent.click(screen.getByRole("button",{name:/^Mochi/}));
+      const next=await screen.findByLabelText("Message Pet Companion about Mochi") as HTMLTextAreaElement;
+      act(()=>late(speak("Clover’s notes")));
+      expect(previous.abort).toHaveBeenCalledTimes(1);
+      expect(next.value).toBe("");
+    });
+
+    it("supports the prefixed recognizer and leaves a fallback on unsupported browsers",()=>{
+      vi.stubGlobal("SpeechRecognition",undefined);
+      vi.stubGlobal("webkitSpeechRecognition",undefined);
+      voice();
+      expect(screen.getByText(/device dictation/)).toBeTruthy();
+      vi.stubGlobal("webkitSpeechRecognition",Recognition);
+      voice();
+      expect(sessions[0].start).toHaveBeenCalledTimes(1);
+    });
+
+    it("offers typed input when speech cannot start and does not discard text",()=>{
+      vi.stubGlobal("SpeechRecognition",class extends Recognition {
+        start=vi.fn(()=>{throw new Error("offline");});
+      });
+      fireEvent.change(box(),{target:{value:"My notes"}});
+      voice();
+      expect(screen.getByText(/couldn’t start voice input/i)).toBeTruthy();
+      expect(box().value).toBe("My notes");
+    });
+  });
+
   describe("Receipt review", () => {
     const sample = {
       merchant: "Test Pets", description: "Dry food", amount: "23.45",
@@ -233,6 +345,37 @@ describe("Pet identity across notifications and handoffs", () => {
       mocks.spend.mockImplementation(async data => ({ ...data, id: 66, revision: "r1" }));
       openPage(<Companion />, "?pet_id=2&scenario=spending");
       await screen.findByLabelText("Purchase date");
+    });
+
+    it("keeps the receipt through a conflict and requires a separate decision before another save", async()=>{
+      const file=selectReceipt("pending.png");
+      mocks.extract.mockResolvedValueOnce(sample);
+      click(scan);
+      await screen.findByLabelText("Receipt merchant");
+      mocks.spend.mockRejectedValueOnce(new Error("Offline")).mockRejectedValueOnce(new SubmissionConflict("expense"));
+      click("Save expense");
+      await screen.findByText("Offline");
+      click("Save expense");
+      const separate=await screen.findByText("Keep draft as a separate expense");
+      expect(mocks.spend.mock.calls[1][0].idempotency_key).toBe(mocks.spend.mock.calls[0][0].idempotency_key);
+      expect(mocks.uploadReceipt).not.toHaveBeenCalled();
+      fireEvent.click(separate);
+      expect(mocks.spend).toHaveBeenCalledTimes(2);
+      click("Save expense");
+      await screen.findByText("View purchase →");
+      expect(mocks.spend.mock.calls[2][0].idempotency_key).not.toBe(mocks.spend.mock.calls[0][0].idempotency_key);
+      expect(mocks.uploadReceipt.mock.calls).toEqual([[66,file,"r1"]]);
+    });
+
+    it("does not replace a receipt returned by an earlier save",async()=>{
+      selectReceipt("pending.png");
+      mocks.extract.mockResolvedValueOnce(sample);
+      click(scan);
+      await screen.findByLabelText("Receipt merchant");
+      mocks.spend.mockResolvedValueOnce({id:66,receipt_url:"existing",spend_date:sample.spend_date});
+      click("Save expense");
+      await screen.findByText(/already has a receipt/);
+      expect(mocks.uploadReceipt).not.toHaveBeenCalled();
     });
 
     it("ignores an earlier scan when a different image needs its own consent", async () => {
@@ -262,6 +405,45 @@ describe("Pet identity across notifications and handoffs", () => {
         pet_id: 2, spend_date: "2025-12-10", category: "food",
       }));
       expect(mocks.uploadReceipt).toHaveBeenCalledWith(66, second, "r1");
+    });
+
+    it("keeps the same receipt after an upstream failure and prompts only for missing fields", async () => {
+      mocks.extract.mockRejectedValueOnce(new HttpError("Unavailable", 502, "Bad Gateway"))
+        .mockResolvedValueOnce({ ...sample, amount: null, currency: null });
+      const original = selectReceipt("order.png");
+      click(scan);
+      await screen.findByText(/Nothing was saved. Try again/);
+      expect(mocks.spend).not.toHaveBeenCalled();
+      click(scan);
+      expect(mocks.extract).toHaveBeenLastCalledWith(original, true);
+      await screen.findByText(/I need your help with the total paid in CAD\./);
+      expect((screen.getByLabelText("Receipt merchant") as HTMLInputElement).value).toBe(sample.merchant);
+      expect((screen.getByLabelText("Purchase date") as HTMLInputElement).value).toBe(sample.spend_date);
+      expect((screen.getByLabelText("Expense amount in CAD") as HTMLInputElement).value).toBe("");
+      click("Save expense");
+      expect(mocks.spend).not.toHaveBeenCalled();
+      fireEvent.change(screen.getByLabelText("Expense amount in CAD"), { target: { value: "29.12" } });
+      click("Save expense");
+      await screen.findByText("View purchase →");
+      expect(mocks.spend).toHaveBeenCalledTimes(1);
+      expect(mocks.uploadReceipt).toHaveBeenCalledWith(66, original, "r1");
+    });
+
+    it("can finish manually while AI is slow without a late reply overwriting the purchase", async () => {
+      let finish!: (result: typeof sample) => void;
+      mocks.extract.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+      const original = selectReceipt("bowl.png");
+      click(scan);
+      click("Ignore AI result and continue manually");
+      const amount = screen.getByLabelText("Expense amount in CAD") as HTMLInputElement;
+      fireEvent.change(amount, { target: { value: "15.10" } });
+      await act(async () => finish(sample));
+      expect(amount.value).toBe("15.10");
+      expect(screen.queryByText(/I’ve read the receipt/)).toBeNull();
+      click("Save expense");
+      await screen.findByText("View purchase →");
+      expect(mocks.spend).toHaveBeenCalledWith(expect.objectContaining({ amount: 15.1 }));
+      expect(mocks.uploadReceipt).toHaveBeenCalledWith(66, original, "r1");
     });
 
     it("does not assume today or a CAD total when the receipt is incomplete", async () => {
@@ -384,6 +566,186 @@ describe("Pet identity across notifications and handoffs", () => {
       expect(screen.getByRole("link", { name: /View record/ }).getAttribute("href")).toBe(
         "/account/reports?pet_id=2&end_date=2027-01-03#check-in-2026-12-26");
       expect(screen.queryByRole("dialog")).toBeNull();
+    });
+  });
+
+  describe("daily check-in review", () => {
+    const day = "2024-02-29";
+    const saved = {
+      pet_id: 2, id: 91, log_date: day, updated_at: "2026-12-26T08:30:00Z",
+      appetite_status: "changed", appetite_details: "Skipped breakfast",
+      stool_status: "normal", stool_details: "", mood_status: "good", mood_details: "",
+      activity_minutes: 30, activity_distance_km: "2.50", water_note: "", medication_note: "With lunch", notes: "",
+    };
+    const save = () => fireEvent.click(screen.getAllByRole("button", { name: "Save to Clover’s record" })[0]);
+    const setup = async (first = "Skip") => {
+      openPage(<Companion />, "?scenario=daily&pet_id=2&log_date=" + day);
+      for (const name of [first, "Skip", "Skip", "15 min"]) {
+        fireEvent.click(await screen.findByRole("button", { name }));
+      }
+    };
+    afterEach(() => {
+      mocks.daily.mockReset().mockResolvedValue(null);
+      mocks.save.mockReset().mockImplementation(async (pet_id, data) => ({ pet_id, ...data }));
+    });
+
+    it("sends an explicit first-write revision for a missing day", async () => {
+      await setup();
+      save();
+      await screen.findByRole("link", { name: /View record/ });
+      expect(mocks.save).toHaveBeenCalledExactlyOnceWith(2, expect.objectContaining({ revision: null, log_date: day }));
+    });
+
+    it("asks before overwriting different answers and preserves skipped fields when confirmed", async () => {
+      await setup("Eating normally");
+      mocks.daily.mockResolvedValue(saved);
+      save();
+      const prompt = await screen.findByRole("dialog");
+      expect(prompt.textContent).toContain("Skipped breakfast");
+      expect(prompt.textContent).toContain("30 min");
+      expect(prompt.textContent).not.toContain("With lunch");
+      expect(mocks.save).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole("button", { name: "Keep editing" }));
+      expect(mocks.save).not.toHaveBeenCalled();
+      save();
+      fireEvent.click(await screen.findByRole("button", { name: "Save my changes" }));
+      await screen.findByRole("link", { name: /View record/ });
+      expect(mocks.save).toHaveBeenCalledExactlyOnceWith(2, expect.objectContaining({
+        revision: saved.updated_at, appetite_status: "normal", mood_status: "good",
+        activity_minutes: 15, activity_distance_km: "2.50", medication_note: "With lunch",
+      }));
+    });
+
+    it("rechecks after a 409 and does not reuse confirmation if the other device changed the day again", async () => {
+      await setup();
+      mocks.daily.mockResolvedValueOnce(null).mockResolvedValue(saved);
+      mocks.save.mockRejectedValueOnce(Object.assign(new Error("Conflict"), { status: 409 }));
+      save();
+      await screen.findByText("30 min");
+      expect(mocks.save).toHaveBeenCalledTimes(1);
+      const newer = { ...saved, updated_at: "2026-12-26T08:31:00Z", activity_minutes: 45 };
+      mocks.daily.mockResolvedValue(newer);
+      fireEvent.click(screen.getByRole("button", { name: "Save my changes" }));
+      await screen.findByText("45 min");
+      expect(mocks.save).toHaveBeenCalledTimes(1);
+      fireEvent.click(screen.getByRole("button", { name: "Save my changes" }));
+      await screen.findByRole("link", { name: /View record/ });
+      expect(mocks.save).toHaveBeenLastCalledWith(2, expect.objectContaining({ revision: newer.updated_at }));
+    });
+
+    it("does not save again after a lost reply when the record already matches", async () => {
+      await setup();
+      mocks.save.mockRejectedValueOnce(new Error("Offline"));
+      save();
+      await screen.findByText(/could not confirm/i);
+      const body = mocks.save.mock.calls[0][1];
+      mocks.daily.mockResolvedValue({ ...body, id: 92, pet_id: 2, updated_at: saved.updated_at });
+      save();
+      await screen.findByRole("link", { name: /View record/ });
+      expect(mocks.save).toHaveBeenCalledTimes(1);
+    });
+
+    it("does not treat a malformed or wrong-pet response as a blank day", async () => {
+      await setup();
+      for (const bad of [undefined, { ...saved, updated_at: null }, { ...saved, pet_id: 1 }]) {
+        mocks.daily.mockResolvedValueOnce(bad);
+        await act(async () => { save(); });
+        expect(mocks.save).not.toHaveBeenCalled();
+        expect(screen.queryByRole("link", { name: /View record/ })).toBeNull();
+      }
+    });
+  });
+
+  describe("care focus settings", () => {
+    const first = { pet_id: 2, goal_keys: ["activity"], notes: "Walks", updated_at: "2026-12-26T08:00:00Z" };
+    const newer = { ...first, notes: "Indoor games", updated_at: "2026-12-26T08:01:00Z" };
+    const button = (name: string) => screen.getByRole("button", { name }) as HTMLButtonElement;
+    const note = () => screen.getByPlaceholderText(/Optional focus note/) as HTMLTextAreaElement;
+    const change = (value: string) => fireEvent.change(note(), { target: { value } });
+    async function open() {
+      await act(async () => openPage(<Companion />, "?pet_id=2"));
+      fireEvent.click(button("Open pet record and history"));
+      fireEvent.click(screen.getByText("Care Focus Settings"));
+    }
+    beforeEach(() => {
+      mocks.focus.mockReset().mockResolvedValue(first);
+      mocks.writeFocus.mockReset().mockImplementation(async (pet_id, data) => ({ ...newer, ...data, pet_id }));
+    });
+
+    it("blocks blank saves on load failure and retries only the current pet", async () => {
+      mocks.focus.mockRejectedValueOnce(new Error("Offline"));
+      await open();
+      expect(button("Save focus").disabled).toBe(true);
+      expect(note().disabled).toBe(true);
+      fireEvent.click(button("Retry loading"));
+      await waitFor(() => expect(note().value).toBe(first.notes));
+      expect(mocks.writeFocus).not.toHaveBeenCalled();
+    });
+
+    it("never adopts a different pet's response", async () => {
+      mocks.focus.mockResolvedValueOnce({ ...newer, pet_id: 1 });
+      await open();
+      expect(note().value).toBe("");
+      expect(button("Save focus").disabled).toBe(true);
+      expect(mocks.writeFocus).not.toHaveBeenCalled();
+    });
+
+    it("sends an explicit null on first save and the exact returned timestamp on edits", async () => {
+      mocks.focus.mockResolvedValue({ ...first, goal_keys: [], notes: "", updated_at: null });
+      await open();
+      change("Walks");
+      fireEvent.click(button("Save focus"));
+      await screen.findByText("Saved for this pet.");
+      expect(mocks.writeFocus).toHaveBeenCalledWith(2, { goal_keys: [], notes: "Walks", revision: null });
+      mocks.focus.mockResolvedValue({ ...newer, notes: "Walks", goal_keys: [] });
+      change("");
+      fireEvent.click(button("Save focus"));
+      await screen.findByText("Saved for this pet.");
+      expect(mocks.writeFocus).toHaveBeenLastCalledWith(2, { goal_keys: [], notes: "", revision: newer.updated_at });
+    });
+
+    it("shows a newer saved note before writing, preserving the draft and requiring explicit confirmation", async () => {
+      await open();
+      change("My draft");
+      mocks.focus.mockResolvedValue(newer);
+      fireEvent.click(button("Save focus"));
+      await screen.findByText("Indoor games");
+      expect(mocks.writeFocus).not.toHaveBeenCalled();
+      expect(note().value).toBe("My draft");
+      expect(button("Save focus").disabled).toBe(true);
+      fireEvent.click(button("Keep editing my draft"));
+      expect(mocks.writeFocus).not.toHaveBeenCalled();
+      fireEvent.click(button("Save focus"));
+      await screen.findByText("Saved for this pet.");
+      expect(mocks.writeFocus).toHaveBeenCalledWith(2, { goal_keys: ["activity"], notes: "My draft", revision: newer.updated_at });
+    });
+
+    it("keeps the draft after a 409 and failed refresh, then offers the latest version without a second write", async () => {
+      await open();
+      change("My draft");
+      mocks.focus.mockResolvedValueOnce(first).mockRejectedValueOnce(new Error("Offline")).mockResolvedValue(newer);
+      mocks.writeFocus.mockRejectedValueOnce(Object.assign(new Error("Conflict"), { status: 409 }));
+      fireEvent.click(button("Save focus"));
+      await screen.findByText("Retry loading");
+      expect(note().value).toBe("My draft");
+      expect(button("Save focus").disabled).toBe(true);
+      fireEvent.click(button("Retry loading"));
+      await screen.findByText("Indoor games");
+      fireEvent.click(button("Use saved version"));
+      expect(note().value).toBe("Indoor games");
+      expect(mocks.writeFocus).toHaveBeenCalledTimes(1);
+    });
+
+    it("recognizes a saved draft after a lost reply without a duplicate write", async () => {
+      await open();
+      change("Indoor games");
+      mocks.writeFocus.mockRejectedValueOnce(new Error("Timeout"));
+      fireEvent.click(button("Save focus"));
+      await screen.findByText(/could not confirm/i);
+      mocks.focus.mockResolvedValue(newer);
+      fireEvent.click(button("Save focus"));
+      await screen.findByText("Saved for this pet.");
+      expect(mocks.writeFocus).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -720,6 +1082,22 @@ describe("Pet identity across notifications and handoffs", () => {
       expect(mocks.sharing).toHaveBeenCalledWith(2);
     };
 
+    it("preserves the medical draft after a conflict without creating an extra visit automatically",async()=>{
+      mocks.sharing.mockResolvedValueOnce(response(false));
+      mocks.createVisit.mockRejectedValueOnce(new SubmissionConflict("visit"))
+        .mockImplementationOnce(async (pet_id, visit)=>({...visit,pet_id,id:9,documents:[]}));
+      await review();
+      fireEvent.click(button("Save visit"));
+      fireEvent.click(await screen.findByText("Keep draft as a separate visit"));
+      expect(mocks.createVisit).toHaveBeenCalledTimes(1);
+      expect(mocks.visitFile).not.toHaveBeenCalled();
+      fireEvent.click(button("Save visit"));
+      await screen.findByText("View visit →");
+      const first=mocks.createVisit.mock.calls[0][1],next=mocks.createVisit.mock.calls[1][1];
+      expect(first.idempotency_key).not.toBe(next.idempotency_key);
+      expect({...first,idempotency_key:next.idempotency_key}).toEqual(next);
+    });
+
     it("revokes only the selected salon, rechecks on close and keeps the visit draft intact", async () => {
       mocks.sharing.mockResolvedValueOnce(response(true)).mockResolvedValueOnce(response(false));
       mocks.grant.mockResolvedValueOnce({ pet_id: 2, partner_id: 10, shared: false, updated_at: null });
@@ -857,6 +1235,88 @@ describe("Pet identity across notifications and handoffs", () => {
     await screen.findByText("Download · test.png");
     expect(mocks.visitFile).toHaveBeenCalledWith(24,file);
     expect(mocks.createVisit).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    {status:200,deleted:undefined,removed:true},
+    {status:503,deleted:true,removed:true},
+    {status:503,deleted:undefined,removed:false},
+    {status:503,deleted:false,removed:false},
+    {status:503,deleted:"true",removed:false},
+    {status:404,deleted:true,removed:false},
+  ])("keeps the visit and reconciles a single document after $status with deleted=$deleted",async({status,deleted,removed})=>{
+    const visit={pet_id:2,id:9,reason:"Clinic follow-up",summary:"Keep these notes",visit_date:"2025-12-01",
+      documents:[{id:77,filename:"advice.pdf"},{id:78,filename:"scan.png"}]};
+    mocks.medical.mockResolvedValueOnce({pet_id:2,page:1,total:1,has_more:false,items:[visit]});
+    if(status===200) mocks.removeFile.mockResolvedValueOnce(undefined);
+    else mocks.removeFile.mockRejectedValueOnce(new HttpError("Storage unavailable",status,"Error",{deleted}));
+    const confirm=vi.spyOn(window,"confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
+    try {
+      openPage(<CareReports/>,"?pet_id=2");
+      const button=await screen.findByRole("button",{name:"Delete advice.pdf"});
+      fireEvent.click(button);
+      expect(mocks.removeFile).not.toHaveBeenCalled();
+      fireEvent.click(button);
+      if(removed) {
+        await screen.findByText(status===200?/Document removed\. Visit saved/:/File cleanup is incomplete/);
+        expect(screen.queryByLabelText("Delete advice.pdf")).toBeNull();
+        expect(screen.queryByText(/Download · advice.pdf/)).toBeNull();
+      } else {
+        await screen.findByText(status===503?/Removal couldn’t be confirmed/:/Storage unavailable/);
+        expect(screen.getByLabelText("Delete advice.pdf")).toBeTruthy();
+      }
+      expect(mocks.removeFile.mock.calls).toEqual([[77]]);
+      expect(screen.getByText("Keep these notes")).toBeTruthy();
+      expect(screen.getByText("Download · scan.png")).toBeTruthy();
+    } finally {
+      confirm.mockRestore();
+    }
+  });
+
+  it("restarts a stale medical search on request and reuses only the new version",async()=>{
+    const visit={pet_id:2,id:5,reason:"Previous clinic",summary:"Note",visit_date:"2025-12-01",documents:[]};
+    const first={pet_id:2,page:1,total:2,has_more:true,items:[visit],page_version:"previous"};
+    mocks.medical.mockResolvedValueOnce(first)
+      .mockRejectedValueOnce({status:409,data:{code:"page_version_conflict"}})
+      .mockResolvedValueOnce({...first,page_version:"next",items:[{...visit,id:6,reason:"Latest clinic"}]})
+      .mockResolvedValueOnce({...first,page_version:"next",page:2,has_more:false,items:[{...visit,id:3,reason:"Other clinic"}]});
+    openPage(<CareReports/>,"?pet_id=2");
+    fireEvent.change(await screen.findByLabelText("Search medical visits"),{target:{value:"clinic"}});
+    const refresh=await screen.findByText("Refresh visit history");
+    expect(mocks.medical.mock.calls).toEqual([[2],[2,2,"previous"]]);
+    expect(screen.queryByText("No matching visits.")).toBeNull();
+    fireEvent.click(refresh);
+    await screen.findByText("Other clinic");
+    expect(screen.getByText("Latest clinic")).toBeTruthy();
+    expect(screen.queryByText("Previous clinic")).toBeNull();
+    expect((screen.getByLabelText("Search medical visits") as HTMLInputElement).value).toBe("clinic");
+    expect(mocks.medical.mock.calls).toEqual([[2],[2,2,"previous"],[2],[2,2,"next"]]);
+  });
+
+  it.each(["changed version","version missing","legacy overlap","legacy total"])("stops a shifted medical history without looping on a deep link (%s)",async(mode)=>{
+    const visit={pet_id:2,id:12,reason:"Known visit",summary:"Note",visit_date:"2025-12-01",documents:[]};
+    const first={pet_id:2,page:1,total:2,has_more:true,items:[visit],page_version:mode.startsWith("legacy")?undefined:"one"};
+    mocks.medical.mockResolvedValueOnce(first)
+      .mockResolvedValueOnce({...first,page:2,has_more:false,total:mode==="legacy total"?3:2,
+        page_version:mode==="changed version"?"two":undefined,
+        items:[{...visit,id:mode==="legacy overlap"?12:7,reason:"Shifted visit"}]});
+    openPage(<CareReports/>,"?pet_id=2#medical-visit-2-7");
+    await screen.findByText("Refresh visit history");
+    expect(screen.queryByText("Shifted visit")).toBeNull();
+    expect(screen.queryByText(/couldn’t find this visit/i)).toBeNull();
+    expect(mocks.medical).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps the snapshot when retrying a temporary outage on an older visit",async()=>{
+    const visit={pet_id:2,id:12,reason:"Newer visit",summary:"Note",visit_date:"2025-12-01",documents:[]};
+    const first={pet_id:2,page:1,total:2,has_more:true,items:[visit],page_version:"same"};
+    mocks.medical.mockResolvedValueOnce(first).mockRejectedValueOnce({status:503})
+      .mockResolvedValueOnce({...first,page:2,has_more:false,items:[{...visit,id:7,reason:"Recovered visit"}]});
+    openPage(<CareReports/>,"?pet_id=2#medical-visit-2-7");
+    fireEvent.click(await screen.findByText("Retry"));
+    await screen.findByText("Recovered visit");
+    expect(document.activeElement?.id).toBe("medical-visit-2-7");
+    expect(mocks.medical.mock.calls).toEqual([[2],[2,2,"same"],[2,2,"same"]]);
   });
 
   it("keeps loaded visits after a later page fails and excludes another pet",async()=>{

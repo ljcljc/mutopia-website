@@ -135,6 +135,7 @@ const click = async (name: string | RegExp) =>
   fireEvent.click(await screen.findByRole("button", { name }));
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.resetAllMocks();
 });
 
@@ -310,6 +311,12 @@ function changeSummary(value: string) {
   });
 }
 
+async function advanceDraftClock(ms: number) {
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(ms);
+  });
+}
+
 describe("salon final draft", () => {
   it("saves grade, notes and tags as a single edit and resumes on reload without submitting", async () => {
     api.getStoreVisit.mockResolvedValueOnce(versioned);
@@ -320,11 +327,20 @@ describe("salon final draft", () => {
     }));
     open();
     await screen.findByDisplayValue("Original handover");
-    await click(/Grade B/);
-    await click("Paw licking");
+    // Only the interval between edits matters, even on a slow test runner.
+    vi.useFakeTimers();
+    fireEvent.click(screen.getByRole("button", { name: /Grade B/ }));
+    await advanceDraftClock(400);
+    fireEvent.click(screen.getByRole("button", { name: "Paw licking" }));
+    await advanceDraftClock(400);
     changeSummary("Coat brushed");
+    await advanceDraftClock(400);
     typeHandover("Remember the brush");
-    await screen.findByText(/Draft saved/, {}, { timeout: 2500 });
+    await advanceDraftClock(599);
+    expect(api.updateStoreVisit).not.toHaveBeenCalled();
+    await advanceDraftClock(1);
+    expect(screen.getByText(/Draft saved/)).toBeInTheDocument();
+    vi.useRealTimers();
     expect(api.updateStoreVisit).toHaveBeenCalledTimes(1);
     expect(api.updateStoreVisit).toHaveBeenCalledWith("first", {
       expected_draft_version: "visit-v1",
@@ -352,6 +368,88 @@ describe("salon final draft", () => {
       "true"
     );
     expect(api.updateStoreVisit).toHaveBeenCalledTimes(1);
+  });
+  it("separates edits after a pause and submits only the last saved version once", async () => {
+    api.getStoreVisit.mockResolvedValueOnce(versioned);
+    let revision = 1;
+    api.updateStoreVisit.mockImplementation(async (_token, changes) => ({
+      ...versioned,
+      ...changes,
+      draft_version: "visit-v" + ++revision,
+    }));
+    api.submitStoreVisit.mockResolvedValueOnce({ success: true, visit_id: versioned.id });
+    open();
+    await screen.findByDisplayValue("Original handover");
+    vi.useFakeTimers();
+    changeSummary("Coat brushed");
+    await advanceDraftClock(600);
+    expect(api.updateStoreVisit).toHaveBeenCalledTimes(1);
+    expect(api.updateStoreVisit).toHaveBeenCalledWith(
+      "first",
+      expect.objectContaining({
+        overall_note: "Coat brushed",
+        handover_note: "Original handover",
+        expected_draft_version: "visit-v1",
+      })
+    );
+    typeHandover("Remember the brush");
+    await advanceDraftClock(600);
+    const latest = {
+      overall_note: "Coat brushed",
+      handover_note: "Remember the brush",
+    };
+    expect(api.updateStoreVisit).toHaveBeenCalledTimes(2);
+    expect(api.updateStoreVisit).toHaveBeenLastCalledWith(
+      "first",
+      expect.objectContaining({ ...latest, expected_draft_version: "visit-v2" })
+    );
+    await advanceDraftClock(1200);
+    expect(api.submitStoreVisit).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: /Submit & Generate/ }));
+    await advanceDraftClock(1200);
+    expect(api.updateStoreVisit).toHaveBeenCalledTimes(2);
+    expect(api.submitStoreVisit).toHaveBeenCalledTimes(1);
+    expect(api.submitStoreVisit).toHaveBeenCalledWith(
+      "first",
+      expect.objectContaining({ ...latest, expected_draft_version: "visit-v3" })
+    );
+  });
+  it("cancels a pending autosave when the salon scans another QR before the deadline", async () => {
+    const next = {
+      ...versioned,
+      id: 19,
+      pet_id: 9,
+      pet_name: "Pine",
+      handover_note: "Other pet",
+      draft_version: "other-v1",
+    };
+    api.getStoreVisit.mockResolvedValueOnce(versioned).mockResolvedValueOnce(next);
+    api.updateStoreVisit.mockImplementation(async (_token, changes) => ({
+      ...next,
+      ...changes,
+      draft_version: "other-v2",
+    }));
+    open();
+    await screen.findByDisplayValue("Original handover");
+    vi.useFakeTimers();
+    typeHandover("Earlier pet");
+    await advanceDraftClock(599);
+    fireEvent.click(screen.getByRole("button", { name: "Scan next QR" }));
+    await advanceDraftClock(1200);
+    expect(screen.getByDisplayValue("Other pet")).toBeInTheDocument();
+    expect(api.updateStoreVisit).not.toHaveBeenCalled();
+    typeHandover("New pet only");
+    await advanceDraftClock(600);
+    expect(api.updateStoreVisit).toHaveBeenCalledTimes(1);
+    expect(api.updateStoreVisit).toHaveBeenCalledWith(
+      "second",
+      expect.objectContaining({
+        handover_note: "New pet only",
+        expected_draft_version: "other-v1",
+      })
+    );
+    expect(screen.getByText(/Draft saved/)).toBeInTheDocument();
+    expect(api.submitStoreVisit).not.toHaveBeenCalled();
   });
   it("saves immediately on submit, serializes later changes and submits exactly the last acknowledged version", async () => {
     api.getStoreVisit.mockResolvedValueOnce(versioned);
@@ -412,10 +510,15 @@ describe("salon final draft", () => {
       });
     open();
     await screen.findByDisplayValue("Original handover");
+    // Submit before the debounce fires, even when the test runner is busy.
+    vi.useFakeTimers();
     typeHandover("");
-    await click(/Submit & Generate/);
+    fireEvent.click(screen.getByRole("button", { name: /Submit & Generate/ }));
+    await advanceDraftClock(600);
+    expect(api.updateStoreVisit).toHaveBeenCalledTimes(1);
     expect(api.submitStoreVisit).not.toHaveBeenCalled();
-    expect(await screen.findByText(/Couldn’t save/)).toBeInTheDocument();
+    expect(screen.getByText(/Couldn’t save/)).toBeInTheDocument();
+    vi.useRealTimers();
     expect(screen.getByLabelText(/Handover note/)).toHaveValue("");
     await click("Try saving again");
     await screen.findByText(/Draft saved/);
@@ -519,11 +622,85 @@ describe("interrupted salon writes", () => {
   const report = "/grooming/check-in/complete";
   const ear = { ...versioned, photos: all.filter((p) => p.id !== 3) };
   const choose = async (...names: string[]) => {
-    const inputs = await screen.findAllByLabelText("Take / add photo");
-    fireEvent.change(inputs[1], {
+    const input = await screen.findByLabelText("Choose photos for Right ear");
+    fireEvent.change(input, {
       target: { files: names.map((name) => new File(["photo"], name, { type: "image/jpeg" })) },
     });
   };
+  it("offers separate camera and library controls for each ear, with a single capture per camera", async () => {
+    api.getStoreVisit.mockResolvedValueOnce(ear);
+    open();
+    for (const side of ["Left ear", "Right ear"]) {
+      const camera = await screen.findByLabelText("Take photo for " + side);
+      const album = screen.getByLabelText("Choose photos for " + side);
+      expect(camera).toHaveAttribute("capture", "environment");
+      expect(camera).not.toHaveAttribute("multiple");
+      expect(album).not.toHaveAttribute("capture");
+      expect(album).toHaveAttribute("multiple");
+      expect(album.getAttribute("accept")).toContain("image/heic");
+      fireEvent.change(camera, { target: { files: [] } });
+    }
+    expect(api.uploadStoreVisitPhoto).not.toHaveBeenCalled();
+  });
+
+  it("shows which photo is in flight and blocks cross-ear changes until it is confirmed", async () => {
+    api.getStoreVisit.mockResolvedValueOnce(ear);
+    const pending = deferred<(typeof all)[number]>();
+    api.uploadStoreVisitPhoto.mockReturnValueOnce(pending.promise);
+    open();
+    const camera = await screen.findByLabelText("Take photo for Right ear");
+    const file = new File(["photo"], "camera.jpg", { type: "image/jpeg" });
+    fireEvent.change(camera, { target: { files: [file] } });
+    await screen.findByText(/Right ear · uploading photo 1 of 1/);
+    expect(screen.getByLabelText("Choose photos for Left ear")).toBeDisabled();
+    expect(api.uploadStoreVisitPhoto).toHaveBeenCalledWith("first", "right_ear", file);
+    await act(async () => pending.resolve(all[2]));
+    expect(screen.getAllByText("Remove photo")).toHaveLength(2);
+    expect(camera).toBeEnabled();
+    expect(api.submitStoreVisit).not.toHaveBeenCalled();
+  });
+
+  it("does not send a broken image or retry the earlier uploads of a mixed batch", async () => {
+    api.getStoreVisit.mockResolvedValueOnce(ear);
+    api.uploadStoreVisitPhoto.mockResolvedValueOnce(all[2]);
+    open();
+    const album = await screen.findByLabelText("Choose photos for Right ear");
+    const file = new File(["photo"], "camera.jpg", { type: "image/jpeg" });
+    const empty = new File([], "empty.jpg", { type: "image/jpeg" });
+    fireEvent.change(album, { target: { files: [file, empty, file] } });
+    await screen.findByText(/Right ear · photo 2 of 3/);
+    expect(screen.getByText(/1 more photo was not uploaded/)).toBeTruthy();
+    expect(api.uploadStoreVisitPhoto).toHaveBeenCalledTimes(1);
+    expect(api.getStoreVisit).toHaveBeenCalledTimes(1);
+    expect(screen.getAllByText("Remove photo")).toHaveLength(2);
+    expect(album).toBeEnabled();
+  });
+
+  it("does not finish a pending camera upload on another visit after scanning a new code", async () => {
+    api.getStoreVisit
+      .mockResolvedValueOnce(ear)
+      .mockResolvedValueOnce({
+        ...ear,
+        id: 99,
+        pet_id: 42,
+        pet_name: "Another pet",
+        photos: [all[0]],
+      });
+    const pending = deferred<(typeof all)[number]>();
+    api.uploadStoreVisitPhoto.mockReturnValueOnce(pending.promise);
+    open();
+    const image = new File(["photo"], "camera.jpg", { type: "image/jpeg" });
+    fireEvent.change(await screen.findByLabelText("Take photo for Right ear"), {
+      target: { files: [image] },
+    });
+    await waitFor(() => expect(api.uploadStoreVisitPhoto).toHaveBeenCalledTimes(1));
+    await click("Scan next QR");
+    await screen.findByLabelText("Take photo for Right ear");
+    await act(async () => pending.resolve(all[2]));
+    expect(screen.queryByText("Remove photo")).toBeNull();
+    expect(screen.getByLabelText("Take photo for Right ear")).toBeEnabled();
+  });
+
   it.each([0, 404, 504])("opens a saved report after a lost reply (%s) without sending twice", async (status) => {
     api.getStoreVisit.mockResolvedValueOnce(versioned).mockResolvedValueOnce({ ...versioned, status: "submitted" });
     api.submitStoreVisit.mockRejectedValueOnce({ status });

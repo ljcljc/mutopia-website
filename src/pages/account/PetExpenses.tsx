@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
   ArrowRight,
   Camera,
@@ -15,12 +15,13 @@ import AccountContentContainer from "@/components/layout/AccountContentContainer
 import {
   createPetSpend,
   updatePetSpend,
-  getPetSpending,
   uploadPetSpendReceipt,
   type PetSpendOut,
   type PetSpendingCategory,
 } from "@/lib/api";
 
+import { SubmissionConflict } from "@/lib/ownerSubmission";
+import { readSpendingMonth } from "./ownerRecordPages";
 import { PurchaseReceipt } from "./PurchaseReceipt";
 
 const categoryLabels: Record<PetSpendingCategory, string> = {
@@ -57,6 +58,11 @@ function currency(value: number | string) {
   }).format(Number(value) || 0);
 }
 
+const newSpendingSubmissionKey = () =>
+  typeof crypto !== "undefined" && "randomUUID" in crypto
+    ? crypto.randomUUID()
+    : `spend-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+
 export default function PetExpenses() {
   const { pets, fetchPets } = useAccountStore();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -89,6 +95,7 @@ export default function PetExpenses() {
   const [limit, setLimit] = useState(25);
   const [expanded, setExpanded] = useState<number | null>(expenseId);
   const [reload, setReload] = useState(0);
+  const [monthRefreshed, setMonthRefreshed] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
   const focusRef = useRef<HTMLElement>(null);
@@ -110,16 +117,30 @@ export default function PetExpenses() {
   };
   const refresh = () => setReload((r) => r + 1);
   const [savedMessage, setSavedMessage] = useState("");
+  const [recordConflict, setRecordConflict] = useState<SubmissionConflict | null>(null);
   const [errorMessage, setErrorMessage] = useState("");
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const spendingSubmissionKeyRef = useRef("");
 
-  const newSpendingSubmissionKey = () =>
-    typeof crypto !== "undefined" && "randomUUID" in crypto
-      ? crypto.randomUUID()
-      : `spend-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  const startEdit = useCallback((expense?: PetSpendOut) => {
+    setRecordConflict(null);
+    setEditing(expense ?? null);
+    spendingSubmissionKeyRef.current = expense
+      ? ""
+      : newSpendingSubmissionKey();
+    setMerchant(expense?.merchant ?? "");
+    setNote(expense?.description ?? "");
+    setCategory(expense?.category ?? "supplies");
+    setDate(expense?.spend_date ?? localDate());
+    setAmount(expense ? String(expense.amount) : "");
+    setPetId(expense?.pet_id ? String(expense.pet_id) : "");
+    setReceipt(null);
+    setSavedMessage("");
+    setErrorMessage("");
+    setFormOpen(true);
+  }, []);
 
   useEffect(() => {
     void fetchPets();
@@ -135,7 +156,7 @@ export default function PetExpenses() {
         { replace: true }
       );
     }
-  }, [searchParams, setSearchParams]);
+  }, [searchParams, setSearchParams, startEdit]);
 
   useEffect(() => {
     let active = true;
@@ -143,32 +164,14 @@ export default function PetExpenses() {
     setLoadFailed(false);
     setExpenses([]);
     setSummary(null);
-    async function load() {
-      const first = await getPetSpending({ month: selectedMonth });
-      if (!active) return;
-      const all = new Map(first.items.map((item) => [item.id, item]));
-      let offset = first.items.length;
-      let more = first.has_more;
-      while (more && active) {
-        const page = await getPetSpending({ month: selectedMonth, offset });
-        if (!active) return;
-        const before = all.size;
-        for (const item of page.items) all.set(item.id, item);
-        if (
-          !page.items.length ||
-          before === all.size ||
-          all.size !== offset + page.items.length
-        )
-          throw new Error("Incomplete month");
-        offset += page.items.length;
-        more = page.has_more;
-      }
-      if (first.total_count !== undefined && all.size !== first.total_count)
-        throw new Error("Month changed");
-      setExpenses(Array.from(all.values()));
-      setSummary(first);
-    }
-    void load()
+    setMonthRefreshed(false);
+    void readSpendingMonth(selectedMonth, () => active)
+      .then((result) => {
+        if (!active || !result) return;
+        setExpenses(result.items);
+        setSummary(result.first);
+        setMonthRefreshed(result.refreshed);
+      })
       .catch(() => {
         if (active) setLoadFailed(true);
       })
@@ -223,22 +226,6 @@ export default function PetExpenses() {
       0
     ) / 100;
   const filtering = Boolean(search.trim() || filter || who);
-  const startEdit = (expense?: PetSpendOut) => {
-    setEditing(expense ?? null);
-    spendingSubmissionKeyRef.current = expense
-      ? ""
-      : newSpendingSubmissionKey();
-    setMerchant(expense?.merchant ?? "");
-    setNote(expense?.description ?? "");
-    setCategory(expense?.category ?? "supplies");
-    setDate(expense?.spend_date ?? localDate());
-    setAmount(expense ? String(expense.amount) : "");
-    setPetId(expense?.pet_id ? String(expense.pet_id) : "");
-    setReceipt(null);
-    setSavedMessage("");
-    setErrorMessage("");
-    setFormOpen(true);
-  };
   const monthTotal = Number(summary?.total_amount ?? 0);
   const categoryTotals = summary?.category_totals ?? [];
   const monthLabel = new Date(
@@ -295,7 +282,8 @@ export default function PetExpenses() {
               (spendingSubmissionKeyRef.current = newSpendingSubmissionKey()),
           });
       let receiptFailed = false;
-      if (receipt && !editing) {
+      const keptReceipt = Boolean(receipt && !editing && saved.receipt_url);
+      if (receipt && !editing && !keptReceipt) {
         try {
           await uploadPetSpendReceipt(saved.id, receipt, saved.revision);
         } catch {
@@ -304,6 +292,7 @@ export default function PetExpenses() {
       }
       openMonth(saved.spend_date.slice(0, 7), saved.id);
       setSavedMessage(
+        keptReceipt ? "This purchase already has a receipt. Review it below before replacing it." :
         receiptFailed
           ? "Purchase saved. The image didn’t upload. Select Add receipt below to try again."
           : editing
@@ -315,6 +304,7 @@ export default function PetExpenses() {
       setEditing(null);
       setReceipt(null);
     } catch (error) {
+      setRecordConflict(!editing && error instanceof SubmissionConflict ? error : null);
       setErrorMessage(
         error instanceof Error ? error.message : "Could not save this expense."
       );
@@ -399,6 +389,11 @@ export default function PetExpenses() {
               />
             </label>
           </div>
+          {monthRefreshed && (
+            <p role="status" className="mb-3 text-sm text-[#315B42]">
+              Spending changed while you were viewing this month. We refreshed the purchases and totals.
+            </p>
+          )}
           {isLoading || loadFailed ? (
             <p className="my-3 text-sm text-[#58715D]">
               {isLoading
@@ -652,6 +647,16 @@ export default function PetExpenses() {
             {errorMessage && (
               <p className="mt-2 text-sm text-red-800" role="alert">
                 {errorMessage}{" "}
+                {recordConflict && recordConflict.message === errorMessage && (
+                  <button type="button" disabled={isSaving} className="mr-3 min-h-10 underline"
+                    onClick={() => {
+                      spendingSubmissionKeyRef.current = newSpendingSubmissionKey();
+                      setRecordConflict(null);
+                      setErrorMessage("");
+                    }}>
+                    Keep draft as a separate expense
+                  </button>
+                )}
                 <button
                   type="button"
                   className="underline"

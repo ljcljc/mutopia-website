@@ -6,6 +6,7 @@ import LocalOffers from "./LocalOffers";
 
 const fixture = vi.hoisted(() => ({
   account: { pets: [{ id: 4, name: "Maple", pet_type: "dog" }], fetchPets: vi.fn() },
+  wallet: vi.fn().mockResolvedValue({items:[],balance:15}),
   coupon: {
     id: 8, title: "Salon discount", partner_name: "Test salon", category: "grooming",
     pet_types: ["dog"], pet_breeds: [], pet_sizes: [], pet_life_stages: [], description: "Weekdays only",
@@ -15,7 +16,7 @@ const fixture = vi.hoisted(() => ({
 vi.mock("@/components/account/accountStore", () => ({ useAccountStore: () => fixture.account }));
 vi.mock("@/components/auth/authStore", () => ({ useAuthStore: () => "fixture" }));
 vi.mock("@/lib/api", () => ({
-  getMyOfferClaims: async () => ({ items: [], balance: 15 }),
+  getMyOfferClaims: fixture.wallet,
   getDiscoveryFeed: async () => ({
     offers: [fixture.coupon], picks: [], listings: [], preferences: { saved_keys: [], hidden_keys: [] },
   }),
@@ -130,4 +131,46 @@ describe("Partner coupon visibility", () => {
     vi.advanceTimersByTime(1500);
     expect(recordLocalOfferReach).not.toHaveBeenCalled();
   });
+});
+
+const walletEntry = {
+  id: 77, offer_id: 3, partner_name: "Fixture shop", offer_title: "Earlier reward",
+  description: "Test only", discount_label: "$5 off", claim_code: "EXAMPLE",
+  pet_id: null, points_charged: 5, status: "active", claimed_at: "2026-04-11T12:00:00Z",
+  expires_at: "2099-12-01T12:00:00Z", redeemed_at: null,
+};
+const walletStart = { items: [walletEntry], balance: 10, has_more: true, page_version: "first" };
+function openWallet(){
+  render(<MemoryRouter initialEntries={["/?view=coupons"]}><LocalOffers /></MemoryRouter>);
+}
+
+it.each(["409","legacy overlap","missing version","version changed","empty later page"])(
+  "shows a fresh first page and balance after a wallet change (%s)", async kind => {
+    const legacy = kind.startsWith("legacy");
+    fixture.wallet.mockResolvedValueOnce({...walletStart,page_version:legacy ? undefined : "first"});
+    if(kind==="409")fixture.wallet.mockRejectedValueOnce({status:409});
+    else fixture.wallet.mockResolvedValueOnce({
+      items: kind==="empty later page" ? [] : [{...walletEntry,id:legacy?77:79,offer_title:"Stale result"}],
+      balance: 10, has_more:false, page_version: kind==="version changed" ? "other" : legacy||kind==="missing version"?undefined:"first",
+    });
+    fixture.wallet.mockResolvedValueOnce({items:[{...walletEntry,id:95,offer_title:"Latest reward"}],balance:19,has_more:false,page_version:"fresh"});
+    openWallet();
+    fireEvent.click(await screen.findByRole("button",{name:"Next"}));
+    expect(await screen.findByText("Latest reward")).toBeTruthy();
+    expect(screen.queryByText("Stale result")).toBeNull();
+    expect(screen.getByText(/wallet changed/i)).toBeTruthy();
+    expect(screen.getByText(/^19$/)).toBeTruthy();
+    expect(fixture.wallet.mock.calls.map(call=>call[0])).toEqual([0,100,0]);
+    if(!legacy)expect(fixture.wallet.mock.calls[1][1]).toBe("first");
+  }
+);
+
+it("retries the same wallet page after a temporary error and keeps the snapshot",async()=>{
+  fixture.wallet.mockResolvedValueOnce(walletStart).mockRejectedValueOnce({status:503})
+    .mockResolvedValueOnce({...walletStart,items:[{...walletEntry,id:71,offer_title:"Older reward"}],has_more:false});
+  openWallet();
+  fireEvent.click(await screen.findByRole("button",{name:"Next"}));
+  fireEvent.click(await screen.findByText("Retry"));
+  await screen.findByText("Older reward");
+  expect(fixture.wallet.mock.calls.slice(1)).toEqual([[100,"first"],[100,"first"]]);
 });

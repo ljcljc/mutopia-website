@@ -74,6 +74,22 @@ describe("Grooming report setup", () => {
     await screen.findByText("/partner/workspace?tab=visits&visit_id=24");
     expect(save).toHaveBeenCalledWith({ ...salon, store_visit_token: "first" });
   });
+  it("shows both businesses before an explicit QR mismatch confirmation", async () => {
+    auth.userInfo = user;
+    api.getStoreVisit.mockResolvedValue(visit);
+    api.getMyPartnerProfile.mockResolvedValue(salon);
+    const update = open();
+    await screen.findByText(/details differ/i);
+    expect(screen.getByText(visit.store_email)).toBeInTheDocument();
+    expect(screen.getByText(salon.contact_email)).toBeInTheDocument();
+    expect(save).not.toHaveBeenCalled();
+    auth.userInfo = null;
+    update();
+    await screen.findByRole("button", { name: "Register or sign in" });
+    expect(screen.queryByText(visit.store_email)).toBeNull();
+    expect(screen.queryByText(salon.contact_email)).toBeNull();
+    expect(save).not.toHaveBeenCalled();
+  });
   it("prefills the submitted salon contact for a new workspace, even when the login email differs", async () => {
     auth.userInfo = user;
     api.getStoreVisit.mockResolvedValue(visit);
@@ -232,12 +248,221 @@ describe("Grooming report setup", () => {
   });
   it("keeps regular non-report partner editing available", async () => {
     auth.userInfo = user;
-    api.getMyPartnerProfile.mockResolvedValue({ ...salon, partner_type: "training" });
-    save.mockResolvedValue({});
+    api.getMyPartnerProfile.mockResolvedValue({ ...salon, id: 80, partner_type: "training" });
+    save.mockResolvedValue({ ...salon, id: 80, partner_type: "training" });
     open("?partner_type=training");
     await screen.findByDisplayValue(salon.business_name);
     fireEvent.click(screen.getByText("Save partner workspace"));
     await screen.findByText("/partner/workspace");
     expect(save).toHaveBeenCalledWith({ ...salon, partner_type: "training" });
+  });
+});
+
+describe("Partner profile setup without a report", () => {
+  const basic = "?partner_type=salon";
+  const existing = { ...salon, id: 80 };
+  const saveButton = () => screen.getByRole("button", { name: "Save partner workspace" });
+  it("only opens review after guest login, even for an existing invited salon", async () => {
+    api.getMyPartnerProfile.mockResolvedValue(existing);
+    save.mockResolvedValue(existing);
+    const update = open(basic + "&owner_invite_code=ABC");
+    fireEvent.click(screen.getByRole("button", { name: "Register or sign in" }));
+    const success = auth.success;
+    auth.userInfo = user;
+    await act(async () => {
+      success?.();
+    });
+    update();
+    await screen.findByDisplayValue(salon.business_name);
+    expect(save).not.toHaveBeenCalled();
+    expect(screen.queryByText(/invitation code ABC/i)).toBeNull();
+    fireEvent.click(saveButton());
+    await screen.findByText("/partner/workspace");
+    expect(save).toHaveBeenCalledWith(salon);
+  });
+  it("asks for login before collecting contact details", () => {
+    open(basic);
+    expect(screen.queryByRole("textbox", { name: /Business name/ })).toBeNull();
+    expect(api.getMyPartnerProfile).not.toHaveBeenCalled();
+  });
+  it("retries a failed read before enabling creation and keeps a first-time referral", async () => {
+    auth.userInfo = user;
+    api.getMyPartnerProfile.mockRejectedValueOnce(new Error("offline")).mockRejectedValue(missing);
+    save.mockResolvedValue({ ...existing, contact_email: user.email, address: "" });
+    open(basic + "&owner_invite_code=invite");
+    await screen.findByRole("alert");
+    expect(screen.queryByRole("textbox", { name: /Business name/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    const field = await screen.findByLabelText(/Business name/);
+    fireEvent.change(field, { target: { value: "  Existing Salon " } });
+    fireEvent.click(saveButton());
+    await screen.findByText("/partner/workspace");
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(save).toHaveBeenCalledWith({
+      ...salon,
+      address: "",
+      contact_email: user.email,
+      owner_invite_code: "INVITE",
+      revision: null,
+    });
+  });
+  it("echoes the original profile revision and keeps a draft after a save conflict", async () => {
+    auth.userInfo = user;
+    api.getMyPartnerProfile.mockResolvedValue({ ...existing, revision: "v1+saved" });
+    save.mockRejectedValueOnce(new HttpError("Conflict", 409, ""));
+    open(basic);
+    const field = await screen.findByDisplayValue(salon.business_name);
+    fireEvent.change(field, { target: { value: "Mine" } });
+    fireEvent.click(saveButton());
+    await screen.findByText(/changed since/i);
+    expect(field).toHaveValue("Mine");
+    expect(save).toHaveBeenCalledWith({ ...salon, business_name: "Mine", revision: "v1+saved" });
+    expect(save).toHaveBeenCalledTimes(1);
+  });
+  it("uses a version change to catch a reverted edit even when visible details match", async () => {
+    auth.userInfo = user;
+    api.getMyPartnerProfile.mockResolvedValueOnce({ ...existing, revision: "first" })
+      .mockResolvedValue({ ...existing, revision: "second" });
+    open(basic);
+    await screen.findByDisplayValue(salon.business_name);
+    fireEvent.click(saveButton());
+    await screen.findByText(/changed since/i);
+    expect(save).not.toHaveBeenCalled();
+  });
+  it("blocks setup for a different existing partner type", async () => {
+    auth.userInfo = user;
+    api.getMyPartnerProfile.mockResolvedValue({ ...existing, partner_type: "independent_groomer" });
+    open(basic);
+    await screen.findByText(/another service/i);
+    expect(screen.queryByRole("textbox", { name: /Business name/ })).toBeNull();
+    expect(save).not.toHaveBeenCalled();
+  });
+  it("ignores late profile data from the previous login", async () => {
+    auth.userInfo = user;
+    let finish!: (v: unknown) => void;
+    api.getMyPartnerProfile
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+      )
+      .mockRejectedValue(missing);
+    const update = open(basic);
+    await waitFor(() => expect(api.getMyPartnerProfile).toHaveBeenCalledTimes(1));
+    auth.userInfo = { id: 19, email: "other@example.invalid" };
+    update();
+    await waitFor(() => expect(api.getMyPartnerProfile).toHaveBeenCalledTimes(2));
+    await act(async () => finish(existing));
+    expect(screen.queryByDisplayValue(salon.business_name)).toBeNull();
+    expect(screen.getByLabelText(/Contact email/)).toHaveValue(auth.userInfo.email);
+  });
+  it.each([true, false])("protects an intervening update, existing profile %s", async (present) => {
+    auth.userInfo = user;
+    const next = { ...existing, business_name: "Other device" };
+    if (present) api.getMyPartnerProfile.mockResolvedValueOnce(existing);
+    else api.getMyPartnerProfile.mockRejectedValueOnce(missing);
+    api.getMyPartnerProfile.mockResolvedValue(next);
+    open(basic);
+    const field = await screen.findByLabelText(/Business name/);
+    fireEvent.change(field, { target: { value: "My draft" } });
+    fireEvent.click(saveButton());
+    await screen.findByText(/changed since/i);
+    expect(field).toHaveValue("My draft");
+    expect(save).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Load latest profile" }));
+    await screen.findByDisplayValue("Other device");
+    expect(save).not.toHaveBeenCalled();
+  });
+  it("keeps a draft during a connection failure and never retries a write by itself", async () => {
+    auth.userInfo = user;
+    api.getMyPartnerProfile
+      .mockResolvedValueOnce(existing)
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValue(existing);
+    save.mockResolvedValue({ ...existing, business_name: "My draft" });
+    open(basic);
+    const field = await screen.findByDisplayValue(salon.business_name);
+    fireEvent.change(field, { target: { value: "My draft" } });
+    fireEvent.click(saveButton());
+    await screen.findByRole("alert");
+    expect(save).not.toHaveBeenCalled();
+    expect(field).toHaveValue("My draft");
+    fireEvent.click(saveButton());
+    await screen.findByText("/partner/workspace");
+    expect(save).toHaveBeenCalledTimes(1);
+  });
+  it("rechecks after a lost save reply without posting twice", async () => {
+    auth.userInfo = user;
+    api.getMyPartnerProfile
+      .mockResolvedValueOnce(existing)
+      .mockResolvedValueOnce(existing)
+      .mockResolvedValue({ ...existing, business_name: "Changed" });
+    save.mockRejectedValueOnce(new Error("lost response"));
+    open(basic);
+    const field = await screen.findByDisplayValue(salon.business_name);
+    fireEvent.change(field, { target: { value: "Changed" } });
+    fireEvent.click(saveButton());
+    await screen.findByText("/partner/workspace");
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(api.getMyPartnerProfile).toHaveBeenCalledTimes(3);
+  });
+  it("does not post an old edit if the login changes during the verification read", async () => {
+    auth.userInfo = user;
+    let finish!: (v: unknown) => void;
+    api.getMyPartnerProfile
+      .mockResolvedValueOnce(existing)
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+      )
+      .mockRejectedValue(missing);
+    const update = open(basic);
+    await screen.findByDisplayValue(salon.business_name);
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(api.getMyPartnerProfile).toHaveBeenCalledTimes(2));
+    auth.userInfo = { id: 11, email: "second@example.invalid" };
+    update();
+    await act(async () => finish(existing));
+    await screen.findByDisplayValue(auth.userInfo.email);
+    expect(save).not.toHaveBeenCalled();
+  });
+  it("never opens a blank creation form on an incomplete profile response", async () => {
+    auth.userInfo = user;
+    api.getMyPartnerProfile.mockResolvedValueOnce({});
+    open(basic);
+    await screen.findByRole("alert");
+    expect(screen.queryByLabelText(/Business name/)).toBeNull();
+    expect(save).not.toHaveBeenCalled();
+  });
+  it("prevents duplicate writes and rejects a response for a different workspace", async () => {
+    auth.userInfo = user;
+    api.getMyPartnerProfile.mockResolvedValue(existing);
+    save.mockResolvedValue({ ...existing, id: 88 });
+    open(basic);
+    const field = await screen.findByDisplayValue(salon.business_name);
+    const form = field.closest("form")!;
+    fireEvent.submit(form);
+    fireEvent.submit(form);
+    await screen.findByText(/couldn’t confirm your changes/i);
+    expect(field).toHaveValue(salon.business_name);
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("/partner/workspace")).toBeNull();
+  });
+  it("requires a complete email and preserves a new partner invitation", async () => {
+    auth.userInfo = user;
+    api.getMyPartnerProfile.mockRejectedValue(missing);
+    save.mockResolvedValue({ ...existing, address: "" });
+    open(basic + "&partner_invite_code=frompartner");
+    const field = await screen.findByLabelText(/Business name/);
+    fireEvent.change(field, { target: { value: salon.business_name } });
+    fireEvent.change(screen.getByLabelText(/Contact email/), { target: { value: "test" } });
+    fireEvent.click(saveButton());
+    await screen.findByText(/Enter a valid contact email/i);
+    expect(save).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText(/Contact email/), { target: { value: salon.contact_email } });
+    fireEvent.click(saveButton());
+    await screen.findByText("/partner/workspace");
+    expect(save).toHaveBeenCalledWith({ ...salon, address: "", partner_invite_code: "FROMPARTNER", revision: null });
   });
 });
