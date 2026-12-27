@@ -215,7 +215,8 @@ const request = async <T = unknown>(
   }
 
   // 请求函数
-  const privateResponse = url.startsWith("/api/local-offers") || url.startsWith("/api/rewards/reviews/");
+  const privateResponse = url.startsWith("/api/partners/me") ||
+    url.startsWith("/api/local-offers") || url.startsWith("/api/rewards/reviews/");
   const makeRequest = async (): Promise<Response> => {
     // 动态构建请求头，每次都获取最新的 token
     const requestHeaders: Record<string, string> = { ...baseHeaders };

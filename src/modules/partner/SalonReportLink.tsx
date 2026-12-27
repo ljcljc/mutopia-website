@@ -5,7 +5,7 @@ import { LoginModal } from "@/components/auth/LoginModal";
 import { useAuthStore } from "@/components/auth/authStore";
 import AccountContentContainer from "@/components/layout/AccountContentContainer";
 import {
-  createOrUpdatePartnerProfile, getMyPartnerProfile, getStoreVisit,
+  checkSalonReportLink, createOrUpdatePartnerProfile, getMyPartnerProfile, getStoreVisit,
   type MeOut, type PartnerProfileOut, type StoreVisitOut,
 } from "@/lib/api";
 import { salonNeedsReview } from "@/lib/salonReport";
@@ -53,6 +53,9 @@ export default function SalonReportLink({ account, params }: { account: Account 
   const [attempt, setAttempt] = useState(0);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
+  const [canCheck, setCanCheck] = useState(false);
+  const [checkingLink, setCheckingLink] = useState(false);
+  const [checkMessage, setCheckMessage] = useState("");
   const inFlight = useRef(false);
   const active = useRef(false);
   const userId = account?.id;
@@ -95,9 +98,33 @@ export default function SalonReportLink({ account, params }: { account: Account 
     };
   }, [attempt, qr, userId, valid]);
 
+  const sameAccount = () => active.current && userId && userId === useAuthStore.getState().userInfo?.id;
+
+  const checkLink = async () => {
+    if (!valid || inFlight.current || !sameAccount()) return;
+    inFlight.current = true;
+    setCheckingLink(true);
+    setCheckMessage("");
+    try {
+      const result = await checkSalonReportLink(qr ? { store_visit_token: qr } : { store_visit_claim_token: invitation });
+      if (!sameAccount()) return;
+      const id = result.linked_visit_id;
+      if (id && Number.isSafeInteger(id) && id > 0 &&
+          !(step.mode === "review" && step.visit && step.visit.id !== id)) {
+        navigate(`/partner/workspace?tab=visits&visit_id=${id}`, { replace: true });
+      } else {
+        setCheckMessage("No matching report confirmed for this salon. Check your workspace and the original link.");
+      }
+    } catch {
+      if (sameAccount()) setCheckMessage("Couldn’t check the status. Try again when you’re connected.");
+    } finally {
+      inFlight.current = false;
+      if (active.current) setCheckingLink(false);
+    }
+  };
+
   const confirm = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const sameAccount = () => active.current && userId && userId === useAuthStore.getState().userInfo?.id;
     if (step.mode !== "review" || inFlight.current || !sameAccount()) return;
     const data = new FormData(event.currentTarget);
     const field = (key: keyof Details) => (step.salon?.[key] ?? String(data.get(key) ?? "")).trim();
@@ -111,6 +138,8 @@ export default function SalonReportLink({ account, params }: { account: Account 
     const ownerCode = params.get("owner_invite_code")?.trim().toUpperCase();
     inFlight.current = true;
     setSaving(true);
+    setCanCheck(false);
+    setCheckMessage("");
     setError("");
     try {
       const result = await createOrUpdatePartnerProfile({
@@ -125,12 +154,14 @@ export default function SalonReportLink({ account, params }: { account: Account 
       if (!sameAccount()) return;
       const id = result.linked_visit_id;
       if (!id || !Number.isSafeInteger(id) || id < 1 || (step.visit && step.visit.id !== id)) {
+        setCanCheck(true);
         setStep({ mode: "blocked", message: "We couldn’t verify this report. Check your salon workspace before trying again." });
         return;
       }
       navigate(`/partner/workspace?tab=visits&visit_id=${id}`, { replace: true });
     } catch (reason) {
       if (!sameAccount()) return;
+      setCanCheck(!(reason instanceof HttpError && reason.status === 400));
       if (reason instanceof HttpError && [404, 409, 410].includes(reason.status)) {
         setStep({ mode: "blocked", message: reason.status === 409
           ? "This report or account is already linked. Check the salon workspace before trying again." : expired });
@@ -186,8 +217,15 @@ export default function SalonReportLink({ account, params }: { account: Account 
             }} />
           </>}
           {error && <p role="alert" className="text-[#9B4E35]">{error}</p>}
-          <button type="submit" className={primary} disabled={saving}>{saving ? "Linking…" : "Link report to salon"}</button>
+          <button type="submit" className={primary} disabled={saving || checkingLink}>{saving ? "Linking…" : "Link report to salon"}</button>
         </form>}
+        {valid && userId && canCheck && <div className="space-y-2">
+          <p>Check whether this report was saved without submitting it again.</p>
+          <button type="button" className={primary} disabled={saving || checkingLink} onClick={() => void checkLink()}>
+            {checkingLink ? "Checking link…" : "Check link status"}
+          </button>
+          {checkMessage && <p role="status">{checkMessage}</p>}
+        </div>}
         {((valid && step.mode === "blocked") || error) && <Link className="font-bold underline" to="/partner/workspace?tab=visits">Open salon workspace</Link>}
       </section>
       <Link className="text-sm font-semibold text-[#45634D]" to={valid && qr ? `/grooming/check-in/complete?token=${encodeURIComponent(qr)}` : "/partner/join"}>
