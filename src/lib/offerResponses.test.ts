@@ -50,3 +50,13 @@ it("accepts an omitted interest revision but rejects malformed versions before e
     expect(() => checkedInterests({ ...preferences, revision } as OfferInterests)).toThrow(/interests/);
   }
 });
+
+it("keeps legacy promotions but rejects contradictory or untyped sponsorship flags", () => {
+  const legacy = { ...coupon, promoted: true };
+  const paid = { ...coupon, id: 15, promoted: true, sponsored: true };
+  const result = checkedDiscovery({ ...feed, offers: [
+    legacy, paid, { ...coupon, id: 16, sponsored: true },
+    { ...legacy, id: 17, sponsored: "false" } as unknown as typeof coupon,
+  ] });
+  expect(result.offers).toEqual([legacy, paid]);
+});

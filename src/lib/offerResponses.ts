@@ -22,8 +22,8 @@ const common = z.object({
 const coupon = common.extend({
   status: z.literal("live"), partner_name: z.string(), discount_label: z.string(),
   points_cost: z.number().int().nonnegative(), region: z.string(), image_url: z.string().nullish(),
-  minimum_spend: z.string().nullable(), promoted: z.boolean(), updated_at: timestamp,
-});
+  minimum_spend: z.string().nullable(), promoted: z.boolean(), sponsored: z.boolean().optional(), updated_at: timestamp,
+}).refine(offer => !offer.sponsored || offer.promoted);
 const listing = common.extend({
   kind: z.enum(["activity", "deal"]), value_label: z.string(), source_name: z.string(),
   action_url: z.string().refine(value => {

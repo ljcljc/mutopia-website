@@ -2,6 +2,7 @@ import { prepareReceiptPhoto, receiptPhotoTypes } from "@/lib/receiptPhoto";
 import { useCompanionVoice } from "./useCompanionVoice";
 import { useCompanionSession } from "./useCompanionSession";
 import { useOfferReach } from "./useOfferReach";
+import OfferPromotionLabel from "./OfferPromotionLabel";
 import { ChooseAvailablePet, usePetRoute } from "./usePetRoute";
 import PetCareSharingSection from "./PetCareSharingSection";
 import { VetReminderEditor, careKind } from "./VetReminderEditor";
@@ -186,11 +187,7 @@ function CompanionOfferCard({ offer, petId, enabled }: { offer: LocalOfferOut; p
           </p>
           <p className="mt-1 line-clamp-2 text-[11px] leading-4 text-[#7B665D]">{offer.description}</p>
         </div>
-        {offer.promoted && (
-          <span className="shrink-0 rounded-full bg-[#F1F6EB] border border-[#D4E2C3] px-2 py-0.5 text-[10px] font-semibold text-[#587538]">
-            Promoted
-          </span>
-        )}
+        <OfferPromotionLabel promoted={offer.promoted} sponsored={offer.sponsored} />
       </div>
     </article>
   );
