@@ -3661,6 +3661,21 @@ export async function getPartnerBoostBalance(beforeId?: number): Promise<Partner
   return response.data;
 }
 
+export type BoostCreditSources = {
+  balance: number;
+  earned: number | null;
+  purchased: number | null;
+  status: "verified" | "unavailable";
+};
+
+export async function getBoostCreditSources(partnerId: number): Promise<BoostCreditSources> {
+  if (!Number.isSafeInteger(partnerId) || partnerId <= 0) throw new Error("Invalid partner");
+  const response = await http.request<BoostCreditSources>(
+    `/api/rewards/partner-boost/sources?partner_id=${partnerId}`, { method: "GET", cache: "no-store" },
+  );
+  return response.data;
+}
+
 export async function createPartnerBoostPurchase(packId: number, idempotencyKey: string): Promise<{ purchase_id: number; url?: string; status: string }> {
   const response = await http.post<{ purchase_id: number; url?: string; status: string }>("/api/rewards/partner-boost/purchases", {
     pack_id: packId,
