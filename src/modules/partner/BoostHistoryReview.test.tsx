@@ -6,12 +6,14 @@ import GroomerPromotionsPage from "@/modules/groomer/pages/GroomerPromotionsPage
 import PartnerWorkspace from "./PartnerWorkspace";
 
 const load = vi.hoisted(() => vi.fn());
+const sources = vi.hoisted(() => vi.fn());
 const submit = vi.hoisted(() => vi.fn());
 const profile = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/api", () => ({
   buildImageUrl: (url: string) => url,
   getMyPartnerProfile: profile,
   getPartnerBoostBalance: load,
+  getBoostCreditSources: sources,
   getPartnerOffers: async () => ({ items: [], boost_balance: 42 }),
   getRewardReviews: async () => ({ items: [], has_more: false }),
   submitRewardReview: submit,
@@ -39,6 +41,10 @@ it.each(["salon", "independent_groomer"])("%s can review the 51st loaded credit 
   render(<MemoryRouter initialEntries={["/partner/workspace?tab=credits"]}>
     {type === "salon" ? <PartnerWorkspace /> : <GroomerPromotionsPage />}
   </MemoryRouter>);
+  sources.mockResolvedValue({ status: "verified", balance: 42, earned: 40, purchased: 2 });
+  fireEvent.click(await screen.findByText("Where did my credits come from?"));
+  expect((await screen.findByText("Earned through activity")).parentElement?.textContent).toContain("40");
+  expect(sources).toHaveBeenCalledExactlyOnceWith(9);
   fireEvent.click(await screen.findByText("Need help with Boost Credits?"));
   fireEvent.click(await screen.findByText("Request a review"));
   fireEvent.change(screen.getByLabelText(/What happened/), { target: { value: "amount" } });
