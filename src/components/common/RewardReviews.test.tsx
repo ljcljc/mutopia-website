@@ -101,3 +101,67 @@ describe("Reward reviews", () => {
     expect(submit).not.toHaveBeenCalled();
   });
 });
+const viewer = vi.hoisted(() => ({ userInfo: { id: "viewer-a" } }));
+vi.mock("@/components/auth/authStore", () => ({
+  useAuthStore: (selector: (state: typeof viewer) => unknown) => selector(viewer),
+}));
+
+describe("Account-scoped adjustment notes", () => {
+  it.each(["points", "boost"] as const)("shows the %s ledger result independently of case status", async wallet => {
+    list.mockResolvedValueOnce({ items: [{ ...item, entry_id: 9, evidence: "matching_reversal" }], has_more: false });
+    render(<RewardReviews wallet={wallet} entries={[]} />);
+    const unit = wallet === "points" ? "Paw Points" : "Boost Credits";
+    click(`Need help with ${unit}?`);
+    expect((await screen.findByText(/history shows a reversal/)).textContent).toContain(unit);
+    expect(screen.getByText(/Cash refunds are tracked separately/)).toBeTruthy();
+    expect(screen.getByText("Submitted")).toBeTruthy();
+    expect(submit).not.toHaveBeenCalled();
+  });
+
+  it("keeps the reply and distinguishes a mismatched amount from a missing adjustment on older pages", async () => {
+    list.mockResolvedValueOnce({ items: [{ ...item, status: "resolved", reply: "We reviewed this.", evidence: "reply_only" }], has_more: true });
+    list.mockResolvedValueOnce({ items: [
+      { ...item, id: 11, entry_id: 4, evidence: "amount_mismatch" },
+      { ...item, id: 10, status: "resolved", evidence: "missing_evidence" },
+    ], has_more: false });
+    render(<RewardReviews wallet="points" entries={[]} />);
+    click("Need help with Paw Points?");
+    await screen.findByText(/No matching Paw Points reversal/);
+    click("Older requests");
+    await screen.findByText(/differs.*#11/);
+    expect(screen.getByText(/couldn’t verify.*#10/)).toBeTruthy();
+    expect(screen.getByText(/We reviewed this/)).toBeTruthy();
+    expect(list).toHaveBeenLastCalledWith("points", 12);
+  });
+
+  it("does not infer a correction for older replies, open cases, unlinked entries or unknown evidence", async () => {
+    list.mockResolvedValueOnce({ items: [
+      { ...item, status: "resolved", reply: "Thanks" },
+      { ...item, id: 11, evidence: "missing_evidence" },
+      { ...item, id: 10, evidence: "matching_reversal" },
+      { ...item, id: 9, entry_id: 1, status: "resolved", evidence: "unknown" as RewardReview["evidence"] },
+    ], has_more: false });
+    render(<RewardReviews wallet="points" entries={[]} />);
+    click("Need help with Paw Points?");
+    await screen.findByText(/Thanks/);
+    expect(screen.queryByText(/adjustment differs|history shows|couldn’t verify|No matching/)).toBeNull();
+  });
+
+  it("drops old replies, open notes and evidence when the account or wallet changes", async () => {
+    list.mockResolvedValue({ items: [{ ...item, entry_id: 9, evidence: "matching_reversal" }], has_more: false });
+    const { rerender } = render(<RewardReviews wallet="points" entries={[]} />);
+    click("Need help with Paw Points?");
+    await screen.findByText(/history shows/);
+    click("Request a review");
+    fill(/What should we check/, "My draft");
+    rerender(<RewardReviews wallet="boost" entries={[]} />);
+    expect(screen.queryByDisplayValue("My draft")).toBeNull();
+    expect(screen.queryByText(/history shows/)).toBeNull();
+    click("Need help with Boost Credits?");
+    await screen.findByText(/history shows/);
+    viewer.userInfo.id = "viewer-b";
+    rerender(<RewardReviews wallet="boost" entries={[]} />);
+    expect(screen.queryByText(/history shows|Check my invitation/)).toBeNull();
+    viewer.userInfo.id = "viewer-a";
+  });
+});
