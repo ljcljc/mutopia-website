@@ -3662,6 +3662,7 @@ export async function getPartnerBoostBalance(beforeId?: number): Promise<Partner
 }
 
 export type BoostCreditSources = {
+  next_view?: "reward" | "purchase" | "insufficient_credits" | "needs_review";
   balance: number;
   earned: number | null;
   purchased: number | null;
@@ -3671,7 +3672,7 @@ export type BoostCreditSources = {
 export async function getBoostCreditSources(partnerId: number): Promise<BoostCreditSources> {
   if (!Number.isSafeInteger(partnerId) || partnerId <= 0) throw new Error("Invalid partner");
   const response = await http.request<BoostCreditSources>(
-    `/api/rewards/partner-boost/sources?partner_id=${partnerId}`, { method: "GET", cache: "no-store" },
+    `/api/rewards/partner-boost/sources?partner_id=${partnerId}&include_next_view=true`, { method: "GET", cache: "no-store" },
   );
   return response.data;
 }

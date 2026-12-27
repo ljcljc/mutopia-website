@@ -14,7 +14,10 @@ function breakdown(data: BoostCreditSources, balance: number) {
       earned < 0 || purchased < 0 || earned + purchased !== balance) {
     throw new Error("Inconsistent credit sources");
   }
-  return { earned, purchased };
+  // Older servers may omit the estimate. Do not guess it from a displayed total.
+  const expected = earned > 0 ? "reward" : purchased > 0 ? "purchase" : "insufficient_credits";
+  const preview = data.next_view === expected ? data.next_view : null;
+  return { earned, purchased, preview };
 }
 
 export default function BoostSources({ partnerId, balance, theme }: Props) {
@@ -47,6 +50,23 @@ export default function BoostSources({ partnerId, balance, theme }: Props) {
           <div className="flex justify-between gap-3 py-2"><dt>Earned through activity</dt><dd className="font-semibold tabular-nums">{state.earned.toLocaleString("en-CA")}</dd></div>
           <div className="flex justify-between gap-3 py-2"><dt>Purchased credits</dt><dd className="font-semibold tabular-nums">{state.purchased.toLocaleString("en-CA")}</dd></div>
         </dl>
+        {state.preview && (
+          <div className="mt-2 border-t border-slate-200 pt-3">
+            <h4 className="text-sm font-semibold">Next eligible promoted view</h4>
+            {state.preview === "insufficient_credits" ? (
+              <p className="mt-1 text-slate-600">No credits are available for another promoted view.</p>
+            ) : (
+              <>
+                <p className="mt-1">
+                  {state.preview === "reward" ? "This would use 1 earned credit." : "This would use 1 purchased credit."}
+                </p>
+                <p className="mt-1 text-xs text-slate-600">
+                  Repeat views of the same offer by the same pet owner within 30 days cost no extra credits.
+                </p>
+              </>
+            )}
+          </div>
+        )}
       </>}
     </div>
   </section>;

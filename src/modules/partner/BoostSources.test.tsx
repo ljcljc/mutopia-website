@@ -68,3 +68,44 @@ it.each(["account", "partner", "balance"])("ignores a late response on %s switch
   expect(screen.queryByText("Earned through activity")).toBeNull();
   expect(screen.queryByText(/Checking your balance/)).toBeNull();
 });
+
+it.each([
+  [3, 5, "reward", "This would use 1 earned credit."],
+  [0, 5, "purchase", "This would use 1 purchased credit."],
+  [0, 0, "insufficient_credits", "No credits are available for another promoted view."],
+] as const)("explains the next eligible view for %i earned and %i purchased credits", async (earned, purchased, next_view, message) => {
+  const balance = earned + purchased;
+  mocks.sources.mockResolvedValueOnce({ status: "verified", balance, earned, purchased, next_view });
+  render(view(1, balance));
+  toggle();
+  await screen.findByText(message);
+  expect(Boolean(screen.queryByText(/within 30 days/))).toBe(balance > 0);
+  expect(screen.queryByText("Sponsored")).toBeNull();
+  expect(mocks.sources).toHaveBeenCalledExactlyOnceWith(1);
+});
+
+it.each([undefined, null, "purchase", "insufficient_credits", "needs_review", "other"])(
+  "hides absent, uncertain or inconsistent estimates (%s) without hiding a valid balance",
+  async next_view => {
+    mocks.sources.mockResolvedValueOnce({ ...verified, next_view });
+    render(view());
+    toggle();
+    await screen.findByText("Purchased credits");
+    expect(screen.queryByText("Next eligible promoted view")).toBeNull();
+  },
+);
+
+it("clears the previous estimate when the wallet becomes unavailable or the balance changes", async () => {
+  mocks.sources.mockResolvedValueOnce({ ...verified, next_view: "reward" })
+    .mockResolvedValueOnce({ status: "unavailable", balance: 52, next_view: "reward", earned: null, purchased: null })
+    .mockResolvedValueOnce({ ...verified, balance: 53, earned: 48, next_view: "reward" });
+  render(view());
+  toggle();
+  await screen.findByText("This would use 1 earned credit.");
+  for (const expected of [/can’t separate/, /balance changed/]) {
+    toggle();
+    toggle();
+    await screen.findByText(expected);
+    expect(screen.queryByText("Next eligible promoted view")).toBeNull();
+  }
+});
