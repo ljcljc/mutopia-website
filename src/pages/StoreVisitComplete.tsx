@@ -1,3 +1,4 @@
+import { SalonVisitNotes } from "@/components/common/SalonVisitNotes";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { AlertCircle, Check, LoaderCircle, Megaphone, PawPrint, RefreshCw, Store, Users } from "lucide-react";
@@ -273,6 +274,8 @@ function VisitReceipt({ token }: { token: string }) {
           </>
         )}
       </section>
+
+      <SalonVisitNotes visit={visit} />
 
       {!loading && analysisStatus === "succeeded" && visit && <section className="w-full rounded-2xl border border-[#E5E7EB] bg-white p-5 shadow-sm"><div className="flex items-center gap-2"><Check className="size-5 text-[#548454]" /><h2 className="font-comfortaa text-lg font-bold text-[#4a3c2a]">AI-assisted grooming summary</h2></div><p className="mt-3 text-sm leading-6 text-[#64748B]">{visit.analysis_summary}</p>{Object.keys(visit.analysis_results ?? {}).length > 0 && <div className="mt-4 space-y-3">{Object.entries(visit.analysis_results).map(([area, result]) => <article key={area} className="rounded-xl bg-[#F7FAF6] p-3"><p className="text-xs font-bold uppercase tracking-wide text-[#548454]">{AREA_LABELS[area] ?? area} · {result.status === "attention_needed" ? "Follow up" : "No concern flagged"}</p><p className="mt-1 text-sm leading-5 text-[#526B57]">{result.description}</p></article>)}</div>}<p className="mt-4 text-xs leading-5 text-[#7B897D]">This is a visual grooming screening, not a veterinary diagnosis. If you remain concerned, contact a veterinarian.</p></section>}
 

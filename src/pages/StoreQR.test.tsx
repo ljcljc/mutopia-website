@@ -353,6 +353,24 @@ describe("Owner handoff", () => {
     await screen.findByText(/couldn’t find this visit/i);
     expect(screen.queryByText("Test Studio")).toBeNull();
   });
+  it.each(["pending", "failed", "succeeded"])("shows only saved grooming observations while AI is %s", async (status) => {
+    mocks.reports.mockResolvedValueOnce([{
+      ...submitted, analysis_status: status, analysis_summary: "Generated separately",
+      observations: {
+        observation_tags: ["paw_licking", "paw_licking", "coughing", "unknown_tag", null],
+        left_ear: "Sensitive to brushing", unused: "Unrelated data",
+      },
+      overall_professional_impression: "grade_b", overall_note: "Brushed gently",
+    }]);
+    open(url);
+    await screen.findByText("Brushed coat");
+    expect(screen.getAllByText("Paw licking")).toHaveLength(1);
+    for (const text of ["Coughing", "Grade B · Minor care", "Brushed gently", "Sensitive to brushing"]) {
+      expect(screen.getByText(text)).toBeVisible();
+    }
+    expect(screen.queryByText(/unknown_tag|Unrelated data/)).toBeNull();
+    expect(Boolean(screen.queryByText("Generated separately"))).toBe(status === "succeeded");
+  });
   it("retains the last report on a brief outage then updates the summary after reconnect", async () => {
     mocks.reports.mockResolvedValueOnce([submitted]).mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce([finished]);
     open(url);

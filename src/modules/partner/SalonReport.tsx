@@ -1,3 +1,4 @@
+import { SalonVisitNotes } from "@/components/common/SalonVisitNotes";
 import { GroomingPhotos } from "@/components/common/GroomingPhotos";
 import { type PartnerWorkspaceOut } from "@/lib/api";
 import { AREA_LABELS } from "@/lib/salonReport";
@@ -9,10 +10,6 @@ type Visit = Pet["visits"][number];
 export function SalonReport({ customer, pet, visit, onRefresh }: { customer: Customer; pet: Pet; visit: Visit; onRefresh?: () => void }) {
   const ready = visit.analysis_status === "succeeded" && Boolean(visit.analysis_summary);
   const preparing = ["pending", "running"].includes(visit.analysis_status);
-  const notes = [
-    ["Grooming notes", visit.overall_note],
-    ["Handover note", visit.handover_note],
-  ];
   return (
     <article className="space-y-4 break-words rounded-2xl border border-[#D8E8D9] bg-white p-4 sm:p-6">
       <header className="flex flex-wrap items-start justify-between gap-2">
@@ -24,6 +21,7 @@ export function SalonReport({ customer, pet, visit, onRefresh }: { customer: Cus
           {ready ? "AI summary ready" : preparing ? "Preparing AI summary…" : "Report saved"}
         </span>
       </header>
+      <SalonVisitNotes visit={visit} />
       {ready && (
         <section className="rounded-xl bg-[#F7FBF7] p-4 text-sm leading-6 text-[#36563F]">
           <h3 className="font-bold">AI-assisted grooming summary</h3>
@@ -35,12 +33,6 @@ export function SalonReport({ customer, pet, visit, onRefresh }: { customer: Cus
         </section>
       )}
       {visit.analysis_status === "failed" && <p className="text-sm text-[#81563C]">AI summary unavailable. Your notes and photos are saved.</p>}
-      {notes.map(([label, note]) => note && (
-        <section key={label} className="text-sm leading-6 text-[#526B57]">
-          <h3 className="font-bold text-[#315B42]">{label}</h3>
-          <p className="whitespace-pre-wrap">{note}</p>
-        </section>
-      ))}
       {visit.photos.length > 0 && (
         <section>
           <h3 className="mb-2 text-sm font-bold text-[#315B42]">Inspection photos ({visit.photos.length})</h3>

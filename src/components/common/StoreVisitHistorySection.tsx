@@ -1,3 +1,4 @@
+import { SalonVisitNotes } from "@/components/common/SalonVisitNotes";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuthStore } from "@/components/auth/authStore";
 import { useVisibleVisitRefresh } from "@/hooks/useVisibleVisitRefresh";
@@ -141,6 +142,7 @@ function PetGroomingHistory({ petId, petName }: { petId: number; petName: string
                 </span>
               </summary>
               <div className="border-t border-[#E8ECE6] px-4 py-4">
+                <SalonVisitNotes visit={visit} />
                 {visit.analysis_status === "succeeded" && visit.analysis_summary && <div className="mb-4 rounded-[8px] bg-[#F2F7F0] p-3"><p className="text-[12px] font-semibold text-[#4A3C2A]">AI-assisted grooming summary</p><p className="mt-1 whitespace-pre-wrap text-[13px] leading-5 text-[#64748B]">{visit.analysis_summary}</p></div>}
                 {visit.analysis_status === "succeeded" && Object.entries(visit.analysis_results ?? {}).length > 0 && <div className="mb-4 grid gap-2 sm:grid-cols-2">{Object.entries(visit.analysis_results).map(([area, result]) => <article key={area} className="rounded-[8px] border border-[#E8ECE6] bg-white p-3"><p className="text-[11px] font-bold uppercase tracking-wide text-[#548454]">{AREA_LABELS[area] || area} · {result.status === "attention_needed" ? "Follow up" : "No concern flagged"}</p><p className="mt-1 text-[12px] leading-5 text-[#64748B]">{result.description}</p></article>)}</div>}
                 {(visit.analysis_status === "pending" || visit.analysis_status === "running") && (
@@ -171,14 +173,6 @@ function PetGroomingHistory({ petId, petName }: { petId: number; petName: string
                     description: photo.description || String(visit.observations?.[photo.area] ?? "") ||
                       (photo.classification === "ai_scan" ? "Selected for AI screening." : "No additional observation recorded."),
                   }))} />
-                {visit.overall_note && (
-                  <div className="mt-3 rounded-[8px] bg-[#F2F7F0] p-3">
-                    <p className="text-[12px] font-semibold text-[#4A3C2A]">Grooming summary</p>
-                    <p className="mt-1 whitespace-pre-wrap text-[13px] leading-5 text-[#64748B]">{visit.overall_note}</p>
-                  </div>
-                )}
-                {visit.handover_note && <div className="mt-3 rounded-[8px] bg-[#FAFBF9] p-3"><p className="text-[12px] font-semibold text-[#4A3C2A]">Handover note</p><p className="mt-1 whitespace-pre-wrap text-[13px] leading-5 text-[#64748B]">{visit.handover_note}</p></div>}
-                {visit.overall_professional_impression && <p className="mt-3 text-[12px] text-[#64748B]">Professional impression: <strong>{visit.overall_professional_impression.replace("grade_", "Grade ").toUpperCase()}</strong></p>}
               </div>
             </details>
           ))}
