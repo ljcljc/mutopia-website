@@ -65,6 +65,18 @@ afterEach(() => {
   auth.success = undefined;
 });
 describe("salon QR entry", () => {
+  it("clears the open salon form on a definitive rejection after returning to the tab", async () => {
+    api.getStoreVisit.mockResolvedValueOnce({ ...draft, id: 12, pet_id: 8 })
+      .mockRejectedValueOnce(new HttpError("Gone", 404, ""));
+    render(open());
+    await screen.findByDisplayValue(draft.store_email);
+    fireEvent.focus(window);
+    await screen.findByText(/Ask the pet owner to create a new store visit QR code/i);
+    expect(screen.queryByDisplayValue(draft.store_email)).toBeNull();
+    expect(screen.queryByText("Continue to grooming check")).toBeNull();
+    expect(api.updateStoreVisit).not.toHaveBeenCalled();
+  });
+
   it("shows an unavailable link rather than an endless spinner without a QR", async () => {
     render(open(""));
     expect(

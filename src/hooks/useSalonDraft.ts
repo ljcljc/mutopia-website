@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { isVisitAccessDenied } from "@/lib/salonReport";
 import { updateStoreVisit, type StoreVisitOut } from "@/lib/api";
 
 type Fields = Pick<
@@ -68,7 +69,7 @@ export function useSalonDraft(token: string | null) {
 
   const handleConflict = useCallback((error: unknown) => {
     const code = (error as { status?: number } | null)?.status;
-    if (code !== 404 && code !== 409) return false;
+    if (!isVisitAccessDenied(error) && code !== 409) return false;
     blocked.current = true;
     window.clearTimeout(timer.current);
     setStatus(code === 409 ? "conflict" : "closed");
