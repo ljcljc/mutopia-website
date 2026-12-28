@@ -9,6 +9,8 @@ const load = vi.hoisted(() => vi.fn());
 const sources = vi.hoisted(() => vi.fn());
 const submit = vi.hoisted(() => vi.fn());
 const profile = vi.hoisted(() => vi.fn());
+vi.mock("@/components/auth/authStore", () => ({ useAuthStore: () => "fixture-account" }));
+vi.mock("@/components/auth/LoginModal", () => ({ LoginModal: () => null }));
 vi.mock("@/lib/api", () => ({
   buildImageUrl: (url: string) => url,
   getMyPartnerProfile: profile,
