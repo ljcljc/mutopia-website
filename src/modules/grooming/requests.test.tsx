@@ -185,12 +185,12 @@ it("does not carry a wallet location or pet into the at-your-door tab", () => {
   expect(screen.getByLabelText("Pet").hasAttribute("disabled")).toBe(false);
 });
 
-function visitCard(status: string, state: string, inbox = false, pets = data.pets) {
+function visitCard(status: string, state: string, inbox = false, pets = data.pets, hidden = false) {
   const job = {
     id: 12, service: "Bath", city: "Burnaby", location: "Cloud Studio",
     time: "2027-02-07T19:00:00Z", closes: "2027-02-03T19:00:00Z",
-    mode: "studio" as const, pet_id: 1, state, claim: { title: "Bath coupon", status },
-    details: { name: "Maple", breed: "Lab", weight: "12", unit: "kg", notes: "", pet_type: "dog" },
+    mode: "studio" as const, pet_id: hidden ? undefined : 1, state, claim: { title: "Bath coupon", status },
+    details: hidden ? {} : { name: "Maple", breed: "Lab", weight: "12", unit: "kg", notes: "", pet_type: "dog" },
     quotes: [], waiting: 0,
   };
   render(
@@ -226,6 +226,15 @@ it("gives a confirmed owner a wallet and handoff without exposing either to the 
   expect(screen.queryByRole("link", { name: "My Coupons" })).toBeNull();
   expect(screen.queryByRole("link", { name: "Open handoff QR" })).toBeNull();
   expect(send).not.toHaveBeenCalled();
+});
+
+it.each([true, false])("keeps only the confirmed visit and coupon history when private details are hidden (inbox=%s)", (inbox) => {
+  visitCard("active", "confirmed", inbox, data.pets, true);
+  expect(screen.getByText("Bath")).toBeTruthy();
+  expect(screen.getByText(/Pet details are no longer shared/)).toBeTruthy();
+  expect(screen.getByText(/Bath coupon/)).toBeTruthy();
+  expect(screen.queryByText(/Maple|Pay in person|at checkout/)).toBeNull();
+  expect(screen.queryByRole("link", { name: "Open handoff QR" })).toBeNull();
 });
 
 it("keeps the visit and wallet but removes handoff when a matching pet is no longer active", () => {

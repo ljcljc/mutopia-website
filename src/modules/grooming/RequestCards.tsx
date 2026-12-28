@@ -203,16 +203,17 @@ function Compare({ job, run, pets }: { job: Job; run: Act; pets: Dashboard["pets
   if (job.state !== "open")
     return job.state === "confirmed" && job.location ? (
       <div>
-        <p>{job.address} · Pay in person</p>
-        {pets.some((pet) => pet.id === job.pet_id) ? (
+        {job.address && <p>{job.address}</p>}
+        {job.pet_id && job.details.name ? <p>Pay in person</p> : null}
+        {job.pet_id && job.details.name && pets.some((pet) => pet.id === job.pet_id) ? (
           <Link className={plain} to={"/grooming/store-qr?pet_id=" + job.pet_id}>
             Open handoff QR
           </Link>
-        ) : (
+        ) : job.pet_id && job.details.name ? (
           <p className="mt-2 text-sm text-stone-600">
             This pet’s profile is no longer available for this visit. You can still view the appointment here.
           </p>
-        )}
+        ) : null}
       </div>
     ) : null;
   return (
@@ -354,7 +355,7 @@ export function RequestCards({
         <section key={j.id} className={card}>
           <div className="flex justify-between items-center gap-3 flex-wrap">
             <h2 className={title}>
-              {j.details.name} · {j.service}
+              {j.details.name && j.details.name + " · "}{j.service}
             </h2>
             <span className="rounded-full px-3 py-1 text-sm bg-stone-100 capitalize">
               #{j.id} · {j.state === "quote_review" ? "Appointment under review" : j.state.replace(/_/g, " ")}
@@ -373,18 +374,24 @@ export function RequestCards({
             ) : (
               <p>Requested · {when(j.time)} PT</p>
             )}
-            <p>
-              {j.details.breed} · {j.details.weight} {j.details.unit}
-              {j.details.height_cm &&
-                " · " + j.details.height_cm + " cm at shoulder"}
-            </p>
+            {j.details.name ? (
+              <p>
+                {j.details.breed} · {j.details.weight} {j.details.unit}
+                {j.details.height_cm &&
+                  " · " + j.details.height_cm + " cm at shoulder"}
+              </p>
+            ) : (
+              <p className="mt-2 text-sm text-stone-600">
+                Pet details are no longer shared for this visit.
+              </p>
+            )}
             {j.details.notes && (
               <p className="mt-1 text-stone-600">{j.details.notes}</p>
             )}
             {j.claim && (
               <div className="mt-2 space-y-1 text-sm">
                 <p>Coupon · {j.claim.title} · {j.claim.status}</p>
-                {j.claim.status === "active" && j.state === "confirmed" && (
+                {j.claim.status === "active" && j.state === "confirmed" && j.details.name && (inbox || j.pet_id) && (
                   <p>
                     {inbox
                       ? "Check the coupon at checkout before applying the discount."

@@ -67,7 +67,8 @@ export type Job = {
   closes: string;
   city: string;
   state: string;
-  details: {
+  // Confirmed visits retain their time when the pet details are no longer shared.
+  details: Partial<{
     name: string;
     pet_type: string;
     breed: string;
@@ -75,7 +76,7 @@ export type Job = {
     unit: string;
     height_cm?: string;
     notes: string;
-  };
+  }>;
   claim?: { title: string; status: string };
   quotes: Quote[];
   waiting: number;
