@@ -107,6 +107,7 @@ interface AuthState {
   logout: () => Promise<void>;
   
   // User info from API (MeOut)
+  initialUserInfoRequest?: Promise<void>;
   userInfo: MeOut | null;
   setUserInfo: (userInfo: MeOut | null) => void;
   isResolvingUserInfo: boolean;

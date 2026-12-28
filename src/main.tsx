@@ -26,7 +26,11 @@ const refreshUserInfoFromApi = async () => {
 };
 
 // Refresh user info from API on app start (localStorage user info is not used)
-refreshUserInfoFromApi();
+const initialUserInfoRequest = refreshUserInfoFromApi();
+useAuthStore.setState({ initialUserInfoRequest });
+void initialUserInfoRequest.finally(() => {
+  useAuthStore.setState({ initialUserInfoRequest: undefined });
+});
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>

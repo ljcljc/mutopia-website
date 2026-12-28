@@ -197,6 +197,17 @@ export const useAccountStore = create<AccountState>((set, get: () => AccountStat
   
   fetchPets: async (options = {}) => {
     const { force = false, maxAgeMs = 10000 } = options;
+    // A cold start resolves the account after the route mounts. An anonymous
+    // request would be discarded by the account-change listener below.
+    const { initialUserInfoRequest, userInfo } = useAuthStore.getState();
+    if (!userInfo?.id && initialUserInfoRequest) {
+      set({ isLoadingPets: true });
+      await initialUserInfoRequest;
+      if (!useAuthStore.getState().userInfo?.id) {
+        set({ isLoadingPets: false, petsLoadFailed: true });
+        return;
+      }
+    }
     const state = get();
     const ownerId = useAuthStore.getState().userInfo?.id ?? null;
     const sameOwner = state.petsOwnerId === ownerId;
