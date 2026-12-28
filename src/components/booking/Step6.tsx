@@ -1,3 +1,4 @@
+import { useSiteText } from "@/i18n/language";
 import { useState, useMemo, useEffect, useRef } from "react";
 import { Icon } from "@/components/common/Icon";
 import { OrangeButton, MembershipCard, Checkbox, BrownOutlineButton, AccordionChevron, AccordionPanel, type FeatureItem } from "@/components/common";
@@ -86,6 +87,7 @@ const formatCouponExpiration = (expiresAt: string | null | undefined): string | 
 };
 
 export function Step6() {
+  const tx = useSiteText();
   const {
     address,
     serviceType,
@@ -665,7 +667,7 @@ export function Step6() {
         clearEditingBooking();
         window.history.replaceState(window.history.state, "", "/account/dashboard");
         window.location.assign("/account/dashboard");
-        toast.success("Booking confirmed! We're finding the best groomer for your pet.");
+        toast.success(tx("Booking confirmed! We're finding the best groomer for your pet."));
         return;
       }
 
@@ -687,7 +689,7 @@ export function Step6() {
       window.history.replaceState(window.history.state, "", "/account/dashboard");
       window.location.assign(redirectUrl);
       
-      toast.success("Redirecting to payment...");
+      toast.success(tx("Redirecting to payment..."));
     } catch (error) {
       console.error("Failed to submit booking:", error);
       toast.error(getDepositMinimumErrorMessage(error) ?? "Failed to submit booking. Please try again.");
@@ -702,16 +704,16 @@ export function Step6() {
       {/* Mobile Header */}
       <div className="flex flex-col gap-[calc(12*var(--px393))] items-start relative shrink-0 w-full sm:hidden">
         <p className="font-comfortaa font-bold h-[calc(19*var(--px393))] leading-[calc(17.5*var(--px393))] relative shrink-0 text-[calc(12*var(--px393))] text-black w-full whitespace-pre-wrap">
-          Book your appointment
+          {tx("Book your appointment")}
         </p>
         <div className="border border-[#4c4c4c] border-solid flex h-[calc(24*var(--px393))] items-center justify-center overflow-clip px-[calc(9*var(--px393))] py-[calc(5*var(--px393))] relative rounded-[calc(12*var(--px393))] shrink-0">
           <p className="font-comfortaa font-bold leading-[calc(14*var(--px393))] relative shrink-0 text-[#4c4c4c] text-[calc(10*var(--px393))]">
-            Step 6 of 6
+            {tx("Step 6 of 6")}
           </p>
         </div>
         <div className="flex gap-[calc(12*var(--px393))] items-center relative shrink-0 w-full">
           <p className="font-comfortaa font-semibold leading-[calc(28*var(--px393))] relative shrink-0 text-[#4a3c2a] text-[calc(16*var(--px393))]">
-            Review
+            {tx("Review")}
           </p>
         </div>
       </div>
@@ -720,23 +722,23 @@ export function Step6() {
       {/* Address and service type card */}
       <div className="bg-white flex flex-col gap-[8px] items-start p-[24px] relative rounded-[12px] shadow-[0px_8px_12px_0px_rgba(0,0,0,0.1)] sm:shadow-[0px_8px_12px_-5px_rgba(0,0,0,0.1)] shrink-0 w-full">
         <p className="font-comfortaa font-semibold leading-[28px] min-w-full relative shrink-0 text-[#4a3c2a] text-[16px] w-full whitespace-pre-wrap">
-          Address and service type
+          {tx("Address and service type")}
         </p>
         <div className="flex flex-col gap-[12px] sm:flex-row sm:gap-[8px] items-start relative shrink-0 w-full">
           {/* Address Section */}
           <div className="flex flex-[1_0_0] flex-col gap-[4px] items-start relative shrink-0 text-[#4a3c2a]">
             <p className="font-comfortaa font-normal leading-[12px] relative shrink-0 text-[10px] w-full whitespace-pre-wrap">
-              Address
+              {tx("Address")}
             </p>
             <div className="font-comfortaa font-bold flex flex-col relative shrink-0 text-[12px] w-full">
-              <p className="leading-[16px] m-0">{addressLine1 || "Not set"}</p>
+              <p className="leading-[16px] m-0">{addressLine1 || tx("Not set")}</p>
               {addressLine2 && <p className="leading-[16px] m-0">{addressLine2}</p>}
             </div>
           </div>
           {/* Service Type Section */}
           <div className="flex flex-[1_0_0] flex-col gap-[4px] items-start relative shrink-0 text-[#4a3c2a] whitespace-pre-wrap">
             <p className="font-comfortaa font-normal leading-[12px] relative shrink-0 text-[10px] w-full">
-              Service type
+              {tx("Service type")}
             </p>
             <p className="font-comfortaa font-bold leading-[16px] sm:leading-[22.75px] relative shrink-0 text-[12px] w-full">
               {serviceTypeDisplay}
@@ -746,7 +748,7 @@ export function Step6() {
         {/* Modify Button */}
         <BrownOutlineButton size="compact" onClick={() => handleModify(1)}>
           <span className="font-comfortaa font-medium leading-[17.5px] text-[12px] text-[#8b6357]">
-            Modify
+            {tx("Modify")}
           </span>
         </BrownOutlineButton>
       </div>
@@ -755,7 +757,7 @@ export function Step6() {
       <div className="bg-white flex flex-col items-start p-[calc(24*var(--px393))] sm:p-[24px] relative rounded-[calc(12*var(--px393))] sm:rounded-[12px] shadow-[0px_8px_12px_-5px_rgba(0,0,0,0.1)] shrink-0 w-full">
         <div className="flex flex-col gap-[calc(8*var(--px393))] sm:gap-[8px] items-start relative shrink-0 w-full">
           <p className="font-comfortaa font-semibold leading-[calc(28*var(--px393))] sm:leading-[28px] relative shrink-0 text-[#4a3c2a] text-[calc(16*var(--px393))] sm:text-[16px] w-full whitespace-pre-wrap">
-            Pet Information
+            {tx("Pet Information")}
           </p>
           {/* Five fields - Two rows on mobile, one row on desktop */}
           <div className="flex flex-col sm:flex-row gap-[calc(12*var(--px393))] sm:gap-[40px] items-start relative shrink-0 w-full">
@@ -763,26 +765,26 @@ export function Step6() {
             <div className="flex gap-[calc(20*var(--px393))] sm:gap-[40px] items-start relative shrink-0 w-full sm:w-auto">
               <div className="flex flex-col gap-[calc(4*var(--px393))] sm:gap-[4px] items-start relative shrink-0 text-[#4a3c2a] whitespace-pre-wrap flex-1 sm:flex-none">
                 <p className="font-comfortaa font-normal leading-[calc(12*var(--px393))] sm:leading-[12px] relative shrink-0 text-[calc(10*var(--px393))] sm:text-[10px] w-full">
-                  Pet name
+                  {tx("Pet name")}
                 </p>
                 <p className="font-comfortaa font-bold leading-[calc(16*var(--px393))] sm:leading-[22.75px] relative shrink-0 text-[calc(14*var(--px393))] sm:text-[12px] w-full">
-                  {petName || "Not set"}
+                  {petName || tx("Not set")}
                 </p>
               </div>
               <div className="flex flex-col gap-[calc(4*var(--px393))] sm:gap-[4px] items-start relative shrink-0 text-[#4a3c2a] whitespace-pre-wrap flex-1 sm:flex-none">
                 <p className="font-comfortaa font-normal leading-[calc(12*var(--px393))] sm:leading-[12px] relative shrink-0 text-[calc(10*var(--px393))] sm:text-[10px] w-full">
-                  Breed
+                  {tx("Breed")}
                 </p>
                 <p className="font-comfortaa font-bold leading-[calc(16*var(--px393))] sm:leading-[22.75px] relative shrink-0 text-[calc(14*var(--px393))] sm:text-[12px] w-full">
-                  {breed || "Not set"}
+                  {breed || tx("Not set")}
                 </p>
               </div>
               <div className="flex flex-col gap-[calc(4*var(--px393))] sm:gap-[4px] items-start relative shrink-0 text-[#4a3c2a] whitespace-pre-wrap flex-1 sm:flex-none">
                 <p className="font-comfortaa font-normal leading-[calc(12*var(--px393))] sm:leading-[12px] relative shrink-0 text-[calc(10*var(--px393))] sm:text-[10px] w-full">
-                  Weight
+                  {tx("Weight")}
                 </p>
                 <p className="font-comfortaa font-bold leading-[calc(16*var(--px393))] sm:leading-[22.75px] relative shrink-0 text-[calc(14*var(--px393))] sm:text-[12px] w-full">
-                  {weight ? `${weight} ${weightUnit}` : "Not set"}
+                  {weight ? `${weight} ${weightUnit}` : tx("Not set")}
                 </p>
               </div>
             </div>
@@ -790,18 +792,18 @@ export function Step6() {
             <div className="flex gap-[calc(20*var(--px393))] sm:gap-[40px] items-start relative shrink-0 w-full sm:w-auto">
               <div className="flex flex-col gap-[calc(4*var(--px393))] sm:gap-[4px] items-start relative shrink-0 text-[#4a3c2a] whitespace-pre-wrap flex-1 sm:flex-none">
                 <p className="font-comfortaa font-normal leading-[calc(12*var(--px393))] sm:leading-[12px] relative shrink-0 text-[calc(10*var(--px393))] sm:text-[10px] w-full">
-                  Coat condition
+                  {tx("Coat condition")}
                 </p>
                 <p className="font-comfortaa font-bold leading-[calc(16*var(--px393))] sm:leading-[22.75px] relative shrink-0 text-[calc(14*var(--px393))] sm:text-[12px] w-full">
-                  {coatCondition ? formatCoatCondition(coatCondition) : "Not set"}
+                  {coatCondition ? formatCoatCondition(coatCondition) : tx("Not set")}
                 </p>
               </div>
               <div className="flex flex-col gap-[calc(4*var(--px393))] sm:gap-[4px] items-start relative shrink-0 text-[#4a3c2a] whitespace-pre-wrap flex-1 sm:flex-none">
                 <p className="font-comfortaa font-normal leading-[calc(12*var(--px393))] sm:leading-[12px] relative shrink-0 text-[calc(10*var(--px393))] sm:text-[10px] w-full">
-                  Behavior
+                  {tx("Behavior")}
                 </p>
                 <p className="font-comfortaa font-bold leading-[calc(16*var(--px393))] sm:leading-[22.75px] relative shrink-0 text-[calc(14*var(--px393))] sm:text-[12px] w-full">
-                  {behavior ? formatBehavior(behavior) : "Not set"}
+                  {behavior ? formatBehavior(behavior) : tx("Not set")}
                 </p>
               </div>
             </div>
@@ -817,7 +819,7 @@ export function Step6() {
               </div>
               {/* Pet photos */}
               <p className="font-comfortaa font-normal leading-[calc(12*var(--px393))] sm:leading-[12px] relative shrink-0 text-[#4a3c2a] text-[calc(10*var(--px393))] sm:text-[10px]">
-                Pet photos
+                {tx("Pet photos")}
               </p>
               {/* Mobile: 2 columns per row, Desktop: all in one row */}
               <div className="flex flex-wrap sm:flex-nowrap gap-[calc(12*var(--px393))] sm:gap-[12px] items-start relative shrink-0 w-full">
@@ -830,7 +832,7 @@ export function Step6() {
                     >
                       <img
                         src={fullUrl}
-                        alt={`Pet photo ${index + 1}`}
+                        alt={tx("Pet photo {0}", index + 1)}
                         className="size-full object-cover"
                         onError={(e) => {
                           console.error("Failed to load pet photo:", fullUrl);
@@ -854,7 +856,7 @@ export function Step6() {
               </div>
               {/* Reference photos */}
               <p className="font-comfortaa font-normal leading-[calc(12*var(--px393))] sm:leading-[12px] relative shrink-0 text-[#4a3c2a] text-[calc(10*var(--px393))] sm:text-[10px]">
-                Reference photos
+                {tx("Reference photos")}
               </p>
               <div className="flex flex-wrap sm:flex-nowrap gap-[calc(12*var(--px393))] sm:gap-[12px] items-start relative shrink-0 w-full">
                 {referenceStyles.slice(0, 3).map((file, index) => {
@@ -866,7 +868,7 @@ export function Step6() {
                     >
                       <img
                         src={previewUrl}
-                        alt={`Reference ${index + 1}`}
+                        alt={tx("Reference {0}", index + 1)}
                         className="size-full object-cover"
                         onLoad={() => URL.revokeObjectURL(previewUrl)}
                       />
@@ -885,10 +887,10 @@ export function Step6() {
           {/* Special instruments or notes */}
           <div className="flex flex-col gap-[calc(4*var(--px393))] sm:gap-[4px] items-start relative shrink-0 text-[#4a3c2a] whitespace-pre-wrap">
             <p className="font-comfortaa font-normal leading-[calc(12*var(--px393))] sm:leading-[12px] relative shrink-0 text-[calc(10*var(--px393))] sm:text-[10px] w-full">
-              Special instruments or notes
+              {tx("Special instruments or notes")}
             </p>
             <p className="font-comfortaa font-bold leading-[calc(16*var(--px393))] sm:leading-[22.75px] relative shrink-0 text-[calc(14*var(--px393))] sm:text-[12px] w-full">
-              {specialNotes || "None"}
+              {specialNotes || tx("None")}
             </p>
           </div>
           {/* Modify Button */}
@@ -897,7 +899,7 @@ export function Step6() {
             onClick={() => handleModify(2)}
           >
             <span className="font-comfortaa font-medium leading-[17.5px] text-[12px] text-[#8b6357]">
-              Modify
+              {tx("Modify")}
             </span>
           </BrownOutlineButton>
         </div>
@@ -908,13 +910,13 @@ export function Step6() {
         <div className="flex flex-col gap-[8px] items-start relative shrink-0 w-full">
           {/* Title */}
           <p className="font-comfortaa font-semibold leading-[28px] relative shrink-0 text-[#4a3c2a] text-[16px] w-full whitespace-pre-wrap">
-            Package and add-on
+            {tx("Package and add-on")}
           </p>
           
           {/* Package breakdown header */}
           <div className="flex items-center justify-between relative shrink-0 w-full">
             <p className="font-comfortaa font-normal leading-[17.5px] relative shrink-0 text-[#4a5565] text-[12.25px]">
-              Package and add-on breakdown
+              {tx("Package and add-on breakdown")}
             </p>
             <div className="flex gap-[8px] items-center relative shrink-0">
               <p className="font-comfortaa font-semibold leading-[28px] relative shrink-0 text-[16px] text-[#de6a07]">
@@ -937,7 +939,7 @@ export function Step6() {
                 <div className="flex flex-col gap-[4px] items-start relative shrink-0 w-full">
                   <div className="flex items-center relative shrink-0 w-full">
                     <p className="font-comfortaa font-normal leading-[normal] relative shrink-0 text-[#4a3c2a] text-[10px]">
-                      Full rooming package
+                      {tx("Full rooming package")}
                     </p>
                   </div>
                   <div className="flex font-comfortaa font-bold items-start justify-between leading-[22.75px] relative shrink-0 text-[#4a3c2a] text-[12px] w-full">
@@ -946,13 +948,13 @@ export function Step6() {
                   </div>
                   {mobileVanServiceAmount > 0 && (
                     <div className="flex font-comfortaa font-bold items-start justify-between leading-[22.75px] relative shrink-0 text-[#4a3c2a] text-[12px] w-full">
-                      <p className="relative shrink-0">Mobile van service</p>
+                      <p className="relative shrink-0">{tx("Mobile van service")}</p>
                       <p className="relative shrink-0">${mobileVanServiceAmount.toFixed(2)}</p>
                     </div>
                   )}
                   {safetyInsuranceAmount > 0 && (
                     <div className="flex font-comfortaa font-bold items-start justify-between leading-[22.75px] relative shrink-0 text-[#4a3c2a] text-[12px] w-full">
-                      <p className="relative shrink-0">Safety insurance</p>
+                      <p className="relative shrink-0">{tx("Safety insurance")}</p>
                       <p className="relative shrink-0">${safetyInsuranceAmount.toFixed(2)}</p>
                     </div>
                   )}
@@ -960,7 +962,7 @@ export function Step6() {
                     <div className="absolute bottom-0 left-0 right-0 -top-px"><div className="bg-[rgba(0,0,0,0.1)] h-px w-full" /></div>
                   </div>
                   <div className="flex font-comfortaa font-bold items-start justify-between leading-[22.75px] relative shrink-0 text-[#4a3c2a] text-[12px] w-full">
-                    <p className="relative shrink-0">Subtotal</p>
+                    <p className="relative shrink-0">{tx("Subtotal")}</p>
                     <p className="relative shrink-0">${(packagePrice + mobileVanServiceAmount + safetyInsuranceAmount).toFixed(2)}</p>
                   </div>
                 </div>
@@ -971,7 +973,7 @@ export function Step6() {
                   {/* Add-on label */}
                   <div className="flex items-center relative shrink-0 w-full">
                     <p className="font-comfortaa font-normal leading-[12px] relative shrink-0 text-[#4a3c2a] text-[10px]">
-                      Add-on
+                      {tx("Add-on")}
                     </p>
                   </div>
                   
@@ -1002,7 +1004,7 @@ export function Step6() {
                   {/* Add-on subtotal */}
                   <div className="flex font-comfortaa font-bold items-start justify-between leading-[calc(16*var(--px393))] sm:leading-[22.75px] relative shrink-0 text-[#4a3c2a] text-[12px] w-full">
                     <p className="relative shrink-0">
-                      Subtotal
+                      {tx("Subtotal")}
                     </p>
                     <p className="relative shrink-0">
                       ${addOnsPrice.toFixed(2)}
@@ -1016,7 +1018,7 @@ export function Step6() {
           {/* Modify Button */}
           <BrownOutlineButton size="compact" onClick={() => handleModify(3)}>
             <span className="font-comfortaa font-medium leading-[17.5px] text-[12px] text-[#8b6357]">
-              Modify
+              {tx("Modify")}
             </span>
           </BrownOutlineButton>
         </div>
@@ -1034,7 +1036,7 @@ export function Step6() {
               <div className="flex flex-[1_0_0] flex-col items-start min-h-px min-w-px relative shrink-0">
                 <div className="flex items-center justify-between relative shrink-0 w-full">
                   <p className="flex-[1_0_0] font-comfortaa font-semibold leading-[28px] min-h-px min-w-px relative shrink-0 text-[16px] text-white whitespace-pre-wrap">
-                    Annuel membership
+                    {tx("Annuel membership")}
                   </p>
                 </div>
               </div>
@@ -1042,7 +1044,7 @@ export function Step6() {
                 <div className="flex items-center justify-end relative shrink-0">
                   <div className="relative flex h-6 shrink-0 items-center justify-center overflow-clip rounded-xl border border-solid border-white px-[17px] py-[5px]">
                     <p className="font-comfortaa font-bold leading-[14px] relative shrink-0 text-[10px] text-white">
-                      Selected $ {membershipPrice} / year
+                      {tx("Selected $") + " "}{membershipPrice} / year
                     </p>
                   </div>
                 </div>
@@ -1055,7 +1057,7 @@ export function Step6() {
                   className="bg-clip-padding border-0 border-transparent border-solid flex gap-[5px] items-center relative cursor-pointer hover:opacity-80 transition-opacity"
                 >
                   <p className="font-comfortaa font-medium leading-[17.5px] relative shrink-0 text-[12px] text-white">
-                    Remove
+                    {tx("Remove")}
                   </p>
                 </button>
               </div>
@@ -1076,20 +1078,20 @@ export function Step6() {
           {/* Title */}
           <div className="relative z-10 mb-4 flex w-full shrink-0 items-start">
             <p className="font-comfortaa font-semibold leading-[28px] relative shrink-0 text-[16px] text-white whitespace-pre-wrap">
-              Annuel membership
+              {tx("Annuel membership")}
             </p>
           </div>
           {/* Membership Card - using wrapped variant with transparent background to show outer background */}
           <div className="w-full flex justify-center relative z-10">
             <MembershipCard
               variant="wrapped"
-              title={membershipPlan?.name || "Premium Plus"}
+              title={membershipPlan?.name || tx("Premium Plus")}
               price={membershipPriceDisplay}
               priceUnit="/year"
               badgeText={membershipBadgeText}
-              description={membershipPlan?.description || "Our most popular package for complete pet care"}
+              description={membershipPlan?.description || tx("Our most popular package for complete pet care")}
               features={membershipFeatures}
-              buttonText="Add membership"
+              buttonText={tx("Add membership")}
               showButton={true}
               onButtonClick={handleAddMembership}
               className="w-[364px]"
@@ -1105,11 +1107,11 @@ export function Step6() {
       <div className="relative flex w-full shrink-0 flex-col items-start rounded-[calc(12*var(--px393))] bg-white p-[calc(24*var(--px393))] shadow-[0px_8px_12px_-5px_rgba(0,0,0,0.1)] sm:rounded-xl sm:p-6">
         <div className="relative flex w-full shrink-0 flex-col items-start gap-2">
           <p className="font-comfortaa font-semibold leading-[28px] relative shrink-0 text-[#4a3c2a] text-[16px] w-full whitespace-pre-wrap">
-            Date and time period
+            {tx("Date and time period")}
           </p>
           <div className="flex flex-col gap-[4px] items-start relative shrink-0 text-[#4a3c2a] w-full">
             <p className="font-comfortaa font-normal leading-[12px] relative shrink-0 text-[10px] w-full whitespace-pre-wrap">
-              Date and time selected
+              {tx("Date and time selected")}
             </p>
             {selectedTimeSlots.length > 0 ? (
               <div className="font-comfortaa font-bold leading-[calc(16*var(--px393))] sm:leading-[22.75px] relative shrink-0 text-[12px] w-full whitespace-pre-wrap">
@@ -1118,21 +1120,21 @@ export function Step6() {
                   const label = formatPreferredTimeSlotLocal(slot, { includeWeekday: true });
                   return (
                     <p key={`${slot.date}-${slot.slot}-${index}`} className={isLast ? "" : "mb-0"}>
-                      {label ?? "Invalid time slot"}{" "}
+                      {label ?? tx("Invalid time slot")}{" "}
                     </p>
                   );
                 })}
               </div>
             ) : (
               <p className="font-comfortaa font-bold leading-[calc(16*var(--px393))] sm:leading-[22.75px] relative shrink-0 text-[12px] w-full whitespace-pre-wrap">
-                No time slots selected
+                {tx("No time slots selected")}
               </p>
             )}
           </div>
           {/* Modify Button */}
           <BrownOutlineButton size="compact" onClick={() => handleModify(5)}>
             <span className="font-comfortaa font-medium leading-[17.5px] text-[12px] text-[#8b6357]">
-              Modify
+              {tx("Modify")}
             </span>
           </BrownOutlineButton>
         </div>
@@ -1143,10 +1145,10 @@ export function Step6() {
         {/* Left side: Title and subtitle */}
         <div className="flex flex-[1_0_0] flex-col gap-[calc(4*var(--px393))] sm:gap-[4px] items-start relative shrink-0">
           <p className="font-comfortaa font-semibold leading-[calc(28*var(--px393))] sm:leading-[28px] relative shrink-0 text-[#4a3c2a] text-[calc(16*var(--px393))] sm:text-[16px]">
-            Total estimation for the service
+            {tx("Total estimation for the service")}
           </p>
           <p className="font-comfortaa font-normal leading-[calc(17.5*var(--px393))] sm:leading-[17.5px] relative shrink-0 text-[#4a5565] text-[calc(12.25*var(--px393))] sm:text-[12.25px]">
-            Our groomer will evaluate the final price
+            {tx("Our groomer will evaluate the final price")}
           </p>
         </div>
 
@@ -1247,7 +1249,7 @@ export function Step6() {
                       <Checkbox
                         checked={hasSelectedCoupon}
                         onCheckedChange={handleCategoryToggle}
-                        label={remainingCount > 0 ? `${categoryText} (${remainingCount} left)` : categoryText}
+                        label={remainingCount > 0 ? tx("{0} ({1} left)", categoryText, remainingCount) : categoryText}
                         containerClassName="relative shrink-0"
                       />
                       {hasSelectedCoupon && selectedAmount !== null && (
@@ -1454,13 +1456,13 @@ export function Step6() {
           containerClassName="mt-[2px] shrink-0"
         />
         <span id="booking-terms-agreement">
-          I understand and agree to the Mutopia{" "}
+          {tx("I understand and agree to the Mutopia")}{" "}
           <a href="#" onClick={(event) => event.preventDefault()} className="underline underline-offset-2">
-            Cancellation Policy
+            {tx("Cancellation Policy")}
           </a>{" "}
-          and{" "}
+          {tx("and")}{" "}
           <a href="#" onClick={(event) => event.preventDefault()} className="underline underline-offset-2">
-            Terms of Service
+            {tx("Terms of Service")}
           </a>
           .
         </span>
@@ -1471,11 +1473,11 @@ export function Step6() {
         <OrangeButton size="medium" onClick={() => void handleProceedToPayment()} disabled={isSubmitting || !hasAgreedToTerms} loading={isSubmitting} className="w-full sm:w-[240px]">
           <div className="flex gap-[calc(4*var(--px393))] sm:gap-[4px] items-center">
             <p className="font-comfortaa font-medium leading-[calc(17.5*var(--px393))] sm:leading-[17.5px] text-[calc(14*var(--px393))] sm:text-[14px] text-white whitespace-nowrap">
-              Proceed to payment
+              {tx("Proceed to payment")}
             </p>
             <Icon
               name="button-arrow"
-              aria-label="Arrow"
+              aria-label={tx("Arrow")}
               className="size-[calc(14*var(--px393))] sm:size-[14px] text-white"
             />
           </div>
@@ -1487,7 +1489,7 @@ export function Step6() {
           disabled={isSubmitting}
           className="w-full sm:w-[240px]"
         >
-          Back
+          {tx("Back")}
         </OrangeButton>
       </div>
     </div>

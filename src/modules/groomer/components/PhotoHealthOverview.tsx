@@ -1,3 +1,4 @@
+import { useSiteText } from "@/i18n/language";
 import { useState } from "react";
 import { ImagePreview, OrangeButton } from "@/components/common";
 import type { BookingDetailOut, CheckInObservationOut } from "@/lib/api";
@@ -18,6 +19,7 @@ export function PhotoHealthOverview({
   startLabel,
   onStart,
 }: PhotoHealthOverviewProps) {
+  const tx = useSiteText();
   const [previewIndex, setPreviewIndex] = useState(0);
   const [previewOpen, setPreviewOpen] = useState(false);
   const arrivalNote = arrival?.arrival_note?.trim() ?? "";
@@ -29,7 +31,7 @@ export function PhotoHealthOverview({
 
         <section className="rounded-2xl bg-white p-5 shadow-lg">
           <h2 className="font-comfortaa text-base font-semibold leading-[28px] text-[#4A3C2A]">
-            Before grooming photos
+            {tx("Before grooming photos")}
           </h2>
           <div className="mt-3 rounded-2xl border border-[#DE6A07] bg-[#FAFAFA] p-4 shadow-[0px_4px_10px_0px_rgba(0,0,0,0.15)]">
             <div className="flex flex-wrap gap-1">
@@ -55,7 +57,7 @@ export function PhotoHealthOverview({
           {arrivalNote ? (
             <div className="mt-5 rounded-[14px] bg-[linear-gradient(135deg,rgba(255,247,237,1)_0%,rgba(255,251,235,1)_100%)] p-[14px] shadow-[0px_1px_6px_0px_rgba(0,0,0,0.05)]">
               <h3 className="font-comfortaa text-xs font-bold tracking-[0.08em] text-[#A89BBB]">
-                Note - Before grooming
+                {tx("Note - Before grooming")}
               </h3>
               <p className="mt-[6px] whitespace-pre-wrap font-comfortaa text-[13px] leading-[20.8px] text-[#5A4A6A]">
                 {arrivalNote}

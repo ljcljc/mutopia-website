@@ -1,3 +1,4 @@
+import { useSiteText } from "@/i18n/language";
 /**
  * PersonalInfoCard 组件 - 个人信息卡片
  * 
@@ -46,6 +47,7 @@ function formatDate(dateString?: string | null): string {
 }
 
 export default function PersonalInfoCard({ mode = "customer" }: PersonalInfoCardProps) {
+  const tx = useSiteText();
   const userInfo = useAuthStore((state) => state.userInfo);
   const setUserInfo = useAuthStore((state) => state.setUserInfo);
   const [isChangePasswordModalOpen, setIsChangePasswordModalOpen] = useState(false);
@@ -122,7 +124,7 @@ export default function PersonalInfoCard({ mode = "customer" }: PersonalInfoCard
   if (!userInfo) {
     return (
       <div className="bg-white rounded-lg shadow-sm p-6 border border-[rgba(0,0,0,0.10)]">
-        <p className="text-[#4A3C2A]">Loading user information...</p>
+        <p className="text-[#4A3C2A]">{tx("Loading user information...")}</p>
       </div>
     );
   }
@@ -169,7 +171,7 @@ export default function PersonalInfoCard({ mode = "customer" }: PersonalInfoCard
           <div 
             className="group relative flex h-14 w-14 cursor-pointer items-center justify-center rounded-full bg-[#8B6357] transition-opacity hover:opacity-80 sm:h-[60px] sm:w-[60px]"
             onClick={handleAvatarClick}
-            title="Click to upload avatar"
+            title={tx("Click to upload avatar")}
           >
             {/* 如果有头像 URL，显示图片 */}
             {userInfo.avatar_url ? (
@@ -202,7 +204,7 @@ export default function PersonalInfoCard({ mode = "customer" }: PersonalInfoCard
             {(isUploadingAvatar || isImageLoading) && (
               <div className="absolute inset-0 flex items-center justify-center rounded-full bg-black/50">
                 <div className="text-white text-xs font-medium">
-                  {isUploadingAvatar ? `${uploadProgress}%` : "Loading..."}
+                  {isUploadingAvatar ? `${uploadProgress}%` : tx("Loading...")}
                 </div>
               </div>
             )}
@@ -218,7 +220,7 @@ export default function PersonalInfoCard({ mode = "customer" }: PersonalInfoCard
           {userInfo.is_member && (
             <div className="absolute bottom-[-8px] left-1/2 inline-flex -translate-x-1/2 items-center justify-center rounded-xl bg-[#DCFCE7] px-2 py-1">
               <span className="font-comfortaa font-bold text-[10px] leading-[14px] text-[#016630]">
-                Member
+                {tx("Member")}
               </span>
             </div>
           )}
@@ -240,7 +242,7 @@ export default function PersonalInfoCard({ mode = "customer" }: PersonalInfoCard
             >
               <Icon name="pencil" className="w-4 h-4" />
               <span className="hidden sm:inline font-comfortaa font-medium text-sm">
-                Modify
+                {tx("Modify")}
               </span>
             </button>
           </div>
@@ -268,7 +270,7 @@ export default function PersonalInfoCard({ mode = "customer" }: PersonalInfoCard
                   mode === "groomer" ? "text-[#DE6A07]" : "text-[#DE6A07] sm:text-[#8B6357]"
                 )}
               >
-                Change password
+                {tx("Change password")}
               </span>
             </button>
           </div>
@@ -294,7 +296,7 @@ export default function PersonalInfoCard({ mode = "customer" }: PersonalInfoCard
           // 获取用户邮箱
           const userEmail = userInfo?.email;
           if (!userEmail) {
-            toast.error("Email not found. Please try again.");
+            toast.error(tx("Email not found. Please try again."));
             return;
           }
           
@@ -338,7 +340,7 @@ export default function PersonalInfoCard({ mode = "customer" }: PersonalInfoCard
             if (response.send_count >= MAX_SEND_COUNT) {
               // 不显示成功 toast，因为已经达到限制
             } else {
-              toast.success("Verification code sent to your email.");
+              toast.success(tx("Verification code sent to your email."));
             }
             
             // 关闭 ChangePasswordModal
@@ -360,7 +362,7 @@ export default function PersonalInfoCard({ mode = "customer" }: PersonalInfoCard
             if (err instanceof HttpError) {
               toast.error(err.message || "Failed to send verification code.");
             } else {
-              toast.error("Failed to send verification code. Please try again.");
+              toast.error(tx("Failed to send verification code. Please try again."));
             }
             
             // 出错时停留在 ChangePasswordModal，不打开 LoginModal

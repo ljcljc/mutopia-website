@@ -1,3 +1,4 @@
+import { useSiteText } from "@/i18n/language";
 import { Icon, type IconName } from "@/components/common/Icon";
 import SectionCard from "./SectionCard";
 import { accountCenterTheme } from "./theme";
@@ -27,12 +28,13 @@ export default function PayoutCard({
   actionDisabled = false,
   className = "",
 }: PayoutCardProps) {
+  const tx = useSiteText();
   return (
     <SectionCard className={`px-5 pb-5 pt-5 ${className}`}>
       <div className="mb-4 flex items-center justify-between">
         <div className="flex items-center gap-2">
           <Icon name="credit" className="size-5 text-[#DE6A07]" />
-          <h2 className={accountCenterTheme.contentTitleClassName}>{title}</h2>
+          <h2 className={accountCenterTheme.contentTitleClassName}>{tx(title)}</h2>
         </div>
         <button
           type="button"
@@ -54,7 +56,7 @@ export default function PayoutCard({
         </div>
         <div className="flex h-[24.49px] items-center gap-1 rounded-full bg-[#D1FAE5] px-2.5">
           <Icon name="target" className="size-3 text-[#065F46]" />
-          <span className="font-comfortaa text-[11px] font-medium leading-[16.5px] text-[#065F46]">{statusText}</span>
+          <span className="font-comfortaa text-[11px] font-medium leading-[16.5px] text-[#065F46]">{tx(statusText)}</span>
         </div>
       </div>
     </SectionCard>

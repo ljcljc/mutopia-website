@@ -1,3 +1,4 @@
+import { useSiteText } from "@/i18n/language";
 /**
  * AddressesCard 组件 - 地址管理卡片
  * 
@@ -14,6 +15,7 @@ import { deleteAddress } from "@/lib/api";
 import { InfoEntryRow, SectionCard } from "@/components/account-center";
 
 export default function AddressesCard() {
+  const tx = useSiteText();
   const { addresses, isLoadingAddresses, fetchAddresses } = useAccountStore();
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [deletingId, setDeletingId] = useState<number | null>(null);
@@ -32,11 +34,11 @@ export default function AddressesCard() {
     setDeletingId(id);
     try {
       await deleteAddress(id);
-      toast.success("Address deleted successfully.");
+      toast.success(tx("Address deleted successfully."));
       await fetchAddresses();
     } catch (error) {
       console.error("Failed to delete address:", error);
-      toast.error("Failed to delete address. Please try again.");
+      toast.error(tx("Failed to delete address. Please try again."));
     } finally {
       setDeletingId(null);
     }
@@ -50,7 +52,7 @@ export default function AddressesCard() {
           <div className="flex items-center gap-2">
             <Icon name="location" className="h-4 w-4 shrink-0 text-[#DE6A07] sm:h-5 sm:w-5" />
             <h2 className="font-comfortaa text-[14px] font-semibold text-[#4A3C2A] sm:text-lg">
-              Addresses
+              {tx("Addresses")}
             </h2>
           </div>
           <button
@@ -59,8 +61,8 @@ export default function AddressesCard() {
           >
             <Icon name="add-2" className="h-4 w-4 sm:h-5 sm:w-5" />
             <span className="font-comfortaa text-[12px] font-medium sm:text-sm">
-              <span className="sm:hidden">Add new</span>
-              <span className="hidden sm:inline">Add</span>
+              <span className="sm:hidden">{tx("Add new")}</span>
+              <span className="hidden sm:inline">{tx("Add")}</span>
             </span>
           </button>
         </div>
@@ -69,12 +71,12 @@ export default function AddressesCard() {
       {(() => {
         const hasAddresses = Array.isArray(addresses) && addresses.length > 0;
         if (isLoadingAddresses && !hasAddresses) {
-          return <div className="text-[#4A3C2A] text-sm">Loading addresses...</div>;
+          return <div className="text-[#4A3C2A] text-sm">{tx("Loading addresses...")}</div>;
         }
         if (!hasAddresses) {
           return (
             <div className="py-4 text-sm text-[#4A3C2A]">
-              No addresses saved yet.
+              {tx("No addresses saved yet.")}
             </div>
           );
         }

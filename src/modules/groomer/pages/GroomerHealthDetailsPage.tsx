@@ -1,3 +1,4 @@
+import { useSiteText, uiText } from "@/i18n/language";
 import { useEffect, useMemo, useState } from "react";
 import { CircleAlert, Lightbulb } from "lucide-react";
 import { Link, useNavigate, useParams } from "react-router-dom";
@@ -208,9 +209,10 @@ export function getGroomerHealthDetailsAvatarUrl(
 }
 
 function SummaryField({ label, value }: { label: string; value: string }) {
+  const tx = useSiteText();
   return (
     <div className="min-w-0">
-      <p className="font-comfortaa text-[10px] leading-3 text-[#8B6357]">{label}</p>
+      <p className="font-comfortaa text-[10px] leading-3 text-[#8B6357]">{tx(label)}</p>
       <p className="mt-1 font-comfortaa text-[12px] font-bold leading-4 text-[#4A3C2A]">{value || "-"}</p>
     </div>
   );
@@ -237,27 +239,30 @@ type PetInfoCardProps = {
 };
 
 function MobileDetailRow({ label, value }: { label: string; value: string }) {
+  const tx = useSiteText();
   return (
     <div className="flex items-start justify-between gap-4">
-      <p className="font-comfortaa text-[14px] leading-[21px] text-[#45556C]">{label}:</p>
-      <p className="text-right font-comfortaa text-[14px] font-medium leading-[21px] text-[#0F172B]">{value || "Not provided"}</p>
+      <p className="font-comfortaa text-[14px] leading-[21px] text-[#45556C]">{tx(label)}:</p>
+      <p className="text-right font-comfortaa text-[14px] font-medium leading-[21px] text-[#0F172B]">{value || tx("Not provided")}</p>
     </div>
   );
 }
 
 function MobileDetailSection({ title, children }: { title: string; children: React.ReactNode }) {
+  const tx = useSiteText();
   return (
     <div>
-      <p className="font-comfortaa text-[12.25px] font-semibold uppercase tracking-[0.3063px] text-[#0F172B]">{title}</p>
+      <p className="font-comfortaa text-[12.25px] font-semibold uppercase tracking-[0.3063px] text-[#0F172B]">{tx(title)}</p>
       <div className="mt-[10.5px] space-y-[7px]">{children}</div>
     </div>
   );
 }
 
 function MobileVaccinationRow({ label, status, isActive }: { label: string; status: string; isActive: boolean }) {
+  const tx = useSiteText();
   return (
     <div className="flex items-center justify-between gap-4">
-      <p className="font-comfortaa text-[14px] leading-[21px] text-[#45556C]">{label}:</p>
+      <p className="font-comfortaa text-[14px] leading-[21px] text-[#45556C]">{tx(label)}:</p>
       <span
         className={`rounded-full px-[8.75px] py-[3.5px] font-comfortaa text-[10.5px] font-medium leading-[14px] ${
           isActive ? "bg-[#DCFCE7] text-[#008236]" : "bg-[#F3F4F6] text-[#6B7280]"
@@ -270,18 +275,20 @@ function MobileVaccinationRow({ label, status, isActive }: { label: string; stat
 }
 
 function DesktopProfileRow({ label, value }: { label: string; value: string }) {
+  const tx = useSiteText();
   return (
     <div className="flex items-start justify-between gap-6">
-      <p className="font-comfortaa text-[14px] leading-[21px] text-[#45556C]">{label}:</p>
-      <p className="text-right font-comfortaa text-[14px] font-medium leading-[21px] text-[#0F172B]">{value || "Not provided"}</p>
+      <p className="font-comfortaa text-[14px] leading-[21px] text-[#45556C]">{tx(label)}:</p>
+      <p className="text-right font-comfortaa text-[14px] font-medium leading-[21px] text-[#0F172B]">{value || tx("Not provided")}</p>
     </div>
   );
 }
 
 function DesktopVaccinationRow({ label, status, isActive }: { label: string; status: string; isActive: boolean }) {
+  const tx = useSiteText();
   return (
     <div className="flex items-center justify-between gap-6">
-      <p className="font-comfortaa text-[14px] leading-[21px] text-[#45556C]">{label}:</p>
+      <p className="font-comfortaa text-[14px] leading-[21px] text-[#45556C]">{tx(label)}:</p>
       <span
         className={`rounded-full px-[8.75px] py-[3.5px] font-comfortaa text-[10.5px] font-medium leading-[14px] ${
           isActive ? "bg-[#DCFCE7] text-[#008236]" : "bg-[#F3F4F6] text-[#6B7280]"
@@ -306,6 +313,7 @@ function PetInfoCardMobile({
   hasHealthDetails = false,
   detailsContent,
 }: PetInfoCardProps) {
+  const tx = useSiteText();
   const [isExpanded, setIsExpanded] = useState(false);
 
   return (
@@ -315,17 +323,17 @@ function PetInfoCardMobile({
         <div className="min-w-0 flex-1">
           <p className="truncate font-comfortaa text-[14px] leading-[22.75px] text-[#4A3C2A]">{petName}</p>
           <div className="mt-[7px] grid grid-cols-2 gap-x-10 gap-y-4 text-[#4A3C2A]">
-            <SummaryField label="Pet type" value={petType} />
-            <SummaryField label="Breed" value={breed} />
-            <SummaryField label="Weight" value={weightLabel} />
-            <SummaryField label="Date of birth" value={birthDate} />
-            <SummaryField label="Coat condition" value={coatLabel} />
-            <SummaryField label="Behavior" value={behaviorLabel} />
+            <SummaryField label={tx("Pet type")} value={petType} />
+            <SummaryField label={tx("Breed")} value={breed} />
+            <SummaryField label={tx("Weight")} value={weightLabel} />
+            <SummaryField label={tx("Date of birth")} value={birthDate} />
+            <SummaryField label={tx("Coat condition")} value={coatLabel} />
+            <SummaryField label={tx("Behavior")} value={behaviorLabel} />
           </div>
           <div className="mt-2 h-px bg-[#D1D5DC]" />
           <div className="mt-3">
             <div className="w-20">
-              <SummaryField label="Frequency" value={frequencyLabel} />
+              <SummaryField label={tx("Frequency")} value={frequencyLabel} />
             </div>
           </div>
         </div>
@@ -345,7 +353,7 @@ function PetInfoCardMobile({
           >
             <AccordionChevron open={isExpanded} className="size-3 text-[#8B6357]" />
             <span className="font-comfortaa text-[12px] font-bold leading-[17.5px] text-[#8B6357]">
-              {isExpanded ? "Hide health details" : "Show health details"}
+              {isExpanded ? tx("Hide health details") : tx("Show health details")}
             </span>
           </button>
         </>
@@ -367,6 +375,7 @@ function PetInfoCardDesktop({
   behaviorLabel,
   frequencyLabel,
 }: PetInfoCardProps) {
+  const tx = useSiteText();
   return (
     <section className="hidden rounded-[12px] border-2 border-[#DE6A07] bg-white p-[22px] shadow-[0px_8px_6px_rgba(0,0,0,0.1)] md:block">
       <div className="flex items-start gap-2">
@@ -376,19 +385,19 @@ function PetInfoCardDesktop({
           <div className="mt-[7px] space-y-2">
             <div className="flex flex-wrap gap-[16px_12px] text-[#4A3C2A]">
               <div className="w-20 shrink-0">
-                <SummaryField label="Pet type" value={petType} />
+                <SummaryField label={tx("Pet type")} value={petType} />
               </div>
               <div className="w-20 shrink-0">
-                <SummaryField label="Breed" value={breed} />
+                <SummaryField label={tx("Breed")} value={breed} />
               </div>
               <div className="w-20 shrink-0">
-                <SummaryField label="Date of birth" value={birthDate} />
+                <SummaryField label={tx("Date of birth")} value={birthDate} />
               </div>
               <div className="w-20 shrink-0">
-                <SummaryField label="Gender" value={genderLabel} />
+                <SummaryField label={tx("Gender")} value={genderLabel} />
               </div>
               <div className="w-20 shrink-0">
-                <SummaryField label="Weight" value={weightLabel} />
+                <SummaryField label={tx("Weight")} value={weightLabel} />
               </div>
             </div>
 
@@ -396,20 +405,20 @@ function PetInfoCardDesktop({
 
             <div className="flex items-center gap-3">
               <div className="w-20 shrink-0">
-                <SummaryField label="Frequency" value={frequencyLabel} />
+                <SummaryField label={tx("Frequency")} value={frequencyLabel} />
               </div>
               <div className="w-20 shrink-0">
-                <SummaryField label="Coat" value={coatLabel} />
+                <SummaryField label={tx("Coat")} value={coatLabel} />
               </div>
               <div className="w-20 shrink-0">
-                <SummaryField label="Behavior" value={behaviorLabel} />
+                <SummaryField label={tx("Behavior")} value={behaviorLabel} />
               </div>
               {phone ? (
                 <a
                   href={`tel:${phone}`}
                   className="ml-auto inline-flex h-7 shrink-0 items-center gap-[5px] rounded-[32px] bg-[#8B6357] px-7 font-comfortaa text-[12px] font-bold leading-[17.5px] text-[#FFF7ED]"
                 >
-                  Contact
+                  {tx("Contact")}
                   <Icon name="button-arrow" className="size-[14px] text-[#FFF7ED]" aria-hidden="true" />
                 </a>
               ) : (
@@ -418,7 +427,7 @@ function PetInfoCardDesktop({
                   disabled
                   className="ml-auto inline-flex h-7 shrink-0 items-center gap-[5px] rounded-[32px] bg-[#8B6357]/45 px-7 font-comfortaa text-[12px] font-bold leading-[17.5px] text-[#FFF7ED]/85"
                 >
-                  Contact
+                  {tx("Contact")}
                   <Icon name="button-arrow" className="size-[14px] text-[#FFF7ED]/85" aria-hidden="true" />
                 </button>
               )}
@@ -445,6 +454,7 @@ function InsightPanel({
   icon?: React.ReactNode;
   noteText?: string;
 }) {
+  const tx = useSiteText();
   const toneClasses = {
     danger: {
       wrapper: "border-[#FFC9C9] bg-[#FEF2F2]",
@@ -477,7 +487,7 @@ function InsightPanel({
     <div className={`rounded-[18px] border-2 p-[14px] ${toneClasses.wrapper}`}>
       {tone === "danger" ? (
         <>
-          <h3 className={`font-comfortaa text-[15.75px] font-semibold leading-[24.5px] ${toneClasses.title}`}>{title}</h3>
+          <h3 className={`font-comfortaa text-[15.75px] font-semibold leading-[24.5px] ${toneClasses.title}`}>{tx(title)}</h3>
           <div className="mt-[14px] space-y-[10.5px]">
             {visibleItems.map((item) => (
               <div key={`${title}-${item}`} className={`rounded-[18px] border-2 px-4 py-4 ${toneClasses.card}`}>
@@ -493,7 +503,7 @@ function InsightPanel({
         <>
           <div className="flex items-center gap-[7px]">
             <span className="text-[15.75px] leading-[24.5px]">💡</span>
-            <h3 className={`font-comfortaa text-[15.75px] font-semibold leading-[24.5px] ${toneClasses.title}`}>{title}</h3>
+            <h3 className={`font-comfortaa text-[15.75px] font-semibold leading-[24.5px] ${toneClasses.title}`}>{tx(title)}</h3>
           </div>
           <div className="mt-[14px] space-y-[10.5px]">
             {visibleItems.map((item, index) => {
@@ -517,7 +527,7 @@ function InsightPanel({
         </>
       ) : tone === "info" ? (
         <>
-          <h3 className={`font-comfortaa text-[15.75px] font-semibold leading-[24.5px] ${toneClasses.title}`}>{title}</h3>
+          <h3 className={`font-comfortaa text-[15.75px] font-semibold leading-[24.5px] ${toneClasses.title}`}>{tx(title)}</h3>
           <div className="mt-3 space-y-[10.5px]">
             {visibleItems.map((item, index) => (
               <div key={`${title}-${item}`} className="flex items-start gap-[10.5px]">
@@ -529,10 +539,10 @@ function InsightPanel({
             ))}
           </div>
           <div className="mt-6">
-            <p className={`font-comfortaa text-[12.25px] font-semibold uppercase leading-[17.5px] tracking-[0.3063px] ${toneClasses.noteTitle}`}>Notes</p>
+            <p className={`font-comfortaa text-[12.25px] font-semibold uppercase leading-[17.5px] tracking-[0.3063px] ${toneClasses.noteTitle}`}>{tx("Notes")}</p>
             <div className={`mt-[10.5px] rounded-[14px] border px-[15px] py-[15px] ${toneClasses.card}`}>
               <p className={`font-comfortaa text-[12.25px] leading-[19.906px] ${toneClasses.noteText}`}>
-                {noteText || "No special notes were provided."}
+                {noteText || tx("No special notes were provided.")}
               </p>
             </div>
           </div>
@@ -541,7 +551,7 @@ function InsightPanel({
         <>
           <div className="flex items-center gap-2">
             {icon}
-            <h3 className={`font-comfortaa text-[14px] font-semibold leading-[22px] ${toneClasses.title}`}>{title}</h3>
+            <h3 className={`font-comfortaa text-[14px] font-semibold leading-[22px] ${toneClasses.title}`}>{tx(title)}</h3>
           </div>
           <div className="mt-3 space-y-[10px]">
             {visibleItems.map((item, index) => (
@@ -560,9 +570,10 @@ function InsightPanel({
 }
 
 function PhotoGalleryCard({ title, photos, emptyText }: { title: string; photos: string[]; emptyText: string }) {
+  const tx = useSiteText();
   return (
     <div className="space-y-2">
-      <p className="font-comfortaa text-[12px] font-bold leading-[18px] text-[#4A3C2A]">{title}</p>
+      <p className="font-comfortaa text-[12px] font-bold leading-[18px] text-[#4A3C2A]">{tx(title)}</p>
       {photos.length > 0 ? (
         <div className="grid grid-cols-3 gap-2">
           {photos.slice(0, 6).map((photoUrl, index) => (
@@ -579,7 +590,7 @@ function PhotoGalleryCard({ title, photos, emptyText }: { title: string; photos:
         </div>
       ) : (
         <div className="rounded-[12px] border border-dashed border-[#D6D3D1] bg-[#FAFAFA] px-4 py-5">
-          <p className="font-comfortaa text-[12px] leading-[18px] text-[#717182]">{emptyText}</p>
+          <p className="font-comfortaa text-[12px] leading-[18px] text-[#717182]">{tx(emptyText)}</p>
         </div>
       )}
     </div>
@@ -587,6 +598,7 @@ function PhotoGalleryCard({ title, photos, emptyText }: { title: string; photos:
 }
 
 export default function GroomerHealthDetailsPage() {
+  const tx = useSiteText();
   const navigate = useNavigate();
   const { bookingId } = useParams();
   const parsedBookingId = Number(bookingId);
@@ -606,7 +618,7 @@ export default function GroomerHealthDetailsPage() {
 
   useEffect(() => {
     if (!Number.isFinite(parsedBookingId)) {
-      toast.error("Invalid booking.");
+      toast.error(uiText("Invalid booking."));
       navigate("/groomer/dashboard", { replace: true });
       return;
     }
@@ -632,7 +644,7 @@ export default function GroomerHealthDetailsPage() {
       } catch (error) {
         console.error("Failed to load groomer health details:", error);
         if (!cancelled) {
-          toast.error("Failed to load health details.");
+          toast.error(uiText("Failed to load health details."));
           navigate("/groomer/dashboard", { replace: true });
         }
       } finally {
@@ -786,11 +798,11 @@ export default function GroomerHealthDetailsPage() {
     setIsStartingTravel(true);
     try {
       await startGroomerTravel(detail.id);
-      toast.success("Travel started.");
+      toast.success(tx("Travel started."));
       navigate("/groomer/dashboard");
     } catch (error) {
       console.error("Failed to start travel from health details:", error);
-      toast.error("Failed to start travel");
+      toast.error(tx("Failed to start travel"));
     } finally {
       setIsStartingTravel(false);
     }
@@ -798,7 +810,7 @@ export default function GroomerHealthDetailsPage() {
 
   const handleOpenHealthReport = async () => {
     if (!healthReportSourceUrl) {
-      if (!healthReportSourceUrl) toast.error("Health report PDF is unavailable.");
+      if (!healthReportSourceUrl) toast.error(tx("Health report PDF is unavailable."));
       return;
     }
 
@@ -806,7 +818,7 @@ export default function GroomerHealthDetailsPage() {
       await openHealthReportPdf((signal) => fetchAuthenticatedBlob(healthReportSourceUrl, signal));
     } catch (error) {
       console.error("Failed to open health report PDF:", error);
-      toast.error("Failed to open health report PDF.");
+      toast.error(tx("Failed to open health report PDF."));
     }
   };
 
@@ -827,11 +839,11 @@ export default function GroomerHealthDetailsPage() {
     <AccountContentContainer className="px-4 pb-8 pt-4 sm:px-6">
       <div className="mx-auto w-full space-y-4">
         <nav
-          aria-label="Breadcrumb"
+          aria-label={tx("Breadcrumb")}
           className="flex items-center gap-1.5 whitespace-nowrap font-comfortaa text-[14px] font-bold leading-[20px] text-white"
         >
           <Link to="/groomer/dashboard" className="transition-colors hover:text-[#FFE4C7]">
-            Dashboard
+            {tx("Dashboard")}
           </Link>
           <span aria-hidden="true">{">"}</span>
           <span className="truncate">{petName}</span>
@@ -857,13 +869,13 @@ export default function GroomerHealthDetailsPage() {
             hasHealthDetails={hasOwnerReport}
             detailsContent={
               <div className="space-y-4">
-                <MobileDetailSection title="Nutrition & diet">
+                <MobileDetailSection title={tx("Nutrition & diet")}>
                   {nutritionRows.map((item) => (
                     <MobileDetailRow key={item.label} label={item.label} value={item.value} />
                   ))}
                 </MobileDetailSection>
 
-                <MobileDetailSection title="Vaccinations">
+                <MobileDetailSection title={tx("Vaccinations")}>
                   {vaccinationRows.length > 0 ? (
                     vaccinationRows.map((item) => (
                       <MobileVaccinationRow
@@ -874,11 +886,11 @@ export default function GroomerHealthDetailsPage() {
                       />
                     ))
                   ) : (
-                    <MobileDetailRow label="Vaccinations" value="Not provided" />
+                    <MobileDetailRow label={tx("Vaccinations")} value="Not provided" />
                   )}
                 </MobileDetailSection>
 
-                <MobileDetailSection title="Behavioral habits">
+                <MobileDetailSection title={tx("Behavioral habits")}>
                   {behaviorRows.map((item) => (
                     <MobileDetailRow key={item.label} label={item.label} value={item.value} />
                   ))}
@@ -914,7 +926,7 @@ export default function GroomerHealthDetailsPage() {
             >
               <div className="flex items-center gap-2">
                 <Lightbulb className="size-4 text-[#DE6A07]" strokeWidth={2} />
-                <h2 className="font-comfortaa text-[15px] font-bold leading-6 text-[#DE6A07]">Insights from owner&apos;s report</h2>
+                <h2 className="font-comfortaa text-[15px] font-bold leading-6 text-[#DE6A07]">{tx("Insights from owner's report")}</h2>
               </div>
               <AccordionChevron
                 open={isMobileInsightsExpanded}
@@ -925,23 +937,23 @@ export default function GroomerHealthDetailsPage() {
             <AccordionPanel open={isMobileInsightsExpanded}>
               <div className="mt-4 space-y-3">
                 <InsightPanel
-                  title="Critical Alerts (Read Before Grooming)"
+                  title={tx("Critical Alerts (Read Before Grooming)")}
                   tone="danger"
                   items={alerts}
-                  emptyText="No critical alerts were submitted by the owner."
+                  emptyText={tx("No critical alerts were submitted by the owner.")}
                   icon={<CircleAlert className="size-4 text-[#DE1507]" strokeWidth={2} />}
                 />
                 <InsightPanel
-                  title="Grooming Action Plan"
+                  title={tx("Grooming Action Plan")}
                   tone="success"
                   items={actionPlan}
-                  emptyText="No specific grooming goals were submitted."
+                  emptyText={tx("No specific grooming goals were submitted.")}
                 />
                 <InsightPanel
-                  title="Core needs and note"
+                  title={tx("Core needs and note")}
                   tone="info"
                   items={coreNeeds}
-                  emptyText="No extra care instructions were submitted."
+                  emptyText={tx("No extra care instructions were submitted.")}
                   noteText={joinedNotes}
                 />
               </div>
@@ -953,28 +965,28 @@ export default function GroomerHealthDetailsPage() {
           <section className="hidden rounded-[18px] border-2 border-[#DE6A07] bg-white px-4 py-4 shadow-[0px_8px_20px_rgba(0,0,0,0.12)] sm:px-5 md:block">
             <div className="flex items-center gap-2">
               <Lightbulb className="size-4 text-[#DE6A07]" strokeWidth={2} />
-              <h2 className="font-comfortaa text-[15px] font-bold leading-6 text-[#DE6A07]">Insights from owner&apos;s report</h2>
+              <h2 className="font-comfortaa text-[15px] font-bold leading-6 text-[#DE6A07]">{tx("Insights from owner's report")}</h2>
             </div>
 
             <div className="mt-4 space-y-3">
               <InsightPanel
-                title="Critical Alerts (Read Before Grooming)"
+                title={tx("Critical Alerts (Read Before Grooming)")}
                 tone="danger"
                 items={alerts}
-                emptyText="No critical alerts were submitted by the owner."
+                emptyText={tx("No critical alerts were submitted by the owner.")}
                 icon={<CircleAlert className="size-4 text-[#DE1507]" strokeWidth={2} />}
               />
               <InsightPanel
-                title="Grooming Action Plan"
+                title={tx("Grooming Action Plan")}
                 tone="success"
                 items={actionPlan}
-                emptyText="No specific grooming goals were submitted."
+                emptyText={tx("No specific grooming goals were submitted.")}
               />
               <InsightPanel
-                title="Core needs and note"
+                title={tx("Core needs and note")}
                 tone="info"
                 items={coreNeeds}
-                emptyText="No extra care instructions were submitted."
+                emptyText={tx("No extra care instructions were submitted.")}
                 noteText={joinedNotes}
               />
 
@@ -985,7 +997,7 @@ export default function GroomerHealthDetailsPage() {
                   className="flex w-full items-center justify-between gap-4 text-left"
                 >
                   <h2 className="font-comfortaa text-[14px] font-medium leading-[21px] text-[#314158]">
-                    View Full Health Profile (Diet, Vaccines, Habits)
+                    {tx("View Full Health Profile (Diet, Vaccines, Habits)")}
                   </h2>
                   <AccordionChevron
                     open={isDesktopProfileExpanded}
@@ -997,7 +1009,7 @@ export default function GroomerHealthDetailsPage() {
                   <div className="mt-5 space-y-5">
                     <div>
                       <p className="font-comfortaa text-[12.25px] font-semibold uppercase leading-[17.5px] tracking-[0.3063px] text-[#0F172B]">
-                        Nutrition & diet
+                        {tx("Nutrition & diet")}
                       </p>
                       <div className="mt-[10.5px] grid gap-[7px] lg:grid-cols-2">
                         {nutritionRows.map((item) => (
@@ -1008,7 +1020,7 @@ export default function GroomerHealthDetailsPage() {
 
                     <div>
                       <p className="font-comfortaa text-[12.25px] font-semibold uppercase leading-[17.5px] tracking-[0.3063px] text-[#0F172B]">
-                        Vaccinations
+                        {tx("Vaccinations")}
                       </p>
                       <div className="mt-[10.5px] grid gap-[7px] lg:grid-cols-2">
                         {vaccinationRows.length > 0 ? (
@@ -1021,14 +1033,14 @@ export default function GroomerHealthDetailsPage() {
                             />
                           ))
                         ) : (
-                          <DesktopProfileRow label="Vaccinations" value="Not provided" />
+                          <DesktopProfileRow label={tx("Vaccinations")} value="Not provided" />
                         )}
                       </div>
                     </div>
 
                     <div>
                       <p className="font-comfortaa text-[12.25px] font-semibold uppercase leading-[17.5px] tracking-[0.3063px] text-[#0F172B]">
-                        Behavioral habits
+                        {tx("Behavioral habits")}
                       </p>
                       <div className="mt-[10.5px] grid gap-[7px] lg:grid-cols-2">
                         {behaviorRows.map((item) => (
@@ -1044,11 +1056,11 @@ export default function GroomerHealthDetailsPage() {
         ) : null}
 
         <section className="rounded-[18px] border border-[#E5E7EB] bg-white px-4 py-4 shadow-[0px_8px_20px_rgba(0,0,0,0.08)] sm:px-5">
-          <h2 className="font-comfortaa text-[16px] font-semibold leading-6 text-[#4A3C2A]">Photos</h2>
+          <h2 className="font-comfortaa text-[16px] font-semibold leading-6 text-[#4A3C2A]">{tx("Photos")}</h2>
           <div className="mt-4 space-y-4">
-            <PhotoGalleryCard title="Pet photos" photos={petPhotos} emptyText="The owner did not upload pet photos." />
+            <PhotoGalleryCard title={tx("Pet photos")} photos={petPhotos} emptyText={tx("The owner did not upload pet photos.")} />
             <div className="h-px bg-[#E5E7EB]" />
-            <PhotoGalleryCard title="Reference photos" photos={referencePhotos} emptyText="The owner did not upload reference photos." />
+            <PhotoGalleryCard title={tx("Reference photos")} photos={referencePhotos} emptyText={tx("The owner did not upload reference photos.")} />
           </div>
         </section>
 
@@ -1069,8 +1081,8 @@ export default function GroomerHealthDetailsPage() {
 
         {previousGroomerNote ? (
           <section className="rounded-[18px] border border-[#E5E7EB] bg-white px-4 py-4 shadow-[0px_8px_20px_rgba(0,0,0,0.08)] sm:px-5">
-            <h2 className="font-comfortaa text-[16px] font-semibold leading-6 text-[#4A3C2A]">Special instruments or notes</h2>
-            <p className="mt-1 font-comfortaa text-[12px] leading-[18px] text-[#717182]">Only visible to groomers, not visible to client</p>
+            <h2 className="font-comfortaa text-[16px] font-semibold leading-6 text-[#4A3C2A]">{tx("Special instruments or notes")}</h2>
+            <p className="mt-1 font-comfortaa text-[12px] leading-[18px] text-[#717182]">{tx("Only visible to groomers, not visible to client")}</p>
             <div className="mt-3 rounded-[12px] border border-[#E5E7EB] bg-[#FAFAFA] px-4 py-4">
               <p className="font-comfortaa text-[12px] leading-[19px] text-[#717182]">{previousGroomerNote.body.trim()}</p>
               {previousGroomerNote.service_date !== undefined && (
@@ -1089,11 +1101,11 @@ export default function GroomerHealthDetailsPage() {
           <section className="rounded-[18px] border border-[#E5E7EB] bg-white px-4 py-4 shadow-[0px_8px_20px_rgba(0,0,0,0.08)] sm:px-5">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
-                <p className="font-comfortaa text-[16px] font-semibold leading-6 text-[#4A3C2A]">Ready to head out?</p>
+                <p className="font-comfortaa text-[16px] font-semibold leading-6 text-[#4A3C2A]">{tx("Ready to head out?")}</p>
                 <p className="mt-1 font-comfortaa text-[12px] leading-[18px] text-[#717182]">
                   {scheduledTime
                     ? `${canStartTravel ? "Appointment time" : "Start travel available within 2 hours"} • ${appointmentTimeLabel}`
-                    : "Appointment time unavailable"}
+                    : tx("Appointment time unavailable")}
                 </p>
               </div>
               <OrangeButton
@@ -1103,7 +1115,7 @@ export default function GroomerHealthDetailsPage() {
                 fullWidth
                 className="sm:w-auto sm:min-w-[180px]"
               >
-                {isStartingTravel ? <Spinner size="small" color="white" /> : "Start Travel"}
+                {isStartingTravel ? <Spinner size="small" color="white" /> : tx("Start Travel")}
               </OrangeButton>
             </div>
           </section>

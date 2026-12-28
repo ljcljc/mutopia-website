@@ -1,3 +1,4 @@
+import { uiText } from "@/i18n/language";
 import { forwardRef, ReactNode, useState } from "react";
 import {
   Select,
@@ -60,7 +61,7 @@ export const CustomSelect = forwardRef<HTMLButtonElement, CustomSelectProps>(
                 error ? "text-[#de1507]" : "text-[#4a3c2a]"
               )}
             >
-              {label}
+              {uiText(label)}
             </p>
           </div>
         )}
@@ -101,7 +102,7 @@ export const CustomSelect = forwardRef<HTMLButtonElement, CustomSelectProps>(
                         value ? "text-[#4a3c2a]" : "text-[#717182]"
                       )}
                     >
-                      {value ? (displayValue ?? value) : placeholder}
+                      {value ? (displayValue ?? value) : uiText(placeholder)}
                     </span>
                   </SelectValue>
                 </div>
@@ -138,7 +139,7 @@ export const CustomSelect = forwardRef<HTMLButtonElement, CustomSelectProps>(
             )}
           />
         </div>
-        {error ? <p role="alert" className="font-comfortaa text-xs text-[#de1507]">{error}</p> : null}
+        {error ? <p role="alert" className="font-comfortaa text-xs text-[#de1507]">{uiText(error)}</p> : null}
       </div>
     );
   }

@@ -1,3 +1,4 @@
+import { useSiteText } from "@/i18n/language";
 /**
  * MembershipCard 组件 - 会员卡片
  * 
@@ -14,6 +15,7 @@ import { startMembershipCheckout } from "@/lib/membershipCheckout";
 import { toast } from "sonner";
 
 export default function MembershipCard() {
+  const tx = useSiteText();
   const {
     membershipPlans,
     isLoadingMembershipPlans,
@@ -51,14 +53,14 @@ export default function MembershipCard() {
 
     // 检查是否有可用的会员套餐
     if (!membershipPlans || membershipPlans.length === 0) {
-      toast.error("No membership plans available. Please try again later.");
+      toast.error(tx("No membership plans available. Please try again later."));
       return;
     }
 
     // 获取第一个会员套餐（通常只有一个）
     const selectedPlan = membershipPlans[0];
     if (!selectedPlan || !selectedPlan.id) {
-      toast.error("Invalid membership plan. Please try again.");
+      toast.error(tx("Invalid membership plan. Please try again."));
       return;
     }
 
@@ -137,13 +139,13 @@ export default function MembershipCard() {
           <div className="flex items-center gap-2 mb-2">
             <Icon name="logo" className="w-6 h-6 text-[#6D28D9] shrink-0" />
             <h2 className="font-comfortaa font-semibold text-[#4A3C2A] text-[15.75px] sm:text-lg">
-              Membership
+              {tx("Membership")}
             </h2>
           </div>
           {expiryDate && (
             <div className="flex justify-center">
               <span className="bg-[#DE6A07] text-white px-3 py-1 rounded-full text-xs font-comfortaa font-medium">
-                Until {expiryDate}
+                {tx("Until") + " "}{expiryDate}
               </span>
             </div>
           )}
@@ -151,7 +153,7 @@ export default function MembershipCard() {
 
         {/* Benefits List */}
         {isLoadingMembershipPlans || isLoadingMembershipInfo ? (
-          <div className="text-[#4A3C2A] text-sm py-4">Loading membership benefits...</div>
+          <div className="text-[#4A3C2A] text-sm py-4">{tx("Loading membership benefits...")}</div>
         ) : (
           <div className="relative mb-6 flex w-full shrink-0 flex-col items-center gap-3">
             <div className="relative flex shrink-0 flex-col items-start gap-3">
@@ -170,7 +172,7 @@ export default function MembershipCard() {
                               : "text-[#364153]"
                           }`}
                         >
-                          {benefit.content}
+                          {tx(benefit.content)}
                         </p>
                       </div>
                     </div>
@@ -192,7 +194,7 @@ export default function MembershipCard() {
           >
             <div className="flex items-center gap-1">
               <p className="font-comfortaa font-medium leading-[17.5px] text-[14px] text-nowrap whitespace-pre">
-                {isProcessingCheckout ? "Processing..." : "Renew Membership"}
+                {isProcessingCheckout ? tx("Processing...") : tx("Renew Membership")}
               </p>
               {!isProcessingCheckout && (
                 <Icon name="button-arrow" size={14} className="text-white" />
@@ -212,19 +214,19 @@ export default function MembershipCard() {
         <div className="flex items-center gap-2">
           <Icon name="logo" className="w-6 h-6 text-[#6D28D9] shrink-0" />
           <h2 className="font-comfortaa font-semibold text-[#4A3C2A] text-[15.75px] sm:text-lg">
-            Membership
+            {tx("Membership")}
           </h2>
         </div>
         <div className="flex justify-center sm:justify-end">
           <span className="bg-[#DCFCE7] text-[#008236] px-3 py-1 rounded-full text-[10px] sm:text-xs font-comfortaa font-medium">
-            Save up to 100%
+            {tx("Save up to 100%")}
           </span>
         </div>
       </div>
 
       {/* Benefits List */}
       {isLoadingMembershipPlans ? (
-        <div className="text-[#4A3C2A] text-sm py-4">Loading membership benefits...</div>
+        <div className="text-[#4A3C2A] text-sm py-4">{tx("Loading membership benefits...")}</div>
       ) : (
         <div className="relative mb-6 flex w-full shrink-0 flex-col items-center gap-3">
           <div className="relative flex shrink-0 flex-col items-start gap-3">
@@ -243,7 +245,7 @@ export default function MembershipCard() {
                             : "text-[#364153]"
                         }`}
                       >
-                        {benefit.content}
+                        {tx(benefit.content)}
                       </p>
                     </div>
                   </div>
@@ -265,7 +267,7 @@ export default function MembershipCard() {
         >
           <div className="flex items-center gap-1">
             <p className="font-comfortaa font-medium leading-[17.5px] text-[14px] text-nowrap whitespace-pre">
-              {isProcessingCheckout ? "Processing..." : "Go premium"}
+              {isProcessingCheckout ? tx("Processing...") : tx("Go premium")}
             </p>
             {!isProcessingCheckout && (
               <Icon name="button-arrow" size={14} className="text-white" />

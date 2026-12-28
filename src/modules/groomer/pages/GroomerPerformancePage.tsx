@@ -1,3 +1,4 @@
+import { useSiteText } from "@/i18n/language";
 import { useMemo, useState, type ReactNode } from "react";
 import { AccordionChevron, AccordionPanel } from "@/components/common";
 import { Icon } from "@/components/common/Icon";
@@ -66,6 +67,7 @@ function PerformanceBadge({ label, level }: { label: string; level: string }) {
 }
 
 function PerformanceTierScale({ level }: { level: string }) {
+  const tx = useSiteText();
   const tiers = [
     {
       key: "level_a",
@@ -111,7 +113,7 @@ function PerformanceTierScale({ level }: { level: string }) {
             className={`${isActive ? tier.activeContainerClassName : tier.inactiveContainerClassName} transition-[filter,opacity]`}
           >
             <div className="flex h-full items-center justify-center">
-              <span className={isActive ? tier.activeTextClassName : tier.inactiveTextClassName}>{tier.label}</span>
+              <span className={isActive ? tier.activeTextClassName : tier.inactiveTextClassName}>{tx(tier.label)}</span>
             </div>
           </div>
         );
@@ -129,6 +131,7 @@ function PerformanceRadarCard({
   onToggle: () => void;
   radarMetrics: Array<{ label: string; value: number; color: string }>;
 }) {
+  const tx = useSiteText();
   return (
     <article className="rounded-[16px] bg-white p-5 shadow-[0px_8px_24px_rgba(0,0,0,0.15)] lg:h-full lg:p-6">
       <button
@@ -137,13 +140,13 @@ function PerformanceRadarCard({
         className="flex w-full items-start justify-between gap-4 text-left"
         aria-expanded={isOpen}
         aria-controls="performance-radar-panel"
-        aria-label={isOpen ? "Collapse performance radar" : "Expand performance radar"}
+        aria-label={isOpen ? tx("Collapse performance radar") : tx("Expand performance radar")}
       >
         <div className="min-w-0 flex-1">
-          <p className="font-comfortaa text-[16px] font-bold leading-6 text-[#4A2C55]">Performance Radar</p>
+          <p className="font-comfortaa text-[16px] font-bold leading-6 text-[#4A2C55]">{tx("Performance Radar")}</p>
           {isOpen ? (
             <p className="mt-[7px] font-comfortaa text-[13px] font-normal leading-[19.5px] text-[#8B6357]">
-              Your strengths across 5 key areas
+              {tx("Your strengths across 5 key areas")}
             </p>
           ) : null}
         </div>
@@ -165,6 +168,7 @@ function PerformanceRadarCard({
 }
 
 function ScoreCardView({ card }: { card: ScoreCard }) {
+  const tx = useSiteText();
   return (
     <article
       className={`w-full rounded-[20px] border border-[rgba(139,99,87,0.05)] bg-white px-[20.73px] pb-[20px] pt-[20.73px] shadow-[0px_4px_16px_rgba(0,0,0,0.1)] lg:px-6 lg:pb-6 lg:pt-6 ${card.cardClassName ?? ""}`}
@@ -175,8 +179,8 @@ function ScoreCardView({ card }: { card: ScoreCard }) {
             {card.icon}
           </div>
           <div className="min-w-0">
-            <h3 className="whitespace-pre-line font-comfortaa text-[16px] font-bold leading-5 text-[#4A2C55]">{card.title}</h3>
-            <p className="mt-1 font-comfortaa text-[12px] font-medium leading-[18px] text-[#8B6357]">{card.subtitle}</p>
+            <h3 className="whitespace-pre-line font-comfortaa text-[16px] font-bold leading-5 text-[#4A2C55]">{tx(card.title)}</h3>
+            <p className="mt-1 font-comfortaa text-[12px] font-medium leading-[18px] text-[#8B6357]">{tx(card.subtitle)}</p>
           </div>
         </div>
         <p className={`shrink-0 font-comfortaa text-[20px] font-bold leading-[30px] ${card.scoreColor}`}>
@@ -184,7 +188,7 @@ function ScoreCardView({ card }: { card: ScoreCard }) {
           <span className="font-medium text-[14px] leading-[21px] text-[#8B6357]">/{card.maxScore}</span>
         </p>
       </div>
-      <div className="mt-4">{card.body}</div>
+      <div className="mt-4">{tx(card.body)}</div>
     </article>
   );
 }
@@ -205,9 +209,10 @@ function RatingStars({ rating }: { rating: number }) {
 }
 
 function RatingBreakdownRow({ label, rating }: { label: string; rating: number }) {
+  const tx = useSiteText();
   return (
     <div className="flex items-center justify-between gap-4">
-      <span className="font-comfortaa text-[13px] leading-[19.5px] text-[#8B6357]">{label}</span>
+      <span className="font-comfortaa text-[13px] leading-[19.5px] text-[#8B6357]">{tx(label)}</span>
       <div className="flex items-center gap-2">
         <span className="min-w-[28px] text-right font-comfortaa text-[12px] font-bold leading-[18px] text-[#8B6357]">
           {rating > 0 ? rating.toFixed(1) : "-"}
@@ -325,6 +330,7 @@ function getTechnicalSkillPresentation(technicalSkill: {
 }
 
 export default function GroomerPerformancePage() {
+  const tx = useSiteText();
   const navigate = useNavigate();
   const location = useLocation();
   const returnPath = location.state?.from === "/groomer/dashboard" ? "/groomer/dashboard" : "/groomer/account";
@@ -413,26 +419,26 @@ export default function GroomerPerformancePage() {
         body: (
           <div className="rounded-[12px] bg-[#FAF9F7] px-4 py-4">
             <p className="font-comfortaa text-[14px] font-bold leading-[21px] text-[#4A2C55]">
-              Average {averageStars > 0 ? averageStars.toFixed(1) : "-"} Stars
+              {tx("Average") + " "}{averageStars > 0 ? averageStars.toFixed(1) : "-"}{" " + tx("Stars")}
             </p>
             {customerRatingDetails ? (
               <div className="mt-[10px] space-y-[11px]">
                 <RatingBreakdownRow
-                  label="Skill"
+                  label={tx("Skill")}
                   rating={customerRatingDetails.skillAvg}
                 />
                 <RatingBreakdownRow
-                  label="Attitude"
+                  label={tx("Attitude")}
                   rating={customerRatingDetails.attitudeAvg}
                 />
                 <RatingBreakdownRow
-                  label="Environment"
+                  label={tx("Environment")}
                   rating={customerRatingDetails.environmentAvg}
                 />
               </div>
             ) : (
               <p className="mt-[10px] font-comfortaa text-[13px] leading-[19.5px] text-[#8B6357]">
-                Ratings will appear after your first completed reviews.
+                {tx("Ratings will appear after your first completed reviews.")}
               </p>
             )}
           </div>
@@ -451,7 +457,7 @@ export default function GroomerPerformancePage() {
           <div className="rounded-[12px] bg-[#FAF9F7] px-4 py-4">
             <div className="flex items-center justify-between gap-3">
               <p className="font-comfortaa text-[14px] font-bold leading-[21px] text-[#4A2C55]">
-                Average: {responseTimePresentation.averageMinutes} mins
+                {tx("Average:") + " "}{responseTimePresentation.averageMinutes}{" " + tx("mins")}
               </p>
               <span className="inline-flex h-6 items-center rounded-full bg-[#DCFCE7] px-3 font-comfortaa text-[11px] font-bold leading-[16.5px] text-[#388B5E]">
                 {responseTimePresentation.badge}
@@ -478,7 +484,7 @@ export default function GroomerPerformancePage() {
         body: (
           <div className="rounded-[12px] bg-[#FAF9F7] px-4 py-4">
             <p className="font-comfortaa text-[14px] font-bold leading-[21px] text-[#4A2C55]">
-              {punctualityPresentation.onTimeRate}% On-time
+              {punctualityPresentation.onTimeRate}{tx("% On-time")}
             </p>
             <div className="mt-2 h-[6px] overflow-hidden rounded-full bg-[#E5E7EB]">
               <div
@@ -553,14 +559,14 @@ export default function GroomerPerformancePage() {
                 }}
                 className="inline-flex h-9 w-[196px] items-center justify-center rounded-[20px] border border-[#633479] bg-white font-comfortaa text-[14px] font-bold leading-[21px] text-[#633479] transition-[transform,opacity] active:scale-[0.98] active:opacity-80"
               >
-                Update
+                {tx("Update")}
               </button>
             </div>
           </div>
         ),
       },
     ];
-  }, [performance]);
+  }, [performance, tx]);
   const updateFeedbackReply = (reviewId: number, reply: string) => {
     setPerformance((current) => {
       if (!current) return current;
@@ -595,7 +601,7 @@ export default function GroomerPerformancePage() {
     if (isSubmittingTechnicalSkill) return;
 
     if (!trimmedDescription) {
-      toast.error("Please share your updated skills");
+      toast.error(tx("Please share your updated skills"));
       return;
     }
 
@@ -628,7 +634,7 @@ export default function GroomerPerformancePage() {
           : null,
       });
       resetTechnicalSkillForm();
-      toast.success("Technical skill update submitted");
+      toast.success(tx("Technical skill update submitted"));
     } catch (error) {
       console.error("Failed to submit technical skill update:", error);
       toast.error(getActionErrorMessage(error, "Failed to submit technical skill update"));
@@ -648,13 +654,13 @@ export default function GroomerPerformancePage() {
                 type="button"
                 onClick={() => navigate(returnPath)}
                 className="flex size-5 items-center justify-center text-white lg:hidden"
-                aria-label="Go back"
+                aria-label={tx("Go back")}
               >
                 <Icon name="nav-prev" className="size-5 text-white" aria-hidden="true" />
               </button>
-              <h1 className="font-comfortaa text-[20px] font-bold leading-[22px] text-white lg:hidden">Performance details</h1>
+              <h1 className="font-comfortaa text-[20px] font-bold leading-[22px] text-white lg:hidden">{tx("Performance details")}</h1>
               <nav
-                aria-label="Breadcrumb"
+                aria-label={tx("Breadcrumb")}
                 className="hidden items-center gap-2 font-comfortaa text-[20px] font-bold leading-[22px] text-white lg:flex"
               >
                 <button
@@ -662,10 +668,10 @@ export default function GroomerPerformancePage() {
                   onClick={() => navigate(returnPath)}
                   className="transition-opacity hover:opacity-80"
                 >
-                  {returnPath === "/groomer/dashboard" ? "Dashboard" : "My account"}
+                  {returnPath === "/groomer/dashboard" ? tx("Dashboard") : tx("My account")}
                 </button>
                 <span aria-hidden="true">&gt;</span>
-                <span>Performance details</span>
+                <span>{tx("Performance details")}</span>
               </nav>
             </div>
 
@@ -673,7 +679,7 @@ export default function GroomerPerformancePage() {
               <div className="flex flex-col items-center">
                 <ScoreRing score={performance?.score ?? 0} />
                 <div className="mt-4 lg:hidden">
-                  <PerformanceBadge label={performance?.levelLabel ?? "Groomer"} level={performance?.level ?? "level_c"} />
+                  <PerformanceBadge label={performance?.levelLabel ?? tx("Groomer")} level={performance?.level ?? "level_c"} />
                 </div>
                 {!isMobile ? <PerformanceTierScale level={performance?.level ?? "level_c"} /> : null}
               </div>
@@ -688,7 +694,7 @@ export default function GroomerPerformancePage() {
             </section>
 
             <section className="mt-4 lg:mt-3">
-              <h2 className="px-2 font-comfortaa text-[18px] font-bold leading-[27px] tracking-[0.45px] text-white">Detailed Scores</h2>
+              <h2 className="px-2 font-comfortaa text-[18px] font-bold leading-[27px] tracking-[0.45px] text-white">{tx("Detailed Scores")}</h2>
               <div className="mt-4 space-y-4">
                 {scoreCards.map((card) => (
                   <ScoreCardView key={card.title} card={card} />

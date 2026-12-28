@@ -1,3 +1,4 @@
+import { useSiteText } from "@/i18n/language";
 import { useEffect, useRef, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { getPartnerRedemptions, type PartnerRedemptionsPage } from "@/lib/api";
@@ -23,6 +24,7 @@ function verify(page: PartnerRedemptionsPage, day: string) {
 }
 
 function History({ day }: { day: string }) {
+  const tx = useSiteText();
   const [result, setResult] = useState<PartnerRedemptionsPage | null>(null);
   const [state, setState] = useState<"loading" | "ready" | "error">("loading");
   const [attempt, setAttempt] = useState(0);
@@ -62,56 +64,57 @@ function History({ day }: { day: string }) {
   return <div className="mt-3 space-y-3 text-sm">
     {result && <>
       <p aria-live="polite" className="font-semibold">
-        {result.total === 0 ? "No coupons redeemed this day." :
-          result.total + (result.total === 1 ? " coupon redeemed" : " coupons redeemed") + " · " + result.items.length + " shown"}
+        {result.total === 0 ? tx("No coupons redeemed this day.") :
+          result.total + (result.total === 1 ? (" " + tx("coupon redeemed")) : (" " + tx("coupons redeemed"))) + " · " + result.items.length + (" " + tx("shown"))}
       </p>
       <ol>{result.items.map(item =>
         <li key={item.id} className="space-y-1 border-t border-[#D8E8D9] py-3 [overflow-wrap:anywhere]">
           <div className="flex flex-wrap justify-between gap-x-2 text-xs text-[#526B57]">
             <time dateTime={item.redeemed_at}>{timeFormat.format(new Date(item.redeemed_at))}</time>
-            <span>Ref #{item.id}</span>
+            <span>{tx("Ref #")}{item.id}</span>
           </div>
           <p className="font-semibold">{item.offer_title}</p>
           <p>{item.discount_label}</p>
         </li>)}</ol>
       {!result.has_more && result.total > result.items.length &&
-        <p>More coupons were redeemed. Refresh to see the latest entries.</p>}
+        <p>{tx("More coupons were redeemed. Refresh to see the latest entries.")}</p>}
     </>}
-    {state === "loading" && <p role="status">Loading redemptions…</p>}
-    {state === "error" && <p role="alert">Couldn’t load {result ? "older redemptions" : "redemptions"}.</p>}
+    {state === "loading" && <p role="status">{tx("Loading redemptions…")}</p>}
+    {state === "error" && <p role="alert">{tx("Couldn’t load") + " "}{result ? tx("older redemptions") : tx("redemptions")}.</p>}
     {state !== "loading" && result?.has_more && <button type="button" className={button} onClick={more}>
-      {state === "error" ? "Retry older redemptions" : "Load older redemptions"}
+      {state === "error" ? tx("Retry older redemptions") : tx("Load older redemptions")}
     </button>}
     {state === "error" && !result && <button type="button" className={button} onClick={() => {
       setState("loading");
       setAttempt(n => n + 1);
-    }}>Retry history</button>}
+    }}>{tx("Retry history")}</button>}
   </div>;
 }
 
 export default function DailyRedemptions({ revision }: { revision: number }) {
+  const tx = useSiteText();
   const [day, setDay] = useState<string | null>(null);
   const [refresh, setRefresh] = useState(0);
   const today = dayFormat.format(new Date());
   return <div className="mt-4 border-t border-[#D8E8D9] pt-2">
     <button type="button" aria-expanded={day !== null} className="flex min-h-11 w-full items-center justify-between text-sm font-bold"
       onClick={() => setDay(day === null ? today : null)}>
-      Redemption history <ChevronDown aria-hidden className={day !== null ? "size-4 rotate-180" : "size-4"} />
+      {tx("Redemption history") + " "}<ChevronDown aria-hidden className={day !== null ? "size-4 rotate-180" : "size-4"} />
     </button>
     {day !== null && <>
       <div className="flex flex-wrap items-end gap-2">
-        <label className="block min-w-0 flex-1 text-xs font-semibold">Date (Vancouver)
+        <label className="block min-w-0 flex-1 text-xs font-semibold">{tx("Date (Vancouver)")}
           <input type="date" className="mt-1 block min-h-11 w-full min-w-0 rounded-lg border border-[#B7D1BC] bg-white px-2 text-base"
             value={day} max={today} onChange={event => setDay(event.target.value)} />
         </label>
         <button type="button" className={button} onClick={() => {
           if (!day || day > today) setDay(today);
           setRefresh(n => n + 1);
-        }}>{!day || day > today ? "Today" : "Refresh"}</button>
+        }}>{!day || day > today ? tx("Today") : tx("Refresh")}</button>
       </div>
       {day && day <= today
         ? <History key={day + ":" + revision + ":" + refresh} day={day} />
-        : <p className="mt-2 text-sm">Choose today or an earlier date.</p>}
+        : <p className="mt-2 text-sm">{tx("Choose today or an earlier date.")}</p>}
     </>}
   </div>;
 }

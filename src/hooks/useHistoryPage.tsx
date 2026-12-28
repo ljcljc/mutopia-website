@@ -1,3 +1,4 @@
+import { uiText } from "@/i18n/language";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 interface Page<T> {
@@ -66,10 +67,10 @@ export function useHistoryPage<T extends { id: number }>(
   }
 
   const more = <>
-    {(state === "error" || (page.has_more && !before)) && <p role="alert" className="rounded-lg bg-white py-2 text-sm text-red-800">Older {label} could not be loaded.</p>}
+    {(state === "error" || (page.has_more && !before)) && <p role="alert" className="rounded-lg bg-white py-2 text-sm text-red-800">{uiText("Older") + " "}{uiText(label)}{" " + uiText("could not be loaded.")}</p>}
     {before && <button type="button" onClick={loadOlder} disabled={state === "loading"}
       className="mt-2 w-full rounded-xl border border-slate-300 bg-white py-3 text-sm font-semibold text-slate-800">
-      {state === "loading" ? "Loading…" : (state === "error" ? "Retry older " : "Load older ") + label}
+      {state === "loading" ? uiText("Loading…") : (state === "error" ? (uiText("Retry older") + " ") : (uiText("Load older") + " ")) + label}
     </button>}
   </>;
   return { page, replace, setItems, more };

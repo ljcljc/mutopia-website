@@ -1,3 +1,4 @@
+import { useSiteText } from "@/i18n/language";
 import { useEffect, useMemo, useState } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { OrangeButton, CustomSelect, CustomSelectItem } from "@/components/common";
@@ -23,6 +24,7 @@ export default function AddServiceAreaModal({
   isSaving = false,
   onSave,
 }: AddServiceAreaModalProps) {
+  const tx = useSiteText();
   const [draftIds, setDraftIds] = useState<number[]>(selectedAreaIds);
   const [province, setProvince] = useState("");
   const [serviceAreaId, setServiceAreaId] = useState<number | null>(null);
@@ -69,9 +71,9 @@ export default function AddServiceAreaModal({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="!top-1/2 !left-1/2 !grid !w-[calc(100%-32px)] !max-w-[calc(100%-32px)] !translate-x-[-50%] !translate-y-[-50%] !gap-0 overflow-hidden rounded-[calc(20*var(--px393))] border border-[rgba(0,0,0,0.2)] bg-white p-0 shadow-[0px_4px_4px_0px_rgba(0,0,0,0.25)] sm:!w-[640px] sm:!max-w-[640px] sm:rounded-[20px] [&>button]:hidden">
-        <DialogTitle className="sr-only">Modify service areas</DialogTitle>
+        <DialogTitle className="sr-only">{tx("Modify service areas")}</DialogTitle>
         <DialogDescription className="sr-only">
-          Select province and city, then save groomer service areas.
+          {tx("Select province and city, then save groomer service areas.")}
         </DialogDescription>
 
         <div className="w-full">
@@ -80,12 +82,12 @@ export default function AddServiceAreaModal({
               type="button"
               onClick={() => onOpenChange(false)}
               className="z-10 cursor-pointer opacity-70 transition-opacity hover:opacity-100"
-              aria-label="Close service area selector"
+              aria-label={tx("Close service area selector")}
             >
               <Icon name="close-arrow" className="h-4 w-4 text-[#717182]" />
             </button>
             <h2 className="absolute left-1/2 -translate-x-1/2 whitespace-nowrap font-comfortaa text-[14px] font-normal leading-[22.75px] text-[#4C4C4C]">
-              Modify
+              {tx("Modify")}
             </h2>
           </div>
           <div className="h-px w-full bg-[rgba(0,0,0,0.1)]" />
@@ -94,13 +96,13 @@ export default function AddServiceAreaModal({
         <div className="flex flex-col gap-[calc(20*var(--px393))] px-[calc(24*var(--px393))] py-[calc(20*var(--px393))] sm:gap-5 sm:px-6 sm:py-5">
           <div className="flex items-center gap-2">
             <Icon name="location" className="h-5 w-5 text-[#DE6A07]" />
-            <p className="font-comfortaa text-[16px] font-bold leading-6 text-[#4A2C55]">Service areas</p>
+            <p className="font-comfortaa text-[16px] font-bold leading-6 text-[#4A2C55]">{tx("Service areas")}</p>
           </div>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-[140px_minmax(0,1fr)_auto] sm:items-end">
             <CustomSelect
-              label="Province"
-              placeholder="Select province"
+              label={tx("Province")}
+              placeholder={tx("Select province")}
               value={province}
               displayValue={selectedProvinceName}
               onValueChange={(value) => {
@@ -116,8 +118,8 @@ export default function AddServiceAreaModal({
             </CustomSelect>
 
             <CustomSelect
-              label="City"
-              placeholder={province ? "Select city" : "Select province first"}
+              label={tx("City")}
+              placeholder={province ? tx("Select city") : tx("Select province first")}
               value={serviceAreaId ? String(serviceAreaId) : ""}
               displayValue={provinceAreas.find((item) => item.id === serviceAreaId)?.city}
               onValueChange={(value) => setServiceAreaId(Number(value))}
@@ -138,14 +140,14 @@ export default function AddServiceAreaModal({
               onClick={handleAdd}
               disabled={!serviceAreaId || draftIds.includes(serviceAreaId)}
             >
-              Add
+              {tx("Add")}
             </OrangeButton>
           </div>
 
           <div className="space-y-3">
             {draftAreas.length === 0 ? (
               <p className="font-comfortaa text-[13px] leading-[19.5px] text-[#6B7280]">
-                No service areas selected yet.
+                {tx("No service areas selected yet.")}
               </p>
             ) : (
               draftAreas.map((area) => (
@@ -165,7 +167,7 @@ export default function AddServiceAreaModal({
                     type="button"
                     onClick={() => handleRemove(area.id)}
                     className="cursor-pointer rounded-[8px] p-1 text-[#EF4444] transition-colors hover:text-[#DC2626]"
-                    aria-label={`Remove ${area.label}`}
+                    aria-label={tx("Remove {0}", area.label)}
                   >
                     <Icon name="trash" className="h-4 w-4" />
                   </button>
@@ -183,7 +185,7 @@ export default function AddServiceAreaModal({
               onClick={() => onOpenChange(false)}
               disabled={isSaving}
             >
-              Cancel
+              {tx("Cancel")}
             </OrangeButton>
             <OrangeButton
               type="button"
@@ -194,7 +196,7 @@ export default function AddServiceAreaModal({
               loading={isSaving}
               disabled={isSaving}
             >
-              Save
+              {tx("Save")}
             </OrangeButton>
           </div>
         </div>

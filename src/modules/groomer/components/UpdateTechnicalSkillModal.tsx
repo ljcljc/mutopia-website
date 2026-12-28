@@ -1,3 +1,4 @@
+import { useSiteText } from "@/i18n/language";
 import { useState } from "react";
 import { BrownOutlineButton, CustomTextarea } from "@/components/common";
 import { Icon } from "@/components/common/Icon";
@@ -27,6 +28,7 @@ export function UpdateTechnicalSkillModal({
   onSubmit,
   open,
 }: UpdateTechnicalSkillModalProps) {
+  const tx = useSiteText();
   const isMobile = useIsMobile();
   const [isUploadDragging, setIsUploadDragging] = useState(false);
 
@@ -46,9 +48,9 @@ export function UpdateTechnicalSkillModal({
             : "left-1/2! top-1/2! grid! w-[calc(100%-32px)] max-w-[520px]! -translate-x-1/2! -translate-y-1/2! gap-0! rounded-[20px]",
         )}
       >
-        <DialogTitle className="sr-only">Update technical skill</DialogTitle>
+        <DialogTitle className="sr-only">{tx("Update technical skill")}</DialogTitle>
         <DialogDescription className="sr-only">
-          Update your technical skill details and upload supporting evidence.
+          {tx("Update your technical skill details and upload supporting evidence.")}
         </DialogDescription>
 
         <div className="flex flex-col">
@@ -59,12 +61,12 @@ export function UpdateTechnicalSkillModal({
                 onClick={onClose}
                 disabled={isSubmitting}
                 className="flex size-4 items-center justify-center text-[#8B6357] opacity-70 transition-colors hover:text-[#6E4F46]"
-                aria-label="Close update technical skill dialog"
+                aria-label={tx("Close update technical skill dialog")}
               >
                 <Icon name="close-arrow" className="size-4" aria-hidden="true" />
               </button>
               <p className="flex-1 text-center font-comfortaa text-[14px] leading-[22.75px] text-[#633479]">
-                Update technical skill
+                {tx("Update technical skill")}
               </p>
               <div className="size-4" aria-hidden="true" />
             </div>
@@ -74,14 +76,14 @@ export function UpdateTechnicalSkillModal({
           <div className="flex flex-col gap-5 px-6 pb-8 pt-5">
             <div className="flex flex-col gap-3">
               <div>
-                <p className="font-comfortaa text-[16px] font-semibold leading-7 text-[#4A3C2A]">How you optimize your skills</p>
-                <p className="font-comfortaa text-[12.25px] leading-[17.5px] text-[#4A5565]">Tell us your updated skills</p>
+                <p className="font-comfortaa text-[16px] font-semibold leading-7 text-[#4A3C2A]">{tx("How you optimize your skills")}</p>
+                <p className="font-comfortaa text-[12.25px] leading-[17.5px] text-[#4A5565]">{tx("Tell us your updated skills")}</p>
               </div>
               <CustomTextarea
                 label=""
                 value={description}
                 onChange={(event) => onDescriptionChange(event.target.value)}
-                placeholder="Share your experience"
+                placeholder={tx("Share your experience")}
                 disabled={isSubmitting}
                 showResizeHandle
                 className="text-[#4A2C55]"
@@ -89,7 +91,7 @@ export function UpdateTechnicalSkillModal({
             </div>
 
             <div className="flex flex-col gap-2">
-              <p className="font-comfortaa text-[12.25px] leading-[17.5px] text-[#4A5565]">Upload evidence</p>
+              <p className="font-comfortaa text-[12.25px] leading-[17.5px] text-[#4A5565]">{tx("Upload evidence")}</p>
               <label
                 htmlFor="technical-skill-evidence"
                 aria-disabled={isSubmitting}
@@ -112,10 +114,10 @@ export function UpdateTechnicalSkillModal({
               >
                 <span className="flex items-center gap-1 font-comfortaa text-[12px] font-bold leading-[17.5px] text-[#8B6357]">
                   <Icon name="add-2" className="size-5 text-[#8B6357]" aria-hidden="true" />
-                  <span>{evidenceName || "Click to upload"}</span>
+                  <span>{evidenceName || tx("Click to upload")}</span>
                 </span>
                 <span className="mt-1 font-sans text-[12.25px] leading-[17.5px] text-[#A3A3A3]">
-                  JPG, JPEG, PNG less than 10MB
+                  {tx("JPG, JPEG, PNG less than 10MB")}
                 </span>
               </label>
               <input
@@ -136,7 +138,7 @@ export function UpdateTechnicalSkillModal({
                 onClick={onClose}
                 className="w-[120px] border-[#DE6A07] text-[#DE6A07] hover:bg-[rgba(222,106,7,0.08)]"
               >
-                <span className="font-comfortaa text-[14px] font-medium leading-[17.5px]">Cancel</span>
+                <span className="font-comfortaa text-[14px] font-medium leading-[17.5px]">{tx("Cancel")}</span>
               </BrownOutlineButton>
               <GroomerPrimaryActionButton
                 type="button"
@@ -145,7 +147,7 @@ export function UpdateTechnicalSkillModal({
                 onClick={onSubmit}
                 className="w-[120px]"
               >
-                Update
+                {tx("Update")}
               </GroomerPrimaryActionButton>
             </div>
           </div>

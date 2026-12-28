@@ -1,3 +1,4 @@
+import { uiText } from "@/i18n/language";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { updateStoreVisit, type StoreVisitOut } from "@/lib/api";
 
@@ -158,7 +159,7 @@ export function useSalonDraft(token: string | null) {
     if (
       dirty.current &&
       !window.confirm(
-        "Reload the saved draft? This will discard your unsaved changes."
+        uiText("Reload the saved draft? This will discard your unsaved changes.")
       )
     )
       return;

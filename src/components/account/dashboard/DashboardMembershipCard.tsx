@@ -1,3 +1,4 @@
+import { useSiteText } from "@/i18n/language";
 const membershipIcon = "https://www.figma.com/api/mcp/asset/5d7a0617-415b-4078-a801-621b746d2a11";
 const listIconPrimary = "https://www.figma.com/api/mcp/asset/3d3c2dbb-b292-4665-aa10-4dc75caaba77";
 const listIconSecondary = "https://www.figma.com/api/mcp/asset/e1d2176e-9c70-442a-a2e9-30e2ebacf4e8";
@@ -15,18 +16,19 @@ const benefits = [
 ];
 
 export default function DashboardMembershipCard() {
+  const tx = useSiteText();
   return (
     <div className="flex w-full flex-col gap-7 rounded-xl border-2 border-[#754387] bg-white p-[22px] shadow-[0px_8px_12px_0px_rgba(0,0,0,0.1)]">
       <div className="flex flex-col gap-3">
         <div className="flex items-center gap-2">
           <img alt="" className="h-6 w-[21px]" src={membershipIcon} />
           <p className="font-comfortaa font-medium text-[15.75px] leading-[24.5px] text-[#4A3C2A]">
-            Membership
+            {tx("Membership")}
           </p>
         </div>
         <div className="flex items-center justify-center">
           <span className="rounded-xl bg-[#DCFCE7] px-4 py-1 font-comfortaa text-[10px] leading-[14px] font-bold text-[#016630]">
-            Save up to 50%
+            {tx("Save up to 50%")}
           </span>
         </div>
       </div>
@@ -40,7 +42,7 @@ export default function DashboardMembershipCard() {
                 benefit.highlight ? "text-[#DE6A07]" : "text-[#364153]"
               }`}
             >
-              {benefit.text}
+              {tx(benefit.text)}
             </p>
           </div>
         ))}
@@ -52,7 +54,7 @@ export default function DashboardMembershipCard() {
           className="flex h-9 w-full items-center justify-center gap-1 rounded-full bg-[#633479]"
         >
           <span className="font-comfortaa font-medium text-[14px] leading-[17.5px] text-white">
-            Go premium
+            {tx("Go premium")}
           </span>
           <img alt="" className="size-3.5" src={buttonArrow} />
         </button>

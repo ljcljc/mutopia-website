@@ -1,3 +1,4 @@
+import { useSiteText } from "@/i18n/language";
 import { useEffect } from "react";
 import { ProgressSteps } from "@/components/booking/ProgressSteps";
 import { useAuthStore } from "@/components/auth/authStore";
@@ -12,6 +13,7 @@ import { Step6 } from "@/components/booking/Step6";
 import { STEP_TITLES, getMembershipStepTitle } from "@/components/booking/stepTitles";
 
 export default function Booking() {
+  const tx = useSiteText();
   const user = useAuthStore((state) => state.user);
   const userInfo = useAuthStore((state) => state.userInfo);
   const { membershipInfo, fetchMembershipInfo } = useAccountStore();
@@ -74,10 +76,10 @@ export default function Booking() {
             totalSteps={6}
             title={
               currentStep === 3 && petName
-                ? `${petName} - package and add-on`
+                ? tx("{0} - package and add-on", petName)
                 : currentStep === 4
                   ? getMembershipStepTitle(membershipInfo?.is_member ?? (userInfo?.is_member === true), membershipInfo?.end_at)
-                : STEP_TITLES[currentStep] || "Address and service type"
+                : STEP_TITLES[currentStep] || tx("Address and service type")
             }
           />
         </div>

@@ -1,3 +1,4 @@
+import { useSiteText } from "@/i18n/language";
 import { useEffect, useRef, useState } from "react";
 import { useCouponClock } from "@/hooks/useCouponClock";
 import { CheckCircle2, ChevronDown, Clock3, Ticket } from "lucide-react";
@@ -32,6 +33,7 @@ export default function CouponWallet({
   hasMore,
   onPage,
 }: Props) {
+  const tx = useSiteText();
   const [open, setOpen] = useState<number | null>(null);
   const now = useCouponClock(claims);
   const checkedDeadlines = useRef(new Set<number>());
@@ -63,21 +65,21 @@ export default function CouponWallet({
   }, [tracking, onRefresh]);
 
   return (
-    <section aria-label="Partner coupons" className="mb-5 text-[#315B42]">
+    <section aria-label={tx("Partner coupons")} className="mb-5 text-[#315B42]">
       <div className="mb-3 flex items-center justify-between gap-2">
-        <h2 className="font-comfortaa text-base font-bold">Partner coupons</h2>
+        <h2 className="font-comfortaa text-base font-bold">{tx("Partner coupons")}</h2>
         <button
           type="button"
           onClick={onRefresh}
           disabled={loading}
           className="min-h-10 rounded-lg px-3 text-xs font-semibold hover:bg-[#F1F8F1] disabled:opacity-60"
         >
-          {loading ? "Updating…" : "Refresh"}
+          {loading ? tx("Updating…") : tx("Refresh")}
         </button>
       </div>
       {!claims.length && !loading && (
         <p className="rounded-xl border border-dashed border-[#CFE0D0] p-4 text-sm">
-          Claim a partner coupon in Browse All to use it at checkout.
+          {tx("Claim a partner coupon in Browse All to use it at checkout.")}
         </p>
       )}
       <div className="grid items-start gap-3 md:grid-cols-2">
@@ -104,12 +106,12 @@ export default function CouponWallet({
                     className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold ${active ? "bg-[#E1F4E6] text-[#275837]" : "bg-[#EFF1EF] text-[#58665E]"}`}
                   >
                     {unknown
-                      ? "Check status"
+                      ? tx("Check status")
                       : active
-                        ? "Ready to use"
+                        ? tx("Ready to use")
                         : used
-                          ? "Used"
-                          : "Expired"}
+                          ? tx("Used")
+                          : tx("Expired")}
                   </span>
                 </div>
                 <p className="mt-3 break-words font-comfortaa text-xl font-bold">
@@ -123,7 +125,7 @@ export default function CouponWallet({
                 )}
                 {Number(item.minimum_spend) > 0 && (
                   <p className="mt-1 text-sm font-semibold">
-                    Minimum spend ${item.minimum_spend} CAD
+                    {tx("Minimum spend $")}{item.minimum_spend} CAD
                   </p>
                 )}
                 <p className="mt-3 flex items-start gap-1.5 text-xs leading-5 text-[#526B5B]">
@@ -134,30 +136,30 @@ export default function CouponWallet({
                   )}
                   {used
                     ? item.redeemed_at
-                      ? "Used " + when(item.redeemed_at)
-                      : "Used in store"
+                      ? (tx("Used") + " ") + when(item.redeemed_at)
+                      : tx("Used in store")
                     : unknown
-                      ? "Couldn’t verify the expiry time. Refresh before using this coupon."
-                      : (active ? "Expires " : "Expired ") +
+                      ? tx("Couldn’t verify the expiry time. Refresh before using this coupon.")
+                      : (active ? (tx("Expires") + " ") : (tx("Expired") + " ")) +
                         when(item.expires_at)}
                 </p>
                 <p className="mt-1 text-xs leading-5 text-[#526B5B]">
                   {cost
                     ? item.status === "expired"
                       ? item.points_return_status === "returned"
-                        ? `${cost} Paw Points returned`
+                        ? tx("{0} Paw Points returned", cost)
                         : (
                           <>
-                            We couldn’t verify the return of {cost} Paw Points.{" "}
+                            {tx("We couldn’t verify the return of") + " "}{cost}{" " + tx("Paw Points.")}{" "}
                             <a href="/account/rewards" className="font-semibold text-[#315B42] underline underline-offset-2">
-                              Check your points or request a review
+                              {tx("Check your points or request a review")}
                             </a>
                           </>
                         )
                       : active || used || unknown
-                        ? `${cost} Paw Points spent`
-                        : "Refresh to check the points return."
-                    : "Free coupon"}
+                        ? tx("{0} Paw Points spent", cost)
+                        : tx("Refresh to check the points return.")
+                    : tx("Free coupon")}
                 </p>
                 {active && item.claim_code && (
                   <button
@@ -170,7 +172,7 @@ export default function CouponWallet({
                     className="mt-4 flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#356648] px-3 py-2 text-sm font-bold text-white hover:bg-[#264E36]"
                   >
                     <Ticket className="size-4" />
-                    {expanded ? "Hide code" : "Show code at checkout"}
+                    {expanded ? tx("Hide code") : tx("Show code at checkout")}
                     <ChevronDown
                       className={`size-4 ${expanded ? "rotate-180" : ""}`}
                     />
@@ -180,21 +182,20 @@ export default function CouponWallet({
               {active && expanded && item.claim_code && (
                 <div className="border-t border-dashed border-[#AECBB3] bg-[#F1F8F1] p-4 text-center">
                   <p className="text-xs font-semibold">
-                    Show this code to {item.partner_name}
+                    {tx("Show this code to") + " "}{item.partner_name}
                   </p>
                   <p className="my-3 select-all break-all font-mono text-xl font-bold tracking-wider sm:text-2xl">
                     {item.claim_code}
                   </p>
                   <p className="text-xs leading-5">
-                    The partner applies the discount and marks this coupon used.
-                    Your wallet updates automatically.
+                    {tx("The partner applies the discount and marks this coupon used. Your wallet updates automatically.")}
                   </p>
                 </div>
               )}
               {item.description && (
                 <details className="border-t border-[#E3ECE3] px-4 py-3 text-xs leading-5">
                   <summary className="cursor-pointer font-semibold">
-                    Offer terms
+                    {tx("Offer terms")}
                   </summary>
                   <p className="mt-2 whitespace-pre-wrap break-words">
                     {item.description}
@@ -208,22 +209,22 @@ export default function CouponWallet({
       {(page > 0 || hasMore) && (
         <nav
           className="mt-3 flex items-center justify-center gap-3 text-sm"
-          aria-label="Coupon pages"
+          aria-label={tx("Coupon pages")}
         >
           <button
             className="min-h-11 px-3 disabled:opacity-50"
             disabled={!page || loading}
             onClick={() => onPage(page - 1)}
           >
-            Previous
+            {tx("Previous")}
           </button>
-          <span>Page {page + 1}</span>
+          <span>{tx("Page") + " "}{page + 1}</span>
           <button
             className="min-h-11 px-3 disabled:opacity-50"
             disabled={!hasMore || loading}
             onClick={() => onPage(page + 1)}
           >
-            Next
+            {tx("Next")}
           </button>
         </nav>
       )}

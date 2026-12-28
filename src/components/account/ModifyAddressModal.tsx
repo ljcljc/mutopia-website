@@ -1,3 +1,4 @@
+import { useSiteText } from "@/i18n/language";
 import { OrangeButton } from "@/components/common";
 import { Icon } from "@/components/common/Icon";
 import {
@@ -32,6 +33,7 @@ export default function ModifyAddressModal({
   onAddNew,
   onSave,
 }: ModifyAddressModalProps) {
+  const tx = useSiteText();
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
       <AlertDialogContent className="max-w-[calc(100%-32px)] rounded-[20px] px-0 py-0 sm:max-w-[720px]">
@@ -47,29 +49,29 @@ export default function ModifyAddressModal({
                 </button>
               </AlertDialogPrimitive.Cancel>
               <AlertDialogTitle className="absolute left-1/2 -translate-x-1/2 font-comfortaa font-semibold text-[#4A3C2A] text-lg">
-                Modify address
+                {tx("Modify address")}
               </AlertDialogTitle>
             </div>
             <div className="h-px w-full bg-[rgba(0,0,0,0.1)]" />
             <AlertDialogDescription className="sr-only">
-              Select an existing address or add a new one, then save it for this booking.
+              {tx("Select an existing address or add a new one, then save it for this booking.")}
             </AlertDialogDescription>
           </AlertDialogHeader>
 
           <div className="flex flex-col gap-4 px-6">
             <div>
               <p className="font-comfortaa font-semibold text-[16px] leading-[28px] text-[#4A3C2A]">
-                Tell us your location
+                {tx("Tell us your location")}
               </p>
               <p className="font-comfortaa font-normal text-[12.25px] leading-[17.5px] text-[#4A5565]">
-                This helps us find a groomer near you.
+                {tx("This helps us find a groomer near you.")}
               </p>
             </div>
 
             <div className="flex gap-2 rounded-lg border border-[#BEDBFF] bg-[#EFF6FF] px-4 py-2">
               <Icon name="alert-info" className="size-3 text-[#2374FF]" />
               <p className="font-comfortaa font-bold text-[12px] leading-[16px] text-[#193CB8]">
-                We currently provide mobile grooming services throughout Grand Vancouver and surrounding areas.
+                {tx("We currently provide mobile grooming services throughout Grand Vancouver and surrounding areas.")}
               </p>
             </div>
 
@@ -80,15 +82,15 @@ export default function ModifyAddressModal({
                 className="flex items-center gap-2 font-comfortaa text-[12px] text-[#8B6357] transition-colors hover:text-[#DE6A07] cursor-pointer"
               >
                 <Icon name="add-2" size={16} />
-                Add new
+                {tx("Add new")}
               </button>
             </div>
 
             <div className="flex flex-col gap-2">
               {isLoading ? (
-                <p className="text-[#8B6357] text-[12px]">Loading addresses...</p>
+                <p className="text-[#8B6357] text-[12px]">{tx("Loading addresses...")}</p>
               ) : addresses.length === 0 ? (
-                <p className="text-[#8B6357] text-[12px]">No addresses saved yet.</p>
+                <p className="text-[#8B6357] text-[12px]">{tx("No addresses saved yet.")}</p>
               ) : (
                 addresses.map((address) => {
                   const isSelected = address.id === selectedAddressId;
@@ -110,7 +112,7 @@ export default function ModifyAddressModal({
                           </p>
                           {address.is_default ? (
                             <span className="rounded-xl border border-transparent bg-[#DCFCE7] px-2 py-0.5 font-comfortaa text-[10.5px] text-[#008236]">
-                              Default
+                              {tx("Default")}
                             </span>
                           ) : null}
                         </div>
@@ -136,7 +138,7 @@ export default function ModifyAddressModal({
             <div className="flex w-full items-center justify-end gap-2.5">
               <AlertDialogPrimitive.Cancel asChild>
                 <OrangeButton variant="outline" size="medium" className="w-[120px]">
-                  Cancel
+                  {tx("Cancel")}
                 </OrangeButton>
               </AlertDialogPrimitive.Cancel>
               <OrangeButton
@@ -145,7 +147,7 @@ export default function ModifyAddressModal({
                 className="w-[120px]"
                 onClick={onSave}
               >
-                Save
+                {tx("Save")}
               </OrangeButton>
             </div>
           </AlertDialogFooter>

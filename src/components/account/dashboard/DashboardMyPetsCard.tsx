@@ -1,3 +1,4 @@
+import { useSiteText } from "@/i18n/language";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Icon } from "@/components/common/Icon";
@@ -156,6 +157,7 @@ function MemorializedPetCard({ pet, onSelect }: { pet: PetOut; onSelect: (petId:
 }
 
 export default function DashboardMyPetsCard() {
+  const tx = useSiteText();
   const navigate = useNavigate();
   const { pets, memorializedPets, isLoadingPets, isLoadingMemorializedPets, fetchPets, fetchMemorializedPets } =
     useAccountStore();
@@ -188,7 +190,7 @@ export default function DashboardMyPetsCard() {
     <div className="rounded-xl bg-white p-5 shadow-[0px_8px_12px_0px_rgba(0,0,0,0.1)]">
       <div className="mb-6 flex items-center justify-between">
         <p className="font-comfortaa font-medium text-[16px] leading-[24px] text-[#4A3C2A]">
-          My pets
+          {tx("My pets")}
         </p>
         <button
           type="button"
@@ -196,13 +198,13 @@ export default function DashboardMyPetsCard() {
           className="flex cursor-pointer items-center gap-1.5 font-comfortaa text-[12.25px] font-bold leading-[17.5px] text-[#8B6357]"
         >
           <Icon name="add-2" className="h-5 w-5" />
-          Add pet
+          {tx("Add pet")}
         </button>
       </div>
       {isLoadingPets ? (
-        <div className="text-[#4A3C2A] text-sm py-4">Loading pets...</div>
+        <div className="text-[#4A3C2A] text-sm py-4">{tx("Loading pets...")}</div>
       ) : pets.length === 0 ? (
-        <div className="text-[#4A3C2A] text-sm py-4">No pets yet.</div>
+        <div className="text-[#4A3C2A] text-sm py-4">{tx("No pets yet.")}</div>
       ) : (
         <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
           {pets.map((pet) => (
@@ -216,7 +218,7 @@ export default function DashboardMyPetsCard() {
       )}
 
       {isLoadingMemorializedPets ? (
-        <div className="text-[#4A3C2A] text-sm py-4">Loading memorialized pets...</div>
+        <div className="text-[#4A3C2A] text-sm py-4">{tx("Loading memorialized pets...")}</div>
       ) : memorializedPets.length > 0 ? (
         <div className="mt-5">
           <button
@@ -225,7 +227,7 @@ export default function DashboardMyPetsCard() {
             className="mb-3 flex w-full items-center justify-between font-comfortaa text-[14px] leading-[21px] font-medium text-[#4A3C2A]"
             aria-expanded={isMemorializedOpen}
           >
-            <span>Memorialized</span>
+            <span>{tx("Memorialized")}</span>
             <AccordionChevron
               open={isMemorializedOpen}
               className="size-[16px] text-[#8B6357]"

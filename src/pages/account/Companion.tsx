@@ -1,3 +1,4 @@
+import { useSiteText, uiText } from "@/i18n/language";
 import { prepareReceiptPhoto, receiptPhotoTypes } from "@/lib/receiptPhoto";
 import { useCompanionVoice } from "./useCompanionVoice";
 import { useCompanionSession } from "./useCompanionSession";
@@ -200,6 +201,7 @@ export default function Companion({
   previewMode?: boolean;
   initialScenario?: CompanionScenario;
 }) {
+  const tx = useSiteText();
   const [searchParams] = useSearchParams();
   const account = useAuthStore(state => state.userInfo?.id);
   const session = useCompanionSession(previewMode ? undefined : account);
@@ -227,23 +229,23 @@ export default function Companion({
   }, [fetchPets, previewMode]);
 
   if (session.status === "ended") return <section role="status" className="m-5 rounded-xl bg-[#F1F6EB] p-5 text-[#315B42]">
-    <h1 className="font-bold">Your session changed</h1>
-    <p className="my-2 text-sm">This conversation was closed to keep your pet records private.</p>
-    <a href="/account/companion" className="font-semibold underline">Reopen Pet Companion</a>
+    <h1 className="font-bold">{tx("Your session changed")}</h1>
+    <p className="my-2 text-sm">{tx("This conversation was closed to keep your pet records private.")}</p>
+    <a href="/account/companion" className="font-semibold underline">{tx("Reopen Pet Companion")}</a>
   </section>;
   if (unavailable && pets.length) return <ChooseAvailablePet pets={pets} choosePet={choosePet} />;
   const linkedDay = requestedScenario === "daily" ? searchParams.get("log_date") : null;
   if (linkedDay !== null && (!isCareDate(linkedDay) || searchParams.getAll("log_date").length !== 1 || !searchParams.has("pet_id"))) {
     return <div role="alert" className="m-5 rounded-xl bg-white p-5 text-sm text-[#315B42]">
-      This check-in link needs a pet and a valid date up to today.
-      <Link className="ml-2 underline" to="/account/reports">Choose a day in Care History</Link>
+      {tx("This check-in link needs a pet and a valid date up to today.")}
+      <Link className="ml-2 underline" to="/account/reports">{tx("Choose a day in Care History")}</Link>
     </div>;
   }
   return <>
     {session.status !== "ready" && <div role="status" className="m-5 rounded-xl bg-[#F1F6EB] p-5 text-[#315B42]">
-      {session.status === "checking" ? "Checking your account…" : <>
-        We couldn’t confirm your account. Your draft is hidden for privacy.
-        <button type="button" className="ml-2 font-semibold underline" onClick={() => void session.check()}>Check again</button>
+      {session.status === "checking" ? tx("Checking your account…") : <>
+        {tx("We couldn’t confirm your account. Your draft is hidden for privacy.")}
+        <button type="button" className="ml-2 font-semibold underline" onClick={() => void session.check()}>{tx("Check again")}</button>
       </>}
     </div>}
     <div style={{ display: session.status === "ready" ? "contents" : "none" }}>
@@ -268,6 +270,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
   isLoadingPets: boolean;
   hasCheckedPets: boolean;
 }) {
+  const tx = useSiteText();
   const navigate = useNavigate();
   const activePetId = activePet?.id ?? null;
   const petQuery = activePetId && !previewMode ? `?pet_id=${activePetId}` : "";
@@ -558,7 +561,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
         open(advance, matches[0].entry, matches[0].index);
         return;
       }
-      appendMessage({ role: "assistant", text: "Which saved reminder is this for?" });
+      appendMessage({ role: "assistant", text: tx("Which saved reminder is this for?") });
       setQuickReplies([
         ...matches.map(({ entry, index }, position) => ({
           id: "care-entry-" + index,
@@ -599,10 +602,10 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
       setReminders(updated);
       setCalendarDraft(undefined);
       setQuickReplies([reminderLink(updated.pet_id)]);
-      appendMessage({role:"assistant", text:"Saved for " + activePet?.name + " · " + (entry.review_only ? "Ask your vet" : careKind[entry.kind]) + " · " + entry.due + ". You can change this in Care History."});
+      appendMessage({role:"assistant", text:(tx("Saved for") + " ") + activePet?.name + " · " + (entry.review_only ? tx("Ask your vet") : careKind[entry.kind]) + " · " + entry.due + tx(". You can change this in Care History.")});
     } catch (error) {
       if (version !== calendarVersion.current) return;
-      setSaveError(error instanceof Error ? error.message : "Couldn't save the reminder.");
+      setSaveError(error instanceof Error ? error.message : tx("Couldn't save the reminder."));
       setQuickReplies([reminderLink(schedule.pet_id)]);
     } finally {
       if (version === calendarVersion.current) setCalendarSaving(false);
@@ -683,7 +686,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
       }
     } catch (error) {
       if (aiRequestIdRef.current === reqId) {
-        setSaveError(error instanceof Error ? error.message : "Pet Companion could not reply right now.");
+        setSaveError(error instanceof Error ? error.message : tx("Pet Companion could not reply right now."));
       }
     } finally {
       if (aiRequestIdRef.current === reqId) {
@@ -801,7 +804,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
           : parts.join(" · ") || `Saved check-in for ${activePet.name}.`,
       );
     } catch (error) {
-      setSaveError(error instanceof Error ? error.message : "Could not save this check-in.");
+      setSaveError(error instanceof Error ? error.message : tx("Could not save this check-in."));
     } finally {
       savingDaily.current = false;
       setIsSaving(false);
@@ -814,12 +817,12 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
     if (!spend || spendingSaved || savingSpend.current || isSaving || receiptConsentOpen) return;
     const amount = Number(spend.amount);
     if (!isCareDate(spend.spendDate, localDateString())) {
-      setSaveError("Choose a purchase date up to today.");
+      setSaveError(tx("Choose a purchase date up to today."));
       setTrayExpanded(true);
       return;
     }
     if (!Number.isFinite(amount) || amount <= 0 || amount > 99999999.99 || !/^(?:[0-9]+(?:[.][0-9]{0,2})?|[.][0-9]{1,2})$/.test(spend.amount.trim())) {
-      setSaveError("Enter a positive CAD total with up to two decimal places.");
+      setSaveError(tx("Enter a positive CAD total with up to two decimal places."));
       setTrayExpanded(true);
       return;
     }
@@ -863,7 +866,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
       );
     } catch (error) {
       setRecordConflict(error instanceof SubmissionConflict ? error : null);
-      setSaveError(error instanceof Error ? error.message : "Could not save this spending record.");
+      setSaveError(error instanceof Error ? error.message : tx("Could not save this spending record."));
     } finally {
       savingSpend.current = false;
       setIsSaving(false);
@@ -895,7 +898,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
     if(current==="documents" && ["no","none","no documents","continue","没有","没有了","继续"].includes(plain))skip=true;
     if(current==="extra" && ["no","none","nothing else","没有","没有了","不用"].includes(plain))skip=true;
     if(current==="review"){
-      setSaveError("Tap Save visit or go back to change an answer.");
+      setSaveError(tx("Tap Save visit or go back to change an answer."));
       return;
     }
     if(current==="documents" && !skip){
@@ -906,11 +909,11 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
     const next={...medicalDraft};
     if(current==="visitDate"){
       const value=visitDate(answer);
-      if(!value){setSaveError("Please choose today, yesterday or a past date in YYYY-MM-DD format.");return;}
+      if(!value){setSaveError(tx("Please choose today, yesterday or a past date in YYYY-MM-DD format."));return;}
       next.visitDate=value;
     }else if(current!=="documents"){
       if(answer.length>(current==="clinic"?180:5000)){
-        setSaveError(current==="clinic"?"Please shorten the clinic name.":"Please shorten this answer to 5,000 characters.");return;
+        setSaveError(current==="clinic"?tx("Please shorten the clinic name."):tx("Please shorten this answer to 5,000 characters."));return;
       }
       next[current]=skip?"":answer;
     }
@@ -925,7 +928,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
       return;
     }
     const observations=[medicalDraft.symptoms.trim(),medicalDraft.extra?.trim() && "Additional notes · "+medicalDraft.extra.trim()].filter(Boolean).join("\n");
-    if(observations.length>5000){setSaveError("Shorten your observations or additional notes to 5,000 characters combined.");return;}
+    if(observations.length>5000){setSaveError(tx("Shorten your observations or additional notes to 5,000 characters combined."));return;}
     savingMedical.current=true;
     setIsSaving(true);
     setSaveError("");
@@ -962,7 +965,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
       setSavedBannerSummary(previewMode?"Preview only · visit not saved.":"Visit saved to Care History · "+medicalDraft.reason);
     } catch (error) {
       setRecordConflict(error instanceof SubmissionConflict ? error : null);
-      setSaveError(error instanceof Error ? error.message : "Couldn’t save this visit. Your draft is still here.");
+      setSaveError(error instanceof Error ? error.message : tx("Couldn’t save this visit. Your draft is still here."));
     } finally {
       savingMedical.current=false;
       setIsSaving(false);
@@ -994,7 +997,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
   const scanReceipt = async (mode: "device" | "cloud") => {
     if (!pendingReceipt || !activePet || isReadingReceipt || !canContinue()) return;
     if (previewMode && mode === "cloud") {
-      setSaveError("Preview mode does not send receipt photos to AI. Continue manually instead.");
+      setSaveError(tx("Preview mode does not send receipt photos to AI. Continue manually instead."));
       return;
     }
     const version = ++receiptVersion.current;
@@ -1009,7 +1012,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
         : await extractPetSpendReceipt(pendingReceipt, true);
       if (version !== receiptVersion.current || !canContinue()) return;
       if (device && !extracted.amount && !isCareDate(extracted.spend_date, localDateString())) {
-        setSaveError("I couldn’t find a clear CAD total or date. Try a closer photo or enter the details manually.");
+        setSaveError(tx("I couldn’t find a clear CAD total or date. Try a closer photo or enter the details manually."));
         return;
       }
       const currency = extracted.currency?.trim().toUpperCase() || null;
@@ -1033,22 +1036,22 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
       appendMessage({
         role: "assistant",
         text: !draft.amount || !draft.spendDate
-          ? `I need your help with the ${[!draft.amount && "total paid in CAD", !draft.spendDate && "purchase date"].filter(Boolean).join(" and ")}. Check the receipt and fill in what’s missing before saving.`
+          ? tx("I need your help with the {0}. Check the receipt and fill in what’s missing before saving.", [!draft.amount && "total paid in CAD", !draft.spendDate && "purchase date"].filter(Boolean).join(" and "))
           : device
-            ? "I found the date and CAD total on this device. Check both and add what you bought before saving."
-            : "I’ve read the receipt. Check the items, purchase date and CAD total before saving.",
+            ? tx("I found the date and CAD total on this device. Check both and add what you bought before saving.")
+            : tx("I’ve read the receipt. Check the items, purchase date and CAD total before saving."),
         capturedTags: [draft.amount ? `Expense: $${draft.amount} CAD` : "Receipt extracted"],
       });
     } catch (error) {
       if (version !== receiptVersion.current || !canContinue()) return;
       if (device) {
-        setSaveError("This device couldn’t finish reading the receipt. Try a smaller screenshot or continue manually.");
+        setSaveError(tx("This device couldn’t finish reading the receipt. Try a smaller screenshot or continue manually."));
         return;
       }
       const status = error && typeof error === "object" && "status" in error ? error.status : undefined;
       setSaveError(status === 408 || status === 502 || status === 503 || status === 504
-        ? "AI couldn’t finish reading this photo. Nothing was saved. Try again or continue manually with the same photo."
-        : error instanceof Error ? error.message : "Could not read this receipt. You can enter the details manually.");
+        ? tx("AI couldn’t finish reading this photo. Nothing was saved. Try again or continue manually with the same photo.")
+        : error instanceof Error ? error.message : tx("Could not read this receipt. You can enter the details manually."));
     } finally {
       window.clearTimeout(timer);
       if (version === receiptVersion.current) {
@@ -1072,7 +1075,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
     setSaveError("");
     appendMessage({
       role: "assistant",
-      text: `Let’s do a quick check-in for ${target.name}. I’ll ask one thing at a time.\n\nFirst, how was ${target.name}’s appetite${earlier ? " on " + careDateLabel(recordDate) : " today"}?`,
+      text: tx("Let’s do a quick check-in for {0}. I’ll ask one thing at a time.\n\nFirst, how was {1}’s appetite{2}?", target.name, target.name, earlier ? tx(" on {0}", careDateLabel(recordDate)) : tx(" today")),
     });
     setQuickReplies([
       {
@@ -1099,14 +1102,15 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
     if (!target) return;
     const step = stepOverride ?? checkinStep;
     const base = currentCaptured ?? captured;
-    const lower = answer.trim().toLowerCase();
+    const normalized = answer.trim().toLowerCase();
+    const lower = /^(?:跳过|passer)$/.test(normalized) ? "skip" : normalized;
 
     appendMessage({ role: "user", text: answer });
 
     if (step === 1) {
       const changed =
         !/\b(?:no change|unchanged|not changed)\b/.test(lower)
-        && /less|change|skip|not|refused|more than|不吃|没吃|食欲差/.test(lower);
+        && /less|change|skip|not|refused|more than|moins|refus|pas mangé|食欲变|变化|吃得少|不吃|没吃|食欲差/.test(lower);
       const nextAppetite: CapturedField | null = lower === "skip" ? null : changed ? { status: "Changed", note: answer } : { status: "Normal" };
       const nextCaptured: CapturedDaily = { ...base, appetite: nextAppetite };
       setCaptured(nextCaptured);
@@ -1116,7 +1120,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
         setCheckinStep(11);
         appendMessage({
           role: "assistant",
-          text: `What changed with ${target.name}’s eating? A few words is enough.`,
+          text: tx("What changed with {0}’s eating? A few words is enough.", target.name),
           capturedTags: ["Appetite: Changed"],
         });
         setQuickReplies([
@@ -1129,7 +1133,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
       setCheckinStep(2);
       appendMessage({
         role: "assistant",
-        text: `Got it. How was ${target.name}’s stool${earlier ? " that day" : " today"}?`,
+        text: tx("Got it. How was {0}’s stool{1}?", target.name, earlier ? tx(" that day") : tx(" today")),
         capturedTags: nextAppetite ? [`Appetite: ${nextAppetite.status}`] : undefined,
       });
       setQuickReplies([
@@ -1146,7 +1150,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
       setCheckinStep(2);
       appendMessage({
         role: "assistant",
-        text: `Noted. How was ${target.name}’s stool${earlier ? " that day" : " today"}?`,
+        text: tx("Noted. How was {0}’s stool{1}?", target.name, earlier ? tx(" that day") : tx(" today")),
       });
       setQuickReplies([
         { id: "qr-stool-normal", label: "Normal", onSelect: () => handleCheckinReply("Normal", 2, nextCaptured, target) },
@@ -1159,18 +1163,18 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
     if (step === 2 || step === 21) {
       if (step === 2 && /^(softer \/ changed|changed|different)$/i.test(answer)) {
         setCheckinStep(21);
-        appendMessage({ role: "assistant", text: `What was different about ${target.name}’s stool? You can describe it in your own words.` });
+        appendMessage({ role: "assistant", text: tx("What was different about {0}’s stool? You can describe it in your own words.", target.name) });
         setQuickReplies(["Softer than usual", "Harder than usual", "Skip"].map(label => ({
           id: "stool-" + label, label, onSelect: () => handleCheckinReply(label, 21, base, target),
         })));
         return;
       }
-      const changed = step === 21 || /soft|change|loose|hard|different|diarr|blood|异常|软便|腹泻/i.test(answer);
+      const changed = step === 21 || /soft|change|loose|hard|different|diarr|blood|molles?|dures?|inhabituel|异样|异常|软便|腹泻|偏软|偏硬/i.test(answer);
       const stool = lower === "skip" ? null : changed ? { status: "Changed", note: answer } : { status: "Normal" };
       const next = { ...base, stool };
       setCaptured(next);
       setCheckinStep(3);
-      appendMessage({ role: "assistant", text: `How was ${target.name}’s mood?`,
+      appendMessage({ role: "assistant", text: tx("How was {0}’s mood?", target.name),
         capturedTags: stool ? [`Stool: ${stool.status}`] : undefined });
       setQuickReplies(["Happy as usual", earlier ? "Different" : "Different today", "Skip"].map(label => ({
         id: "mood-" + label, label, onSelect: () => handleCheckinReply(label, 3, next, target),
@@ -1181,18 +1185,18 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
     if (step === 3 || step === 31) {
       if (step === 3 && /^(different( today)?|changed)$/i.test(answer)) {
         setCheckinStep(31);
-        appendMessage({ role: "assistant", text: `What did you notice about ${target.name}’s mood?` });
+        appendMessage({ role: "assistant", text: tx("What did you notice about {0}’s mood?", target.name) });
         setQuickReplies(["Quieter than usual", "More restless", "Skip"].map(label => ({
           id: "mood-detail-" + label, label, onSelect: () => handleCheckinReply(label, 31, base, target),
         })));
         return;
       }
-      const different = step === 31 || /quiet|less|tired|anxious|restless|different|low|sad|没精神|焦虑/i.test(answer);
+      const different = step === 31 || /quiet|less|tired|anxious|restless|different|low|sad|fatigu|triste|anxie|inhabituel|没精神|焦虑|低落/i.test(answer);
       const mood = lower === "skip" ? null : different ? { status: "Different", note: answer } : { status: "Good" };
       const next = { ...base, mood };
       setCaptured(next);
       setCheckinStep(4);
-      appendMessage({ role: "assistant", text: `About how much time did ${target.name} spend walking or playing? You can say “30 minutes” or “30 min, 2 km”, or skip this.`,
+      appendMessage({ role: "assistant", text: tx("About how much time did {0} spend walking or playing? You can say “30 minutes” or “30 min, 2 km”, or skip this.", target.name),
         capturedTags: mood ? [`Mood: ${mood.status}`] : undefined });
       setQuickReplies(["0 min", "15 min", "30 min", "60 min", "Skip"].map(label => ({
         id: "movement-" + label, label, onSelect: () => handleCheckinReply(label, 4, next, target),
@@ -1212,13 +1216,13 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
       setTrayExpanded(true);
 
       if (!Object.values(nextCaptured).some(Boolean)) {
-        appendMessage({ role: "assistant", text: "Nothing saved yet. You can add a note or start again when you’re ready." });
+        appendMessage({ role: "assistant", text: tx("Nothing saved yet. You can add a note or start again when you’re ready.") });
         setQuickReplies([{ id: "start-again", label: "Start again", onSelect: () => startGuidedCheckin() }]);
         return;
       }
       appendMessage({
         role: "assistant",
-        text: `${!measure && lower !== "skip" ? "I kept that as a note without estimating minutes. " : ""}Review ${target.name}’s check-in below, then save when you’re ready.`,
+        text: tx("{0}Review {1}’s check-in below, then save when you’re ready.", !measure && lower !== "skip" ? tx("I kept that as a note without estimating minutes.") + " " : "", target.name),
         capturedTags: activity ? [`Activity: ${activity.note || activity.status}`] : undefined,
       });
       setQuickReplies([
@@ -1295,15 +1299,15 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
     const onlyAmount = (requestedScenario === "spending" || currentPurchase)
       ? text.match(/^(?:(?:CAD|[$])\s*)?(\d+)(?:[.](\d{1,2}))?\s*(?:CAD|dollars?|刀|加元)?$/i) : null;
     const price = priced ?? onlyAmount;
-    if (/\b(bought|spent|paid)\b|[$]|买了|花了/.test(lower) || price ||
+    if (/\b(bought|spent|paid|acheté|dépensé|payé)\b|[$]|买了|花了/.test(lower) || price ||
         (requestedScenario === "spending" && !spendingSaved)) {
       if (savingSpend.current || isReadingReceipt || receiptConsentOpen) return;
       const manualCurrency = /\b(USD|EUR|GBP|CNY)\b|US[$]|[€£¥]|美元|美金/i.test(text);
       const amount = price && !manualCurrency
         ? Number(price[1].replace(/,/g, "") + "." + (price[2] || "00")).toFixed(2) : "";
-      const category: PetSpendingCategory = /groom|洗护|美容/.test(lower) ? "grooming"
-        : /vet|clinic|医院|看病/.test(lower) ? "medical"
-        : /toy|shampoo|leash|玩具|用品/.test(lower) ? "supplies"
+      const category: PetSpendingCategory = /groom|toilettage|洗护|美容/.test(lower) ? "grooming"
+        : /vet|clinic|vétérinaire|医院|看病/.test(lower) ? "medical"
+        : /toy|shampoo|leash|jouet|laisse|玩具|用品/.test(lower) ? "supplies"
         : /daycare|training|训练|日托/.test(lower) ? "daycare_training"
         : /food|treat|kibble|狗粮|猫粮|零食/.test(lower) ? "food" : "other";
       const today = localDateString();
@@ -1322,9 +1326,9 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
       appendMessage({
         role: "assistant",
         text: amount
-          ? "I have $" + amount + " CAD" + (draft.spendDate ? " for " + careDateLabel(draft.spendDate) : "") + ". Check the details below, then tap Save expense."
-          : manualCurrency ? "What was the final amount in Canadian dollars? I’ll keep the original note."
-          : "What did you pay in Canadian dollars? You can just say the amount.",
+          ? tx("I have $") + amount + " CAD" + (draft.spendDate ? (" " + tx("for") + " ") + careDateLabel(draft.spendDate) : "") + tx(". Check the details below, then tap Save expense.")
+          : manualCurrency ? tx("What was the final amount in Canadian dollars? I’ll keep the original note.")
+          : tx("What did you pay in Canadian dollars? You can just say the amount."),
         capturedTags: [amount ? "Expense · $" + amount + " CAD" : "Spending draft"],
       });
       setQuickReplies([
@@ -1352,7 +1356,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
           : `You can book At-Your-Door Grooming or check in at a partner salon right from here.`;
       appendMessage({
         role: "assistant",
-        text: nextGrooming ? lastInfo + " Your grooming reminder is for " + nextGrooming.due + ". " + nextGrooming.note : lastInfo + " Would you like to book grooming or set a reminder?",
+        text: nextGrooming ? lastInfo + (" " + tx("Your grooming reminder is for") + " ") + nextGrooming.due + ". " + nextGrooming.note : lastInfo + (" " + tx("Would you like to book grooming or set a reminder?")),
         bookingCta: true,
       });
       setQuickReplies([
@@ -1414,7 +1418,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
         setPendingAiPrompt(text);
         appendMessage({
           role: "assistant",
-          text: `I’ve captured this detail for ${activePet.name} in your record tray below. Confirm AI consent below if you’d also like an AI reply, or tap Save anytime.`,
+          text: tx("I’ve captured this detail for {0} in your record tray below. Confirm AI consent below if you’d also like an AI reply, or tap Save anytime.", activePet.name),
           capturedTags: tags,
         });
       }
@@ -1424,11 +1428,11 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
     // Fallback when AI chat is disabled on backend: structured supportive response + one follow-up
     appendMessage({
       role: "assistant",
-      text: `Got it — I’ve captured this update for ${activePet.name} in the record below. Would you like to save it now, or run through the quick check-in questions?`,
+      text: tx("Got it — I’ve captured this update for {0} in the record below. Would you like to save it now, or run through the quick check-in questions?", activePet.name),
       capturedTags: tags,
     });
     setQuickReplies([
-      { id: "qr-save-now-local", label: `Save to ${activePet.name}’s record`, onSelect: () => void saveDailyToBackend() },
+      { id: "qr-save-now-local", label: tx("Save to {0}’s record", activePet.name), onSelect: () => void saveDailyToBackend() },
       { id: "qr-more-checkin", label: "Finish today’s check-in", onSelect: () => startGuidedCheckin() },
     ]);
   };
@@ -1456,7 +1460,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
       setTrayExpanded(true);
       appendMessage({
         role: "assistant",
-        text: `Ready to log an expense for ${activePet.name}. Tell me what you bought and the CAD total, or tap + to attach a receipt photo.`,
+        text: uiText("Ready to log an expense for {0}. Tell me what you bought and the CAD total, or tap + to attach a receipt photo.", activePet.name),
       });
     } else if (requestedScenario === "medical") {
       askVisit("visitDate",newVisit());
@@ -1464,7 +1468,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
       setStarted(true);
       appendMessage({
         role: "assistant",
-        text: `What would you like to do for ${activePet.name}’s grooming?`,
+        text: uiText("What would you like to do for {0}’s grooming?", activePet.name),
         bookingCta: true,
       });
     }
@@ -1485,7 +1489,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
     if (receiptLibraryRef.current) receiptLibraryRef.current.value = "";
     if (!file || !activePet || savingSpend.current) return;
     if(visitStep){
-      setSaveError("Use Add clinic documents for this visit. You can record the expense separately in Pet Spending.");
+      setSaveError(tx("Use Add clinic documents for this visit. You can record the expense separately in Pet Spending."));
       setAttachMenuOpen(false);
       return;
     }
@@ -1506,7 +1510,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
     } catch (error) {
       if (version !== receiptVersion.current) return;
       setPreparingReceipt(false);
-      setSaveError(error instanceof Error ? error.message : "Choose a JPG or a screenshot instead.");
+      setSaveError(error instanceof Error ? error.message : tx("Choose a JPG or a screenshot instead."));
     }
   };
 
@@ -1517,7 +1521,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
     if(medicalInputRef.current)medicalInputRef.current.value="";
     setAttachMenuOpen(false);
     if(selected.some(file=>file.size>15*1024*1024 || !["application/pdf","image/jpeg","image/png","image/webp"].includes(file.type))){
-      setSaveError("Choose PDF, JPG, PNG or WebP files up to 15 MB each.");
+      setSaveError(tx("Choose PDF, JPG, PNG or WebP files up to 15 MB each."));
       return;
     }
     const all=[...medicalFiles,...selected];
@@ -1584,7 +1588,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
   if (spendingDraft) capturedParts.push("1 expense");
   if (medicalDraft) capturedParts.push("1 medical draft");
 
-  const petName = activePet?.name ?? "your pet";
+  const petName = activePet?.name ?? tx("your pet");
 
   const composerElement = (
     <div className="w-full">
@@ -1601,16 +1605,16 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
             }
           }}
           placeholder={
-            calendarDraft ? "Save or cancel the reminder to continue…"
-              : receiptConsentOpen ? "Choose how to attach your receipt above…"
-              : visitStep==="visitDate" ? "Today, yesterday or YYYY-MM-DD"
-              : visitStep==="review" ? "Use Save visit or Edit answers above"
-              : visitStep ? "Reply by voice or text…"
+            calendarDraft ? tx("Save or cancel the reminder to continue…")
+              : receiptConsentOpen ? tx("Choose how to attach your receipt above…")
+              : visitStep==="visitDate" ? tx("Today, yesterday or YYYY-MM-DD")
+              : visitStep==="review" ? tx("Use Save visit or Edit answers above")
+              : visitStep ? tx("Reply by voice or text…")
               : started
-              ? `Reply or ask anything about ${petName}…`
-              : `Ask anything about ${petName}, or tell me how today is going…`
+              ? tx("Reply or ask anything about {0}…", petName)
+              : tx("Ask anything about {0}, or tell me how today is going…", petName)
           }
-          aria-label={`Message Pet Companion about ${petName}`}
+          aria-label={tx("Message Pet Companion about {0}", petName)}
           className="w-full max-h-32 resize-none border-0 bg-transparent px-2.5 pt-1 pb-2 text-sm text-[#352D2A] placeholder:text-[#9D8B83] focus:outline-none leading-relaxed"
         />
 
@@ -1625,8 +1629,8 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                 setAttachMenuOpen((prev) => !prev);
               }}
               className="w-9 h-9 rounded-full hover:bg-[#FAF7F4] border border-transparent hover:border-[#DECFC7] text-[#8B6357] flex items-center justify-center transition-colors cursor-pointer"
-              title="Add receipt photo or clinic document"
-              aria-label="Add receipt photo or clinic document"
+              title={tx("Add receipt photo or clinic document")}
+              aria-label={tx("Add receipt photo or clinic document")}
               aria-expanded={attachMenuOpen}
             >
               <Plus className="w-5 h-5" aria-hidden="true" />
@@ -1642,7 +1646,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                   type="file"
                   accept={receiptPhotoTypes}
                   capture="environment"
-                  aria-label="Take a receipt photo"
+                  aria-label={tx("Take a receipt photo")}
                   className="hidden"
                   onChange={(e) => handleReceiptSelected(e.target.files)}
                 />
@@ -1650,7 +1654,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                   ref={receiptLibraryRef}
                   type="file"
                   accept={receiptPhotoTypes}
-                  aria-label="Choose a receipt photo or screenshot"
+                  aria-label={tx("Choose a receipt photo or screenshot")}
                   className="hidden"
                   onChange={(e) => handleReceiptSelected(e.target.files)}
                 />
@@ -1669,8 +1673,8 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                 >
                   <Camera className="w-4 h-4 text-[#8B6357] shrink-0" aria-hidden="true" />
                   <div>
-                    <div className="font-semibold">Take a receipt photo</div>
-                    <div className="text-[11px] text-[#8B6357]">Use your camera</div>
+                    <div className="font-semibold">{tx("Take a receipt photo")}</div>
+                    <div className="text-[11px] text-[#8B6357]">{tx("Use your camera")}</div>
                   </div>
                 </button>
                 <button
@@ -1680,8 +1684,8 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                 >
                   <Paperclip className="w-4 h-4 text-[#8B6357] shrink-0" aria-hidden="true" />
                   <div>
-                    <div className="font-semibold">Receipt or order screenshot</div>
-                    <div className="text-[11px] text-[#8B6357]">Read with AI or enter manually</div>
+                    <div className="font-semibold">{tx("Receipt or order screenshot")}</div>
+                    <div className="text-[11px] text-[#8B6357]">{tx("Read with AI or enter manually")}</div>
                   </div>
                 </button>
                 <button
@@ -1691,8 +1695,8 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                 >
                   <FileText className="w-4 h-4 text-[#8B6357] shrink-0" aria-hidden="true" />
                   <div>
-                    <div className="font-semibold">Clinic document</div>
-                    <div className="text-[11px] text-[#8B6357]">PDF or image for a visit note</div>
+                    <div className="font-semibold">{tx("Clinic document")}</div>
+                    <div className="text-[11px] text-[#8B6357]">{tx("PDF or image for a visit note")}</div>
                   </div>
                 </button>
               </div>
@@ -1711,7 +1715,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
               }`}
             >
               {listening ? <MicOff className="w-4 h-4" aria-hidden="true" /> : <Mic className="w-4 h-4" aria-hidden="true" />}
-              <span>{listening ? "Listening…" : "Voice"}</span>
+              <span>{listening ? tx("Listening…") : tx("Voice")}</span>
             </button>
           </div>
 
@@ -1719,7 +1723,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
             type="button"
             onClick={submitComposer}
             disabled={!inputText.trim() || isSendingAi || receiptConsentOpen || !!calendarDraft}
-            aria-label="Send message"
+            aria-label={tx("Send message")}
             className="w-9 h-9 rounded-full bg-[#587538] hover:bg-[#47602C] disabled:opacity-40 text-white flex items-center justify-center shadow-xs transition-all cursor-pointer disabled:cursor-not-allowed"
           >
             {isSendingAi ? (
@@ -1732,7 +1736,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
       </div>
       {voiceNotice && (
         <p role="status" className="mt-1.5 px-2 text-xs text-[#587538]">
-          {voiceNotice}
+          {tx(voiceNotice)}
         </p>
       )}
     </div>
@@ -1746,15 +1750,15 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
           <span className="mx-auto mb-4 flex size-14 items-center justify-center rounded-full bg-[#F1F6EB] border border-[#D4E2C3] text-[#587538]">
             <Icon name="pet" className="size-7" aria-hidden="true" />
           </span>
-          <h1 className="cmp-brand-font text-xl font-bold text-[#352D2A]">Add a pet to get started</h1>
+          <h1 className="cmp-brand-font text-xl font-bold text-[#352D2A]">{tx("Add a pet to get started")}</h1>
           <p className="mx-auto mt-2 max-w-sm text-sm leading-6 text-[#7B665D]">
-            Pet Companion keeps conversations, daily check-ins, and care history organized around each pet.
+            {tx("Pet Companion keeps conversations, daily check-ins, and care history organized around each pet.")}
           </p>
           <Link
             to="/account/pets/new"
             className="cmp-btn-primary mt-6 inline-flex h-[48px] items-center justify-center rounded-full px-7 text-sm font-semibold"
           >
-            Add a pet
+            {tx("Add a pet")}
           </Link>
         </section>
       </div>
@@ -1770,24 +1774,24 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
             className="pet-care-theme z-[61] max-h-[90dvh] overflow-y-auto overscroll-contain rounded-2xl bg-white p-5 [overflow-wrap:anywhere] sm:max-w-md"
           >
             <DialogTitle className="pr-7 font-comfortaa text-lg font-bold text-[#315B42]">
-              Review {petName}’s check-in
+              {tx("Review") + " "}{petName}{tx("’s check-in")}
             </DialogTitle>
             <DialogDescription className="text-sm leading-6 text-[#526B57]">
               {careDateLabel(dailyReview.record.log_date)} · {dailyReview.changes.length
-                ? "These answers will replace the ones already saved. Skipped questions keep their answers."
-                : "This record changed while you were saving. You can add your answers to the latest check-in."}
+                ? tx("These answers will replace the ones already saved. Skipped questions keep their answers.")
+                : tx("This record changed while you were saving. You can add your answers to the latest check-in.")}
             </DialogDescription>
             {dailyReview.changes.map(row => (
               <section key={row.label} className="space-y-1 rounded-xl bg-[#F1F6EB] p-3 text-sm text-[#315B42]">
-                <h3 className="font-semibold">{row.label}</h3>
-                <p>Saved · <span>{row.before}</span></p>
-                <p>Your draft · <strong>{row.after}</strong></p>
+                <h3 className="font-semibold">{tx(row.label)}</h3>
+                <p>{tx("Saved ·") + " "}<span>{row.before}</span></p>
+                <p>{tx("Your draft ·") + " "}<strong>{row.after}</strong></p>
               </section>
             ))}
             <button type="button" className="min-h-11 rounded-full border border-[#ACC5A6] text-sm font-semibold text-[#315B42]"
-              onClick={() => setDailyReview(null)}>Keep editing</button>
+              onClick={() => setDailyReview(null)}>{tx("Keep editing")}</button>
             <button type="button" className="min-h-11 rounded-full bg-[#315B42] px-3 text-sm font-semibold text-white"
-              onClick={() => void saveDailyToBackend(dailyReview.record.log_date, dailyReview)}>Save my changes</button>
+              onClick={() => void saveDailyToBackend(dailyReview.record.log_date, dailyReview)}>{tx("Save my changes")}</button>
           </DialogContent>
         </Dialog>
       )}
@@ -1798,20 +1802,19 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
             className="pet-care-theme z-[61] max-h-[90dvh] overflow-y-auto overscroll-contain rounded-2xl bg-white p-5 [overflow-wrap:anywhere] sm:max-w-md"
           >
             <DialogTitle className="pr-7 font-comfortaa text-lg font-bold text-[#315B42]">
-              Which day is {petName}’s check-in for?
+              {tx("Which day is") + " "}{petName}{tx("’s check-in for?")}
             </DialogTitle>
             <DialogDescription className="text-sm leading-6 text-[#526B57]">
-              It’s a new day in Vancouver. You started this check-in on {careDateLabel(recordDate)}.
-              Choose one date to save your notes.
+              {tx("It’s a new day in Vancouver. You started this check-in on") + " "}{careDateLabel(recordDate)}{tx(". Choose one date to save your notes.")}
             </DialogDescription>
             {[recordDate, today].map(day => (
               <button key={day} type="button" onClick={() => void saveDailyToBackend(day)}
                 className="min-h-11 rounded-full border border-[#ACC5A6] px-3 text-sm font-semibold text-[#315B42] hover:bg-[#EFF7EF]">
-                Save for {careDateLabel(day)}
+                {tx("Save for") + " "}{careDateLabel(day)}
               </button>
             ))}
             <button type="button" className="min-h-11 text-sm font-semibold text-[#526B57] underline"
-              onClick={() => setReviewDay(false)}>Keep editing</button>
+              onClick={() => setReviewDay(false)}>{tx("Keep editing")}</button>
           </DialogContent>
         </Dialog>
       )}
@@ -1831,7 +1834,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
             >
               {activePet && <PetAvatar pet={activePet} size="sm" />}
               <span className="cmp-brand-font text-xs font-bold text-[#352D2A] truncate">
-                {activePet ? activePet.name : isLoadingPets ? "Loading…" : "Select pet"}
+                {activePet ? activePet.name : isLoadingPets ? tx("Loading…") : tx("Select pet")}
               </span>
               {activePet && (
                 <span
@@ -1854,12 +1857,12 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                   />
                   <span>
                     {todayCheckIn === "saved"
-                      ? "Logged today ✓"
+                      ? tx("Logged today ✓")
                       : dailyCount > 0 && !earlier
-                        ? `${dailyCount} captured · unsaved`
+                        ? tx("{0} captured · unsaved", dailyCount)
                         : todayCheckIn === "loading"
-                          ? "Checking…"
-                          : todayCheckIn === "unavailable" ? "Record unavailable" : "Not logged today"}
+                          ? tx("Checking…")
+                          : todayCheckIn === "unavailable" ? tx("Record unavailable") : tx("Not logged today")}
                   </span>
                 </span>
               )}
@@ -1872,7 +1875,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                 className="absolute left-0 mt-2 w-60 rounded-2xl bg-white border border-[#DECFC7] shadow-lg p-1.5 z-40"
               >
                 <div className="px-2.5 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#8B6357]">
-                  Switch pet
+                  {tx("Switch pet")}
                 </div>
                 {pets.map((pet) => {
                   const selected = pet.id === activePetId;
@@ -1893,7 +1896,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                         <div className="min-w-0">
                           <div className="text-xs font-semibold text-[#352D2A] truncate">{pet.name}</div>
                           <div className="text-[11px] text-[#7B665D] truncate">
-                            {[pet.breed, pet.pet_type].filter(Boolean).join(" · ") || "Pet profile"}
+                            {[pet.breed, pet.pet_type].filter(Boolean).join(" · ") || tx("Pet profile")}
                           </div>
                         </div>
                       </div>
@@ -1908,7 +1911,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                     className="mt-1 flex items-center gap-2 border-t border-[#F3EAE4] px-2.5 py-2 text-xs font-semibold text-[#587538] hover:bg-[#FAF7F4] rounded-b-xl"
                   >
                     <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>Add another pet</span>
+                    <span>{tx("Add another pet")}</span>
                   </Link>
                 )}
               </div>
@@ -1924,31 +1927,31 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                 className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-white border border-[#DECFC7] hover:border-[#8B6357] text-xs font-medium text-[#8B6357] hover:text-[#352D2A] transition-colors cursor-pointer"
               >
                 <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>New chat</span>
+                <span>{tx("New chat")}</span>
               </button>
             )}
             <button
               type="button"
               onClick={() => setDrawerOpen((prev) => !prev)}
-              aria-label="Open pet record and history"
+              aria-label={tx("Open pet record and history")}
               className="relative inline-flex items-center justify-center gap-1.5 h-9 min-w-9 px-2.5 sm:px-3 rounded-full bg-white border border-[#DECFC7] hover:border-[#587538] text-xs font-semibold text-[#352D2A] transition-all cursor-pointer"
             >
               <ClipboardList className="w-4 h-4 text-[#587538]" aria-hidden="true" />
-              <span className="hidden sm:inline">Record</span>
+              <span className="hidden sm:inline">{tx("Record")}</span>
               {totalCapturedCount > 0 ? (
                 <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-[#587538] text-white text-[11px] font-bold inline-flex items-center justify-center">
                   {totalCapturedCount}
                 </span>
               ) : alertCount > 0 ? (
-                <span className="w-2 h-2 rounded-full bg-[#DE6A07]" title="Updates & reminders available" />
+                <span className="w-2 h-2 rounded-full bg-[#DE6A07]" title={tx("Updates & reminders available")} />
               ) : null}
             </button>
           </div>
         </div>
 
         {earlier && started && <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#D8E8D9] bg-[#EFF7EF] px-4 py-2 text-xs font-semibold text-[#315B42]">
-          <span>Check-in for {petName} · {careDateLabel(recordDate)}</span>
-          <Link className="inline-flex min-h-8 items-center underline" to={savedRecordLink}>Back to Care History</Link>
+          <span>{tx("Check-in for") + " "}{petName} · {careDateLabel(recordDate)}</span>
+          <Link className="inline-flex min-h-8 items-center underline" to={savedRecordLink}>{tx("Back to Care History")}</Link>
         </div>}
         {/* MAIN BODY: SINGLE-FOCUS STAGE + COLLAPSIBLE RECORD DRAWER */}
         <div className="flex-1 flex min-h-0 relative overflow-hidden">
@@ -1974,7 +1977,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                             }`}
                           />
                           <span>
-                            {todayCheckIn === "saved" ? "Logged today ✓" : todayCheckIn === "loading" ? "Checking…" : todayCheckIn === "unavailable" ? "Record unavailable" : "Today’s record not logged yet"}
+                            {todayCheckIn === "saved" ? tx("Logged today ✓") : todayCheckIn === "loading" ? tx("Checking…") : todayCheckIn === "unavailable" ? tx("Record unavailable") : tx("Today’s record not logged yet")}
                           </span>
                         </span>
                       </div>
@@ -1982,26 +1985,25 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
 
                     <h1 className="cmp-brand-font text-2xl sm:text-[30px] font-bold text-[#352D2A] leading-tight">
                       {todayCheckIn === "saved"
-                        ? `${petName} is logged for today`
-                        : `How is ${petName} doing today?`}
+                        ? tx("{0} is logged for today", petName)
+                        : tx("How is {0} doing today?", petName)}
                     </h1>
                     <p className="mt-2 text-xs sm:text-sm text-[#7B665D] max-w-[500px] mx-auto leading-relaxed">
-                      Ask anything about <span className="font-semibold text-[#352D2A]">{petName}</span>, or tell me
-                      how today is going — I’ll ask one thing at a time and organize key details into your record.
+                      {tx("Ask anything about {0}, or tell me how today is going — I’ll ask one thing at a time and organize key details into your record.", petName)}
                     </p>
                   </div>
 
                   {suggestion && (
-                    <aside aria-label="Companion reminder" className="mb-4 flex items-start gap-2 rounded-2xl bg-[#EAF3E6] px-4 py-3 text-sm text-[#315B42]">
+                    <aside aria-label={tx("Companion reminder")} className="mb-4 flex items-start gap-2 rounded-2xl bg-[#EAF3E6] px-4 py-3 text-sm text-[#315B42]">
                       <Sparkles className="mt-0.5 size-4 shrink-0" aria-hidden />
                       <div className="min-w-0 flex-1 break-words">
-                        <p>{suggestion.text}</p>
+                        <p>{tx(suggestion.text)}</p>
                         <Link className="mt-1 inline-flex items-center gap-1 font-semibold underline underline-offset-2" to={suggestion.to}>
-                          {suggestion.label} <ArrowRight className="size-3.5" aria-hidden />
+                          {tx(suggestion.label)} <ArrowRight className="size-3.5" aria-hidden />
                         </Link>
                       </div>
                       <button type="button" className="-m-2 flex size-10 shrink-0 items-center justify-center rounded-full hover:bg-white/60"
-                        aria-label="Hide this suggestion for now" onClick={() => setSuggestionHidden(true)}>
+                        aria-label={tx("Hide this suggestion for now")} onClick={() => setSuggestionHidden(true)}>
                         <X className="size-4" aria-hidden />
                       </button>
                     </aside>
@@ -2021,15 +2023,15 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                       <Sparkles className="w-4 h-4 text-[#D4E2C3]" aria-hidden="true" />
                       <span>
                         {todayCheckIn === "saved"
-                          ? "Update or add to today’s check-in"
+                          ? tx("Update or add to today’s check-in")
                           : dailyCount > 0
-                            ? "Continue today’s check-in"
-                            : "Start today’s check-in"}
+                            ? tx("Continue today’s check-in")
+                            : tx("Start today’s check-in")}
                       </span>
                     </button>
 
                     <div className="w-full pt-1">
-                      <p className="text-center text-xs text-[#8B6357] mb-2.5">Or start with a question or quick note:</p>
+                      <p className="text-center text-xs text-[#8B6357] mb-2.5">{tx("Or start with a question or quick note:")}</p>
                       <div className="flex flex-wrap justify-center gap-2">
                         <button
                           type="button"
@@ -2039,7 +2041,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                           className="cmp-chip-starter px-3.5 py-2 rounded-full text-xs flex items-center gap-1.5 cursor-pointer"
                         >
                           <span>💬</span>
-                          <span>“{petName} skipped breakfast &amp; seems tired”</span>
+                          <span>{tx("“{0} skipped breakfast & seems tired”", petName)}</span>
                         </button>
                         <button
                           type="button"
@@ -2047,7 +2049,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                           className="cmp-chip-starter px-3.5 py-2 rounded-full text-xs flex items-center gap-1.5 cursor-pointer"
                         >
                           <span>🧾</span>
-                          <span>“Log a pet expense”</span>
+                          <span>{tx("“Log a pet expense”")}</span>
                         </button>
                         <button
                           type="button"
@@ -2055,7 +2057,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                           className="cmp-chip-starter px-3.5 py-2 rounded-full text-xs flex items-center gap-1.5 cursor-pointer"
                         >
                           <span>✂️</span>
-                          <span>“Grooming &amp; coat care”</span>
+                          <span>{tx("“Grooming & coat care”")}</span>
                         </button>
                       </div>
                     </div>
@@ -2067,11 +2069,11 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                   </>}
                   <p className="mt-7 text-center text-[11px] text-[#9D8B83]">
                     <Link to={historyLink} className="underline hover:text-[#587538]">
-                      Care History
+                      {tx("Care History")}
                     </Link>
                     {" · "}
                     <Link to="/account/pets" className="underline hover:text-[#587538]">
-                      Pet Profiles
+                      {tx("Pet Profiles")}
                     </Link>
                     {alertCount > 0 && (
                       <>
@@ -2084,7 +2086,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                           }}
                           className="underline text-[#DE6A07] hover:text-[#B95705] cursor-pointer"
                         >
-                          {alertCount} care {alertCount === 1 ? "update" : "updates"}
+                          {alertCount}{" " + tx("care") + " "}{alertCount === 1 ? tx("update") : tx("updates")}
                         </button>
                       </>
                     )}
@@ -2109,7 +2111,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                             </div>
                             {m.capturedTags && m.capturedTags.length > 0 && (
                               <div className="flex flex-wrap items-center gap-1.5 pl-1">
-                                <span className="text-[11px] font-semibold text-[#587538]">✓ Captured:</span>
+                                <span className="text-[11px] font-semibold text-[#587538]">{tx("✓ Captured:")}</span>
                                 {m.capturedTags.map((tag) => (
                                   <span
                                     key={tag}
@@ -2123,7 +2125,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                             {m.medicalNote && (
                               <div className="inline-flex items-center gap-1.5 pl-1 text-[11px] text-[#9A630F]">
                                 <span className="px-2 py-0.5 rounded-full bg-[#FFFBEB] border border-[#F3D78B] font-semibold">
-                                  Clinic documents remain source of medical advice
+                                  {tx("Clinic documents remain source of medical advice")}
                                 </span>
                               </div>
                             )}
@@ -2134,7 +2136,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                                   onClick={() => navigate("/booking")}
                                   className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#DE6A07] hover:bg-[#C75D05] text-white text-xs font-semibold cursor-pointer"
                                 >
-                                  <span>Book At-Your-Door Grooming</span>
+                                  <span>{tx("Book At-Your-Door Grooming")}</span>
                                   <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                                 </button>
                                 <button
@@ -2142,11 +2144,11 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                                   onClick={() => navigate(storeCodeLink)}
                                   className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white border border-[#DECFC7] hover:border-[#8B6357] text-[#8B6357] text-xs font-semibold cursor-pointer"
                                 >
-                                  <span>I’m at a salon now</span>
+                                  <span>{tx("I’m at a salon now")}</span>
                                 </button>
                                 {activePet && !previewMode && (
                                   <Link to={groomingReminderLink} className="inline-flex min-h-11 items-center gap-2 rounded-full border border-[#CFE0D0] bg-[#F1F8F1] px-3.5 text-xs font-semibold text-[#315B42]">
-                                    <CalendarDays className="size-4" aria-hidden="true" />Plan next grooming
+                                    <CalendarDays className="size-4" aria-hidden="true" />{tx("Plan next grooming")}
                                   </Link>
                                 )}
                               </div>
@@ -2179,12 +2181,10 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                   {/* Inline AI Consent Prompt (Only when backend AI chat is enabled and user hasn't consented yet) */}
                   {pendingAiPrompt && chatAvailable && !chatConsentAccepted && activePet && (
                     <div className="cmp-msg-enter rounded-2xl bg-white border border-[#D4E2C3] p-4 space-y-2.5 shadow-2xs">
-                      <p className="text-xs font-bold text-[#352D2A]">Enable AI replies for this chat?</p>
+                      <p className="text-xs font-bold text-[#352D2A]">{tx("Enable AI replies for this chat?")}</p>
                       <p className="text-xs leading-5 text-[#7B665D]">
-                        Mutopia’s AI service will receive this message, your follow-up chat messages and
-                        {" "}{activePet.name}’s name, type and breed. It uses up to five recent AI exchanges for context.
-                        Guided records, spending and attachments aren’t included automatically.
-                        Pet Companion is not a veterinarian.
+                        {tx("Mutopia’s AI service will receive this message, your follow-up chat messages and")}
+                        {" "}{activePet.name}{tx("’s name, type and breed. It uses up to five recent AI exchanges for context. Guided records, spending and attachments aren’t included automatically. Pet Companion is not a veterinarian.")}
                       </p>
                       <label className="flex items-start gap-2 text-xs text-[#352D2A] cursor-pointer">
                         <input
@@ -2193,7 +2193,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                           onChange={(e) => setChatConsentChecked(e.target.checked)}
                           className="mt-0.5 accent-[#587538]"
                         />
-                        <span>I agree to send these messages and basic pet details to the AI service.</span>
+                        <span>{tx("I agree to send these messages and basic pet details to the AI service.")}</span>
                       </label>
                       <div className="flex flex-wrap gap-2 pt-1">
                         <button
@@ -2207,14 +2207,14 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                           }}
                           className="px-4 py-1.5 rounded-full bg-[#587538] hover:bg-[#47602C] text-white text-xs font-semibold disabled:opacity-40 cursor-pointer"
                         >
-                          Allow &amp; get AI reply
+                          {tx("Allow & get AI reply")}
                         </button>
                         <button
                           type="button"
                           onClick={dismissAiPrompt}
                           className="px-3.5 py-1.5 rounded-full border border-[#DECFC7] text-xs font-medium text-[#8B6357] cursor-pointer"
                         >
-                          No thanks, just keep my note
+                          {tx("No thanks, just keep my note")}
                         </button>
                       </div>
                     </div>
@@ -2223,17 +2223,16 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                   {/* Per-photo Receipt AI OCR Consent Card */}
                   {preparingReceipt && (
                     <div role="status" className="rounded-2xl bg-white border border-[#D4E2C3] p-4 text-xs">
-                      Preparing your receipt on this device…
+                      {tx("Preparing your receipt on this device…")}
                       <button type="button" className="ml-2 text-[#587538] underline"
-                        onClick={() => changePendingReceipt(null)}>Cancel attachment</button>
+                        onClick={() => changePendingReceipt(null)}>{tx("Cancel attachment")}</button>
                     </div>
                   )}
                   {pendingReceipt && (
                     <div className="cmp-msg-enter rounded-2xl bg-white border border-[#D4E2C3] p-4 space-y-2.5 shadow-2xs">
-                      <p className="break-all text-xs font-bold text-[#352D2A]">Selected receipt: {pendingReceipt.name}</p>
+                      <p className="break-all text-xs font-bold text-[#352D2A]">{tx("Selected receipt:") + " "}{pendingReceipt.name}</p>
                       <p className="text-xs leading-5 text-[#7B665D]">
-                        Read the date and CAD total on this device. The photo stays here until you save.
-                        For item details, you can send this photo to Mutopia’s AI service instead. Check the result before saving.
+                        {tx("Read the date and CAD total on this device. The photo stays here until you save. For item details, you can send this photo to Mutopia’s AI service instead. Check the result before saving.")}
                       </p>
                       <div className="flex flex-wrap gap-2">
                         <button
@@ -2242,7 +2241,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                           onClick={() => void scanReceipt("device")}
                           className="px-4 py-1.5 rounded-full bg-[#587538] hover:bg-[#47602C] text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
                         >
-                          {readingMode === "device" ? "Reading on this device…" : "Read on this device"}
+                          {readingMode === "device" ? tx("Reading on this device…") : tx("Read on this device")}
                         </button>
                         <button
                           type="button"
@@ -2250,7 +2249,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                           onClick={() => void scanReceipt("cloud")}
                           className="px-3.5 py-1.5 rounded-full border border-[#DECFC7] text-xs font-semibold text-[#587538] disabled:opacity-50 cursor-pointer"
                         >
-                          {readingMode === "cloud" ? "Reading receipt… This may take a minute." : "Send photo for AI reading"}
+                          {readingMode === "cloud" ? tx("Reading receipt… This may take a minute.") : tx("Send photo for AI reading")}
                         </button>
                         <button
                           type="button"
@@ -2263,11 +2262,11 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                           }}
                           className="px-3.5 py-1.5 rounded-full border border-[#DECFC7] text-xs font-semibold text-[#587538] cursor-pointer"
                         >
-                          {readingMode === "cloud" ? "Ignore AI result and continue manually" : "Continue manually"}
+                          {readingMode === "cloud" ? tx("Ignore AI result and continue manually") : tx("Continue manually")}
                         </button>
                         <button type="button" className="px-2 py-1.5 text-xs text-[#587538] underline"
                           onClick={() => changePendingReceipt(null)}>
-                          {isReadingReceipt ? "Discard result" : "Cancel attachment"}
+                          {isReadingReceipt ? tx("Discard result") : tx("Cancel attachment")}
                         </button>
                       </div>
                     </div>
@@ -2275,7 +2274,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
 
                   {isSendingAi && (
                     <p role="status" className="pl-10 text-xs text-[#587538]">
-                      Pet Companion is replying…
+                      {tx("Pet Companion is replying…")}
                     </p>
                   )}
 
@@ -2284,14 +2283,14 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                       role="alert"
                       className="rounded-xl bg-[#FFF5F1] border border-[#F0C8B8] px-3.5 py-2.5 text-xs text-[#9B4E35]"
                     >
-                      {saveError}
+                      {tx(saveError)}
                       {recordConflict && recordConflict.message === saveError && (
                         <div className="mt-2 flex flex-wrap items-center gap-3">
                           <Link target="_blank" rel="noopener noreferrer" className="underline"
                             to={recordConflict.kind === "visit"
                               ? "/account/reports?pet_id=" + activePetId + "#medical-visits"
                               : "/account/expenses?month=" + spendingDraft?.spendDate.slice(0, 7)}>
-                            Check saved records
+                            {tx("Check saved records")}
                           </Link>
                           <button type="button" disabled={isSaving} className="min-h-10 rounded-lg border px-3 font-bold"
                             onClick={() => {
@@ -2300,7 +2299,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                               setRecordConflict(null);
                               setSaveError("");
                             }}>
-                            {recordConflict.kind === "visit" ? "Keep draft as a separate visit" : "Keep draft as a separate expense"}
+                            {recordConflict.kind === "visit" ? tx("Keep draft as a separate visit") : tx("Keep draft as a separate expense")}
                           </button>
                         </div>
                       )}
@@ -2317,21 +2316,21 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                         <div className="flex-1 min-w-0">
                           <div className="flex flex-wrap items-center gap-2">
                             <h3 className="cmp-brand-font text-sm font-bold text-[#352D2A]">
-                              {savedExpense ? "Saved to Pet Spending" : "Saved to " + petName + "’s record"}
+                              {savedExpense ? tx("Saved to Pet Spending") : (tx("Saved to") + " ") + petName + tx("’s record")}
                             </h3>
                             <span className="text-xs px-2 py-0.5 rounded-full bg-white text-[#587538] font-semibold border border-[#D4E2C3]">
-                              {savedExpense?.date ?? savedVisit?.date ?? (earlier ? recordDate : "Today")}
+                              {savedExpense?.date ?? savedVisit?.date ?? (earlier ? recordDate : tx("Today"))}
                             </span>
                           </div>
                           <p className="text-xs text-[#546741] mt-1 leading-relaxed">{savedBannerSummary}</p>
                            {savedVisit && savedVisit.missed.length>0 && <p role="alert" className="mt-2 break-all text-sm">
-                            Saved the visit. These files didn’t upload: {savedVisit.missed.join(", ")}. Open the visit to attach them.
+                            {tx("Saved the visit. These files didn’t upload:") + " "}{savedVisit.missed.join(", ")}{tx(". Open the visit to attach them.")}
                           </p>}
                           {savedExpense?.keptReceipt && (
-                            <p role="status" className="mt-2 text-sm">This purchase already has a receipt. Open the purchase to review it before replacing it.</p>
+                            <p role="status" className="mt-2 text-sm">{tx("This purchase already has a receipt. Open the purchase to review it before replacing it.")}</p>
                           )}
                           {savedExpense?.missingReceipt && (
-                             <p role="alert" className="mt-2 text-sm">The photo didn’t upload. Open this purchase to add the receipt without recording it twice.</p>
+                             <p role="alert" className="mt-2 text-sm">{tx("The photo didn’t upload. Open this purchase to add the receipt without recording it twice.")}</p>
                            )}
                           <div className="mt-3 flex flex-col sm:flex-row gap-2">
                             <button
@@ -2342,13 +2341,13 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                               }}
                               className="px-4 py-2 rounded-full bg-[#587538] hover:bg-[#47602C] text-white text-xs font-semibold transition-colors cursor-pointer"
                             >
-                              + Add another note
+                              {tx("+ Add another note")}
                             </button>
                             <Link
                               to={savedExpense?.link ?? savedVisit?.link ?? (dailySavedInSession ? savedRecordLink : historyLink)}
                               className="px-4 py-2 rounded-full bg-white hover:bg-[#FAF7F4] text-[#587538] border border-[#94B46E] text-xs font-semibold text-center transition-colors"
                             >
-                              {savedExpense ? "View purchase →" : savedVisit ? "View visit →" : "View record →"}
+                              {savedExpense ? tx("View purchase →") : savedVisit ? tx("View visit →") : tx("View record →")}
                             </Link>
                           </div>
                         </div>
@@ -2366,32 +2365,32 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                   {visitStep === "review" && activePet && !previewMode && (
                     <PetCareSharingSection visitReview petId={activePet.id} petName={activePet.name} savingVisit={isSaving} />
                   )}
-                  {visitStep && medicalDraft && <fieldset disabled={isSaving} aria-label="Visit conversation" className="flex min-w-0 flex-wrap items-center gap-2">
+                  {visitStep && medicalDraft && <fieldset disabled={isSaving} aria-label={tx("Visit conversation")} className="flex min-w-0 flex-wrap items-center gap-2">
                     {visitStep==="visitDate" && <>
-                      <button type="button" className={visitAction} onClick={()=>answerVisit("Today")}>Today</button>
-                      <button type="button" className={visitAction} onClick={()=>answerVisit("Yesterday")}>Yesterday</button>
-                      <input aria-label="Choose visit date" type="date" max={careToday()}
+                      <button type="button" className={visitAction} onClick={()=>answerVisit("Today")}>{tx("Today")}</button>
+                      <button type="button" className={visitAction} onClick={()=>answerVisit("Yesterday")}>{tx("Yesterday")}</button>
+                      <input aria-label={tx("Choose visit date")} type="date" max={careToday()}
                         className="min-h-10 min-w-0 max-w-full rounded-xl border border-[#CFE0D0] bg-white px-2 text-xs"
                         onChange={e=>{if(e.target.value && isCareDate(e.target.value)) answerVisit(e.target.value)}}/>
                     </>}
                     {visitStep==="documents" && <>
-                      <label className={visitAction}>Add clinic documents
-                        <input className="sr-only" type="file" multiple aria-label="Add clinic documents" accept="application/pdf,image/jpeg,image/png,image/webp"
+                      <label className={visitAction}>{tx("Add clinic documents")}
+                        <input className="sr-only" type="file" multiple aria-label={tx("Add clinic documents")} accept="application/pdf,image/jpeg,image/png,image/webp"
                           onChange={e=>{handleMedicalDocsSelected(e.target.files);e.target.value=""}}/>
                       </label>
-                      <button type="button" className={visitAction} onClick={()=>answerVisit("",true)}>{medicalFiles.length?"Continue":"No documents"}</button>
+                      <button type="button" className={visitAction} onClick={()=>answerVisit("",true)}>{medicalFiles.length?tx("Continue"):tx("No documents")}</button>
                     </>}
                     {visitStep==="review" && <button type="button" className="min-h-11 rounded-full bg-[#315B42] px-4 text-sm font-bold text-white" onClick={()=>void saveMedicalToBackend()}>
-                      {isSaving?"Saving…":"Save visit"}</button>}
+                      {isSaving?tx("Saving…"):tx("Save visit")}</button>}
                     {visitStep!=="visitDate" && <button type="button" className={visitAction}
-                      onClick={()=>askVisit(visitSteps[visitSteps.indexOf(visitStep)-1],medicalDraft)}>Back</button>}
+                      onClick={()=>askVisit(visitSteps[visitSteps.indexOf(visitStep)-1],medicalDraft)}>{tx("Back")}</button>}
                     {visitStep!=="visitDate" && visitStep!=="reason" && visitStep!=="documents" && visitStep!=="review" &&
-                      <button type="button" className={visitAction} onClick={()=>answerVisit("",true)}>{visitStep==="extra"?"Nothing else":"Skip"}</button>}
-                    {visitStep!=="review" && visitStep!=="visitDate" && medicalDraft.reason && <button className={visitAction} type="button" onClick={()=>askVisit("review",medicalDraft)}>Review now</button>}
-                    {visitStep==="review" && <button type="button" className={visitAction} onClick={()=>askVisit("visitDate",medicalDraft)}>Edit answers</button>}
+                      <button type="button" className={visitAction} onClick={()=>answerVisit("",true)}>{visitStep==="extra"?tx("Nothing else"):tx("Skip")}</button>}
+                    {visitStep!=="review" && visitStep!=="visitDate" && medicalDraft.reason && <button className={visitAction} type="button" onClick={()=>askVisit("review",medicalDraft)}>{tx("Review now")}</button>}
+                    {visitStep==="review" && <button type="button" className={visitAction} onClick={()=>askVisit("visitDate",medicalDraft)}>{tx("Edit answers")}</button>}
                     {visitStep!=="documents" && visitStep!=="review" && !!medicalDraft[visitStep] && visitStep!=="visitDate" &&
-                      <button type="button" className={visitAction} onClick={()=>answerVisit(medicalDraft[visitStep]||"")}>Keep answer</button>}
-                    {visitStep==="documents" && medicalFiles.length>0 && <div className="flex max-h-24 w-full flex-wrap gap-1 overflow-y-auto">{medicalFiles.map((file,i)=><button key={i} type="button" className={visitAction+" max-w-full break-all"} onClick={()=>setMedicalFiles(files=>files.filter((_,n)=>n!==i))}>Remove {file.name}</button>)}</div>}
+                      <button type="button" className={visitAction} onClick={()=>answerVisit(medicalDraft[visitStep]||"")}>{tx("Keep answer")}</button>}
+                    {visitStep==="documents" && medicalFiles.length>0 && <div className="flex max-h-24 w-full flex-wrap gap-1 overflow-y-auto">{medicalFiles.map((file,i)=><button key={i} type="button" className={visitAction+" max-w-full break-all"} onClick={()=>setMedicalFiles(files=>files.filter((_,n)=>n!==i))}>{tx("Remove") + " "}{file.name}</button>)}</div>}
                   </fieldset>}
                   {!visitStep && quickReplies.length > 0 && (
                     <div className="flex flex-wrap items-center gap-2">
@@ -2402,7 +2401,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                           onClick={() => { cancelVoice(); qr.onSelect(); }}
                           className="cmp-chip-reply max-w-full [overflow-wrap:anywhere] px-3.5 py-1.5 rounded-full text-xs font-semibold cursor-pointer"
                         >
-                          {qr.label}
+                          {tx(qr.label)}
                         </button>
                       ))}
                     </div>
@@ -2419,7 +2418,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                         <div className="flex items-center gap-2 min-w-0">
                           <span className="w-2 h-2 rounded-full bg-[#587538] shrink-0" />
                           <span className="text-xs font-semibold text-[#352D2A] truncate">
-                            Captured for {petName}: {capturedParts.join(" · ")}
+                            {tx("Captured for") + " "}{petName}: {capturedParts.join(" · ")}
                           </span>
                           <span
                             className={`text-xs px-2 py-0.5 rounded-full shrink-0 font-semibold ${
@@ -2428,11 +2427,11 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                                 : "bg-white text-[#587538] border border-[#D4E2C3]"
                             }`}
                           >
-                            {!hasAnySavable ? "Saved ✓" : "Unsaved"}
+                            {!hasAnySavable ? tx("Saved ✓") : tx("Unsaved")}
                           </span>
                         </div>
                         <div className="flex items-center gap-1.5 text-xs font-semibold text-[#587538] shrink-0">
-                          <span>{trayExpanded ? "Hide" : hasAnySavable ? "Review & save" : "View"}</span>
+                          <span>{trayExpanded ? tx("Hide") : hasAnySavable ? tx("Review & save") : tx("View")}</span>
                           <ChevronDown
                             className={`w-4 h-4 transition-transform ${trayExpanded ? "rotate-180" : ""}`}
                             aria-hidden="true"
@@ -2456,7 +2455,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                                       row.isAlert ? "text-[#9A630F]" : "text-[#587538]"
                                     }`}
                                   >
-                                    {row.label}
+                                    {tx(row.label)}
                                   </span>
                                   <div className="text-xs text-[#352D2A] mt-0.5">{row.text}</div>
                                 </div>
@@ -2465,7 +2464,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                                     type="button"
                                     onClick={() => removeCapturedField(row.key)}
                                     className="text-[#9D8B83] hover:text-[#352D2A] text-xs px-1 cursor-pointer"
-                                    aria-label={`Remove ${row.label}`}
+                                    aria-label={tx("Remove {0}", row.label)}
                                   >
                                     <X className="w-3.5 h-3.5" aria-hidden="true" />
                                   </button>
@@ -2477,14 +2476,14 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                               <div className="p-2.5 rounded-xl bg-[#FFF7EE] border border-[#F0D4B8] space-y-2">
                                 <div className="flex items-center justify-between gap-2">
                                   <span className="text-[11px] font-bold uppercase tracking-wider text-[#DE6A07]">
-                                    Expense Draft
+                                    {tx("Expense Draft")}
                                   </span>
                                   {!spendingSaved && (
                                     <button
                                       type="button"
                                       onClick={() => removeCapturedField("spending")}
                                       className="text-[#9D8B83] hover:text-[#352D2A] cursor-pointer"
-                                      aria-label="Remove expense draft"
+                                      aria-label={tx("Remove expense draft")}
                                     >
                                       <X className="w-3.5 h-3.5" aria-hidden="true" />
                                     </button>
@@ -2494,24 +2493,24 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                                   <div className="space-y-2 text-xs">
                                     <p className="break-all text-[#58715D]">{receiptFile.name}</p>
                                     <div className="grid min-w-0 gap-2 sm:grid-cols-2">
-                                      <input aria-label="Receipt merchant" placeholder="Merchant (optional)" maxLength={160}
+                                      <input aria-label={tx("Receipt merchant")} placeholder={tx("Merchant (optional)")} maxLength={160}
                                         className="min-h-10 w-full min-w-0 rounded-lg border border-[#D8E8D9] bg-white px-2"
                                         disabled={isSaving} value={spendingDraft.merchant}
                                         onChange={e => setSpendingDraft({ ...spendingDraft, merchant: e.target.value })} />
-                                      <input aria-label="Receipt items" placeholder="What did you buy?" maxLength={1000}
+                                      <input aria-label={tx("Receipt items")} placeholder={tx("What did you buy?")} maxLength={1000}
                                         className="min-h-10 w-full min-w-0 rounded-lg border border-[#D8E8D9] bg-white px-2"
                                         disabled={isSaving} value={spendingDraft.description}
                                         onChange={e => setSpendingDraft({ ...spendingDraft, description: e.target.value })} />
                                     </div>
-                                    {!spendingDraft.spendDate && <p>Choose the purchase date shown on the receipt.</p>}
+                                    {!spendingDraft.spendDate && <p>{tx("Choose the purchase date shown on the receipt.")}</p>}
                                     {spendingDraft.receiptCurrency === null && !spendingDraft.amount &&
-                                      <p>I couldn’t confirm the currency. Enter the final total in CAD.</p>}
+                                      <p>{tx("I couldn’t confirm the currency. Enter the final total in CAD.")}</p>}
                                   </div>
                                 )}
                                 {spendingDraft.receiptCurrency && spendingDraft.receiptCurrency !== "CAD" && (
                                   <p className="text-[11px] text-[#9A630F]">
-                                    Receipt appears to be {spendingDraft.receiptSourceAmount ?? ""}{" "}
-                                    {spendingDraft.receiptCurrency}. Confirm the CAD amount below.
+                                    {tx("Receipt appears to be") + " "}{spendingDraft.receiptSourceAmount ?? ""}{" "}
+                                    {spendingDraft.receiptCurrency}{tx(". Confirm the CAD amount below.")}
                                   </p>
                                 )}
                                 <div className="grid grid-cols-2 gap-2 text-xs">
@@ -2519,7 +2518,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                                     type="number"
                                     min="0.01"
                                     step="0.01"
-                                    aria-label="Expense amount in CAD" placeholder="CAD amount"
+                                    aria-label={tx("Expense amount in CAD")} placeholder={tx("CAD amount")}
                                     disabled={spendingSaved || isSaving}
                                     value={spendingDraft.amount}
                                     onChange={(e) =>
@@ -2539,21 +2538,21 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                                   >
                                     {spendingCategories.map((c) => (
                                       <option key={c.value} value={c.value}>
-                                        {c.label}
+                                        {tx(c.label)}
                                       </option>
                                     ))}
                                   </select>
                                </div>
                                <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
-                                 <input type="date" aria-label="Purchase date" max={localDateString()}
+                                 <input type="date" aria-label={tx("Purchase date")} max={localDateString()}
                                    className="min-h-10 w-full min-w-0 rounded-lg border border-[#D8E8D9] bg-white px-2 text-xs"
                                    disabled={spendingSaved || isSaving} value={spendingDraft.spendDate}
                                    onChange={e => setSpendingDraft({ ...spendingDraft, spendDate: e.target.value })} />
-                                 <select aria-label="Purchase for" disabled={spendingSaved || isSaving}
+                                 <select aria-label={tx("Purchase for")} disabled={spendingSaved || isSaving}
                                    className="min-h-10 w-full min-w-0 rounded-lg border border-[#D8E8D9] bg-white px-2 text-xs"
                                    value={spendingDraft.petId ?? ""}
                                    onChange={e => setSpendingDraft({ ...spendingDraft, petId: Number(e.target.value) || null })}>
-                                   <option value="">Household / multiple pets</option>
+                                   <option value="">{tx("Household / multiple pets")}</option>
                                    {pets.map(pet => <option key={pet.id} value={pet.id}>{pet.name}</option>)}
                                  </select>
                                 </div>
@@ -2564,10 +2563,10 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                               <div className="flex items-start justify-between gap-2 p-2 rounded-xl bg-[#FFFBEB] border border-[#F3D78B]">
                                 <div className="min-w-0">
                                   <span className="text-[11px] font-bold uppercase tracking-wider text-[#9A630F]">
-                                    Medical Visit Draft
+                                    {tx("Medical Visit Draft")}
                                   </span>
                                   <div className="text-xs text-[#352D2A] mt-0.5">
-                                    {medicalDraft.reason || "Add reason in Record drawer"}
+                                    {medicalDraft.reason || tx("Add reason in Record drawer")}
                                   </div>
                                 </div>
                                 {!medicalSaved && (
@@ -2575,7 +2574,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                                     type="button"
                                     onClick={() => removeCapturedField("medical")}
                                     className="text-[#9D8B83] hover:text-[#352D2A] cursor-pointer"
-                                    aria-label="Remove medical draft"
+                                    aria-label={tx("Remove medical draft")}
                                   >
                                     <X className="w-3.5 h-3.5" aria-hidden="true" />
                                   </button>
@@ -2590,7 +2589,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                               onClick={() => setDrawerOpen(true)}
                               className="text-xs font-medium text-[#8B6357] hover:text-[#352D2A] cursor-pointer"
                             >
-                              Open full record &amp; history →
+                              {tx("Open full record & history →")}
                             </button>
                             <div className="flex flex-wrap gap-2">
                               {hasSavableDaily && (
@@ -2600,7 +2599,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                                   onClick={() => void saveDailyToBackend()}
                                   className="px-4 py-1.5 rounded-full bg-[#587538] hover:bg-[#47602C] text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
                                 >
-                                  {isSaving ? "Saving…" : `Save to ${petName}’s record`}
+                                  {isSaving ? tx("Saving…") : tx("Save to {0}’s record", petName)}
                                 </button>
                               )}
                               {hasSavableSpend && (
@@ -2610,7 +2609,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                                   onClick={() => void saveSpendingToBackend()}
                                   className="px-4 py-1.5 rounded-full bg-[#587538] hover:bg-[#47602C] text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
                                 >
-                                  {isSaving ? "Saving…" : "Save expense"}
+                                  {isSaving ? tx("Saving…") : tx("Save expense")}
                                 </button>
                               )}
                               {hasSavableMedical && !hasSavableDaily && !hasSavableSpend && (
@@ -2620,7 +2619,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                                   onClick={() => void saveMedicalToBackend()}
                                   className="px-4 py-1.5 rounded-full bg-[#587538] hover:bg-[#47602C] text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
                                 >
-                                  {isSaving ? "Saving…" : "Save medical visit"}
+                                  {isSaving ? tx("Saving…") : tx("Save medical visit")}
                                 </button>
                               )}
                             </div>
@@ -2635,16 +2634,16 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                   <p className="text-center text-[11px] text-[#9D8B83] pt-0.5">
                     {chatConsentAccepted && <>
                       <button type="button" onClick={turnOffAi} className="font-semibold text-[#47602C] underline cursor-pointer">
-                        Turn off AI replies
+                        {tx("Turn off AI replies")}
                       </button>{" · "}
                     </>}
-                    Tap Save to add a record ·{" "}
+                    {tx("Tap Save to add a record ·")}{" "}
                     <button
                       type="button"
                       onClick={() => resetConversation()}
                       className="underline hover:text-[#587538] cursor-pointer"
                     >
-                      New chat
+                      {tx("New chat")}
                     </button>
                   </p>
                 </div>
@@ -2657,8 +2656,8 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
             <aside className="fixed inset-0 h-[100dvh] w-full pb-[calc(80px+env(safe-area-inset-bottom))] sm:pb-0 lg:static lg:inset-auto lg:h-auto lg:w-[350px] bg-white lg:border-l border-[#DECFC7] z-50 lg:z-30 flex flex-col shrink-0">
               <div className="px-4 sm:px-5 py-3.5 border-b border-[#EFE5DF] flex items-center justify-between gap-2 shrink-0 bg-[#FAF7F4]/90 lg:bg-white">
                 <div>
-                  <h2 className="cmp-brand-font text-sm font-bold text-[#352D2A]">{activePet.name}’s Record</h2>
-                  <p className="text-xs text-[#8B6357] mt-0.5">Captured from chat · More folded below</p>
+                  <h2 className="cmp-brand-font text-sm font-bold text-[#352D2A]">{activePet.name}{tx("’s Record")}</h2>
+                  <p className="text-xs text-[#8B6357] mt-0.5">{tx("Captured from chat · More folded below")}</p>
                 </div>
                 <div className="flex items-center gap-1.5">
                   {started && (
@@ -2668,17 +2667,17 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                       className="sm:hidden inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white border border-[#DECFC7] text-xs font-medium text-[#8B6357] cursor-pointer"
                     >
                       <RotateCcw className="w-3 h-3" aria-hidden="true" />
-                      <span>New</span>
+                      <span>{tx("New")}</span>
                     </button>
                   )}
                   <button
                     type="button"
                     onClick={() => setDrawerOpen(false)}
                     className="inline-flex items-center gap-1 px-2.5 lg:px-0 lg:w-8 h-8 rounded-full bg-white lg:bg-transparent border border-[#DECFC7] lg:border-0 hover:bg-[#FAF7F4] text-[#8B6357] justify-center text-xs font-semibold cursor-pointer"
-                    aria-label="Close record drawer"
+                    aria-label={tx("Close record drawer")}
                   >
                     <X className="w-4 h-4" aria-hidden="true" />
-                    <span className="lg:hidden">Close</span>
+                    <span className="lg:hidden">{tx("Close")}</span>
                   </button>
                 </div>
               </div>
@@ -2687,7 +2686,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                 {/* 1. Daily Check-in Card */}
                 <section className="rounded-2xl bg-[#FAF7F4] border border-[#E5D9D2] p-3.5 space-y-3">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-bold text-[#352D2A]">Daily Check-in</span>
+                    <span className="text-xs font-bold text-[#352D2A]">{tx("Daily Check-in")}</span>
                     <span
                       className={`text-xs px-2 py-0.5 rounded-full font-medium ${
                         dailySavedInSession || (!earlier && todayCheckIn === "saved" && dailyCount === 0)
@@ -2698,16 +2697,16 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                       }`}
                     >
                       {dailySavedInSession || (!earlier && todayCheckIn === "saved" && dailyCount === 0)
-                        ? "Saved ✓"
+                        ? tx("Saved ✓")
                         : dailyCount > 0
-                          ? "Unsaved draft"
-                          : "Not logged"}
+                          ? tx("Unsaved draft")
+                          : tx("Not logged")}
                     </span>
                   </div>
 
                   <div className="flex items-center justify-between gap-2 text-xs text-[#7B665D]">
                     <label htmlFor="cmp-record-date" className="font-medium">
-                      Date
+                      {tx("Date")}
                     </label>
                     <input
                       id="cmp-record-date"
@@ -2737,7 +2736,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                                 row.isAlert ? "text-[#9A630F]" : "text-[#587538]"
                               }`}
                             >
-                              {row.label}
+                              {tx(row.label)}
                             </span>
                             <div className="text-xs text-[#352D2A] mt-0.5">{row.text}</div>
                           </div>
@@ -2746,7 +2745,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                               type="button"
                               onClick={() => removeCapturedField(row.key)}
                               className="text-[#9D8B83] hover:text-[#352D2A] cursor-pointer"
-                              aria-label={`Remove ${row.label}`}
+                              aria-label={tx("Remove {0}", row.label)}
                             >
                               <X className="w-3.5 h-3.5" aria-hidden="true" />
                             </button>
@@ -2757,26 +2756,25 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                   ) : todayLog && !earlier ? (
                     <div className="rounded-xl bg-white border border-[#E5EFE0] p-2.5 text-xs text-[#546741] space-y-1">
                       <div>
-                        <strong>Appetite:</strong> {todayLog.appetite_status === "unrecorded" ? "Not recorded" : todayLog.appetite_status}
+                        <strong>{tx("Appetite:")}</strong> {todayLog.appetite_status === "unrecorded" ? tx("Not recorded") : todayLog.appetite_status}
                         {todayLog.appetite_details ? ` — ${todayLog.appetite_details}` : ""}
                       </div>
                       <div>
-                        <strong>Stool:</strong> {todayLog.stool_status === "unrecorded" ? "Not recorded" : todayLog.stool_status}
+                        <strong>{tx("Stool:")}</strong> {todayLog.stool_status === "unrecorded" ? tx("Not recorded") : todayLog.stool_status}
                         {todayLog.stool_details ? ` — ${todayLog.stool_details}` : ""}
                       </div>
                       <div>
-                        <strong>Mood:</strong> {todayLog.mood_status === "unrecorded" ? "Not recorded" : todayLog.mood_status}
+                        <strong>{tx("Mood:")}</strong> {todayLog.mood_status === "unrecorded" ? tx("Not recorded") : todayLog.mood_status}
                         {todayLog.mood_details ? ` — ${todayLog.mood_details}` : ""}
                       </div>
                     </div>
                   ) : (
                     <p className="text-xs text-[#7B665D] leading-relaxed">
-                      Nothing captured yet. Chat freely or tap <strong>Start today’s check-in</strong> — key details
-                      appear here automatically.
+                      {tx("Nothing captured yet. Chat freely or tap") + " "}<strong>{tx("Start today’s check-in")}</strong>{" " + tx("— key details appear here automatically.")}
                     </p>
                   )}
 
-                  {hasSavableDaily && saveError && <p role="alert" className="text-xs text-[#9B4E35]">{saveError}</p>}
+                  {hasSavableDaily && saveError && <p role="alert" className="text-xs text-[#9B4E35]">{tx(saveError)}</p>}
                   {hasSavableDaily && (
                     <button
                       type="button"
@@ -2784,7 +2782,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                       onClick={() => void saveDailyToBackend()}
                       className="w-full py-2 rounded-full bg-[#587538] hover:bg-[#47602C] text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
                     >
-                      {isSaving ? "Saving…" : `Save to ${activePet.name}’s record`}
+                      {isSaving ? tx("Saving…") : tx("Save to {0}’s record", activePet.name)}
                     </button>
                   )}
                 </section>
@@ -2793,14 +2791,14 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                 {spendingDraft && (
                   <section className="rounded-2xl bg-[#FFF7EE] border border-[#F0D4B8] p-3.5 space-y-2.5">
                     <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-[#352D2A]">Captured Expense</span>
+                      <span className="text-xs font-bold text-[#352D2A]">{tx("Captured Expense")}</span>
                       <span className="text-xs px-2 py-0.5 rounded-full bg-white text-[#DE6A07] border border-[#F0D4B8] font-medium">
-                        {spendingSaved ? "Saved ✓" : "Draft"}
+                        {spendingSaved ? tx("Saved ✓") : tx("Draft")}
                       </span>
                     </div>
                     <div className="space-y-2 text-xs">
                       <input
-                        placeholder="Merchant (optional)"
+                        placeholder={tx("Merchant (optional)")}
                         disabled={spendingSaved || isSaving}
                         value={spendingDraft.merchant}
                         onChange={(e) =>
@@ -2809,7 +2807,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                         className="w-full rounded-lg border border-[#DECFC7] bg-white px-2.5 py-1.5 text-xs text-[#352D2A]"
                       />
                       <input
-                        placeholder="Item or description"
+                        placeholder={tx("Item or description")}
                         disabled={spendingSaved || isSaving}
                         value={spendingDraft.description}
                         onChange={(e) =>
@@ -2822,7 +2820,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                           type="number"
                           min="0.01"
                           step="0.01"
-                          placeholder="Total CAD"
+                          placeholder={tx("Total CAD")}
                           disabled={spendingSaved || isSaving}
                           value={spendingDraft.amount}
                           onChange={(e) =>
@@ -2853,7 +2851,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                       >
                         {spendingCategories.map((c) => (
                           <option key={c.value} value={c.value}>
-                            {c.label}
+                            {tx(c.label)}
                           </option>
                         ))}
                       </select>
@@ -2871,7 +2869,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                         onClick={() => void saveSpendingToBackend()}
                         className="w-full py-2 rounded-full bg-[#587538] hover:bg-[#47602C] text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
                       >
-                        {isSaving ? "Saving…" : "Save spending record"}
+                        {isSaving ? tx("Saving…") : tx("Save spending record")}
                       </button>
                     )}
                   </section>
@@ -2881,14 +2879,14 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                 {medicalDraft && !visitStep && (
                   <section className="rounded-2xl bg-[#FFFBEB] border border-[#F3D78B] p-3.5 space-y-2.5">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-bold text-[#6E470B]">Medical Visit Note</span>
+                      <span className="text-xs font-bold text-[#6E470B]">{tx("Medical Visit Note")}</span>
                       <span className="text-xs px-2 py-0.5 rounded-full bg-white border border-[#F3D78B] text-[#9A630F] font-semibold">
-                        {medicalSaved ? "Saved ✓" : "Draft"}
+                        {medicalSaved ? tx("Saved ✓") : tx("Draft")}
                       </span>
                     </div>
                     <div className="space-y-2 text-xs">
                       <input
-                        placeholder="Reason for visit (required)"
+                        placeholder={tx("Reason for visit (required)")}
                         disabled={medicalSaved}
                         value={medicalDraft.reason}
                         onChange={(e) =>
@@ -2897,7 +2895,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                         className="w-full rounded-lg border border-[#F3D78B] bg-white px-2.5 py-1.5 text-xs text-[#352D2A]"
                       />
                       <input
-                        placeholder="Clinic name (optional)"
+                        placeholder={tx("Clinic name (optional)")}
                         disabled={medicalSaved}
                         value={medicalDraft.clinic}
                         onChange={(e) =>
@@ -2907,7 +2905,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                       />
                       <textarea
                         rows={2}
-                        placeholder="Clinic findings / treatment (optional)"
+                        placeholder={tx("Clinic findings / treatment (optional)")}
                         disabled={medicalSaved}
                         value={medicalDraft.findings}
                         onChange={(e) =>
@@ -2923,7 +2921,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                       )}
                     </div>
                     <p className="text-[11px] text-[#9A630F] leading-4">
-                      Clinic diagnoses and instructions remain attributed to the clinic source documents.
+                      {tx("Clinic diagnoses and instructions remain attributed to the clinic source documents.")}
                     </p>
                     {!medicalSaved && (
                       <button
@@ -2932,7 +2930,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                         onClick={() => void saveMedicalToBackend()}
                         className="w-full py-2 rounded-full bg-[#587538] hover:bg-[#47602C] text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
                       >
-                        {isSaving ? "Saving…" : "Save medical visit summary"}
+                        {isSaving ? tx("Saving…") : tx("Save medical visit summary")}
                       </button>
                     )}
                   </section>
@@ -2941,7 +2939,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                 {/* 4. Folded Accordions (All Secondary Features On Demand) */}
                 <div className="space-y-2 pt-1">
                   <p className="text-xs font-semibold uppercase tracking-wider text-[#8B6357] px-1">
-                    More for {activePet.name}
+                    {tx("More for") + " "}{activePet.name}
                   </p>
 
                   {/* Care History */}
@@ -2953,7 +2951,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                     <summary className="px-3.5 py-2.5 text-xs font-semibold text-[#352D2A] flex items-center justify-between cursor-pointer list-none hover:bg-[#FAF7F4]">
                       <span className="flex items-center gap-2">
                         <span>🗓️</span>
-                        <span>Care History &amp; Profiles</span>
+                        <span>{tx("Care History & Profiles")}</span>
                       </span>
                       <ChevronDown className="w-4 h-4 text-[#8B6357] group-open:rotate-180 transition-transform" />
                     </summary>
@@ -2962,14 +2960,14 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                         to={historyLink}
                         className="flex items-center justify-between py-1 font-semibold text-[#587538] hover:underline"
                       >
-                        <span>Open Care History</span>
+                        <span>{tx("Open Care History")}</span>
                         <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                       </Link>
                       <Link
                         to="/account/pets"
                         className="flex items-center justify-between py-1 font-medium text-[#8B6357] hover:text-[#352D2A]"
                       >
-                        <span>Manage Pet Profiles</span>
+                        <span>{tx("Manage Pet Profiles")}</span>
                         <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                       </Link>
                     </div>
@@ -2980,18 +2978,18 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                     <summary className="px-3.5 py-2.5 text-xs font-semibold text-[#352D2A] flex items-center justify-between cursor-pointer list-none hover:bg-[#FAF7F4]">
                       <span className="flex items-center gap-2">
                         <span>🧾</span>
-                        <span>Spending &amp; Supplies</span>
+                        <span>{tx("Spending & Supplies")}</span>
                       </span>
                       <ChevronDown className="w-4 h-4 text-[#8B6357] group-open:rotate-180 transition-transform" />
                     </summary>
                     <div className="px-3.5 pb-3 pt-2 border-t border-[#F3EAE4] space-y-2 text-xs">
                       {lowSupplyItems.length > 0 && (
                         <div className="rounded-xl bg-[#FFFDF6] border border-[#E7DDBE] p-2.5 text-[#74664C]">
-                          <p className="font-semibold text-[#5D4A2E]">Supplies running low</p>
+                          <p className="font-semibold text-[#5D4A2E]">{tx("Supplies running low")}</p>
                           {lowSupplyItems.slice(0, 3).map(item => (
                             <Link key={item.id} to={supplyLink(item, activePetId)}
                               className="mt-1 flex min-h-10 items-center justify-between gap-2 font-semibold underline">
-                              <span className="break-all">{item.name} · {item.quantity} {item.unit} · {item.pet_name || "Household"}</span>
+                              <span className="break-all">{item.name} · {item.quantity} {item.unit} · {item.pet_name || tx("Household")}</span>
                               <ArrowRight className="size-4 shrink-0" aria-hidden />
                             </Link>
                           ))}
@@ -3001,14 +2999,14 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                         to="/account/supplies"
                         className="flex items-center justify-between py-1 font-medium text-[#587538] hover:underline"
                       >
-                        <span>Food &amp; care supplies</span>
+                        <span>{tx("Food & care supplies")}</span>
                         <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                       </Link>
                       <Link
                         to="/account/expenses"
                         className="flex items-center justify-between py-1 font-medium text-[#8B6357] hover:text-[#352D2A]"
                       >
-                        <span>All pet expenses</span>
+                        <span>{tx("All pet expenses")}</span>
                         <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                       </Link>
                     </div>
@@ -3019,15 +3017,15 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                     <summary className="px-3.5 py-2.5 text-xs font-semibold text-[#352D2A] flex items-center justify-between cursor-pointer list-none hover:bg-[#FAF7F4]">
                       <span className="flex items-center gap-2">
                         <span>✂️</span>
-                        <span>Grooming &amp; Coat Care</span>
+                        <span>{tx("Grooming & Coat Care")}</span>
                       </span>
                       <ChevronDown className="w-4 h-4 text-[#8B6357] group-open:rotate-180 transition-transform" />
                     </summary>
                     <div className="px-3.5 pb-3 pt-2 border-t border-[#F3EAE4] space-y-2 text-xs text-[#6B5B53]">
                       {daysSinceGrooming !== null && (
                         <p>
-                          Last recorded grooming: <strong>{daysSinceGrooming} days ago</strong>
-                          {groomingDue ? " (may be due soon)" : ""}.
+                          {tx("Last recorded grooming:") + " "}<strong>{daysSinceGrooming}{" " + tx("days ago")}</strong>
+                          {groomingDue ? (" " + tx("(may be due soon)")) : ""}.
                         </p>
                       )}
                       <button
@@ -3035,18 +3033,18 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                         onClick={() => navigate("/booking")}
                         className="inline-flex items-center justify-center gap-1.5 w-full py-2 rounded-full bg-[#DE6A07] hover:bg-[#C75D05] text-white font-semibold text-xs cursor-pointer"
                       >
-                        <span>Book At-Your-Door Grooming</span>
+                        <span>{tx("Book At-Your-Door Grooming")}</span>
                         <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                       </button>
                       <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px]">
                         <Link to={storeCodeLink} className="font-semibold text-[#8B6357] hover:text-[#352D2A]">
-                          I’m at a salon now →
+                          {tx("I’m at a salon now →")}
                         </Link>
                         <Link
                           to={groomingHistoryLink}
                           className="font-semibold text-[#587538] hover:underline"
                         >
-                          Past summaries →
+                          {tx("Past summaries →")}
                         </Link>
                       </div>
                     </div>
@@ -3057,7 +3055,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                     <summary className="px-3.5 py-2.5 text-xs font-semibold text-[#352D2A] flex items-center justify-between cursor-pointer list-none hover:bg-[#FAF7F4]">
                       <span className="flex items-center gap-2">
                         <span>🔔</span>
-                        <span>Updates &amp; Reminders</span>
+                        <span>{tx("Updates & Reminders")}</span>
                         {alertCount > 0 && (
                           <span className="px-1.5 py-0.5 rounded-full bg-[#FFF5EB] text-[#DE6A07] text-[10px] font-bold">
                             {alertCount}
@@ -3069,13 +3067,13 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                     <div className="px-3.5 pb-3 pt-2 border-t border-[#F3EAE4] space-y-2 text-xs">
                       {todayHasChangeNotice && todayLog && (
                         <div className="p-2.5 rounded-xl bg-[#FFFCF5] border border-[#E9DFC9] text-[#74664C] space-y-1">
-                          <div className="font-semibold text-[#5D4A2E]">Noticed a change today</div>
+                          <div className="font-semibold text-[#5D4A2E]">{tx("Noticed a change today")}</div>
                           {todayLog.appetite_status === "changed" && (
-                            <p>Appetite: {todayLog.appetite_details || "Changed"}</p>
+                            <p>{tx("Appetite:") + " "}{todayLog.appetite_details || tx("Changed")}</p>
                           )}
-                          {todayLog.stool_status === "changed" && <p>Stool: {todayLog.stool_details || "Changed"}</p>}
+                          {todayLog.stool_status === "changed" && <p>{tx("Stool:") + " "}{todayLog.stool_details || tx("Changed")}</p>}
                           {todayLog.mood_status === "different" && (
-                            <p>Mood: {todayLog.mood_details || "Different"}</p>
+                            <p>{tx("Mood:") + " "}{todayLog.mood_details || tx("Different")}</p>
                           )}
                         </div>
                       )}
@@ -3084,7 +3082,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                           className="flex min-h-11 items-center justify-between gap-2 rounded-xl bg-[#F1F6EB] p-2.5 text-[#546741]"
                           to={"/account/reports?reminders=1&pet_id=" + activePet.id}>
                           <span className="min-w-0 break-words">
-                            <span className="font-semibold">{item.label} · {careDateLabel(item.due)}</span>
+                            <span className="font-semibold">{tx(item.label)} · {careDateLabel(item.due)}</span>
                             {item.kind === "grooming_due" && <span className="mt-1 block">{item.note}</span>}
                           </span>
                           <ArrowRight className="size-4 shrink-0" aria-hidden />
@@ -3094,8 +3092,8 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                         <Link className="flex min-h-11 items-center justify-between gap-2 rounded-xl bg-[#FFFDF6] p-2.5 font-semibold text-[#74664C]"
                           to={lowSupplyItems.length === 1 ? supplyLink(lowSupplyItems[0], activePet.id) : "/account/supplies"}>
                           <span className="min-w-0 break-words">
-                            {lowSupplyItems.length === 1 ? "Running low · " + lowSupplyItems[0].name
-                              : lowSupplyItems.length + " supplies running low"}
+                            {lowSupplyItems.length === 1 ? (tx("Running low ·") + " ") + lowSupplyItems[0].name
+                              : lowSupplyItems.length + (" " + tx("supplies running low"))}
                           </span>
                           <ArrowRight className="size-4 shrink-0" aria-hidden />
                         </Link>
@@ -3104,7 +3102,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                         to="/account/notifications"
                         className="flex items-center justify-between py-1 font-semibold text-[#587538] hover:underline"
                       >
-                        <span>Open all updates &amp; reminders</span>
+                        <span>{tx("Open all updates & reminders")}</span>
                         <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                       </Link>
                     </div>
@@ -3116,28 +3114,28 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                       <summary className="px-3.5 py-2.5 text-xs font-semibold text-[#352D2A] flex items-center justify-between cursor-pointer list-none hover:bg-[#FAF7F4]">
                         <span className="flex items-center gap-2">
                           <span>🎁</span>
-                          <span>Local Offers for {activePet.name}</span>
+                          <span>{tx("Local Offers for") + " "}{activePet.name}</span>
                         </span>
                         <ChevronDown className="w-4 h-4 text-[#8B6357] group-open:rotate-180 transition-transform" />
                       </summary>
                       <div className="px-3.5 pb-3 pt-2 border-t border-[#F3EAE4] space-y-2 text-xs">
                         {picks.notice && <div role="status" className="text-[#315B42]">
-                          {picks.notice === "save" ? <>Link saved to <Link className="underline" to="/account/offers?view=coupons">My Coupons</Link>.</>
-                            : picks.notice === "hide" ? "Hidden from your recommendations."
-                            : "Couldn’t update your picks. Please try again."}
+                          {picks.notice === "save" ? <>{tx("Link saved to") + " "}<Link className="underline" to="/account/offers?view=coupons">{tx("My Coupons")}</Link>.</>
+                            : picks.notice === "hide" ? tx("Hidden from your recommendations.")
+                            : tx("Couldn’t update your picks. Please try again.")}
                         </div>}
                         {picks.failed ? (
-                          <p role="alert">Couldn’t load local picks. <button type="button" onClick={picks.refresh} className="font-semibold underline">Try again</button></p>
+                          <p role="alert">{tx("Couldn’t load local picks.") + " "}<button type="button" onClick={picks.refresh} className="font-semibold underline">{tx("Try again")}</button></p>
                         ) : picks.cards.length ? picks.cards.map(card => {
                           if ("offer" in card) return <CompanionOfferCard key={card.key} offer={card.offer} petId={activePet.id} enabled={!reviewDay} />;
                           const { listing } = card;
                           const event = listing.kind === "activity";
                           const date = event ? listing.starts_at : listing.visible_until ?? listing.ends_at;
                           return <article key={card.key} className="rounded-xl border border-[#D8E8D9] bg-[#F7FBF7] p-3 text-[#315B42] [overflow-wrap:anywhere]">
-                            <p className="text-[11px] font-semibold">{event ? "Local activity" : "Shopping deal"} · {listing.source_name}</p>
+                            <p className="text-[11px] font-semibold">{event ? tx("Local activity") : tx("Shopping deal")} · {listing.source_name}</p>
                             <h3 className="my-1 font-bold">{listing.title}</h3>
                             {listing.value_label && <p>{listing.value_label}</p>}
-                            {date && <p className="mt-1 text-[11px]">{event ? "Starts" : "Check price by"}{" "}
+                            {date && <p className="mt-1 text-[11px]">{event ? tx("Starts") : tx("Check price by")}{" "}
                               <time dateTime={date}>{new Date(date).toLocaleString("en-CA", {
                                 month: "short", day: "numeric", hour: "numeric", minute: "2-digit",
                                 timeZone: "America/Vancouver", timeZoneName: "short",
@@ -3145,25 +3143,25 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                             </p>}
                             <a href={listing.action_url} target="_blank" rel="noopener noreferrer"
                               className="inline-block py-2 font-bold underline underline-offset-2">
-                              {event ? "View event" : "View deal"} at {listing.source_name}
+                              {event ? tx("View event") : tx("View deal")}{" " + tx("at") + " "}{listing.source_name}
                             </a>
                             <div className="flex flex-wrap gap-x-3 font-semibold">
-                              <button type="button" disabled={picks.busy} className="rounded-lg bg-[#EAF4EA] p-2" onClick={() => void picks.respond(card.key, "save")}>Save to My Coupons</button>
-                              <button type="button" disabled={picks.busy} className="py-2" onClick={() => void picks.respond(card.key, "hide")}>Not interested</button>
+                              <button type="button" disabled={picks.busy} className="rounded-lg bg-[#EAF4EA] p-2" onClick={() => void picks.respond(card.key, "save")}>{tx("Save to My Coupons")}</button>
+                              <button type="button" disabled={picks.busy} className="py-2" onClick={() => void picks.respond(card.key, "hide")}>{tx("Not interested")}</button>
                             </div>
                           </article>;
                         }) : (
                           <p className="text-[#7B665D]">
                             {picks.loading
-                              ? "Looking for local matches…"
-                              : "No new picks for this pet right now."}
+                              ? tx("Looking for local matches…")
+                              : tx("No new picks for this pet right now.")}
                           </p>
                         )}
                         <Link
                           to={`/account/offers?view=discover&pet_id=${activePet.id}`}
                           className="flex items-center justify-between pt-1 font-semibold text-[#587538] hover:underline"
                         >
-                          <span>See all local offers</span>
+                          <span>{tx("See all local offers")}</span>
                           <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                         </Link>
                       </div>
@@ -3175,32 +3173,32 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                     <summary className="px-3.5 py-2.5 text-xs font-semibold text-[#352D2A] flex items-center justify-between cursor-pointer list-none hover:bg-[#FAF7F4]">
                       <span className="flex items-center gap-2">
                         <span>⚙️</span>
-                        <span>Care Focus Settings</span>
+                        <span>{tx("Care Focus Settings")}</span>
                       </span>
                       <ChevronDown className="w-4 h-4 text-[#8B6357] group-open:rotate-180 transition-transform" />
                     </summary>
                     <div className="px-3.5 pb-3 pt-2 border-t border-[#F3EAE4] space-y-2.5 text-xs">
                       <p className="text-[#7B665D]">
-                        Saved per pet · never used for offers or sent with free-form AI chat.
+                        {tx("Saved per pet · never used for offers or sent with free-form AI chat.")}
                       </p>
-                      {focus.error && <p role="alert" className="text-[#9B4E35]">{focus.error}</p>}
+                      {focus.error && <p role="alert" className="text-[#9B4E35]">{tx(focus.error)}</p>}
                       {focus.retry && (
                         <button type="button" onClick={focus.retry} className="font-semibold text-[#45632C] underline py-2">
-                          Retry loading
+                          {tx("Retry loading")}
                         </button>
                       )}
                       {focus.conflict && (
                         <section role="alert" className="space-y-2 rounded-xl bg-[#F1F6EB] p-3 text-[#315B42]">
-                          <p className="font-semibold">Care focus changed since you opened it.</p>
-                          <p>Saved for {activePet.name}</p>
+                          <p className="font-semibold">{tx("Care focus changed since you opened it.")}</p>
+                          <p>{tx("Saved for") + " "}{activePet.name}</p>
                           <p>{careGoalOptions.filter(goal => focus.conflict?.goal_keys.includes(goal.id))
-                            .map(goal => goal.label).join(", ") || "No focus areas"}</p>
-                          <p className="whitespace-pre-wrap break-words">{focus.conflict.notes || "No note"}</p>
+                            .map(goal => goal.label).join(", ") || tx("No focus areas")}</p>
+                          <p className="whitespace-pre-wrap break-words">{focus.conflict.notes || tx("No note")}</p>
                           <div className="flex flex-wrap gap-2">
-                            <button type="button" className="font-semibold underline py-2" onClick={focus.useSaved}>Use saved version</button>
-                            <button type="button" className="font-semibold underline py-2" onClick={focus.keepDraft}>Keep editing my draft</button>
+                            <button type="button" className="font-semibold underline py-2" onClick={focus.useSaved}>{tx("Use saved version")}</button>
+                            <button type="button" className="font-semibold underline py-2" onClick={focus.keepDraft}>{tx("Keep editing my draft")}</button>
                           </div>
-                          <p className="font-semibold">Your draft</p>
+                          <p className="font-semibold">{tx("Your draft")}</p>
                         </section>
                       )}
                       <div className="flex flex-wrap gap-1.5">
@@ -3220,7 +3218,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                               }`}
                             >
                               {selected ? "✓ " : "+ "}
-                              {goal.label}
+                              {tx(goal.label)}
                             </button>
                           );
                         })}
@@ -3229,15 +3227,15 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                         rows={2}
                         maxLength={600}
                         disabled={focus.locked}
-                        aria-label="Care focus note"
+                        aria-label={tx("Care focus note")}
                         value={focus.notes}
                         onChange={(e) => focus.edit(e.target.value)}
-                        placeholder="Optional focus note (e.g. steadier walking routine)…"
+                        placeholder={tx("Optional focus note (e.g. steadier walking routine)…")}
                         className="w-full rounded-xl border border-[#DECFC7] bg-[#FAF7F4] px-2.5 py-1.5 text-xs text-[#352D2A]"
                       />
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-[11px] text-[#587538]" role="status">
-                          {focus.loading ? "Loading…" : focus.notice}
+                          {focus.loading ? tx("Loading…") : tx(focus.notice)}
                         </span>
                         {!previewMode && (
                           <button
@@ -3246,7 +3244,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                             onClick={focus.save}
                             className="px-3.5 py-1.5 rounded-full bg-[#587538] hover:bg-[#47602C] text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
                           >
-                            {focus.saving ? "Saving…" : "Save focus"}
+                            {focus.saving ? tx("Saving…") : tx("Save focus")}
                           </button>
                         )}
                       </div>

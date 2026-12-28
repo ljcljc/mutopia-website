@@ -1,3 +1,4 @@
+import { useSiteText } from "@/i18n/language";
 import { useState, useEffect, useRef, type ReactNode } from "react";
 import { Icon } from "@/components/common/Icon";
 import { CustomInput, CustomSelect, CustomSelectItem, CustomRadio, OrangeButton, FileUpload, AccordionChevron, type FileUploadItem } from "@/components/common";
@@ -154,6 +155,7 @@ export function PetForm({
   hideAfterPetInfo = false,
   showMobileStepHeader = true,
 }: PetFormProps) {
+  const tx = useSiteText();
   const [isPetDropdownOpen, setIsPetDropdownOpen] = useState(false);
   const petDropdownRef = useRef<HTMLDivElement>(null);
   const selectedPet = petOptions?.find((pet) => pet.id === selectedPetId) ?? null;
@@ -186,7 +188,7 @@ export function PetForm({
     <div data-booking-pet-field="groomingFrequency" className="flex flex-col gap-[calc(14*var(--px393))] sm:gap-[14px] items-start relative shrink-0 w-full">
       <div className="flex flex-col gap-[calc(3.5*var(--px393))] sm:gap-[3.5px] items-start relative shrink-0">
         <p className={`font-comfortaa font-semibold leading-[calc(28*var(--px393))] sm:leading-[28px] relative shrink-0 text-[calc(16*var(--px393))] sm:text-[16px] ${validationErrors.groomingFrequency ? "text-[#de1507]" : "text-[#4a3c2a]"}`}>
-          How often would you like grooming?
+          {tx("How often would you like grooming?")}
         </p>
         <div className="bg-blue-50 border border-[#bedbff] border-solid relative rounded-[calc(8*var(--px393))] sm:rounded-[8px] shrink-0 w-full">
           <div className="flex items-center overflow-clip px-[calc(16*var(--px393))] py-[calc(8*var(--px393))] sm:px-[16px] sm:py-[8px] relative rounded-[inherit]">
@@ -197,10 +199,10 @@ export function PetForm({
               />
               <div className="font-comfortaa font-normal leading-[calc(14*var(--px393))] sm:leading-[14px] relative text-[#193cb8] text-[calc(10*var(--px393))] sm:text-[10px] whitespace-normal break-words min-w-0">
                 <p className="font-comfortaa font-bold mb-0">
-                  Professional Tip:
+                  {tx("Professional Tip:")}
                 </p>
                 <p>
-                  Regular grooming every 2-4 weeks keeps your pet's coat healthy, reduces shedding, and helps detect health issues early.
+                  {tx("Regular grooming every 2-4 weeks keeps your pet's coat healthy, reduces shedding, and helps detect health issues early.")}
                 </p>
               </div>
             </div>
@@ -209,29 +211,29 @@ export function PetForm({
       </div>
       <div className="flex flex-row flex-wrap gap-[calc(8*var(--px393))] sm:gap-[16px] relative sm:h-[166px] *:flex-[1_1_calc(50%-4px)] *:min-w-0 *:sm:flex-[1_1_calc(50%-8px)]">
         <CustomRadio
-          label="Weekly"
-          description="Once a week"
+          label={tx("Weekly")}
+          description={tx("Once a week")}
           isSelected={groomingFrequency === "weekly"}
           onClick={() => setGroomingFrequency("weekly")}
           variant="with-description"
         />
         <CustomRadio
-          label="Bi-weekly"
-          description="Every 2 weeks"
+          label={tx("Bi-weekly")}
+          description={tx("Every 2 weeks")}
           isSelected={groomingFrequency === "bi_weekly"}
           onClick={() => setGroomingFrequency("bi_weekly")}
           variant="with-description"
         />
         <CustomRadio
-          label="Monthly"
-          description="Once a month"
+          label={tx("Monthly")}
+          description={tx("Once a month")}
           isSelected={groomingFrequency === "monthly"}
           onClick={() => setGroomingFrequency("monthly")}
           variant="with-description"
         />
         <CustomRadio
-          label="Occasionally"
-          description="As needed"
+          label={tx("Occasionally")}
+          description={tx("As needed")}
           isSelected={groomingFrequency === "occasionally"}
           onClick={() => setGroomingFrequency("occasionally")}
           variant="with-description"
@@ -273,7 +275,7 @@ export function PetForm({
             {primaryActionShowArrow ? (
               <Icon
                 name="button-arrow"
-                aria-label="Arrow"
+                aria-label={tx("Arrow")}
                 className="size-[14px] text-white"
               />
             ) : null}
@@ -1218,15 +1220,15 @@ export function PetForm({
       {showMobileStepHeader ? (
         <div className="flex flex-col gap-[calc(12*var(--px393))] sm:gap-[12px] items-start relative shrink-0 w-full sm:hidden">
           <p className="font-comfortaa font-bold h-[calc(19*var(--px393))] sm:h-[19px] leading-[calc(17.5*var(--px393))] sm:leading-[17.5px] relative shrink-0 text-[calc(12*var(--px393))] sm:text-[12px] text-black w-full whitespace-pre-wrap">
-            Book your appointment
+            {tx("Book your appointment")}
           </p>
           <div className="border border-[#4c4c4c] border-solid flex h-[calc(24*var(--px393))] sm:h-[24px] items-center justify-center overflow-clip px-[calc(9*var(--px393))] py-[calc(5*var(--px393))] sm:px-[9px] sm:py-[5px] relative rounded-[calc(12*var(--px393))] sm:rounded-[12px] shrink-0">
             <p className="font-comfortaa font-bold leading-[calc(14*var(--px393))] sm:leading-[14px] relative shrink-0 text-[#4c4c4c] text-[calc(10*var(--px393))] sm:text-[10px]">
-              Step 2 of 6
+              {tx("Step 2 of 6")}
             </p>
           </div>
           <p className="font-comfortaa font-semibold leading-[calc(28*var(--px393))] sm:leading-[28px] min-w-full relative shrink-0 text-[#4a3c2a] text-[calc(16*var(--px393))] sm:text-[16px] w-[min-content] whitespace-pre-wrap">
-            Pet information
+            {tx("Pet information")}
           </p>
         </div>
       ) : null}
@@ -1237,10 +1239,10 @@ export function PetForm({
             {/* Section Header */}
             <div className="flex flex-col gap-[calc(4*var(--px393))] sm:gap-[4px] items-start relative shrink-0 w-full">
               <p className="font-comfortaa font-semibold leading-[calc(28*var(--px393))] sm:leading-[28px] relative shrink-0 text-[#4a3c2a] text-[calc(16*var(--px393))] sm:text-[16px]">
-                Tell us about your furry friend
+                {tx("Tell us about your furry friend")}
               </p>
               <p className="font-comfortaa font-normal leading-[calc(17.5*var(--px393))] sm:leading-[17.5px] relative shrink-0 text-[#4a5565] text-[calc(12.25*var(--px393))] sm:text-[12.25px]">
-                This helps groomers prepare and provide the best care possible
+                {tx("This helps groomers prepare and provide the best care possible")}
               </p>
             </div>
 
@@ -1252,7 +1254,7 @@ export function PetForm({
                     <div className="flex flex-col items-start relative w-full" ref={petDropdownRef}>
                       <div className="flex gap-[7px] items-center relative mb-2">
                         <p className="font-comfortaa font-normal leading-[22.75px] text-[#4a3c2a] text-[14px]">
-                          Pet name
+                          {tx("Pet name")}
                         </p>
                       </div>
                       <div className="bg-white border border-gray-200 border-solid h-[36px] relative rounded-[8px] w-full hover:border-[#633479] transition-colors">
@@ -1270,7 +1272,7 @@ export function PetForm({
                                 }
                               }}
                               onFocus={() => setIsPetDropdownOpen(true)}
-                              placeholder="Select a pet or type"
+                              placeholder={tx("Select a pet or type")}
                               className="flex-1 font-comfortaa font-normal leading-[normal] relative text-[#717182] text-[12.25px] bg-transparent border-none outline-none placeholder:text-[#717182]"
                             />
                             <div
@@ -1302,7 +1304,7 @@ export function PetForm({
                               }}
                               className="w-full text-left px-[12px] py-[8px] hover:bg-[#f5f5f5] text-[#4a3c2a] text-[12.25px]"
                             >
-                              {pet.name || "Unnamed pet"}
+                              {pet.name || tx("Unnamed pet")}
                             </button>
                           ))}
                         </div>
@@ -1310,9 +1312,9 @@ export function PetForm({
                     </div>
                   ) : (
                     <CustomInput
-                      label="Pet name"
+                      label={tx("Pet name")}
                       type="text"
-                      placeholder="Enter pet name"
+                      placeholder={tx("Enter pet name")}
                       value={petName}
                       error={validationErrors.petName}
                       onChange={(e) => setPetName(e.target.value)}
@@ -1325,24 +1327,24 @@ export function PetForm({
               <div className="flex flex-col gap-[calc(8*var(--px393))] sm:gap-[8px] items-start relative shrink-0 w-full sm:w-[330px]">
                 <div className="flex gap-[7px] h-[calc(12.25*var(--px393))] sm:h-[12.25px] items-center relative shrink-0 w-full">
                   <p className="font-comfortaa font-normal leading-[calc(22.75*var(--px393))] sm:leading-[22.75px] relative shrink-0 text-[#4a3c2a] text-[calc(14*var(--px393))] sm:text-[14px]">
-                    Pet type
+                    {tx("Pet type")}
                   </p>
                 </div>
                 <div className="flex flex-nowrap gap-[8px] items-start relative shrink-0 w-full *:flex-none">
                   <CustomRadio
-                    label="Dog"
+                    label={tx("Dog")}
                     icon="dog"
                     isSelected={petType === "dog"}
                     onClick={() => setPetType("dog")}
                   />
                   <CustomRadio
-                    label="Cat"
+                    label={tx("Cat")}
                     icon="cat"
                     isSelected={petType === "cat"}
                     onClick={() => setPetType("cat")}
                   />
                   <CustomRadio
-                    label="Other"
+                    label={tx("Other")}
                     icon="pet"
                     isSelected={petType === "other"}
                     onClick={() => setPetType("other")}
@@ -1355,7 +1357,7 @@ export function PetForm({
                 <div data-booking-pet-field="breed" className="flex flex-col gap-[calc(8*var(--px393))] sm:gap-[8px] items-start relative shrink-0 w-full sm:w-[330px]">
                   <div className="flex h-[calc(12.25*var(--px393))] sm:h-[12.25px] items-center justify-between relative shrink-0 w-full">
                     <p className="font-comfortaa font-normal leading-[calc(22.75*var(--px393))] sm:leading-[22.75px] relative shrink-0 text-[#4a3c2a] text-[calc(14*var(--px393))] sm:text-[14px]">
-                      <span className={validationErrors.breed ? "text-[#de1507]" : undefined}>{isMixedBreed ? "Primary breed" : "Breed"}</span>
+                      <span className={validationErrors.breed ? "text-[#de1507]" : undefined}>{isMixedBreed ? tx("Primary breed") : tx("Breed")}</span>
                     </p>
                     <div className="flex gap-[calc(4*var(--px393))] sm:gap-[4px] items-center justify-end relative shrink-0">
                       <Switch 
@@ -1364,12 +1366,12 @@ export function PetForm({
                         onCheckedChange={setIsMixedBreed}
                       />
                       <p className="font-comfortaa font-normal leading-[calc(22.75*var(--px393))] sm:leading-[22.75px] relative shrink-0 text-[#4a3c2a] text-[calc(14*var(--px393))] sm:text-[14px]">
-                        Mixed breed
+                        {tx("Mixed breed")}
                       </p>
                     </div>
                   </div>
                   <AutoComplete
-                    placeholder={isLoadingBreeds ? "Loading breeds..." : "Select or type breed"}
+                    placeholder={isLoadingBreeds ? tx("Loading breeds...") : tx("Select or type breed")}
                     value={breed}
                     onValueChange={setBreed}
                     options={getPetBreedOptions(petType, petBreeds)}
@@ -1390,13 +1392,13 @@ export function PetForm({
                 <div data-booking-pet-field="precisePetType" className="flex flex-col gap-[calc(8*var(--px393))] sm:gap-[8px] items-start relative shrink-0 w-full sm:w-[330px]">
                   <div className="flex gap-[7px] h-[calc(12.25*var(--px393))] sm:h-[12.25px] items-center relative shrink-0 w-full">
                     <p className="font-comfortaa font-normal leading-[calc(22.75*var(--px393))] sm:leading-[22.75px] relative shrink-0 text-[#4a3c2a] text-[calc(14*var(--px393))] sm:text-[14px]">
-                      <span className={validationErrors.precisePetType ? "text-[#de1507]" : undefined}>Precise pet type</span>
+                      <span className={validationErrors.precisePetType ? "text-[#de1507]" : undefined}>{tx("Precise pet type")}</span>
                     </p>
                   </div>
                   <CustomInput
                     label=""
                     type="text"
-                    placeholder="Enter pet type"
+                    placeholder={tx("Enter pet type")}
                     value={precisePetType}
                     error={validationErrors.precisePetType}
                     onChange={(e) => setPrecisePetType(e.target.value)}
@@ -1408,8 +1410,8 @@ export function PetForm({
               <div className="flex flex-col sm:flex-row gap-[calc(16*var(--px393))] sm:gap-[16px] items-start relative shrink-0 w-full">
                 <div data-booking-pet-field="dateOfBirth" className="flex flex-col items-start relative shrink-0 w-full sm:w-[140px]">
                   <DatePicker
-                    label="Date of birth"
-                    placeholder="YYYY-MM"
+                    label={tx("Date of birth")}
+                    placeholder={tx("YYYY-MM")}
                     value={dateOfBirth}
                     onChange={setDateOfBirth}
                     mode="month"
@@ -1421,16 +1423,16 @@ export function PetForm({
                 <div data-booking-pet-field="gender" className="flex flex-col items-start relative shrink-0 w-full sm:w-[140px]">
                   <CustomSelect
                     className="cursor-pointer"
-                    label="Gender"
-                    placeholder="Select"
+                    label={tx("Gender")}
+                    placeholder={tx("Select")}
                     value={gender}
                     displayValue={gender ? `${gender[0].toUpperCase()}${gender.slice(1)}` : ""}
                     onValueChange={(value) => setGender(value === "unknown" ? "" : (value as Gender))}
                     error={validationErrors.gender}
                   >
-                    <CustomSelectItem value="male">Male</CustomSelectItem>
-                    <CustomSelectItem value="female">Female</CustomSelectItem>
-                    <CustomSelectItem value="unknown">Unknown</CustomSelectItem>
+                    <CustomSelectItem value="male">{tx("Male")}</CustomSelectItem>
+                    <CustomSelectItem value="female">{tx("Female")}</CustomSelectItem>
+                    <CustomSelectItem value="unknown">{tx("Unknown")}</CustomSelectItem>
                   </CustomSelect>
                 </div>
               </div>
@@ -1439,7 +1441,7 @@ export function PetForm({
               <div data-booking-pet-field="weight" className="flex flex-col gap-[calc(8*var(--px393))] sm:gap-[8px] items-start relative shrink-0 w-full">
                 <div className="flex gap-[7px] h-[calc(12.25*var(--px393))] sm:h-[12.25px] items-center relative shrink-0 w-full">
                   <p className="font-comfortaa font-normal leading-[calc(22.75*var(--px393))] sm:leading-[22.75px] relative shrink-0 text-[#4a3c2a] text-[calc(14*var(--px393))] sm:text-[14px]">
-                    <span className={validationErrors.weight ? "text-[#de1507]" : undefined}>Weight (lbs or kg)</span>
+                    <span className={validationErrors.weight ? "text-[#de1507]" : undefined}>{tx("Weight (lbs or kg)")}</span>
                   </p>
                 </div>
                 <div className="flex items-start relative shrink-0 w-full sm:w-[200px] group">
@@ -1447,7 +1449,7 @@ export function PetForm({
                     <div className="flex h-[calc(36*var(--px393))] sm:h-[36px] items-center overflow-clip px-[calc(16*var(--px393))] py-[calc(4*var(--px393))] sm:px-[16px] sm:py-[4px] relative rounded-[inherit] w-full">
                       <input
                         type="text"
-                        placeholder="Enter weight"
+                        placeholder={tx("Enter weight")}
                         value={weight}
                         onChange={(e) => setWeight(e.target.value)}
                         className="flex-1 font-comfortaa font-normal leading-[normal] relative shrink-0 text-[#717182] text-[calc(12.25*var(--px393))] sm:text-[12.25px] bg-transparent border-none outline-none placeholder:text-[#717182]"
@@ -1461,7 +1463,7 @@ export function PetForm({
                   </div>
                   <div className="relative shrink-0 opacity-80">
                     <CustomSelect
-                      placeholder="Select"
+                      placeholder={tx("Select")}
                       value={weightUnit}
                       onValueChange={(value) => setWeightUnit(value as WeightUnit)}
                       className="w-auto"
@@ -1479,24 +1481,24 @@ export function PetForm({
               <div data-booking-pet-field="coatCondition" className="flex flex-col gap-[calc(8*var(--px393))] sm:gap-[8px] items-start relative shrink-0">
                 <div className="flex gap-[7px] h-[calc(12.25*var(--px393))] sm:h-[12.25px] items-center relative shrink-0">
                   <p className="font-comfortaa font-normal leading-[calc(22.75*var(--px393))] sm:leading-[22.75px] relative shrink-0 text-[#4a3c2a] text-[calc(14*var(--px393))] sm:text-[14px]">
-                    <span className={validationErrors.coatCondition ? "text-[#de1507]" : undefined}>Coat condition</span>
+                    <span className={validationErrors.coatCondition ? "text-[#de1507]" : undefined}>{tx("Coat condition")}</span>
                   </p>
                 </div>
                 <div className="flex flex-row flex-wrap gap-[calc(8*var(--px393))] sm:gap-[8px] items-stretch relative shrink-0 w-full">
                   <CustomRadio
-                    label="Not matted"
+                    label={tx("Not matted")}
                     isSelected={coatCondition === "not_matted"}
                     onClick={() => handleCoatConditionSelect("not_matted")}
                     className="w-auto flex-none self-stretch h-[calc(53*var(--px393))] sm:h-[53px]"
                   />
                   <CustomRadio
-                    label="Matted"
+                    label={tx("Matted")}
                     isSelected={coatCondition === "matted"}
                     onClick={() => handleCoatConditionSelect("matted")}
                     className="w-auto flex-none self-stretch h-[calc(53*var(--px393))] sm:h-[53px]"
                   />
                   <CustomRadio
-                    label="Severely matted"
+                    label={tx("Severely matted")}
                     isSelected={coatCondition === "severely_matted"}
                     onClick={() => handleCoatConditionSelect("severely_matted")}
                     className="w-auto flex-none self-stretch h-[calc(53*var(--px393))] sm:h-[53px]"
@@ -1509,24 +1511,24 @@ export function PetForm({
               <div data-booking-pet-field="behavior" className="flex flex-col gap-[calc(8*var(--px393))] sm:gap-[8px] items-start relative shrink-0">
                 <div className="flex gap-[7px] h-[calc(12.25*var(--px393))] sm:h-[12.25px] items-center relative shrink-0">
                   <p className="font-comfortaa font-normal leading-[calc(22.75*var(--px393))] sm:leading-[22.75px] relative shrink-0 text-[#4a3c2a] text-[calc(14*var(--px393))] sm:text-[14px]">
-                    <span className={validationErrors.behavior ? "text-[#de1507]" : undefined}>Behavior</span>
+                    <span className={validationErrors.behavior ? "text-[#de1507]" : undefined}>{tx("Behavior")}</span>
                   </p>
                 </div>
                 <div className="flex flex-row flex-wrap gap-[calc(8*var(--px393))] sm:gap-[8px] items-stretch relative shrink-0 w-full">
                   <CustomRadio
-                    label="Friendly"
+                    label={tx("Friendly")}
                     isSelected={behavior === "friendly"}
                     onClick={() => handleBehaviorSelect("friendly")}
                     className="w-auto flex-none self-stretch h-[calc(53*var(--px393))] sm:h-[53px]"
                   />
                   <CustomRadio
-                    label="Anxious"
+                    label={tx("Anxious")}
                     isSelected={behavior === "anxious"}
                     onClick={() => handleBehaviorSelect("anxious")}
                     className="w-auto flex-none self-stretch h-[calc(53*var(--px393))] sm:h-[53px]"
                   />
                   <CustomRadio
-                    label="Hard to handle"
+                    label={tx("Hard to handle")}
                     isSelected={behavior === "hard_to_handle"}
                     onClick={() => handleBehaviorSelect("hard_to_handle")}
                     className="w-auto flex-none self-stretch h-[calc(53*var(--px393))] sm:h-[53px]"
@@ -1556,7 +1558,7 @@ export function PetForm({
           <div className="flex flex-col gap-[calc(32*var(--px393))] sm:gap-[32px] items-start pb-[calc(32*var(--px393))] pt-[calc(12*var(--px393))] sm:pb-[32px] sm:pt-[12px] w-full">
             <AlertDialogHeader className="px-[calc(12*var(--px393))] sm:px-[12px] w-full">
               <AlertDialogTitle className="font-comfortaa font-normal text-[calc(14*var(--px393))] sm:text-[14px] text-[#4C4C4C] text-center">
-                Hard to handle notice
+                {tx("Hard to handle notice")}
               </AlertDialogTitle>
               <div className="bg-[rgba(0,0,0,0.1)] h-px w-full mt-[calc(8*var(--px393))] sm:mt-[8px]" />
             </AlertDialogHeader>
@@ -1564,10 +1566,10 @@ export function PetForm({
               <AlertDialogDescription asChild>
                 <div className="font-comfortaa font-normal text-[#4C4C4C] leading-[calc(22.75*var(--px393))] sm:leading-[22.75px]">
                   <p className="font-comfortaa font-semibold leading-[calc(28*var(--px393))] sm:leading-[28px] text-[calc(16*var(--px393))] sm:text-[16px] mb-0 text-black">
-                    Hard to Handle
+                    {tx("Hard to Handle")}
                   </p>
                   <p className="text-[calc(14*var(--px393))] sm:text-[14px] text-[#4C4C4C]">
-                    Some pets may become too anxious or aggressive during grooming. If extra care is needed, a handling fee may apply. If a pet shows signs of aggression, it may fall under our Non-Groomable Policy (see cancellation policy).
+                    {tx("Some pets may become too anxious or aggressive during grooming. If extra care is needed, a handling fee may apply. If a pet shows signs of aggression, it may fall under our Non-Groomable Policy (see cancellation policy).")}
                   </p>
                 </div>
               </AlertDialogDescription>
@@ -1579,7 +1581,7 @@ export function PetForm({
                 onClick={() => setBehaviorModal(null)}
                 className="w-[calc(151*var(--px393))] sm:w-[151px]"
               >
-                I understand
+                {tx("I understand")}
               </OrangeButton>
             </AlertDialogFooter>
           </div>
@@ -1594,7 +1596,7 @@ export function PetForm({
           <div className="flex flex-col gap-[calc(32*var(--px393))] sm:gap-[32px] items-start pb-[calc(32*var(--px393))] pt-[calc(12*var(--px393))] sm:pb-[32px] sm:pt-[12px] w-full">
             <AlertDialogHeader className="px-[calc(12*var(--px393))] sm:px-[12px] w-full">
               <AlertDialogTitle className="font-comfortaa font-normal text-[calc(14*var(--px393))] sm:text-[14px] text-[#4C4C4C] text-center">
-                Senior pets notice
+                {tx("Senior pets notice")}
               </AlertDialogTitle>
               <div className="bg-[rgba(0,0,0,0.1)] h-px w-full mt-[calc(8*var(--px393))] sm:mt-[8px]" />
             </AlertDialogHeader>
@@ -1602,10 +1604,10 @@ export function PetForm({
               <AlertDialogDescription asChild>
                 <div className="font-comfortaa font-normal text-[#4C4C4C] leading-[calc(22.75*var(--px393))] sm:leading-[22.75px]">
                   <p className="font-comfortaa font-semibold leading-[calc(28*var(--px393))] sm:leading-[28px] text-[calc(16*var(--px393))] sm:text-[16px] mb-0 text-black">
-                    Senior pets
+                    {tx("Senior pets")}
                   </p>
                   <p className="text-[calc(14*var(--px393))] sm:text-[14px] text-[#4C4C4C]">
-                    Older pets often need more time and gentle handling. A handling fee may be added to ensure their comfort and safety during the service.
+                    {tx("Older pets often need more time and gentle handling. A handling fee may be added to ensure their comfort and safety during the service.")}
                   </p>
                 </div>
               </AlertDialogDescription>
@@ -1617,7 +1619,7 @@ export function PetForm({
                 onClick={() => setBehaviorModal(null)}
                 className="w-[calc(151*var(--px393))] sm:w-[151px]"
               >
-                I understand
+                {tx("I understand")}
               </OrangeButton>
             </AlertDialogFooter>
           </div>
@@ -1628,7 +1630,7 @@ export function PetForm({
         <AlertDialogContent className="flex flex-col bg-white rounded-[calc(20*var(--px393))] sm:rounded-[20px] border border-[rgba(0,0,0,0.2)] p-0 pt-[calc(12*var(--px393))] sm:pt-[12px] shadow-[0px_4px_4px_0px_rgba(0,0,0,0.25)] max-w-[90%] sm:max-w-[400px] max-h-[80vh] overflow-hidden sm:max-h-none sm:overflow-visible gap-[calc(32*var(--px393))] sm:gap-[32px]">
           <AlertDialogHeader className="shrink-0 px-[calc(12*var(--px393))] sm:px-[12px] w-full">
             <AlertDialogTitle className="font-comfortaa font-normal text-[calc(14*var(--px393))] sm:text-[14px] text-[#4C4C4C] text-center">
-              Matting removal notice
+              {tx("Matting removal notice")}
             </AlertDialogTitle>
             <div className="bg-[rgba(0,0,0,0.1)] h-px w-full mt-[calc(8*var(--px393))] sm:mt-[8px]" />
           </AlertDialogHeader>
@@ -1637,23 +1639,23 @@ export function PetForm({
               <AlertDialogDescription asChild>
                 <div className="font-comfortaa font-normal text-[#4C4C4C] leading-[calc(22.75*var(--px393))] sm:leading-[22.75px]">
                   <p className="font-comfortaa font-semibold leading-[calc(28*var(--px393))] sm:leading-[28px] text-[calc(16*var(--px393))] sm:text-[16px] mb-0 text-black">
-                    Matting removal notice
+                    {tx("Matting removal notice")}
                   </p>
                   <p className="text-[calc(14*var(--px393))] sm:text-[14px] text-[#4C4C4C] mb-0">
-                    Mat removal is often painful and time-consuming, an additional fee may apply.
+                    {tx("Mat removal is often painful and time-consuming, an additional fee may apply.")}
                   </p>
                   <p className="text-[calc(14*var(--px393))] sm:text-[14px] text-[#4C4C4C] mb-0">
-                    A shave-down may be the safest option, potentially revealing skin issues like irritations or parasites.
+                    {tx("A shave-down may be the safest option, potentially revealing skin issues like irritations or parasites.")}
                   </p>
                   <p className="text-[calc(14*var(--px393))] sm:text-[14px] text-[#4C4C4C]">
-                    If shaving isn't approved, mats may be left if removal causes too much distress, and the full charge will still apply.
+                    {tx("If shaving isn't approved, mats may be left if removal causes too much distress, and the full charge will still apply.")}
                   </p>
                 </div>
               </AlertDialogDescription>
             </div>
             <div className="px-[calc(20*var(--px393))] sm:px-[24px] w-full">
               <div className="font-comfortaa font-semibold text-[calc(16*var(--px393))] sm:text-[16px] text-[#4a3c2a] leading-[calc(28*var(--px393))] sm:leading-[28px] mb-[calc(14*var(--px393))] sm:mb-[14px]">
-                Select one option
+                {tx("Select one option")}
               </div>
               <div className="flex flex-col gap-[calc(14*var(--px393))] sm:gap-[14px]">
                 <button
@@ -1675,10 +1677,10 @@ export function PetForm({
                     </div>
                     <div className="text-[calc(14*var(--px393))] sm:text-[14px] leading-[calc(21*var(--px393))] sm:leading-[21px] text-[#8b6357]">
                       <span className="font-comfortaa font-bold">
-                        I approve{" "}
+                        {tx("I approve")}{" "}
                       </span>
                       <span className="font-comfortaa font-normal">
-                        the groomer to shave my pet if needed.
+                        {tx("the groomer to shave my pet if needed.")}
                       </span>
                     </div>
                   </div>
@@ -1702,10 +1704,10 @@ export function PetForm({
                     </div>
                     <div className="text-[calc(14*var(--px393))] sm:text-[14px] leading-[calc(21*var(--px393))] sm:leading-[21px] text-[#8b6357]">
                       <span className="font-comfortaa font-bold">
-                        I do not approve{" "}
+                        {tx("I do not approve")}{" "}
                       </span>
                       <span className="font-comfortaa font-normal">
-                        a shave-down and understand that the full charge will apply even if mats remain.
+                        {tx("a shave-down and understand that the full charge will apply even if mats remain.")}
                       </span>
                     </div>
                   </div>
@@ -1720,7 +1722,7 @@ export function PetForm({
                 disabled={approveShaveSelection === null}
                 className="w-[calc(120*var(--px393))] sm:w-[120px]"
               >
-                Submit
+                {tx("Submit")}
               </OrangeButton>
             </AlertDialogFooter>
           </div>
@@ -1741,7 +1743,7 @@ export function PetForm({
               <div className="flex flex-col gap-[calc(14*var(--px393))] sm:gap-[14px] items-start relative shrink-0 w-full">
                 <div className="flex flex-col gap-[calc(8*var(--px393))] sm:gap-[8px] items-start relative shrink-0 w-full">
                   <p className="font-comfortaa font-semibold leading-[calc(28*var(--px393))] sm:leading-[28px] relative shrink-0 text-[calc(16*var(--px393))] sm:text-[16px] text-black whitespace-pre-wrap">
-                    Upload pet photo (optional but helpful)
+                    {tx("Upload pet photo (optional but helpful)")}
                   </p>
                   <div className="flex flex-col gap-[calc(12*var(--px393))] sm:gap-[12px] items-start overflow-clip relative shrink-0 w-full">
                     <FileUpload
@@ -1784,7 +1786,7 @@ export function PetForm({
                         });
                       }}
                       uploadItems={petPhotoItems}
-                      buttonText="Click to upload"
+                      buttonText={tx("Click to upload")}
                       fileTypeHint="JPG, JPEG, PNG less than 10MB"
                       showDragHint={true}
                       className="w-full"
@@ -1806,15 +1808,15 @@ export function PetForm({
             <div className="bg-white flex flex-col gap-[calc(20*var(--px393))] sm:gap-[20px] items-start p-[calc(20*var(--px393))] sm:p-[24px] relative rounded-[calc(12*var(--px393))] sm:rounded-[12px] shadow-[0px_8px_12px_-5px_rgba(0,0,0,0.1)] w-full">
               <div className="flex flex-col gap-[calc(12*var(--px393))] sm:gap-[12px] items-start relative shrink-0 w-full">
                 <p className="font-comfortaa font-semibold leading-[calc(28*var(--px393))] sm:leading-[28px] text-[calc(16*var(--px393))] sm:text-[16px] text-[#4a3c2a] w-full whitespace-pre-wrap">
-                  Special instruments or notes(optional)
+                  {tx("Special instruments or notes(optional)")}
                 </p>
                   <CustomTextarea
                     label=""
-                    placeholder="e.g., 'My dog is nervous around clippers', 'Has sensitive skin', 'I have 2 pets and prefer to groom together..."
+                    placeholder={tx("e.g., 'My dog is nervous around clippers', 'Has sensitive skin', 'I have 2 pets and prefer to groom together...")}
                     value={specialNotes}
                     onChange={(e) => setSpecialNotes(e.target.value)}
-                    helperText="Include any health conditions, behavioral notes, or grooming preferences"
-                    aria-label="Special instruments or notes (optional)"
+                    helperText={tx("Include any health conditions, behavioral notes, or grooming preferences")}
+                    aria-label={tx("Special instruments or notes (optional)")}
                     labelClassName="font-comfortaa font-semibold leading-[calc(28*var(--px393))] sm:leading-[28px] text-[calc(16*var(--px393))] sm:text-[16px]"
                   />
               </div>

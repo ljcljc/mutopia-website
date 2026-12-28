@@ -1,3 +1,4 @@
+import { useSiteText } from "@/i18n/language";
 // 使用占位图片替换 figma:asset 导入
 const imgImageWithFallback = "/images/grooming-hero.png";
 import { useNavigate } from "react-router-dom";
@@ -7,10 +8,11 @@ import heroWave from "@/assets/icons/hero-wave.svg";
 import heroEllipse from "@/assets/icons/hero-ellipse.svg";
 
 function BetaBadge() {
+  const tx = useSiteText();
   return (
     <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#fef3c7] border border-[#fcd34d] text-[#92400e] font-comfortaa text-[12px] font-medium leading-none">
       <span className="inline-block w-2 h-2 rounded-full bg-[#f59e0b] animate-pulse" />
-      Beta in Metro Vancouver
+      {tx("Beta in Metro Vancouver")}
     </span>
   );
 }
@@ -18,6 +20,7 @@ function BetaBadge() {
 // ── Main Hero ───────────────────────────────────────────────────
 
 export default function Hero() {
+  const tx = useSiteText();
   const navigate = useNavigate();
 
   const handleBookAppointment = () => navigate("/booking");
@@ -28,21 +31,18 @@ export default function Hero() {
   const title = (
     <div className="flex flex-col items-start w-full">
       <p className="font-comfortaa leading-[1.15] text-[44px] text-[#8b6357]">
-        More Than a Groom.
+        {tx("More Than a Groom.")}
       </p>
       <p className="font-comfortaa leading-[1.15] text-[44px]">
-        <span className="text-[#8b6357]">Smart Pet Records for </span>
-        <span className="text-[#de6a07]">Lifelong Well-Being.</span>
+        <span className="text-[#8b6357]">{tx("Smart Pet Records for") + " "}</span>
+        <span className="text-[#de6a07]">{tx("Lifelong Well-Being.")}</span>
       </p>
     </div>
   );
 
   const description = (
     <p className="font-comfortaa font-normal leading-[28px] text-[16px] text-[rgba(74,60,42,0.7)] max-w-[520px]">
-      Every visit pairs standard grooming with a routine coat, skin, and ear
-      check, recorded into your pet's lifelong wellness log. You'll get a
-      Care Summary after every session to help spot subtle changes early
-      and unlock better care recommendations over time.
+      {tx("Every visit pairs standard grooming with a routine coat, skin, and ear check, recorded into your pet's lifelong wellness log. You'll get a Care Summary after every session to help spot subtle changes early and unlock better care recommendations over time.")}
     </p>
   );
 
@@ -50,18 +50,18 @@ export default function Hero() {
     <div className="flex flex-wrap gap-x-[14px] gap-y-2 items-start">
       <div className="flex flex-col items-center gap-1">
         <OrangeButton className="w-[230px]" onClick={handleBookAppointment}>
-          At-Your-Door Grooming
+          {tx("At-Your-Door Grooming")}
         </OrangeButton>
         <span className="font-comfortaa text-[11px] text-[rgba(74,60,42,0.5)]">
-          Mobile Van or In-Home
+          {tx("Mobile Van or In-Home")}
         </span>
       </div>
       <div className="flex flex-col items-center gap-1">
         <OrangeButton variant="outline" className="w-[210px]" onClick={handleInStoreVisit}>
-          In-Store Grooming
+          {tx("In-Store Grooming")}
         </OrangeButton>
         <span className="font-comfortaa text-[11px] text-[rgba(74,60,42,0.5)]">
-          Visit a Partner Salon
+          {tx("Visit a Partner Salon")}
         </span>
       </div>
     </div>
@@ -71,18 +71,18 @@ export default function Hero() {
     <div className="flex flex-col gap-[14px] w-full">
       <div className="flex flex-col items-center gap-1">
         <OrangeButton fullWidth onClick={handleBookAppointment}>
-          At-Your-Door Grooming
+          {tx("At-Your-Door Grooming")}
         </OrangeButton>
         <span className="font-comfortaa text-[11px] text-[rgba(74,60,42,0.5)]">
-          Mobile Van or In-Home
+          {tx("Mobile Van or In-Home")}
         </span>
       </div>
       <div className="flex flex-col items-center gap-1">
         <OrangeButton variant="outline" fullWidth onClick={handleInStoreVisit}>
-          In-Store Grooming
+          {tx("In-Store Grooming")}
         </OrangeButton>
         <span className="font-comfortaa text-[11px] text-[rgba(74,60,42,0.5)]">
-          Visit a Partner Salon
+          {tx("Visit a Partner Salon")}
         </span>
       </div>
     </div>
@@ -91,16 +91,16 @@ export default function Hero() {
   const features = (
     <div className="flex flex-wrap gap-[24px] items-start">
       <div className="flex gap-[7px] items-center">
-        <Icon name="easy-booking" aria-label="Easy booking" className="size-[20px] text-[#de6a07]" />
-        <p className="font-comfortaa leading-[20px] text-[14px] text-[rgba(74,60,42,0.8)]">Easy booking</p>
+        <Icon name="easy-booking" aria-label={tx("Easy booking")} className="size-[20px] text-[#de6a07]" />
+        <p className="font-comfortaa leading-[20px] text-[14px] text-[rgba(74,60,42,0.8)]">{tx("Easy booking")}</p>
       </div>
       <div className="flex gap-[7px] items-center">
-        <Icon name="pet-friendly" aria-label="Pet-friendly" className="size-[20px] text-[#de6a07]" />
-        <p className="font-comfortaa leading-[20px] text-[14px] text-[rgba(74,60,42,0.8)]">Pet-friendly</p>
+        <Icon name="pet-friendly" aria-label={tx("Pet-friendly")} className="size-[20px] text-[#de6a07]" />
+        <p className="font-comfortaa leading-[20px] text-[14px] text-[rgba(74,60,42,0.8)]">{tx("Pet-friendly")}</p>
       </div>
       <div className="flex gap-[7px] items-center">
-        <Icon name="professional-service" aria-label="Professional service" className="size-[20px] text-[#de6a07]" />
-        <p className="font-comfortaa leading-[20px] text-[14px] text-[rgba(74,60,42,0.8)]">Health check included</p>
+        <Icon name="professional-service" aria-label={tx("Professional service")} className="size-[20px] text-[#de6a07]" />
+        <p className="font-comfortaa leading-[20px] text-[14px] text-[rgba(74,60,42,0.8)]">{tx("Health check included")}</p>
       </div>
     </div>
   );
@@ -126,8 +126,8 @@ export default function Hero() {
           {/* Left Content */}
           <div className="flex flex-col gap-[28px] items-start shrink-0 max-w-[567px]">
             <BetaBadge />
-            {title}
-            {description}
+            {tx(title)}
+            {tx(description)}
             {features}
             {buttons}
           </div>
@@ -137,7 +137,7 @@ export default function Hero() {
           <div className="group relative shrink-0 w-[497px] h-[482.258px]">
             <div className="flex-none h-[499.182px] rotate-[4deg] w-[360.779px] group-hover:rotate-0 transition-transform duration-500 ease-out">
               <img
-                alt="Happy pet with its companion"
+                alt={tx("Happy pet with its companion")}
                 className="inset-0 max-w-none object-50%-50% object-contain pointer-events-none size-full"
                 src={imgImageWithFallback}
                 {...({ fetchpriority: "high" } as React.ImgHTMLAttributes<HTMLImageElement>)}
@@ -152,15 +152,15 @@ export default function Hero() {
           <BetaBadge />
           <div className="flex flex-col items-start w-full">
             <p className="font-comfortaa leading-[1.17] text-[32px] text-[#8b6357]">
-              More Than a Groom.
+              {tx("More Than a Groom.")}
               <br />
-              Smart Pet Records for
+              {tx("Smart Pet Records for")}
               <br />
-              <span className="text-[#de6a07]">Lifelong Well-Being.</span>
+              <span className="text-[#de6a07]">{tx("Lifelong Well-Being.")}</span>
             </p>
           </div>
 
-          {description}
+          {tx(description)}
 
           {features}
 

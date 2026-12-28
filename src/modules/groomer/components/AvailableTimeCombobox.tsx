@@ -1,3 +1,4 @@
+import { useSiteText } from "@/i18n/language";
 import { useState } from "react";
 import { Icon } from "@/components/common/Icon";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
@@ -38,6 +39,7 @@ export function AvailableTimeCombobox({
   options: string[];
   selectedValues?: string[];
 }) {
+  const tx = useSiteText();
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState<string | null>(null);
   const filteredOptions = search
@@ -62,7 +64,7 @@ export function AvailableTimeCombobox({
             onKeyDown={(event) => {
               if (event.key === "Enter") setOpen(false);
             }}
-            placeholder="Select or type time"
+            placeholder={tx("Select or type time")}
             className="h-9 w-full rounded-[8px] border border-[#E5E7EB] bg-transparent px-3 pr-8 font-comfortaa text-[12.25px] text-[#4A3C2A] outline-none placeholder:text-[#717182] focus:border-[#2374FF]"
           />
           <button
@@ -71,7 +73,7 @@ export function AvailableTimeCombobox({
               setSearch(null);
               setOpen((current) => !current);
             }}
-            aria-label="Toggle available time options"
+            aria-label={tx("Toggle available time options")}
             className="absolute inset-y-0 right-0 flex w-8 items-center justify-center rounded-r-[8px]"
           >
             <Icon name="chevron-down" className="h-[12px] w-[12px] text-[#717182]" aria-hidden="true" />
@@ -104,7 +106,7 @@ export function AvailableTimeCombobox({
             </button>
           ))
         ) : (
-          <div className="px-2 py-2 font-comfortaa text-[12px] text-[#717182]">Type a custom time</div>
+          <div className="px-2 py-2 font-comfortaa text-[12px] text-[#717182]">{tx("Type a custom time")}</div>
         )}
       </PopoverContent>
     </Popover>

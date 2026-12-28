@@ -1,3 +1,4 @@
+import { useSiteText } from "@/i18n/language";
 import { LoadingImage } from "@/components/common/LoadingImage";
 import { useRef } from "react";
 import { FileUpload, Icon, type FileUploadItem } from "@/components/common";
@@ -31,6 +32,7 @@ export function InspectionAreaSection({
   onOpen: (photo: InspectionPhotoOut) => void;
   uploadStates?: Record<number, InspectionPhotoUploadState>;
 }) {
+  const tx = useSiteText();
   const earInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
   const openFilePicker = (input: HTMLInputElement | null) => {
     if (!input || input.disabled) return;
@@ -82,8 +84,8 @@ export function InspectionAreaSection({
         <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-[14px] bg-[rgba(190,18,60,0.22)]">
           <span className="rounded-full bg-white/90 px-2 py-1 font-comfortaa text-[10px] font-bold text-[#BE123C]">
             {uploadState.errorOperation === "delete"
-              ? "Remove failed"
-              : "Upload failed"}
+              ? tx("Remove failed")
+              : tx("Upload failed")}
           </span>
         </div>
       );
@@ -94,10 +96,10 @@ export function InspectionAreaSection({
         <div className="pointer-events-none absolute left-1/2 top-1/2 z-20 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-2">
           <p className="font-comfortaa text-[11px] font-medium leading-4 text-center text-white">
             {uploadState.status === "deleting"
-              ? "Removing"
+              ? tx("Removing")
               : uploadState.phase === "compressing"
-                ? "Compressing"
-                : "Uploading"}
+                ? tx("Compressing")
+                : tx("Uploading")}
           </p>
           <div className="relative h-1 w-20 overflow-clip rounded-2xl border border-neutral-200 bg-white">
             <div
@@ -162,7 +164,7 @@ export function InspectionAreaSection({
             {renderUploadState(areaPhoto)}
             <button
               type="button"
-              aria-label={`Remove ${label}`}
+              aria-label={tx("Remove {0}", label)}
               className="absolute right-[-4px] top-[-4px] z-20 flex size-[20px] cursor-pointer items-center justify-center rounded-[8px] border border-[#4c4c4c] bg-neutral-100 shadow-[0px_2px_4px_0px_rgba(0,0,0,0.1)]"
               disabled={uploadStates[areaPhoto.id]?.status === "deleting"}
               onClick={() => void onRemove(areaPhoto)}
@@ -174,7 +176,7 @@ export function InspectionAreaSection({
             </button>
             <div className="pointer-events-none absolute bottom-[-8px] left-[12px] z-30 flex items-center gap-1 rounded-full border border-[#F1C9CC] bg-[#FFF6F6] px-3 py-1 font-comfortaa text-xs text-[#B23A48] shadow-sm">
               <Icon name="alert-ai-scan" className="size-[13px]" />
-              {label}
+              {tx(label)}
             </div>
           </>
         ) : (
@@ -182,13 +184,13 @@ export function InspectionAreaSection({
             type="button"
             className="flex h-full w-full cursor-pointer flex-col items-center justify-center gap-2 rounded-[14px] border-[1.451px] border-dashed border-[#D4C9E0] bg-white shadow-[0px_1px_2.5px_0px_rgba(0,0,0,0.05)] transition-colors hover:border-[#de6a07]"
             onClick={() => openFilePicker(earInputRefs.current[slotArea])}
-            aria-label={`Upload ${label}`}
+            aria-label={tx("Upload {0}", label)}
           >
             <div className="flex h-[29px] w-[28px] items-center justify-center rounded-full bg-[#F0EBF7]">
               <Icon name="add-inspection" className="block size-[28px]" />
             </div>
             <span className="font-comfortaa text-[12px] font-medium leading-[18px] text-[#633479]">
-              {label}
+              {tx(label)}
             </span>
             <input
               ref={(element) => {
@@ -238,7 +240,7 @@ export function InspectionAreaSection({
             {renderUploadState(photo)}
             <button
               type="button"
-              aria-label={`Remove ${config.label} ${index + 1}`}
+              aria-label={tx("Remove {0} {1}", config.label, index + 1)}
               className="absolute right-[-4px] top-[-4px] z-20 flex size-[20px] cursor-pointer items-center justify-center rounded-[8px] border border-[#4c4c4c] bg-neutral-100 shadow-[0px_2px_4px_0px_rgba(0,0,0,0.1)]"
               disabled={uploadStates[photo.id]?.status === "deleting"}
               onClick={() => void onRemove(photo)}
@@ -251,7 +253,7 @@ export function InspectionAreaSection({
             {photo.classification === "ai_scan" ? (
               <div className="pointer-events-none absolute bottom-[-8px] left-[12px] z-30 flex items-center gap-1 rounded-full border border-[#F1C9CC] bg-[#FFF6F6] px-3 py-1 font-comfortaa text-xs text-[#B23A48] shadow-sm">
                 <Icon name="alert-ai-scan" className="size-[13px]" />
-                AI Scan
+                {tx("AI Scan")}
               </div>
             ) : null}
           </>
@@ -260,13 +262,13 @@ export function InspectionAreaSection({
             type="button"
             className="flex h-full w-full cursor-pointer flex-col items-center justify-center gap-2 rounded-[14px] border-[1.451px] border-dashed border-[#D4C9E0] bg-white shadow-[0px_1px_2.5px_0px_rgba(0,0,0,0.05)]"
             onClick={() => openFilePicker(earInputRefs.current[config.area])}
-            aria-label={`Upload ${label}`}
+            aria-label={tx("Upload {0}", label)}
           >
             <div className="flex h-[29px] w-[28px] items-center justify-center rounded-full bg-[#F0EBF7]">
               <Icon name="add-inspection" className="block size-[28px]" />
             </div>
             <span className="font-comfortaa text-[12px] font-medium leading-[18px] text-[#633479]">
-              {label}
+              {tx(label)}
             </span>
           </button>
         )}
@@ -279,7 +281,7 @@ export function InspectionAreaSection({
       <div className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center">
           <h2 className="font-comfortaa text-base font-semibold leading-[28px] text-[#4A3C2A]">
-            {areaName} - after grooming photos
+            {areaName}{" " + tx("- after grooming photos")}
           </h2>
           <span className="font-comfortaa text-xs leading-4 text-[#4A3C2A]">
             {sectionDescription}
@@ -287,7 +289,7 @@ export function InspectionAreaSection({
         </div>
         <div className="flex flex-col">
           <p className="font-comfortaa text-sm leading-[22.75px] text-[#4A3C2A]">
-            {config.label}
+            {tx(config.label)}
           </p>
           <div className="mt-2">
             {isEarSection ? (
@@ -311,7 +313,7 @@ export function InspectionAreaSection({
                     onClick={() =>
                       openFilePicker(earInputRefs.current[config.area])
                     }
-                    aria-label={`Add ${config.label}`}
+                    aria-label={tx("Add {0}", config.label)}
                   >
                     <div className="flex size-[29px] shrink-0 items-center justify-center rounded-full bg-[#F0EBF7]">
                       <Icon
@@ -320,7 +322,7 @@ export function InspectionAreaSection({
                       />
                     </div>
                     <span className="text-center font-comfortaa text-xs font-medium leading-[18px] text-[#633479]">
-                      Add photo
+                      {tx("Add photo")}
                     </span>
                   </button>
                 </div>
@@ -347,7 +349,7 @@ export function InspectionAreaSection({
           </div>
         </div>
       </div>
-      {error ? <p className="mt-2 text-sm text-red-600">{error}</p> : null}
+      {error ? <p className="mt-2 text-sm text-red-600">{tx(error)}</p> : null}
       {isPersistentPhotoSection ? renderPersistentPhotoInput() : null}
     </section>
   );

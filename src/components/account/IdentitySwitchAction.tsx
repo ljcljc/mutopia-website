@@ -1,3 +1,4 @@
+import { useSiteText } from "@/i18n/language";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { OrangeButton } from "@/components/common";
@@ -27,6 +28,7 @@ export default function IdentitySwitchAction({
   switchClassName,
   labelFirst = false,
 }: IdentitySwitchActionProps) {
+  const tx = useSiteText();
   const navigate = useNavigate();
   const { userInfo, user, isResolvingUserInfo } = useAuthStore();
   const [isApplyOpen, setIsApplyOpen] = useState(false);
@@ -84,7 +86,7 @@ export default function IdentitySwitchAction({
             type="button"
             onClick={handleApplyOpen}
           >
-            Apply as groomer
+            {tx("Apply as groomer")}
           </OrangeButton>
         ) : (
           <div className={controlClassName ?? "flex items-center gap-2 sm:gap-3"}>

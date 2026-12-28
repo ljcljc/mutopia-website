@@ -1,3 +1,4 @@
+import { useSiteText } from "@/i18n/language";
 import { useState } from "react";
 import { CustomTextarea } from "@/components/common";
 import { Icon } from "@/components/common/Icon";
@@ -28,6 +29,7 @@ export function ReportReviewModal({
   open,
   reason,
 }: ReportReviewModalProps) {
+  const tx = useSiteText();
   const isMobile = useIsMobile();
   const [isUploadDragging, setIsUploadDragging] = useState(false);
 
@@ -47,8 +49,8 @@ export function ReportReviewModal({
             : "left-1/2! top-1/2! grid! w-[min(520px,calc(100vw-48px))]! max-w-[520px]! max-h-[85vh]! -translate-x-1/2! -translate-y-1/2! gap-0! rounded-[20px] shadow-[0px_24px_60px_rgba(74,44,85,0.16)]",
         )}
       >
-        <DialogTitle className="sr-only">Report review</DialogTitle>
-        <DialogDescription className="sr-only">Submit a review report with a reason and optional evidence.</DialogDescription>
+        <DialogTitle className="sr-only">{tx("Report review")}</DialogTitle>
+        <DialogDescription className="sr-only">{tx("Submit a review report with a reason and optional evidence.")}</DialogDescription>
 
         <div
           className={cn(
@@ -58,15 +60,15 @@ export function ReportReviewModal({
         >
           <div className="flex items-start justify-between gap-4">
             <div>
-              <p className="font-comfortaa text-[12px] font-bold leading-[18px] text-[#8B6357]">Account &gt; Performance Details</p>
-              <h3 className="mt-1 font-comfortaa text-[20px] font-bold leading-[30px] text-[#4A2C55]">Report review</h3>
+              <p className="font-comfortaa text-[12px] font-bold leading-[18px] text-[#8B6357]">{tx("Account > Performance Details")}</p>
+              <h3 className="mt-1 font-comfortaa text-[20px] font-bold leading-[30px] text-[#4A2C55]">{tx("Report review")}</h3>
             </div>
             <button
               type="button"
               onClick={onClose}
               disabled={isSubmitting}
               className="flex size-5 shrink-0 items-center justify-center text-[#8B6357] transition-colors hover:text-[#6E4F46]"
-              aria-label="Close report review dialog"
+              aria-label={tx("Close report review dialog")}
             >
               <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
                 <path d="M4.5 4.5L13.5 13.5M13.5 4.5L4.5 13.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
@@ -76,14 +78,14 @@ export function ReportReviewModal({
 
           <div className="flex flex-col gap-3">
             <div>
-              <p className="font-comfortaa text-[16px] font-semibold leading-7 text-[#4A3C2A]">Tell us your experience</p>
-              <p className="font-comfortaa text-[12.25px] leading-[17.5px] text-[#4A5565]">Why would you report this review</p>
+              <p className="font-comfortaa text-[16px] font-semibold leading-7 text-[#4A3C2A]">{tx("Tell us your experience")}</p>
+              <p className="font-comfortaa text-[12.25px] leading-[17.5px] text-[#4A5565]">{tx("Why would you report this review")}</p>
             </div>
             <CustomTextarea
               label=""
               value={reason}
               onChange={(event) => onReasonChange(event.target.value)}
-              placeholder="Share your reasons"
+              placeholder={tx("Share your reasons")}
               disabled={isSubmitting}
               showResizeHandle={false}
               className="h-[120px] min-h-[120px] rounded-xl px-4 py-3 font-comfortaa text-[12px] leading-[18px] text-[#4A2C55] placeholder:text-[#717182]"
@@ -91,7 +93,7 @@ export function ReportReviewModal({
           </div>
 
           <div className="flex flex-col gap-2">
-            <p className="font-comfortaa text-[12.25px] leading-[17.5px] text-[#4A5565]">Upload evidence (optional)</p>
+            <p className="font-comfortaa text-[12.25px] leading-[17.5px] text-[#4A5565]">{tx("Upload evidence (optional)")}</p>
             <label
               htmlFor="report-review-evidence"
               aria-disabled={isSubmitting}
@@ -114,10 +116,10 @@ export function ReportReviewModal({
             >
               <span className="flex items-center gap-1 font-comfortaa text-[12px] font-bold leading-[17.5px] text-[#8B6357]">
                 <Icon name="add-2" className="size-5 text-[#8B6357]" aria-hidden="true" />
-                <span>{evidenceName || "Click to upload"}</span>
+                <span>{evidenceName || tx("Click to upload")}</span>
               </span>
               <span className="mt-1 text-center font-sans text-[12.25px] leading-[17.5px] text-[#A3A3A3]">
-                JPG, JPEG, PNG less than 10MB
+                {tx("JPG, JPEG, PNG less than 10MB")}
               </span>
             </label>
               <input
@@ -132,11 +134,11 @@ export function ReportReviewModal({
 
           <div className="flex flex-col gap-[10px]">
             <GroomerPrimaryActionButton fullWidth onClick={onSubmit} disabled={isSubmitting} loading={isSubmitting}>
-              Send
+              {tx("Send")}
             </GroomerPrimaryActionButton>
             <div className="flex h-12 items-center justify-center">
               <GroomerLinkButton onClick={onClose} disabled={isSubmitting}>
-                <span className="font-comfortaa text-[13px] leading-[19.5px] text-[#8B6357] underline">Cancel</span>
+                <span className="font-comfortaa text-[13px] leading-[19.5px] text-[#8B6357] underline">{tx("Cancel")}</span>
               </GroomerLinkButton>
             </div>
           </div>

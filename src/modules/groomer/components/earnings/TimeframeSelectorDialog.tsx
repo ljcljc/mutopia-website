@@ -1,3 +1,4 @@
+import { useSiteText } from "@/i18n/language";
 import { Icon } from "@/components/common/Icon";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { useIsMobile } from "@/components/ui/use-mobile";
@@ -20,6 +21,7 @@ export function TimeframeSelectorDialog({
   onSelectTimeframe,
   onSelectCustomRange,
 }: TimeframeSelectorDialogProps) {
+  const tx = useSiteText();
   const isMobile = useIsMobile();
 
   return (
@@ -33,8 +35,8 @@ export function TimeframeSelectorDialog({
             : "left-1/2! top-1/2! z-[60]! grid! max-h-[min(560px,calc(100vh-48px))]! w-[min(560px,calc(100vw-48px))]! max-w-[560px]! -translate-x-1/2! -translate-y-1/2! gap-0! rounded-[24px] border-0 shadow-[0px_24px_60px_rgba(74,44,85,0.16)]",
         )}
       >
-        <DialogTitle className="sr-only">Select Timeframe</DialogTitle>
-        <DialogDescription className="sr-only">Choose a revenue breakdown timeframe.</DialogDescription>
+        <DialogTitle className="sr-only">{tx("Select Timeframe")}</DialogTitle>
+        <DialogDescription className="sr-only">{tx("Choose a revenue breakdown timeframe.")}</DialogDescription>
 
         <div
           className={cn(
@@ -42,7 +44,7 @@ export function TimeframeSelectorDialog({
             isMobile ? "items-start" : "items-center sm:h-[84px] sm:px-6 sm:pb-0 sm:pt-0",
           )}
         >
-          <h3 className="font-comfortaa text-[20px] font-bold leading-[30px] text-[#4A2C55] sm:text-[22px] sm:leading-[32px]">Select Timeframe</h3>
+          <h3 className="font-comfortaa text-[20px] font-bold leading-[30px] text-[#4A2C55] sm:text-[22px] sm:leading-[32px]">{tx("Select Timeframe")}</h3>
           <button
             type="button"
             onClick={() => onOpenChange(false)}
@@ -50,7 +52,7 @@ export function TimeframeSelectorDialog({
               "flex cursor-pointer items-center justify-center text-[#8B6357] transition-colors hover:text-[#6E4F46]",
               isMobile ? "size-5 shrink-0" : "size-9 rounded-full hover:bg-[#F8F7F1] active:bg-[#F3F1EE]",
             )}
-            aria-label="Close timeframe selector"
+            aria-label={tx("Close timeframe selector")}
           >
             <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
               <path d="M4.5 4.5L13.5 13.5M13.5 4.5L4.5 13.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />

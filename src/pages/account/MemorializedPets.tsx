@@ -1,3 +1,4 @@
+import { useSiteText } from "@/i18n/language";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
@@ -47,9 +48,10 @@ function formatLabel(value?: string | null): string {
 }
 
 function ReadonlyPhotoGrid({ urls }: { urls: string[] }) {
+  const tx = useSiteText();
   if (!urls.length) {
     return (
-      <div className="text-[#4A3C2A] text-sm py-2">No photos yet.</div>
+      <div className="text-[#4A3C2A] text-sm py-2">{tx("No photos yet.")}</div>
     );
   }
 
@@ -61,7 +63,7 @@ function ReadonlyPhotoGrid({ urls }: { urls: string[] }) {
           className="h-20 w-24 overflow-hidden rounded-lg border border-neutral-200 bg-neutral-100"
         >
           <img
-            alt="Pet"
+            alt={tx("Pet")}
             className="size-full object-cover object-center"
             src={buildImageUrl(url)}
             loading="lazy"
@@ -73,6 +75,7 @@ function ReadonlyPhotoGrid({ urls }: { urls: string[] }) {
 }
 
 export default function MemorializedPets() {
+  const tx = useSiteText();
   const [searchParams, setSearchParams] = useSearchParams();
   const { memorializedPets, isLoadingMemorializedPets, fetchMemorializedPets } = useAccountStore();
   const [activePetId, setActivePetId] = useState<number | null>(null);
@@ -127,12 +130,12 @@ export default function MemorializedPets() {
     setIsDeleting(true);
     try {
       await deletePet(deletedPetId);
-      toast.success(`${deletedPetName} has been deleted successfully.`);
+      toast.success(tx("{0} has been deleted successfully.", deletedPetName));
       await fetchMemorializedPets();
       setIsDeleteOpen(false);
     } catch (error) {
       console.error("Failed to delete pet:", error);
-      toast.error("Failed to delete pet. Please try again.");
+      toast.error(tx("Failed to delete pet. Please try again."));
     } finally {
       setIsDeleting(false);
     }
@@ -144,14 +147,14 @@ export default function MemorializedPets() {
       <div className="mb-[-2px] flex flex-col gap-2">
             <div className="flex flex-col gap-4 sm:flex-row sm:justify-between">
             <nav
-            aria-label="Breadcrumb"
+            aria-label={tx("Breadcrumb")}
             className="flex flex-wrap gap-1.5 font-comfortaa text-[20px] font-bold text-[#4A3C2A]"
           >
             <Link to="/account/pets" className="hover:text-[#DE6A07] transition-colors">
-            My pets
+            {tx("My pets")}
             </Link>
             <span aria-hidden="true">{" > "}</span>
-            <span>Memorialized pets</span>
+            <span>{tx("Memorialized pets")}</span>
           </nav>
               <div className="flex max-w-full items-center justify-end overflow-x-auto px-0.5 sm:max-w-[520px]">
                 {memorializedPets.map((pet) => (
@@ -177,7 +180,7 @@ export default function MemorializedPets() {
         <div className="flex flex-col gap-[21px]">
           <div className="rounded-xl rounded-tr-none border-2 border-[rgba(0,0,0,0.12)] bg-white p-5 shadow-[0px_8px_12px_0px_rgba(0,0,0,0.1)]">
             {isLoadingMemorializedPets ? (
-              <div className="text-[#4A3C2A] text-sm">Loading memorialized pets...</div>
+              <div className="text-[#4A3C2A] text-sm">{tx("Loading memorialized pets...")}</div>
             ) : activePet ? (
               <div className="flex gap-2 sm:gap-4">
                 <div className="flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-full border border-[#E5E7EB] bg-[#8B6357]">
@@ -199,25 +202,25 @@ export default function MemorializedPets() {
                       </p>
                       <div className="grid grid-cols-2 gap-x-10 gap-y-4 text-[#4A3C2A] sm:grid-cols-4">
                         <div className="w-20">
-                          <p className="font-comfortaa text-[10px] leading-[12px]">Pet type</p>
+                          <p className="font-comfortaa text-[10px] leading-[12px]">{tx("Pet type")}</p>
                           <p className="mt-1 font-comfortaa text-[12px] leading-[16px] font-bold">
                             {formatLabel(activePet.pet_type)}
                           </p>
                         </div>
                         <div className="min-w-[80px] max-w-[180px]">
-                          <p className="font-comfortaa text-[10px] leading-[12px]">Breed</p>
+                          <p className="font-comfortaa text-[10px] leading-[12px]">{tx("Breed")}</p>
                           <p className="mt-1 whitespace-nowrap font-comfortaa text-[12px] leading-[16px] font-bold">
                             {activePet.breed || "-"}
                           </p>
                         </div>
                         <div className="w-20">
-                          <p className="font-comfortaa text-[10px] leading-[12px]">Date of birth</p>
+                          <p className="font-comfortaa text-[10px] leading-[12px]">{tx("Date of birth")}</p>
                           <p className="mt-1 font-comfortaa text-[12px] leading-[16px] font-bold">
                             {formatBirthday(activePet.birthday)}
                           </p>
                         </div>
                         <div className="w-20">
-                          <p className="font-comfortaa text-[10px] leading-[12px]">Weight</p>
+                          <p className="font-comfortaa text-[10px] leading-[12px]">{tx("Weight")}</p>
                           <p className="mt-1 font-comfortaa text-[12px] leading-[16px] font-bold">
                             {formatWeight(activePet.weight_value, activePet.weight_unit)}
                           </p>
@@ -228,7 +231,7 @@ export default function MemorializedPets() {
                   <div className="border-t border-[#E5E7EB] w-full" />
                   <div className="flex items-center justify-between">
                     <div className="w-20">
-                      <p className="font-comfortaa text-[10px] leading-[12px]">Frequency</p>
+                      <p className="font-comfortaa text-[10px] leading-[12px]">{tx("Frequency")}</p>
                       <p className="mt-1 font-comfortaa text-[12px] leading-[16px] font-bold">
                         {formatLabel(activePet.grooming_frequency)}
                       </p>
@@ -237,7 +240,7 @@ export default function MemorializedPets() {
                 </div>
               </div>
             ) : (
-              <div className="text-[#4A3C2A] text-sm">No memorialized pets yet.</div>
+              <div className="text-[#4A3C2A] text-sm">{tx("No memorialized pets yet.")}</div>
             )}
           </div>
 
@@ -245,10 +248,10 @@ export default function MemorializedPets() {
             <div className="flex flex-col gap-6">
               <div className="flex flex-col gap-2">
                 <p className="font-comfortaa font-semibold text-[16px] leading-[28px] text-[#4A3C2A]">
-                  Photos
+                  {tx("Photos")}
                 </p>
                 <p className="font-comfortaa font-normal text-[14px] leading-[22.75px] text-[#4A3C2A]">
-                  Pet photos
+                  {tx("Pet photos")}
                 </p>
                 <ReadonlyPhotoGrid urls={activePet?.photos || []} />
               </div>
@@ -257,7 +260,7 @@ export default function MemorializedPets() {
 
               <div className="flex flex-col gap-2">
                 <p className="font-comfortaa font-normal text-[14px] leading-[22.75px] text-[#4A3C2A]">
-                  Reference photos
+                  {tx("Reference photos")}
                 </p>
                 <ReadonlyPhotoGrid urls={activePet?.reference_photos || []} />
               </div>
@@ -267,7 +270,7 @@ export default function MemorializedPets() {
           <div className="rounded-xl bg-white p-5 shadow-[0px_8px_12px_0px_rgba(0,0,0,0.1)]">
             <div className="flex flex-col gap-3">
               <p className="font-comfortaa font-semibold text-[16px] leading-[28px] text-[#4A3C2A]">
-                Health report
+                {tx("Health report")}
               </p>
               <div className="flex max-w-[280px] items-center justify-between rounded-[14px] border border-[#E5E7EB] px-[15px] py-[13px]">
                 <div>
@@ -275,13 +278,13 @@ export default function MemorializedPets() {
                     {activePet?.name || "-"}
                   </p>
                   <p className="font-comfortaa font-normal text-[12.25px] leading-[17.5px] text-[#4A5565]">
-                    2026-04-03 at 10H
+                    {tx("2026-04-03 at 10H")}
                   </p>
                 </div>
                 <div className="flex items-center gap-[7px]">
                   <div className="flex h-6 items-center rounded-xl bg-[#DCFCE7] px-4 py-1">
                     <span className="font-comfortaa font-bold text-[10px] leading-[14px] text-[#016630]">
-                      Ready
+                      {tx("Ready")}
                     </span>
                   </div>
                   <Icon name="nav-next" className="text-[#99A1AF]" size={16} />
@@ -293,11 +296,11 @@ export default function MemorializedPets() {
           <div className="rounded-xl bg-white p-5 shadow-[0px_8px_12px_0px_rgba(0,0,0,0.1)]">
             <div className="flex flex-col gap-3">
               <p className="font-comfortaa font-semibold text-[16px] leading-[28px] text-[#4A3C2A]">
-                Special instruments or notes
+                {tx("Special instruments or notes")}
               </p>
               <CustomTextarea
                 label=""
-                placeholder="Enter your message"
+                placeholder={tx("Enter your message")}
                 value={activePet?.special_notes || ""}
                 disabled
                 showResizeHandle={false}
@@ -316,7 +319,7 @@ export default function MemorializedPets() {
             className="flex cursor-pointer items-center gap-2 font-comfortaa text-[12px] leading-[17.5px] text-[#8B6357] transition-colors hover:text-[#DE6A07] disabled:cursor-not-allowed disabled:opacity-50"
           >
             <Icon name="trash" size={16} />
-            Delete pet
+            {tx("Delete pet")}
           </button>
         </div>
       </AccountContentContainer>
@@ -335,7 +338,7 @@ export default function MemorializedPets() {
                   </button>
                 </AlertDialogPrimitive.Cancel>
                 <AlertDialogTitle className="flex-1 text-center font-comfortaa font-normal text-[14px] leading-[22.75px] text-[#4C4C4C]">
-                  Delete {activePet?.name || "pet"}
+                  {tx("Delete") + " "}{activePet?.name || tx("pet")}
                 </AlertDialogTitle>
                 <span className="w-4" />
               </div>
@@ -343,14 +346,14 @@ export default function MemorializedPets() {
             <div className="h-px bg-[rgba(0,0,0,0.1)]" />
             <div className="px-6">
               <AlertDialogDescription className="font-comfortaa font-bold text-[14px] leading-[22px] text-[#4A5565] m-0">
-                By deleting this pet’s profile, it will no longer appear in your app. Are you sure you want to continue?
+                {tx("By deleting this pet’s profile, it will no longer appear in your app. Are you sure you want to continue?")}
               </AlertDialogDescription>
             </div>
             <AlertDialogFooter className="px-6">
               <div className="flex w-full items-center justify-end gap-2.5">
                 <AlertDialogPrimitive.Cancel asChild>
                   <OrangeButton variant="outline" size="medium">
-                    No, Keep {activePet?.name || "pet"}
+                    {tx("No, Keep") + " "}{activePet?.name || tx("pet")}
                   </OrangeButton>
                 </AlertDialogPrimitive.Cancel>
                 <AlertDialogPrimitive.Action asChild>
@@ -360,7 +363,7 @@ export default function MemorializedPets() {
                     onClick={handleDeletePet}
                     loading={isDeleting}
                   >
-                    Yes, Delete
+                    {tx("Yes, Delete")}
                   </OrangeButton>
                 </AlertDialogPrimitive.Action>
               </div>

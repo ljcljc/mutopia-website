@@ -1,3 +1,4 @@
+import { useSiteText } from "@/i18n/language";
 import { useState } from "react";
 import { PasswordInput } from "./LoginModalContainers";
 import { ButtonMediumPrincipalOrange } from "./LoginModalUI";
@@ -31,6 +32,7 @@ export function ResetPasswordContainer({
   email: _email,
   isLoading = false,
 }: ResetPasswordContainerProps) {
+  const tx = useSiteText();
   const [passwordError, setPasswordError] = useState("");
   const [confirmPasswordError, setConfirmPasswordError] = useState("");
   // Independent show/hide state for each password field
@@ -108,7 +110,7 @@ export function ResetPasswordContainer({
         password2: confirmPassword,
       });
 
-      toast.success("Your password is reset. You can log in with this new password.");
+      toast.success(tx("Your password is reset. You can log in with this new password."));
       onReset();
     } catch (err) {
       if (err instanceof HttpError) {
@@ -118,7 +120,7 @@ export function ResetPasswordContainer({
           setPasswordError(errorMessage);
         }
       } else {
-        toast.error("Failed to reset password. Please try again.");
+        toast.error(tx("Failed to reset password. Please try again."));
       }
     } finally {
       setIsSubmitting(false);
@@ -132,7 +134,7 @@ export function ResetPasswordContainer({
           <div className="flex flex-col gap-[16px] items-start relative shrink-0 w-full">
             <div className="flex flex-col gap-[12px] items-start relative shrink-0 w-full">
               <p className="font-comfortaa font-medium leading-[17.5px] relative shrink-0 text-[12px] text-[rgba(0,0,0,0.8)]">
-                Reset your password.
+                {tx("Reset your password.")}
               </p>
               <PasswordInput
                 value={password}
@@ -141,7 +143,7 @@ export function ResetPasswordContainer({
                 showPassword={showPassword}
                 onTogglePassword={() => setShowPassword(!showPassword)}
                 hasError={!!passwordError}
-                label="Password"
+                label={tx("Password")}
                 showLabel={true}
               />
               {passwordError && (
@@ -156,7 +158,7 @@ export function ResetPasswordContainer({
                 showPassword={showConfirmPassword}
                 onTogglePassword={() => setShowConfirmPassword(!showConfirmPassword)}
                 hasError={!!confirmPasswordError}
-                label="Confirm password"
+                label={tx("Confirm password")}
                 showLabel={true}
               />
               {confirmPasswordError && (
@@ -169,7 +171,7 @@ export function ResetPasswordContainer({
               onClick={handleResetPassword}
               disabled={!password || !confirmPassword || !!passwordError || !!confirmPasswordError || isLoading || isSubmitting}
               isLoading={isLoading || isSubmitting}
-              text="Reset password"
+              text={tx("Reset password")}
             />
           </div>
         </div>

@@ -1,8 +1,10 @@
+import { useSiteText } from "@/i18n/language";
 import { Spinner } from "@/components/common";
 import { Icon } from "@/components/common/Icon";
 
 // Icon components
 export function Icon1() {
+  const tx = useSiteText();
   return (
     <div
       className="absolute left-0 overflow-clip size-[16px] top-[0.5px] pointer-events-none"
@@ -10,7 +12,7 @@ export function Icon1() {
     >
       <Icon
         name="close-arrow"
-        aria-label="Close"
+        aria-label={tx("Close")}
         className="block size-full rotate-180"
       />
     </div>
@@ -18,22 +20,24 @@ export function Icon1() {
 }
 
 export function DialogContentElement() {
+  const tx = useSiteText();
   return (
     <div
       className="absolute -left-px overflow-clip size-px top-[13px] pointer-events-none"
       data-name="DialogContent"
     >
       <p className="absolute font-comfortaa font-normal leading-[21px] left-0 text-[#4a3c2a] text-[14px] text-nowrap top-[0.5px] whitespace-pre">
-        Close
+        {tx("Close")}
       </p>
     </div>
   );
 }
 
 export function Icon2() {
+  const tx = useSiteText();
   return (
     <div className="relative shrink-0 size-[14px]" data-name="Icon">
-      <Icon name="button-arrow" aria-label="Continue" className="block size-full text-white" />
+      <Icon name="button-arrow" aria-label={tx("Continue")} className="block size-full text-white" />
     </div>
   );
 }
@@ -46,6 +50,7 @@ export function PrimitiveButton({
   onClose: () => void;
   onBack?: () => void;
 }) {
+  const tx = useSiteText();
   const handleClick = () => {
     console.log("Close button clicked");
     if (onBack) {
@@ -60,11 +65,11 @@ export function PrimitiveButton({
       onClick={handleClick}
       className="block cursor-pointer opacity-70 overflow-visible relative shrink-0 size-[16px] hover:opacity-100 transition-all duration-200 hover:scale-110"
       data-name="Primitive.button"
-      aria-label={onBack ? "Back" : "Close"}
+      aria-label={onBack ? tx("Back") : tx("Close")}
       type="button"
     >
       {onBack ? (
-        <Icon name="close-arrow" aria-label="Back" className="size-[16px] text-[#717182]" />
+        <Icon name="close-arrow" aria-label={tx("Back")} className="size-[16px] text-[#717182]" />
       ) : (
         <>
           <Icon1 />
@@ -84,13 +89,14 @@ export function Title({
   onBack?: () => void;
   title: string;
 }) {
+  const tx = useSiteText();
   return (
     <div className="relative shrink-0 w-full" data-name="Title">
       <div className="flex flex-row items-center size-full">
         <div className="flex items-center justify-between px-[12px] py-0 relative w-full">
           <PrimitiveButton onClose={onClose} onBack={onBack} />
           <p className="basis-0 font-comfortaa font-normal grow leading-[22.75px] min-h-px min-w-px relative shrink-0 text-[#4c4c4c] text-[14px] text-center">
-            {title}
+            {tx(title)}
           </p>
         </div>
       </div>
@@ -125,6 +131,7 @@ export function Frame68({
 }
 
 export function Label({ showRequired = false }: { showRequired?: boolean }) {
+  const tx = useSiteText();
   if (!showRequired) {
     return (
       <div
@@ -143,17 +150,18 @@ export function Label({ showRequired = false }: { showRequired?: boolean }) {
       data-name="Label"
     >
       <p className="font-comfortaa font-bold leading-[14px] relative shrink-0 text-[#4a3c2a] text-[10px] text-nowrap whitespace-pre">
-        All fields are required.
+        {tx("All fields are required.")}
       </p>
     </div>
   );
 }
 
 export function Frame70({ showRequired = false }: { showRequired?: boolean }) {
+  const tx = useSiteText();
   return (
     <div className="flex gap-[4px] items-center relative shrink-0 w-full">
       <p className="font-comfortaa font-semibold leading-[28px] relative shrink-0 text-[#633479] text-[16px] text-nowrap whitespace-pre">
-        Welcome to Mutopia pet
+        {tx("Welcome to Mutopia pet")}
       </p>
       <Label showRequired={showRequired} />
     </div>
@@ -195,12 +203,13 @@ export function WelcomeToMutopiaPet({
 
 // Alert components
 export function Alert({ type = "error" }: { type?: "error" | "success" }) {
+  const tx = useSiteText();
   if (type === "success") {
     return (
       <div className="relative shrink-0 size-[14px]" data-name="Alert">
         <Icon
           name="alert-success"
-          aria-label="Success"
+          aria-label={tx("Success")}
           className="absolute inset-0 size-full"
         />
       </div>
@@ -211,7 +220,7 @@ export function Alert({ type = "error" }: { type?: "error" | "success" }) {
     <div className="relative shrink-0 size-[14px]" data-name="Alert">
       <Icon
         name="alert-error"
-        aria-label="Error"
+        aria-label={tx("Error")}
         className="absolute inset-0 size-full"
       />
     </div>
@@ -219,11 +228,12 @@ export function Alert({ type = "error" }: { type?: "error" | "success" }) {
 }
 
 export function ErrorMessage({ message }: { message: string }) {
+  const tx = useSiteText();
   return (
     <div className="flex gap-[4px] items-center relative shrink-0">
       <Alert />
       <p className="font-comfortaa font-medium leading-[17.5px] relative shrink-0 text-[#de1507] text-[12px] text-nowrap whitespace-pre">
-        {message}
+        {tx(message)}
       </p>
     </div>
   );
@@ -237,6 +247,7 @@ export function Frame2({
   isLoading?: boolean;
   text?: string;
 }) {
+  const tx = useSiteText();
   if (isLoading) {
     return (
       <div className="relative shrink-0">
@@ -251,7 +262,7 @@ export function Frame2({
     <div className="relative shrink-0">
       <div className="bg-clip-padding border-0 border-transparent border-solid flex gap-[4px] items-center relative">
         <p className="font-comfortaa font-medium leading-[17.5px] relative shrink-0 text-[14px] text-nowrap text-white whitespace-pre">
-          {text}
+          {tx(text)}
         </p>
         <Icon2 />
       </div>

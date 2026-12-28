@@ -1,3 +1,4 @@
+import { useSiteText } from "@/i18n/language";
 /**
  * ChangePasswordModal 组件 - 修改密码弹窗
  * 
@@ -46,6 +47,7 @@ export default function ChangePasswordModal({
   onOpenChange,
   onOpenForgotPassword,
 }: ChangePasswordModalProps) {
+  const tx = useSiteText();
   // 从保存的状态恢复，如果没有则使用默认值
   const [currentPassword, setCurrentPassword] = useState(savedState?.currentPassword || "");
   const [newPassword, setNewPassword] = useState(savedState?.newPassword || "");
@@ -143,7 +145,7 @@ export default function ChangePasswordModal({
   const handleCurrentPasswordBlur = () => {
     // 基本验证：检查是否为空
     if (!currentPassword) {
-      setCurrentPasswordError("Current password is required");
+      setCurrentPasswordError(tx("Current password is required"));
       return;
     }
 
@@ -177,7 +179,7 @@ export default function ChangePasswordModal({
 
     // 验证当前密码
     if (!currentPassword) {
-      setCurrentPasswordError("Current password is required");
+      setCurrentPasswordError(tx("Current password is required"));
       return;
     }
 
@@ -208,7 +210,7 @@ export default function ChangePasswordModal({
         password2: confirmPassword,
       });
       
-      toast.success("Password changed successfully");
+      toast.success(tx("Password changed successfully"));
       // 清除保存的状态
       savedState = null;
       handleCancel();
@@ -252,9 +254,9 @@ export default function ChangePasswordModal({
       <DialogContent 
         className="max-w-[calc(100%-32px)] rounded-xl border border-[rgba(0,0,0,0.1)] bg-white px-6 pb-6 pt-3 shadow-[0_8px_12px_0_rgba(0,0,0,0.10)] sm:max-w-[400px] [&>button]:hidden"
       >
-        <DialogTitle className="sr-only">Change password</DialogTitle>
+        <DialogTitle className="sr-only">{tx("Change password")}</DialogTitle>
         <DialogDescription className="sr-only">
-          Enter your current password and set a new password
+          {tx("Enter your current password and set a new password")}
         </DialogDescription>
         
         {/* Header */}
@@ -264,14 +266,14 @@ export default function ChangePasswordModal({
             <button
               onClick={handleCancel}
               className="z-10 cursor-pointer opacity-70 transition-opacity hover:opacity-100"
-              aria-label="Close"
+              aria-label={tx("Close")}
             >
               <Icon name="close-arrow" className="w-5 h-5 text-[#717182]" />
             </button>
             
             {/* Title (居中) */}
             <h2 className="absolute left-1/2 -translate-x-1/2 whitespace-nowrap font-comfortaa font-semibold text-[#4A3C2A] text-lg">
-              Change password
+              {tx("Change password")}
             </h2>
           </div>
           
@@ -304,9 +306,9 @@ export default function ChangePasswordModal({
               showPassword={showCurrentPassword}
               onTogglePassword={() => setShowCurrentPassword(!showCurrentPassword)}
               hasError={!!currentPasswordError}
-              label="Current password"
+              label={tx("Current password")}
               showLabel={true}
-              placeholder="Enter current password"
+              placeholder={tx("Enter current password")}
               autoComplete="current-password"
             />
             {currentPasswordError && (
@@ -327,7 +329,7 @@ export default function ChangePasswordModal({
                   }}
                   className="mt-4 cursor-pointer self-end whitespace-nowrap font-comfortaa text-sm font-medium text-[#DE6A07] hover:text-[#DE6A07]/80"
                 >
-                  Forgot password
+                  {tx("Forgot password")}
                 </button>
               </div>
             )}
@@ -342,9 +344,9 @@ export default function ChangePasswordModal({
               showPassword={showNewPassword}
               onTogglePassword={() => setShowNewPassword(!showNewPassword)}
               hasError={!!newPasswordError}
-              label="New password"
+              label={tx("New password")}
               showLabel={true}
-              placeholder="Enter new password"
+              placeholder={tx("Enter new password")}
               autoComplete="new-password"
             />
             {newPasswordError && (
@@ -363,9 +365,9 @@ export default function ChangePasswordModal({
               showPassword={showConfirmPassword}
               onTogglePassword={() => setShowConfirmPassword(!showConfirmPassword)}
               hasError={!!confirmPasswordError}
-              label="Confirm new password"
+              label={tx("Confirm new password")}
               showLabel={true}
-              placeholder="Re-enter new password"
+              placeholder={tx("Re-enter new password")}
               autoComplete="new-password"
             />
             {confirmPasswordError && (
@@ -384,7 +386,7 @@ export default function ChangePasswordModal({
             onClick={handleCancel}
             className="h-9 w-[120px] rounded-full border-2 border-[#de6a07] bg-white font-comfortaa text-sm font-medium text-[#de6a07] transition-colors hover:bg-[#de6a07]/10"
           >
-            Cancel
+            {tx("Cancel")}
           </button>
           
           {/* Change Button */}
@@ -401,7 +403,7 @@ export default function ChangePasswordModal({
               <div className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
             ) : (
               <span className="font-comfortaa font-medium text-sm text-white">
-                Change
+                {tx("Change")}
               </span>
             )}
           </button>

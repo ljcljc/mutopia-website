@@ -1,3 +1,4 @@
+import { useSiteText } from "@/i18n/language";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { LoginModal } from "@/components/auth/LoginModal";
 import { Icon } from "@/components/common/Icon";
@@ -15,6 +16,7 @@ const DEFAULT_PROVINCE_CODE = "BC";
 const DEFAULT_PROVINCE_NAME = "British Columbia";
 
 export function Step1AddressAndServiceType() {
+  const tx = useSiteText();
   const user = useAuthStore((state) => state.user);
   const {
     address,
@@ -209,7 +211,7 @@ export function Step1AddressAndServiceType() {
       <div data-booking-field="address" className="flex flex-col items-start relative w-full sm:w-[320px]">
         <div className="relative mb-2 flex items-center gap-[7px]">
           <p className="relative font-comfortaa text-[14px] leading-[22.75px] font-normal text-[#4a3c2a]">
-            Address
+            {tx("Address")}
           </p>
         </div>
         <div className="relative w-full sm:w-[320px]" ref={addressDropdownRef}>
@@ -228,7 +230,7 @@ export function Step1AddressAndServiceType() {
                   }}
                   onFocus={() => setIsAddressDropdownOpen(true)}
                   onBlur={() => setErrors(getErrors())}
-                  placeholder="Select an address or type"
+                  placeholder={tx("Select an address or type")}
                   className="flex-1 font-comfortaa font-normal leading-[normal] relative text-[#717182] text-[12.25px] bg-transparent border-none outline-none placeholder:text-[#717182]"
                 />
                 <div
@@ -274,9 +276,9 @@ export function Step1AddressAndServiceType() {
     ) : (
       <div data-booking-field="address" className="w-full sm:w-[320px]">
         <CustomInput
-          label="Address"
+          label={tx("Address")}
           type="text"
-          placeholder="Enter your address"
+          placeholder={tx("Enter your address")}
           value={address}
           error={errors.address}
           onChange={(e) => { setAddress(e.target.value); if (e.target.value.trim()) clearError("address"); }}
@@ -291,15 +293,15 @@ export function Step1AddressAndServiceType() {
         {/* Mobile Step Header */}
         <div className="relative flex w-full shrink-0 flex-col items-start gap-3 sm:hidden">
           <p className="relative h-[19px] w-full shrink-0 whitespace-pre-wrap font-comfortaa text-[12px] leading-[17.5px] font-bold text-black">
-            Book your appointment
+            {tx("Book your appointment")}
           </p>
           <div className="relative flex h-6 shrink-0 items-center justify-center overflow-clip rounded-xl border border-solid border-[#4c4c4c] px-[9px] py-[5px]">
             <p className="relative shrink-0 font-comfortaa text-[10px] leading-[14px] font-bold text-[#4c4c4c]">
-              Step 1 of 6
+              {tx("Step 1 of 6")}
             </p>
           </div>
           <p className="relative w-[min-content] min-w-full shrink-0 whitespace-pre-wrap font-comfortaa text-[16px] leading-[28px] font-semibold text-[#4a3c2a]">
-            Address and service type
+            {tx("Address and service type")}
           </p>
         </div>
         {/* Form Card */}
@@ -308,10 +310,10 @@ export function Step1AddressAndServiceType() {
             {/* Section Header */}
             <div className="flex flex-col items-start relative shrink-0 w-full">
               <p className="font-comfortaa font-semibold leading-[28px] min-w-full relative shrink-0 text-[#4a3c2a] text-[16px] w-min whitespace-pre-wrap">
-                Tell us your location
+                {tx("Tell us your location")}
               </p>
               <p className="font-comfortaa font-normal leading-[17.5px] relative shrink-0 text-[#4a5565] text-[12.25px]">
-                This helps us find a groomer near you
+                {tx("This helps us find a groomer near you")}
               </p>
             </div>
 
@@ -320,7 +322,7 @@ export function Step1AddressAndServiceType() {
               <div className="flex flex-col items-start justify-end relative shrink-0 w-full">
                 <div className="relative flex shrink-0 items-center gap-[7px]">
                   <p className="relative shrink-0 font-comfortaa text-[14px] leading-[22.75px] font-normal text-[#4a3c2a]">
-                    Have an account already?
+                    {tx("Have an account already?")}
                   </p>
                 </div>
                 <LoginModal open={isLoginModalOpen} onOpenChange={setIsLoginModalOpen}>
@@ -329,7 +331,7 @@ export function Step1AddressAndServiceType() {
                     onClick={() => setIsLoginModalOpen(true)}
                   >
                     <p className="font-comfortaa font-bold leading-[20px] text-[#633479] text-[14px]">
-                      Log in
+                      {tx("Log in")}
                     </p>
                   </button>
                 </LoginModal>
@@ -344,12 +346,12 @@ export function Step1AddressAndServiceType() {
                   <div className="relative size-3 shrink-0">
                     <Icon
                       name="alert-info"
-                      aria-label="Info"
+                      aria-label={tx("Info")}
                       className="block size-full text-[#2374FF]"
                     />
                   </div>
                   <p className="font-comfortaa font-normal leading-[12px] relative text-[#193cb8] text-[10px] whitespace-normal break-words min-w-0">
-                    {infoText}
+                    {tx(infoText)}
                   </p>
                 </div>
               </div>
@@ -359,8 +361,8 @@ export function Step1AddressAndServiceType() {
             <div className="flex flex-col sm:flex-row gap-[12px] sm:gap-[20px] items-start relative shrink-0 w-full">
               <div className="flex flex-col items-start relative shrink-0 w-full sm:w-[160px]">
                 <CustomSelect
-                  label="Province"
-                  placeholder="Select province"
+                  label={tx("Province")}
+                  placeholder={tx("Select province")}
                   value={province}
                   displayValue={selectedProvinceName || DEFAULT_PROVINCE_NAME}
                   onValueChange={handleProvinceChange}
@@ -375,8 +377,8 @@ export function Step1AddressAndServiceType() {
               </div>
               <div data-booking-field="city" className="flex flex-col items-start relative shrink-0 w-full sm:w-[192px]">
                 <CustomSelect
-                  label="City"
-                  placeholder={province ? "Select city" : "Select province first"}
+                  label={tx("City")}
+                  placeholder={province ? tx("Select city") : tx("Select province first")}
                   value={selectedServiceAreaId ? String(selectedServiceAreaId) : ""}
                   displayValue={city || undefined}
                   onValueChange={handleCityChange}
@@ -399,9 +401,9 @@ export function Step1AddressAndServiceType() {
             <div className="flex gap-[20px] items-start relative shrink-0 w-full">
               <div data-booking-field="postCode" className="flex flex-col items-start relative shrink-0 w-full sm:w-[192px]">
                 <CustomInput
-                  label="Post code"
+                  label={tx("Post code")}
                   type="text"
-                  placeholder="Enter post code"
+                  placeholder={tx("Enter post code")}
                   value={postCode}
                   error={errors.postCode}
                   onChange={(e) => {
@@ -423,19 +425,19 @@ export function Step1AddressAndServiceType() {
               <div className="flex flex-col gap-[8px] items-start relative w-full">
                 <div className="flex gap-[7px] items-center relative w-full">
                   <p className="font-comfortaa font-normal leading-[22.75px] relative text-[#4a3c2a] text-[14px]">
-                    Service type
+                    {tx("Service type")}
                   </p>
                 </div>
                 <div className="grid grid-cols-2 gap-[16px] items-stretch relative w-full sm:flex sm:gap-[16px]">
                   <CustomRadio
-                    label="Mobile"
+                    label={tx("Mobile")}
                     icon="van"
                     isSelected={serviceType === "mobile"}
                     onClick={() => setServiceType("mobile")}
                     className="w-full"
                   />
                   <CustomRadio
-                    label="In home"
+                    label={tx("In home")}
                     icon="home"
                     isSelected={serviceType === "in_home"}
                     onClick={() => setServiceType("in_home")}
@@ -448,7 +450,7 @@ export function Step1AddressAndServiceType() {
         </div>
       </div>
       <div className="relative flex w-full shrink-0 items-start gap-5 px-5 sm:px-0">
-        <OrangeButton size="medium" onClick={validateAndContinue} className="w-full sm:w-auto">Continue</OrangeButton>
+        <OrangeButton size="medium" onClick={validateAndContinue} className="w-full sm:w-auto">{tx("Continue")}</OrangeButton>
       </div>
     </>
   );

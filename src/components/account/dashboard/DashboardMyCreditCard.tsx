@@ -1,3 +1,4 @@
+import { useSiteText } from "@/i18n/language";
 import { useEffect, useMemo, useState, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { OrangeButton, AccordionChevron } from "@/components/common";
@@ -36,6 +37,7 @@ function CreditRow({
   /** 仅 pending 时金额为 #8B6357 */
   isPending?: boolean;
 }) {
+  const tx = useSiteText();
   const isCountXAmount = count != null && count > 1;
   const amountColor = isPending ? "text-[#8B6357]" : "text-[#DE6A07]";
   return (
@@ -46,11 +48,11 @@ function CreditRow({
     >
       <div>
         <p className="font-comfortaa font-medium text-[14px] leading-[21px] text-[#8B6357]">
-          {title}
+          {tx(title)}
         </p>
         <div className="mt-1 flex items-center gap-1.5">
           <span className={`text-[12.5px] leading-[17.5px] font-bold font-comfortaa ${statusColor}`}>
-            {statusText}
+            {tx(statusText)}
           </span>
           {showStatusIcon ? <Icon name="alert-info" className={`size-3 ${dotColor.replace('bg-', 'text-')}`} /> : null}
         </div>
@@ -67,7 +69,7 @@ function CreditRow({
           )}
         </p>
         <p className="font-comfortaa font-medium text-[14px] leading-[21px] text-[#8B6357]">
-          {subtitle}
+          {tx(subtitle)}
         </p>
       </div>
     </div>
@@ -98,6 +100,7 @@ function SpecialOfferCard({
   count?: number;
   isPending?: boolean;
 }) {
+  const tx = useSiteText();
   const isCountXAmount = count != null && count > 1;
   const amountColor = isPending ? "text-[#8B6357]" : "text-[#DE6A07]";
   return (
@@ -108,11 +111,11 @@ function SpecialOfferCard({
     >
       <div>
         <p className="font-comfortaa font-medium text-[14px] leading-[21px] text-[#8B6357]">
-          {title}
+          {tx(title)}
         </p>
         <div className="mt-1 flex items-center gap-1.5">
           <span className={`text-[12.5px] leading-[17.5px] font-bold font-comfortaa ${statusColor}`}>
-            {statusText}
+            {tx(statusText)}
           </span>
           {showStatusIcon ? <Icon name="alert-info" className={`size-3 ${dotColor.replace('bg-', 'text-')}`} /> : null}
         </div>
@@ -129,7 +132,7 @@ function SpecialOfferCard({
           )}
         </p>
         <p className="font-comfortaa font-medium text-[14px] leading-[21px] text-[#8B6357]">
-          {subtitle}
+          {tx(subtitle)}
         </p>
       </div>
     </div>
@@ -307,6 +310,7 @@ function splitCouponByStatus(coupon: CouponOut, title: string, subtitle: string)
 }
 
 export default function DashboardMyCreditCard() {
+  const tx = useSiteText();
   const navigate = useNavigate();
   const { cashCoupons, specialCoupons, isLoadingCashCoupons, isLoadingSpecialCoupons, fetchCashCoupons, fetchSpecialCoupons } = useAccountStore();
   const [showAllCashCredits, setShowAllCashCredits] = useState(false);
@@ -384,7 +388,7 @@ export default function DashboardMyCreditCard() {
     <div className="rounded-xl bg-white p-5 shadow-[0px_8px_12px_0px_rgba(0,0,0,0.1)]">
       <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <p className="font-comfortaa font-medium text-[16px] leading-[24px] text-[#4A3C2A]">
-          My credit
+          {tx("My credit")}
         </p>
         <OrangeButton
           type="button"
@@ -394,7 +398,7 @@ export default function DashboardMyCreditCard() {
           className="w-full self-start sm:w-auto sm:self-auto"
         >
           <span className="flex items-center gap-1">
-            Book with credit
+            {tx("Book with credit")}
             <Icon name="button-arrow" className="size-4 text-[#DE6A07]" />
           </span>
         </OrangeButton>
@@ -402,12 +406,12 @@ export default function DashboardMyCreditCard() {
 
       <div className="mb-5">
         <p className="font-comfortaa font-normal text-[14px] leading-[22.5px] text-[#4A5565] mb-[6px]">
-          Add promo code
+          {tx("Add promo code")}
         </p>
         <div className="flex items-center gap-5">
           <input
             className="w-[215px] rounded-[10px] border border-[#E5E7EB] px-2.5 py-1.5 font-comfortaa text-[12.25px] leading-[17.5px] text-[#4A5565] placeholder:text-[#9CA3AF]"
-            placeholder="Enter your code"
+            placeholder={tx("Enter your code")}
             value={promoCode}
             maxLength={8}
             onChange={(e) => {
@@ -427,7 +431,7 @@ export default function DashboardMyCreditCard() {
             loading={isBinding}
             onClick={handleApplyPromo}
           >
-            Apply
+            {tx("Apply")}
           </OrangeButton>
         </div>
         {promoError ? (
@@ -436,19 +440,19 @@ export default function DashboardMyCreditCard() {
           </p>
         ) : promoCode.length > 0 && !isValidPromoCode(normalizedPromo) ? (
           <p className="mt-1.5 text-[12px] text-[#4A5565] font-comfortaa">
-            Code must be 8 characters, letters and numbers only.
+            {tx("Code must be 8 characters, letters and numbers only.")}
           </p>
         ) : null}
       </div>
 
       <div className="mb-3">
         <p className="mb-3 font-comfortaa text-[14px] font-bold leading-[20px] text-[#DE6A07]">
-          Cash credit
+          {tx("Cash credit")}
         </p>
         {isLoadingCashCoupons && cashCredits.length === 0 ? (
-          <div className="text-[#4A3C2A] text-sm py-4">Loading cash credits...</div>
+          <div className="text-[#4A3C2A] text-sm py-4">{tx("Loading cash credits...")}</div>
         ) : cashCredits.length === 0 ? (
-          <div className="text-[#4A3C2A] text-sm py-4">No cash credits available.</div>
+          <div className="text-[#4A3C2A] text-sm py-4">{tx("No cash credits available.")}</div>
         ) : (
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             {cashCreditsToShow.map((credit, index) => (
@@ -480,18 +484,18 @@ export default function DashboardMyCreditCard() {
             open={showAllCashCredits}
             className="size-[16px] text-[#8B6357]"
           />
-          {showAllCashCredits ? "Show less cash credits" : "Show all cash credits"}
+          {showAllCashCredits ? tx("Show less cash credits") : tx("Show all cash credits")}
         </button>
       ) : null}
 
       <div>
         <p className="mb-3 font-comfortaa text-[14px] font-bold leading-[20px] text-[#DE6A07]">
-          Special offer
+          {tx("Special offer")}
         </p>
         {isLoadingSpecialCoupons && specialOffers.length === 0 ? (
-          <div className="text-[#4A3C2A] text-sm py-4">Loading special offers...</div>
+          <div className="text-[#4A3C2A] text-sm py-4">{tx("Loading special offers...")}</div>
         ) : specialOffers.length === 0 ? (
-          <div className="text-[#4A3C2A] text-sm py-4">No special offers available.</div>
+          <div className="text-[#4A3C2A] text-sm py-4">{tx("No special offers available.")}</div>
         ) : (
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             {specialOffersToShow.map((offer, index) => (
@@ -523,7 +527,7 @@ export default function DashboardMyCreditCard() {
             open={showAllSpecialOffers}
             className="size-[16px] text-[#8B6357]"
           />
-          {showAllSpecialOffers ? "Show less special offers" : "Show all special offers"}
+          {showAllSpecialOffers ? tx("Show less special offers") : tx("Show all special offers")}
         </button>
       ) : null}
     </div>

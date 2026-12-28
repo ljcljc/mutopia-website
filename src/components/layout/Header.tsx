@@ -1,3 +1,5 @@
+import { useSiteText } from "@/i18n/language";
+import { LanguagePicker } from "@/i18n/LanguagePicker";
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 // 使用实际图片替换占位图片
@@ -37,10 +39,11 @@ const scrollToAnchor = (href: string) => {
 };
 
 function LogoIcon() {
+  const tx = useSiteText();
   return (
     <div className="h-[39px] relative shrink-0 w-[35px]" data-name="Icon">
       <img
-        alt="Mutopia Logo"
+        alt={tx("Mutopia Logo")}
         className="absolute bg-clip-padding border-0 border-transparent border-solid inset-0 max-w-none object-50%-50% object-cover pointer-events-none size-full"
         src={imgIcon}
       />
@@ -98,21 +101,23 @@ function NavigationLink({ href, children }: { href: string; children: string }) 
 }
 
 function Navigation() {
+  const tx = useSiteText();
   return (
     <div
-      className="h-[21px] relative shrink-0 hidden lg:flex items-center gap-[28px]"
+      className="h-[21px] relative shrink-0 hidden lg:flex items-center gap-3 xl:gap-[28px]"
       data-name="Navigation"
     >
-      <NavigationLink href="#why-us">Why Us</NavigationLink>
-      <NavigationLink href="#services">Services</NavigationLink>
-      <NavigationLink href="#packages">Membership</NavigationLink>
-      <NavigationLink href="#faq">FAQ</NavigationLink>
-      <NavigationLink href="#contact">Contact</NavigationLink>
+      <NavigationLink href="#why-us">{tx("Why Us")}</NavigationLink>
+      <NavigationLink href="#services">{tx("Services")}</NavigationLink>
+      <NavigationLink href="#packages">{tx("Membership")}</NavigationLink>
+      <NavigationLink href="#faq">{tx("FAQ")}</NavigationLink>
+      <NavigationLink href="#contact">{tx("Contact")}</NavigationLink>
     </div>
   );
 }
 
 function ApplyAsGroomerButton() {
+  const tx = useSiteText();
   const user = useAuthStore((state) => state.user);
   const userInfo = useAuthStore((state) => state.userInfo);
   const [isApplyOpen, setIsApplyOpen] = useState(false);
@@ -138,7 +143,7 @@ function ApplyAsGroomerButton() {
         type="button"
         onClick={handleApplyClick}
       >
-        Apply as groomer
+        {tx("Apply as groomer")}
       </OrangeButton>
       <ApplyGroomerModal open={isApplyOpen} onOpenChange={setIsApplyOpen} />
       <LoginModal
@@ -156,6 +161,7 @@ function ApplyAsGroomerButton() {
 }
 
 function LoginSignUpButton() {
+  const tx = useSiteText();
   const [isLoginModalOpen, setIsLoginModalOpen] = useState(false);
   const navigate = useNavigate();
 
@@ -166,7 +172,7 @@ function LoginSignUpButton() {
       onSuccess={() => navigate("/account/dashboard")}
     >
       <OrangeButton size="compact" showArrow={false} className="shrink-0">
-        Log in/sign up
+        {tx("Log in/sign up")}
       </OrangeButton>
     </LoginModal>
   );
@@ -242,6 +248,7 @@ function MobileLink({
 
 // Mobile buttons
 function MobileButton1() {
+  const tx = useSiteText();
   const user = useAuthStore((state) => state.user);
   const userInfo = useAuthStore((state) => state.userInfo);
   const isResolvingUserInfo = useAuthStore((state) => state.isResolvingUserInfo);
@@ -263,7 +270,7 @@ function MobileButton1() {
       <div className="flex flex-row items-center justify-center size-full">
         <div className="bg-clip-padding border-0 border-transparent border-solid flex gap-[5.25px] h-[48px] items-center justify-center px-[11.237px] py-[0.737px] relative w-full">
           <p className="font-comfortaa font-medium leading-[17.5px] relative shrink-0 text-[#4a3c2a] text-[12.25px] text-nowrap whitespace-pre">
-            Apply as groomer
+            {tx("Apply as groomer")}
           </p>
         </div>
       </div>
@@ -272,6 +279,7 @@ function MobileButton1() {
 }
 
 function MobileUserSummary() {
+  const tx = useSiteText();
   const user = useAuthStore((state) => state.user);
   if (!user) return null;
 
@@ -281,13 +289,13 @@ function MobileUserSummary() {
         <div className="bg-[#8b6357] overflow-clip relative rounded-[100px] shrink-0 size-[20px] flex items-center justify-center" data-name="Icons/Avatar/Brown/Default/Rempli">
           <Icon
             name="user"
-            aria-label="User"
+            aria-label={tx("User")}
             className="block size-full text-white"
           />
         </div>
         <div className="flex flex-col items-center text-center">
           <p className="font-comfortaa font-semibold text-[#4a3c2a] text-[14px]">
-            {`Welcome, ${user.name}`}
+            {tx("Welcome, {0}", user.name)}
           </p>
         </div>
       </div>
@@ -296,6 +304,7 @@ function MobileUserSummary() {
 }
 
 function MobileButton2() {
+  const tx = useSiteText();
   const user = useAuthStore((state) => state.user);
   const { handleLogout } = useLogout();
   const [isLoginModalOpen, setIsLoginModalOpen] = useState(false);
@@ -311,7 +320,7 @@ function MobileButton2() {
         }}
         className="w-full py-[12px] text-center font-comfortaa font-normal leading-[21px] text-[#4a3c2a] text-[14px] hover:text-[#8b6357] transition-colors no-underline cursor-pointer"
       >
-        Log out
+        {tx("Log out")}
       </a>
     );
   }
@@ -329,7 +338,7 @@ function MobileButton2() {
         <div className="flex flex-row items-center justify-center size-full">
           <div className="bg-clip-padding border-0 border-transparent border-solid flex gap-[5.25px] h-[48px] items-center justify-center px-[10.5px] py-0 relative w-full">
           <p className="font-comfortaa font-medium leading-[17.5px] relative shrink-0 text-[12.25px] text-nowrap text-white whitespace-pre">
-            Login / Sign Up
+            {tx("Login / Sign Up")}
           </p>
           </div>
         </div>
@@ -345,6 +354,7 @@ function MobileMenu({
   isOpen: boolean;
   onClose: () => void;
 }) {
+  const tx = useSiteText();
   const user = useAuthStore((state) => state.user);
   const handleLinkClick = () => {
     setTimeout(() => {
@@ -375,7 +385,7 @@ function MobileMenu({
                   href="/account/dashboard"
                   className="w-full py-[8px] mt-[8px] text-center font-comfortaa font-normal leading-[21px] text-[#4a3c2a] text-[14px] hover:text-[#8b6357] transition-colors no-underline cursor-pointer block"
                 >
-                  Dashboard
+                  {tx("Dashboard")}
                 </a>
               </div>
             ) : null}
@@ -387,19 +397,19 @@ function MobileMenu({
               className="flex flex-col items-start relative shrink-0 w-full"
             >
               <MobileLink href="#why-us" onClick={handleLinkClick}>
-                Why Us
+                {tx("Why Us")}
               </MobileLink>
               <MobileLink href="#services" onClick={handleLinkClick}>
-                Services
+                {tx("Services")}
               </MobileLink>
               <MobileLink href="#packages" onClick={handleLinkClick}>
-                Membership
+                {tx("Membership")}
               </MobileLink>
               <MobileLink href="#faq" onClick={handleLinkClick}>
-                FAQ
+                {tx("FAQ")}
               </MobileLink>
               <MobileLink href="#contact" onClick={handleLinkClick}>
-                Contact
+                {tx("Contact")}
               </MobileLink>
             </motion.div>
 
@@ -478,6 +488,7 @@ function CloseButton({ onClick }: { onClick: () => void }) {
 }
 
 export default function Header() {
+  const tx = useSiteText();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isScrolled, setIsScrolled] = useState(false);
   const navigate = useNavigate();
@@ -588,6 +599,7 @@ export default function Header() {
             <Navigation />
 
             {/* Right: Actions (Desktop only) */}
+            <LanguagePicker />
             <DesktopActions />
 
             {/* Mobile Menu Button */}
@@ -604,9 +616,9 @@ export default function Header() {
                   size="icon"
                   onClick={toggleMenu}
                   className="text-[#8b6357] hover:text-[#6f4e44] hover:bg-[#8b6357]/5 cursor-pointer"
-                  aria-label="Toggle menu"
+                  aria-label={tx("Toggle menu")}
                 >
-                  <Icon name="menu" aria-label="Menu" className="size-[24px] text-[#8b6357]" />
+                  <Icon name="menu" aria-label={tx("Menu")} className="size-[24px] text-[#8b6357]" />
                 </Button>
               )}
             </motion.div>

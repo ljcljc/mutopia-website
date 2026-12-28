@@ -1,3 +1,4 @@
+import { useSiteText } from "@/i18n/language";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, Camera, Check, Images, PawPrint, Store } from "lucide-react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
@@ -114,6 +115,7 @@ export default function StoreVisitInspection({ previewMode = false }: { previewM
 }
 
 function InspectionDraft({ token, previewMode }: { token: string | null; previewMode: boolean }) {
+  const tx = useSiteText();
   const location = useLocation();
   const previewContext = location.state as { previewPetName?: string; previewBusinessName?: string; previewContactEmail?: string } | null;
   const navigate = useNavigate();
@@ -248,8 +250,8 @@ function InspectionDraft({ token, previewMode }: { token: string | null; preview
         setNotice("Upload interrupted. Check the saved photos below and add only missing ones. Use a JPG, PNG or WebP image up to 10 MB." + extra);
       } else if (action.kind === "remove") {
         setNotice(current.photos.some(p => p.id === action.id)
-          ? "The photo is still saved. Remove it again if needed."
-          : "The photo was removed. Check this area before continuing.");
+          ? tx("The photo is still saved. Remove it again if needed.")
+          : tx("The photo was removed. Check this area before continuing."));
       } else {
         const changed = STEP_NUMBERS.find(n => INSPECTION_STEPS[n].areas.some(({area}) => {
           const ids = (items: StoreVisitPhotoOut[]) => items.filter(p => p.area === toStoreArea(area)).map(p => p.id).sort().join(",");
@@ -258,9 +260,9 @@ function InspectionDraft({ token, previewMode }: { token: string | null; preview
         if (changed) {
           setStep(changed);
           setReturnToNotes(true);
-          setNotice("The saved photos changed. Review the photos below before submitting again.");
+          setNotice(tx("The saved photos changed. Review the photos below before submitting again."));
         } else {
-          setNotice("This report is still a draft. Check the notes, then submit again when ready.");
+          setNotice(tx("This report is still a draft. Check the notes, then submit again when ready."));
         }
       }
     });
@@ -366,7 +368,7 @@ function InspectionDraft({ token, previewMode }: { token: string | null; preview
       try {
         await updateStoreVisitPhoto(token, photoId, changes);
       } catch {
-        toast.error("Could not save this photo’s notes. Your edits are still here. Check them before submitting.");
+        toast.error(tx("Could not save this photo’s notes. Your edits are still here. Check them before submitting."));
       }
     });
     photoWrites.current = write;
@@ -407,7 +409,7 @@ function InspectionDraft({ token, previewMode }: { token: string | null; preview
     const issue = issues.find((item) => item !== null);
     if (issue) return reviewIssue(issue);
     if (!overallProfessionalImpression) {
-      toast.error("Choose your overall professional impression first.");
+      toast.error(tx("Choose your overall professional impression first."));
       setStep(6);
       return;
     }
@@ -456,23 +458,23 @@ function InspectionDraft({ token, previewMode }: { token: string | null; preview
     return (
       <main className="mx-auto flex min-h-[60vh] w-full max-w-[720px] flex-col items-center gap-5 px-4 py-10 text-center">
         <span className="flex size-14 items-center justify-center rounded-full bg-[#E4F1E2] text-[#548454]"><Check className="size-7" /></span>
-        <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.12em] text-[#6A9B6D]"><PawPrint className="size-4" /> Sample salon handoff</p>
-        <h1 className="font-comfortaa text-2xl font-bold text-[#4A3C2A]">Grooming report submitted</h1>
-        <p className="max-w-xl text-sm leading-6 text-[#64748B]">This preview shows the completed handoff and the next step for a salon that wants to keep its client and pet records together.</p>
+        <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.12em] text-[#6A9B6D]"><PawPrint className="size-4" />{" " + tx("Sample salon handoff")}</p>
+        <h1 className="font-comfortaa text-2xl font-bold text-[#4A3C2A]">{tx("Grooming report submitted")}</h1>
+        <p className="max-w-xl text-sm leading-6 text-[#64748B]">{tx("This preview shows the completed handoff and the next step for a salon that wants to keep its client and pet records together.")}</p>
         <section className="w-full rounded-2xl border border-[#D8E8D9] bg-[#F7FBF7] p-5 text-left">
           <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-[#4E8060]"><Store className="size-4" /> {visit?.store_name}</p>
-          <h2 className="mt-2 font-comfortaa text-lg font-bold text-[#315B42]">{visit?.pet_name} · grooming summary</h2>
-          <p className="mt-2 text-sm leading-6 text-[#66796A]">{overallProfessionalImpression ? IMPRESSIONS.find(([value]) => value === overallProfessionalImpression)?.[1] : "Professional impression recorded"}. {photos.length} inspection photos and {observationTags.length} observation tags are included in this sample.</p>
+          <h2 className="mt-2 font-comfortaa text-lg font-bold text-[#315B42]">{visit?.pet_name}{" " + tx("· grooming summary")}</h2>
+          <p className="mt-2 text-sm leading-6 text-[#66796A]">{overallProfessionalImpression ? IMPRESSIONS.find(([value]) => value === overallProfessionalImpression)?.[1] : tx("Professional impression recorded")}. {photos.length}{" " + tx("inspection photos and") + " "}{observationTags.length}{" " + tx("observation tags are included in this sample.")}</p>
           {handoverNote.trim() && <p className="mt-3 rounded-lg bg-white p-3 text-sm leading-5 text-[#526B57]">{handoverNote}</p>}
-          <p className="mt-4 rounded-lg border border-dashed border-[#BDD4C0] bg-white px-3 py-2 text-xs leading-5 text-[#718174]">Preview only · Nothing was uploaded, saved, or sent to an AI service.</p>
+          <p className="mt-4 rounded-lg border border-dashed border-[#BDD4C0] bg-white px-3 py-2 text-xs leading-5 text-[#718174]">{tx("Preview only · Nothing was uploaded, saved, or sent to an AI service.")}</p>
         </section>
         <div className="w-full rounded-2xl border border-[#D8E8D9] bg-white p-5 text-left">
-          <p className="text-xs font-bold uppercase tracking-wide text-[#4E8060]">Continue as a salon</p>
-          <h2 className="mt-2 font-comfortaa text-lg font-bold text-[#315B42]">Keep the pets you serve in one workspace</h2>
-          <p className="mt-2 text-sm leading-6 text-[#66796A]">Create a salon partner profile to organize client pet records and share local services and promotions.</p>
-          <Link to="/partner/onboarding-preview?source=scan" state={{ onboardingPreview: { businessName: visit?.store_name, contactEmail: visit?.store_email } }} className="mt-4 inline-flex items-center gap-2 rounded-lg bg-[#3F7652] px-4 py-2.5 text-sm font-bold text-white">Preview salon setup <ArrowRight className="size-4" /></Link>
+          <p className="text-xs font-bold uppercase tracking-wide text-[#4E8060]">{tx("Continue as a salon")}</p>
+          <h2 className="mt-2 font-comfortaa text-lg font-bold text-[#315B42]">{tx("Keep the pets you serve in one workspace")}</h2>
+          <p className="mt-2 text-sm leading-6 text-[#66796A]">{tx("Create a salon partner profile to organize client pet records and share local services and promotions.")}</p>
+          <Link to="/partner/onboarding-preview?source=scan" state={{ onboardingPreview: { businessName: visit?.store_name, contactEmail: visit?.store_email } }} className="mt-4 inline-flex items-center gap-2 rounded-lg bg-[#3F7652] px-4 py-2.5 text-sm font-bold text-white">{tx("Preview salon setup") + " "}<ArrowRight className="size-4" /></Link>
         </div>
-        <Link to="/partner/preview" className="text-sm font-semibold text-[#3F7652]">Return to salon workspace</Link>
+        <Link to="/partner/preview" className="text-sm font-semibold text-[#3F7652]">{tx("Return to salon workspace")}</Link>
       </main>
     );
   }
@@ -480,12 +482,12 @@ function InspectionDraft({ token, previewMode }: { token: string | null; preview
   if ((!token && !previewMode) || !visit) {
     return (
       <div className="flex min-h-[60vh] flex-col items-center justify-center gap-4 px-4 text-center">
-        <h2 className="font-comfortaa text-[22px] font-bold text-[#4a3c2a]">This visit link is unavailable</h2>
-        <p className="max-w-[380px] text-[14px] text-[#64748B]">{token ? "Check your connection and try again. If the link has expired, ask the owner for a new QR code." : "Ask the pet owner to create a new store visit QR code."}</p>
+        <h2 className="font-comfortaa text-[22px] font-bold text-[#4a3c2a]">{tx("This visit link is unavailable")}</h2>
+        <p className="max-w-[380px] text-[14px] text-[#64748B]">{token ? tx("Check your connection and try again. If the link has expired, ask the owner for a new QR code.") : tx("Ask the pet owner to create a new store visit QR code.")}</p>
         {token && (
           <button type="button" onClick={() => setAttempt((n) => n + 1)}
             className="min-h-11 rounded-xl bg-[#315B42] px-5 text-sm font-bold text-white">
-            Try again
+            {tx("Try again")}
           </button>
         )}
       </div>
@@ -498,15 +500,15 @@ function InspectionDraft({ token, previewMode }: { token: string | null; preview
   return (
     <main className="min-h-screen bg-[#315B42] pb-20">
       <AccountContentContainer className="px-4 pb-8 pt-4 sm:px-6">
-        {previewMode && <p className="mb-4 rounded-lg border border-white/30 bg-white/10 px-3 py-2 text-xs leading-5 text-white">Preview only · photo changes stay in this browser session. No report is saved and AI analysis is not run.</p>}
-        <nav aria-label="Breadcrumb" className="flex flex-wrap items-center [overflow-wrap:anywhere] gap-2 font-comfortaa text-sm font-bold text-white">
+        {previewMode && <p className="mb-4 rounded-lg border border-white/30 bg-white/10 px-3 py-2 text-xs leading-5 text-white">{tx("Preview only · photo changes stay in this browser session. No report is saved and AI analysis is not run.")}</p>}
+        <nav aria-label={tx("Breadcrumb")} className="flex flex-wrap items-center [overflow-wrap:anywhere] gap-2 font-comfortaa text-sm font-bold text-white">
           <PawPrint className="size-4" aria-hidden="true" />
-            <span>{previewMode ? "Sample salon QR" : "In-store grooming"}</span><span aria-hidden="true">›</span><span>{visit.pet_name}’s report</span>
+            <span>{previewMode ? tx("Sample salon QR") : tx("In-store grooming")}</span><span aria-hidden="true">›</span><span>{visit.pet_name}{tx("’s report")}</span>
         </nav>
 
         <header className="mt-5 rounded-2xl bg-white p-4 shadow-lg [overflow-wrap:anywhere] sm:p-6">
           <div className="flex flex-wrap items-start justify-between gap-4">
-            <div><p className="text-xs font-bold uppercase tracking-[0.12em] text-[#315B42]">Step {Math.min(step, 6)} of 6 · {visit.store_name}{previewMode ? " · Preview" : ""}</p><h1 className="mt-1 font-comfortaa text-2xl font-bold text-[#4A3C2A]">{stepTitle}</h1><p className="mt-2 text-sm leading-6 text-[#6B625D]">The same inspection sequence used for At Your Door Grooming. {previewMode ? "Try the photo and note interactions locally; no information is saved." : `Photos and notes will be attached to ${visit.pet_name}’s care record.`}</p></div>
+            <div><p className="text-xs font-bold uppercase tracking-[0.12em] text-[#315B42]">{tx("Step") + " "}{Math.min(step, 6)}{" " + tx("of 6 ·") + " "}{visit.store_name}{previewMode ? (" " + tx("· Preview")) : ""}</p><h1 className="mt-1 font-comfortaa text-2xl font-bold text-[#4A3C2A]">{stepTitle}</h1><p className="mt-2 text-sm leading-6 text-[#6B625D]">{tx("The same inspection sequence used for At Your Door Grooming.") + " "}{previewMode ? tx("Try the photo and note interactions locally; no information is saved.") : tx("Photos and notes will be attached to {0}’s care record.", visit.pet_name)}</p></div>
             <span className="rounded-full bg-[#EAF4EA] px-3 py-1.5 text-xs font-bold text-[#315B42]">{completedStepCount}/5 photo steps complete</span>
           </div>
           <div className="mt-4 h-2 overflow-hidden rounded-full bg-[#E7F0E7]"><div className="h-full rounded-full bg-[#315B42] transition-all" style={{ width: `${(Math.min(step, 6) / 6) * 100}%` }} /></div>
@@ -521,10 +523,10 @@ function InspectionDraft({ token, previewMode }: { token: string | null; preview
         {message && (
           <div ref={noticeRef} tabIndex={-1} role={recovery.failed ? "alert" : "status"}
             className="mt-4 flex scroll-my-24 flex-wrap items-center gap-3 rounded-2xl bg-white p-4 text-sm leading-6 text-[#315B42]">
-            <p className="min-w-0 flex-[1_1_200px]">{message}</p>
+            <p className="min-w-0 flex-[1_1_200px]">{tx(message)}</p>
             {recovery.failed && (
               <button type="button" onClick={recovery.retry}
-                className="min-h-11 rounded-xl bg-[#315B42] px-4 font-semibold text-white">Check again</button>
+                className="min-h-11 rounded-xl bg-[#315B42] px-4 font-semibold text-white">{tx("Check again")}</button>
             )}
           </div>
         )}
@@ -540,25 +542,25 @@ function InspectionDraft({ token, previewMode }: { token: string | null; preview
                 <p className="min-w-0 flex-[1_1_200px]">{stepIssue.message}</p>
                 <button type="button" disabled={busy} onClick={() => reviewIssue(stepIssue)}
                   className="min-h-11 rounded-xl bg-[#315B42] px-4 font-bold text-white disabled:opacity-60">
-                  Review photo
+                  {tx("Review photo")}
                 </button>
               </div>
             )}
             {step === 2 ? (
               <section className="rounded-xl bg-white p-4 shadow-lg sm:p-5">
-                <h2 className="font-comfortaa text-base font-semibold text-[#4A3C2A]">Left and right ears — after-grooming photos</h2>
-                <p className="mt-1 text-xs text-[#6B625D]">Capture both ears in this step, then review and annotate each photo.</p>
+                <h2 className="font-comfortaa text-base font-semibold text-[#4A3C2A]">{tx("Left and right ears — after-grooming photos")}</h2>
+                <p className="mt-1 text-xs text-[#6B625D]">{tx("Capture both ears in this step, then review and annotate each photo.")}</p>
                 <div className="mt-4 grid gap-4 sm:grid-cols-2">
                   {stepConfig.areas.map((config) => {
                     const areaPhotos = photos.filter((photo) => photo.area === toStoreArea(config.area));
                     return (
                       <div key={config.area} className="rounded-xl border border-[#D8E8D9] bg-[#FAFAFA] p-3">
-                        <h3 className="mb-3 text-sm font-bold text-[#4A3C2A]">{config.label}</h3>
+                        <h3 className="mb-3 text-sm font-bold text-[#4A3C2A]">{tx(config.label)}</h3>
                         <div className="grid grid-cols-2 gap-2">
                           {areaPhotos.map((photo) => (
                             <div key={photo.id} className="relative">
                               <button type="button" disabled={busy} onClick={() => setReviewPhotoId(photo.id)} className="block aspect-square w-full overflow-hidden rounded-lg border border-[#D8E8D9]"><img src={photo.url} alt={config.label} className="size-full object-cover" /></button>
-                              <button type="button" disabled={busy} onClick={() => void removePhoto(photo.id)} className="mt-1 w-full text-left text-xs font-semibold text-[#315B42]">Remove photo</button>
+                              <button type="button" disabled={busy} onClick={() => void removePhoto(photo.id)} className="mt-1 w-full text-left text-xs font-semibold text-[#315B42]">{tx("Remove photo")}</button>
                             </div>
                           ))}
                         </div>
@@ -570,13 +572,13 @@ function InspectionDraft({ token, previewMode }: { token: string | null; preview
                             return (
                               <label key={source} className={`flex min-h-11 flex-1 basis-28 items-center justify-center gap-1.5 rounded-lg border border-[#A7C5AA] bg-white px-2 py-2 text-center text-xs font-semibold text-[#315B42] focus-within:ring-2 focus-within:ring-[#315B42] ${busy ? "cursor-wait opacity-60" : "cursor-pointer"}`}>
                                 <input type="file" accept={salonPhotoTypes} capture={camera ? "environment" : undefined}
-                                  multiple={!camera} aria-label={title + " for " + config.label}
+                                  multiple={!camera} aria-label={title + (" " + tx("for") + " ") + config.label}
                                   className="sr-only" disabled={busy} onChange={event => {
                                     const files = Array.from(event.currentTarget.files ?? []);
                                     event.currentTarget.value = "";
                                     void uploadPhotos(config.area, files);
                                   }} />
-                                <Icon className="size-4 shrink-0" aria-hidden />{title}
+                                <Icon className="size-4 shrink-0" aria-hidden />{tx(title)}
                               </label>
                             );
                           })}
@@ -598,41 +600,41 @@ function InspectionDraft({ token, previewMode }: { token: string | null; preview
               />
             ))}
             <div className="flex flex-wrap justify-between gap-3 rounded-xl bg-white p-4 shadow-lg">
-              <BrownOutlineButton disabled={step === 1 || busy} onClick={() => { setNotice(""); setStep((current) => Math.max(1, current - 1)); }}><ArrowLeft className="mr-2 size-4" /> Previous</BrownOutlineButton>
+              <BrownOutlineButton disabled={step === 1 || busy} onClick={() => { setNotice(""); setStep((current) => Math.max(1, current - 1)); }}><ArrowLeft className="mr-2 size-4" />{" " + tx("Previous")}</BrownOutlineButton>
               {returnToNotes && completedStepCount === 5 && step < 5 && (
                 <button type="button" disabled={busy} onClick={showNotes}
                   className="min-h-11 px-3 text-sm font-bold text-[#315B42] underline underline-offset-4 disabled:opacity-60">
-                  Back to notes
+                  {tx("Back to notes")}
                 </button>
               )}
-              <OrangeButton className="h-auto min-h-12 max-w-full px-4" disabled={busy} onClick={goToNextStep}><span className="inline-flex items-center justify-center">{uploadProgress ? "Uploading…" : step === 5 ? "Add Notes & Generate Report" : "Next step"}<ArrowRight className="ml-2 size-4 shrink-0" /></span></OrangeButton>
+              <OrangeButton className="h-auto min-h-12 max-w-full px-4" disabled={busy} onClick={goToNextStep}><span className="inline-flex items-center justify-center">{uploadProgress ? tx("Uploading…") : step === 5 ? tx("Add Notes & Generate Report") : tx("Next step")}<ArrowRight className="ml-2 size-4 shrink-0" /></span></OrangeButton>
             </div>
           </div>
         ) : (
           <div className="mt-5 space-y-5">
             <fieldset disabled={submitting || draft.readOnly || recovery.checking} className="min-w-0 space-y-5">
               <section className="rounded-2xl bg-white p-5 shadow-lg sm:p-6">
-                <h2 className="font-comfortaa text-xl font-bold text-[#4A3C2A]">Overall professional impression</h2>
-                <p className="mt-2 text-sm leading-6 text-[#6B625D]">This selection and the photo notes help the AI prepare a non-diagnostic grooming report.</p>
+                <h2 className="font-comfortaa text-xl font-bold text-[#4A3C2A]">{tx("Overall professional impression")}</h2>
+                <p className="mt-2 text-sm leading-6 text-[#6B625D]">{tx("This selection and the photo notes help the AI prepare a non-diagnostic grooming report.")}</p>
                 <div className="mt-5 grid gap-3">
                   {IMPRESSIONS.map(([value, title, detail]) => {
                     const selected = overallProfessionalImpression === value;
-                    return <button key={value} type="button" aria-pressed={selected} onClick={() => draft.edit({ overall_professional_impression: value })} className={`rounded-xl border-2 p-4 text-left transition-colors ${selected ? "border-[#3F7652] bg-[#EAF4EA]" : "border-[#D8E8D9] bg-white hover:bg-[#F7FBF7]"}`}><span className="block font-comfortaa text-sm font-bold text-[#4A3C2A]">{title}</span><span className="mt-1 block text-xs leading-5 text-[#6B625D]">{detail}</span></button>;
+                    return <button key={value} type="button" aria-pressed={selected} onClick={() => draft.edit({ overall_professional_impression: value })} className={`rounded-xl border-2 p-4 text-left transition-colors ${selected ? "border-[#3F7652] bg-[#EAF4EA]" : "border-[#D8E8D9] bg-white hover:bg-[#F7FBF7]"}`}><span className="block font-comfortaa text-sm font-bold text-[#4A3C2A]">{tx(title)}</span><span className="mt-1 block text-xs leading-5 text-[#6B625D]">{detail}</span></button>;
                   })}
                 </div>
               </section>
               <section className="rounded-2xl bg-white p-5 shadow-lg sm:p-6">
-                <h2 className="font-comfortaa text-base font-bold text-[#4A3C2A]">After-grooming observations</h2>
-                <p className="mt-1 text-xs leading-5 text-[#6B625D]">Select any behaviour or health alerts noticed during grooming.</p>
-                <div className="mt-4 space-y-4">{OBSERVATION_GROUPS.map((group) => <div key={group.label}><p className="mb-2 text-xs font-bold text-[#315B42]">{group.label}</p><div className="flex flex-wrap gap-2">{group.tags.map((tag) => { const selected = observationTags.includes(tag.value); return <button key={tag.value} type="button" aria-pressed={selected} onClick={() => void saveObservationTags(selected ? observationTags.filter((item) => item !== tag.value) : [...observationTags, tag.value])} className={`rounded-full border px-3 py-1.5 text-xs font-semibold ${selected ? "border-[#315B42] bg-[#EAF4EA] text-[#315B42]" : "border-[#D8E8D9] text-[#6B625D]"}`}>{tag.label}</button>; })}</div></div>)}</div>
-                <label className="mt-5 block text-sm font-semibold text-[#4A3C2A]">Note for the grooming report<textarea value={overallNote} onChange={(event) => draft.edit({ overall_note: event.target.value })} maxLength={5000} rows={4} placeholder="Add a brief note about the grooming service, coat condition, or anything the owner should know." className="mt-2 w-full resize-y rounded-xl border border-[#D8E8D9] p-3 text-sm font-normal outline-none focus:border-[#315B42]" /></label>
-                <label className="mt-4 block text-sm font-semibold text-[#4A3C2A]">Handover note for the owner <span className="font-normal text-[#6B625D]">(optional)</span><textarea value={handoverNote} onChange={(event) => draft.edit({ handover_note: event.target.value })} maxLength={5000} rows={3} placeholder="Care advice or something to keep an eye on after today." className="mt-2 w-full resize-y rounded-xl border border-[#D8E8D9] p-3 text-sm font-normal outline-none focus:border-[#315B42]" /></label>
+                <h2 className="font-comfortaa text-base font-bold text-[#4A3C2A]">{tx("After-grooming observations")}</h2>
+                <p className="mt-1 text-xs leading-5 text-[#6B625D]">{tx("Select any behaviour or health alerts noticed during grooming.")}</p>
+                <div className="mt-4 space-y-4">{OBSERVATION_GROUPS.map((group) => <div key={group.label}><p className="mb-2 text-xs font-bold text-[#315B42]">{tx(group.label)}</p><div className="flex flex-wrap gap-2">{group.tags.map((tag) => { const selected = observationTags.includes(tag.value); return <button key={tag.value} type="button" aria-pressed={selected} onClick={() => void saveObservationTags(selected ? observationTags.filter((item) => item !== tag.value) : [...observationTags, tag.value])} className={`rounded-full border px-3 py-1.5 text-xs font-semibold ${selected ? "border-[#315B42] bg-[#EAF4EA] text-[#315B42]" : "border-[#D8E8D9] text-[#6B625D]"}`}>{tx(tag.label)}</button>; })}</div></div>)}</div>
+                <label className="mt-5 block text-sm font-semibold text-[#4A3C2A]">{tx("Note for the grooming report")}<textarea value={overallNote} onChange={(event) => draft.edit({ overall_note: event.target.value })} maxLength={5000} rows={4} placeholder={tx("Add a brief note about the grooming service, coat condition, or anything the owner should know.")} className="mt-2 w-full resize-y rounded-xl border border-[#D8E8D9] p-3 text-sm font-normal outline-none focus:border-[#315B42]" /></label>
+                <label className="mt-4 block text-sm font-semibold text-[#4A3C2A]">{tx("Handover note for the owner") + " "}<span className="font-normal text-[#6B625D]">{tx("(optional)")}</span><textarea value={handoverNote} onChange={(event) => draft.edit({ handover_note: event.target.value })} maxLength={5000} rows={3} placeholder={tx("Care advice or something to keep an eye on after today.")} className="mt-2 w-full resize-y rounded-xl border border-[#D8E8D9] p-3 text-sm font-normal outline-none focus:border-[#315B42]" /></label>
               </section>
             </fieldset>
             {token && (
               <DraftNotice draft={draft} supported={Boolean(visit.draft_version)} submitting={submitting} />
             )}
-            <div className="flex flex-wrap justify-between gap-3 rounded-xl bg-white p-4 shadow-lg"><BrownOutlineButton disabled={busy} onClick={() => { setNotice(""); setStep(5); }}><ArrowLeft className="mr-2 size-4" /> Previous</BrownOutlineButton><OrangeButton className="h-auto min-h-12 max-w-full px-4" disabled={busy} loading={submitting} onClick={() => void submit()}><span className="inline-flex items-center justify-center"><Check className="mr-2 size-4 shrink-0" /> Submit & Generate Grooming Report</span></OrangeButton></div>
+            <div className="flex flex-wrap justify-between gap-3 rounded-xl bg-white p-4 shadow-lg"><BrownOutlineButton disabled={busy} onClick={() => { setNotice(""); setStep(5); }}><ArrowLeft className="mr-2 size-4" />{" " + tx("Previous")}</BrownOutlineButton><OrangeButton className="h-auto min-h-12 max-w-full px-4" disabled={busy} loading={submitting} onClick={() => void submit()}><span className="inline-flex items-center justify-center"><Check className="mr-2 size-4 shrink-0" />{" " + tx("Submit & Generate Grooming Report")}</span></OrangeButton></div>
           </div>
         )}
       </AccountContentContainer>
@@ -660,6 +662,7 @@ function DraftNotice({draft, supported, submitting}: {
   supported: boolean;
   submitting: boolean;
 }) {
+  const tx = useSiteText();
   const {status} = draft;
   const warnings = status === "error" || draft.readOnly;
   const messages = {
@@ -687,7 +690,7 @@ function DraftNotice({draft, supported, submitting}: {
           disabled={submitting || status === "idle" || status === "saving" || status === "saved"}
           className="min-h-11 rounded-xl bg-[#315B42] px-4 font-bold text-white disabled:opacity-60"
           onClick={() => status === "conflict" ? draft.reload() : void draft.flush()}>
-          {status === "conflict" ? "Reload saved draft" : status === "error" ? "Try saving again" : "Save draft"}
+          {status === "conflict" ? tx("Reload saved draft") : status === "error" ? tx("Try saving again") : tx("Save draft")}
         </button>
       )}
     </div>

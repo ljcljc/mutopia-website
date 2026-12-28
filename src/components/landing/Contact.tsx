@@ -1,3 +1,4 @@
+import { useSiteText } from "@/i18n/language";
 import { useState } from "react";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -20,6 +21,7 @@ const feedbackSchema = z.object({
 });
 
 export default function Contact() {
+  const tx = useSiteText();
   // Form state
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -79,7 +81,7 @@ export default function Contact() {
 
     // Validate form
     if (!validateForm()) {
-      toast.error("Please fix the errors in the form.");
+      toast.error(tx("Please fix the errors in the form."));
       return;
     }
 
@@ -93,7 +95,7 @@ export default function Contact() {
       });
 
       // Success
-      toast.success("Thank you! Your message has been sent successfully.");
+      toast.success(tx("Thank you! Your message has been sent successfully."));
       
       // Reset form
       setName("");
@@ -130,11 +132,10 @@ export default function Contact() {
             {/* Form Header and Fields - Combined */}
             <div className="flex flex-col gap-[12px] items-center w-full">
               <p className="font-comfortaa leading-[normal] text-[24px] text-center text-white">
-                Contact us for more details
+                {tx("Contact us for more details")}
               </p>
               <p className="font-comfortaa font-normal leading-[22.75px] text-[14px] text-[rgba(255,255,255,0.9)] text-center">
-                Our friendly customer service team is here to help you and
-                your pet.
+                {tx("Our friendly customer service team is here to help you and your pet.")}
               </p>
 
               {/* Name Input */}
@@ -150,12 +151,12 @@ export default function Contact() {
                     WebkitTextFillColor: "transparent",
                   }}
                 >
-                  Name
+                  {tx("Name")}
                 </Label>
                 <Input
                   id="name"
                   type="text"
-                  placeholder="Enter your name"
+                  placeholder={tx("Enter your name")}
                   value={name}
                   onChange={handleNameChange}
                   disabled={isSubmitting}
@@ -185,12 +186,12 @@ export default function Contact() {
                     WebkitTextFillColor: "transparent",
                   }}
                 >
-                  Email
+                  {tx("Email")}
                 </Label>
                 <Input
                   id="email"
                   type="email"
-                  placeholder="Enter your email"
+                  placeholder={tx("Enter your email")}
                   value={email}
                   onChange={handleEmailChange}
                   disabled={isSubmitting}
@@ -213,11 +214,11 @@ export default function Contact() {
                   htmlFor="message"
                   className="flex gap-[7px] h-[12.25px] items-center w-full font-comfortaa font-normal leading-[22.75px] text-[14px] text-white"
                 >
-                  Message
+                  {tx("Message")}
                 </Label>
                 <Textarea
                   id="message"
-                  placeholder="Enter your message"
+                  placeholder={tx("Enter your message")}
                   value={message}
                   onChange={handleMessageChange}
                   disabled={isSubmitting}
@@ -262,7 +263,7 @@ export default function Contact() {
                   font-comfortaa font-bold leading-[20px] text-[14px] relative shrink-0 text-[#633479]
                   ${isSubmitting ? "invisible" : ""}
                 `}>
-                  Submit
+                  {tx("Submit")}
                 </p>
               </button>
             </form>

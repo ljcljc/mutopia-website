@@ -1,3 +1,4 @@
+import { useSiteText } from "@/i18n/language";
 import { useState, useEffect } from "react";
 import { VerificationCodeInput } from "./VerificationCodeInput";
 import { ButtonMediumPrincipalOrange } from "./LoginModalUI";
@@ -34,6 +35,7 @@ export function ForgotPasswordContainer({
   setCodeSendCount,
   setCodeVerifyFailCount,
 }: ForgotPasswordContainerProps) {
+  const tx = useSiteText();
   // Initialize countdown to 60, but it will be reset when codeSendCount changes
   const [countdown, setCountdown] = useState(60);
   const [isResending, setIsResending] = useState(false);
@@ -122,7 +124,7 @@ export function ForgotPasswordContainer({
       setCodeResent(true);
       // Reset countdown immediately
       setCountdown(60);
-      toast.success("Verification code sent to your email.");
+      toast.success(tx("Verification code sent to your email."));
     } catch (err) {
       const sendCountFromError = getSendCountFromError(err);
       if (sendCountFromError !== null) {
@@ -132,9 +134,9 @@ export function ForgotPasswordContainer({
       if (err instanceof HttpError) {
         setError(err.message || "Failed to send verification code.");
       } else {
-        setError("Failed to send verification code. Please try again.");
+        setError(tx("Failed to send verification code. Please try again."));
       }
-      toast.error("Failed to send verification code.");
+      toast.error(tx("Failed to send verification code."));
     } finally {
       setIsResending(false);
     }
@@ -153,13 +155,13 @@ export function ForgotPasswordContainer({
     
     // 状态1: 检查验证码是否为空
     if (codeString.length !== 6) {
-      setError("Enter your code.");
+      setError(tx("Enter your code."));
       return;
     }
 
     // 状态4: 检查是否已达到最大尝试次数
     if (codeVerifyFailCount >= MAX_VERIFY_FAIL_COUNT) {
-      setError("For security reason. Please contact us to reset your password.");
+      setError(tx("For security reason. Please contact us to reset your password."));
       return;
     }
 
@@ -179,7 +181,7 @@ export function ForgotPasswordContainer({
         
         // 状态2: 失败1-3次，显示普通错误
         if (newFailCount < 4) {
-          setError("Wrong code. Try again");
+          setError(tx("Wrong code. Try again"));
         }
         // 状态3和4: 失败4次或5次，错误信息由UI状态控制显示
         // 不需要在这里设置错误，因为UI会根据 codeVerifyFailCount 显示相应的警告/错误框
@@ -203,7 +205,7 @@ export function ForgotPasswordContainer({
       } else {
         // 状态2: 失败1-3次，显示错误信息
         if (newFailCount < 4) {
-          setError("Invalid verification code. Please try again.");
+          setError(tx("Invalid verification code. Please try again."));
         }
       }
     } finally {
@@ -251,7 +253,7 @@ export function ForgotPasswordContainer({
                   <div className="flex-[1_0_0] relative shrink-0">
                     <div className="bg-clip-padding border-0 border-transparent border-solid flex flex-col gap-[4px] items-start justify-end relative text-[#4a3c2a]">
                       <p className="font-comfortaa font-medium leading-[17.5px] relative shrink-0 text-[12px]">
-                        Enter the<span>{` 6-digital code sent to`}</span>
+                        {tx("Enter the")}<span>{(" " + tx("6-digital code sent to"))}</span>
                       </p>
                       <p className="font-comfortaa font-normal leading-[22.75px] relative shrink-0 text-[14px]">
                         {email}
@@ -259,7 +261,7 @@ export function ForgotPasswordContainer({
                     </div>
                   </div>
                   <p className="leading-[17.5px] relative shrink-0 text-[12px] text-[rgba(0,0,0,0.8)]">
-                    Code expired.
+                    {tx("Code expired.")}
                   </p>
                 </div>
               ) : (
@@ -268,7 +270,7 @@ export function ForgotPasswordContainer({
                   <div className="relative shrink-0">
                     <div className="bg-clip-padding border-0 border-transparent border-solid flex flex-col gap-[4px] items-start justify-end relative text-[#4a3c2a]">
                       <p className="font-comfortaa font-medium leading-[17.5px] relative shrink-0 text-[12px]">
-                        Enter the<span>{` 6-digital code sent to`}</span>
+                        {tx("Enter the")}<span>{(" " + tx("6-digital code sent to"))}</span>
                       </p>
                       <p className="font-comfortaa font-normal leading-[22.75px] relative shrink-0 text-[14px]">
                         {email}
@@ -287,14 +289,14 @@ export function ForgotPasswordContainer({
                 }`}>
                   {shouldShowCountdown && countdown > 0 ? (
                     <>
-                      <span>Expired in </span>
+                      <span>{tx("Expired in") + " "}</span>
                       <span className="[text-underline-position:from-font] decoration-solid underline">
                         {countdown}
                       </span>
-                      <span> secondes</span>
+                      <span>{" " + tx("secondes")}</span>
                     </>
                   ) : (
-                    <span>Code expired.</span>
+                    <span>{tx("Code expired.")}</span>
                   )}
                 </p>
               )}
@@ -312,12 +314,12 @@ export function ForgotPasswordContainer({
                   {error && (error.includes("Wrong code") || error === "Enter your code.") && (
                     <div className="flex gap-[4px] items-center relative shrink-0">
                       <div className="relative shrink-0 size-[12px]">
-                        <Icon name="alert-error" aria-label="Error" className="block size-full" />
+                        <Icon name="alert-error" aria-label={tx("Error")} className="block size-full" />
                       </div>
                       <p className={`font-comfortaa ${
                         error === "Enter your code." ? "font-medium" : "font-normal"
                       } leading-[17.5px] relative shrink-0 text-[12px] text-[#de1507]`}>
-                        {error}
+                        {tx(error)}
                       </p>
                     </div>
                   )}
@@ -330,7 +332,7 @@ export function ForgotPasswordContainer({
                       disabled={isLoading}
                     >
                       <p className="font-comfortaa font-medium leading-[17.5px] relative shrink-0 text-[#4a3c2a] text-[12px]">
-                        Change email
+                        {tx("Change email")}
                       </p>
                     </button>
                     {codeResent ? (
@@ -338,12 +340,12 @@ export function ForgotPasswordContainer({
                         <div className="flex h-[calc(1px*((var(--transform-inner-width)*1)+(var(--transform-inner-height)*0)))] items-center justify-center relative shrink-0 w-[calc(1px*((var(--transform-inner-height)*1)+(var(--transform-inner-width)*0)))]">
                           <div className="flex-none">
                             <div className="relative size-[12px]">
-                              <Icon name="alert-success" aria-label="Success" className="block size-full" />
+                              <Icon name="alert-success" aria-label={tx("Success")} className="block size-full" />
                             </div>
                           </div>
                         </div>
                         <p className="font-comfortaa font-medium leading-[17.5px] relative shrink-0 text-[#4a3c2a] text-[12px]">
-                          Code resent
+                          {tx("Code resent")}
                         </p>
                       </div>
                     ) : (
@@ -358,12 +360,12 @@ export function ForgotPasswordContainer({
                               <div className="size-[12px] border-2 border-[#4a3c2a] border-t-transparent rounded-full animate-spin" />
                             </div>
                             <p className="font-comfortaa font-medium leading-[17.5px] relative shrink-0 text-[#4a3c2a] text-[12px]">
-                              Sending...
+                              {tx("Sending...")}
                             </p>
                           </>
                         ) : (
                           <p className="font-comfortaa font-medium leading-[17.5px] relative shrink-0 text-[#4a3c2a] text-[12px]">
-                            Resend code
+                            {tx("Resend code")}
                           </p>
                         )}
                       </button>
@@ -378,10 +380,10 @@ export function ForgotPasswordContainer({
                   <div className="flex h-[36px] items-center overflow-clip px-[16px] py-[4px] relative rounded-[inherit]">
                     <div className="flex gap-[8px] items-center relative shrink-0">
                       <div className="relative shrink-0 size-[12px]">
-                        <Icon name="alert-warning" aria-label="Warning" className="block size-full" />
+                        <Icon name="alert-warning" aria-label={tx("Warning")} className="block size-full" />
                       </div>
                       <p className="font-comfortaa font-normal leading-[normal] relative shrink-0 text-[#b08a00] text-[10px]">
-                        1 attempt left. Verify your email adresse and resend code.
+                        {tx("1 attempt left. Verify your email adresse and resend code.")}
                       </p>
                     </div>
                   </div>
@@ -394,10 +396,10 @@ export function ForgotPasswordContainer({
                   <div className="flex h-[36px] items-center overflow-clip px-[16px] py-[4px] relative rounded-[inherit]">
                     <div className="flex gap-[8px] items-center relative shrink-0">
                       <div className="relative shrink-0 size-[12px]">
-                        <Icon name="alert-error" aria-label="Error" className="block size-full" />
+                        <Icon name="alert-error" aria-label={tx("Error")} className="block size-full" />
                       </div>
                       <p className="font-comfortaa font-normal leading-[normal] relative shrink-0 text-[#de1507] text-[10px]">
-                        For security reason. Please contact us to reset your password.
+                        {tx("For security reason. Please contact us to reset your password.")}
                       </p>
                     </div>
                   </div>
@@ -410,7 +412,7 @@ export function ForgotPasswordContainer({
                   onClick={handleResendCode}
                   disabled={isResending || isLoading}
                   isLoading={isResending}
-                  text="Resend code"
+                  text={tx("Resend code")}
                 />
               )}
 
@@ -425,7 +427,7 @@ export function ForgotPasswordContainer({
                 onClick={handleSubmit}
                 disabled={isLoading || isSubmitting}
                 isLoading={isLoading || isSubmitting}
-                text="Submit"
+                text={tx("Submit")}
               />
             )}
 
@@ -463,7 +465,7 @@ export function ForgotPasswordContainer({
                   }, 100);
                 }}
                 disabled={isLoading}
-                text="Contact"
+                text={tx("Contact")}
               />
             )}
           </div>

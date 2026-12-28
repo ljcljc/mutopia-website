@@ -1,3 +1,4 @@
+import { useSiteText } from "@/i18n/language";
 import { completedSalonChecks, AREA_LABELS } from "@/lib/salonReport";
 import { INSPECTION_STEPS, OBSERVATION_GROUPS } from "@/modules/groomer/photoHealthConfig";
 
@@ -48,21 +49,23 @@ function photoNotes(photos: VisitNotes["photos"]) {
 
 // Only completed individual checks can appear while the overall job is incomplete.
 function PartialChecks({ results }: { results: VisitNotes["analysis_results"] }) {
+  const tx = useSiteText();
   const checks = completedSalonChecks(results);
   if (!checks.length) return null;
   return (
-    <section aria-label="Partial AI observations" className="mb-4 w-full min-w-0 rounded-xl border border-[#D8E8D9] bg-white p-4 text-sm leading-6 text-[#36563F] [overflow-wrap:anywhere]">
-      <h3 className="font-bold">Partial AI observations</h3>
-      <p className="mb-2 text-xs">Only completed checks appear here. The full AI summary is unavailable.</p>
+    <section aria-label={tx("Partial AI observations")} className="mb-4 w-full min-w-0 rounded-xl border border-[#D8E8D9] bg-white p-4 text-sm leading-6 text-[#36563F] [overflow-wrap:anywhere]">
+      <h3 className="font-bold">{tx("Partial AI observations")}</h3>
+      <p className="mb-2 text-xs">{tx("Only completed checks appear here. The full AI summary is unavailable.")}</p>
       {checks.map(([area, check]) => (
-        <p key={area}><strong>{AREA_LABELS[area]}</strong> · {check.description}</p>
+        <p key={area}><strong>{tx(AREA_LABELS[area])}</strong> · {check.description}</p>
       ))}
-      <p className="mt-2 text-xs">Visual grooming observations only. Contact your veterinarian for medical advice.</p>
+      <p className="mt-2 text-xs">{tx("Visual grooming observations only. Contact your veterinarian for medical advice.")}</p>
     </section>
   );
 }
 
 export function SalonVisitNotes({ visit }: { visit: VisitNotes }) {
+  const tx = useSiteText();
   const raw = visit.observations?.observation_tags;
   const selected = new Set(Array.isArray(raw) ? raw : []);
   const tags = OBSERVATION_GROUPS.flatMap(group => group.tags)
@@ -85,22 +88,22 @@ export function SalonVisitNotes({ visit }: { visit: VisitNotes }) {
 
   return (
     <>
-      <section aria-label="Salon observations" className="mb-4 w-full min-w-0 space-y-3 rounded-xl border border-[#D8E8D9] bg-[#F7FBF7] p-4 text-sm leading-6 text-[#36563F] [overflow-wrap:anywhere]">
+      <section aria-label={tx("Salon observations")} className="mb-4 w-full min-w-0 space-y-3 rounded-xl border border-[#D8E8D9] bg-[#F7FBF7] p-4 text-sm leading-6 text-[#36563F] [overflow-wrap:anywhere]">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="font-bold text-[#315B42]">{incomplete ? "Grooming summary from your salon" : "Salon observations"}</h3>
+          <h3 className="font-bold text-[#315B42]">{incomplete ? tx("Grooming summary from your salon") : tx("Salon observations")}</h3>
           {grade && <span className="text-xs font-semibold">{grade}</span>}
         </div>
         {photos.count > 0 && (
           <p className="text-xs text-[#526B57]">
-            {photos.count} {photos.count === 1 ? "photo" : "photos"} across {photos.areaCount} {photos.areaCount === 1 ? "area" : "areas"}.
-            {" "}Based on the groomer’s entries only.
+            {photos.count} {photos.count === 1 ? tx("photo") : tx("photos")}{" " + tx("across") + " "}{photos.areaCount} {photos.areaCount === 1 ? tx("area") : tx("areas")}.
+            {" "}{tx("Based on the groomer’s entries only.")}
           </p>
         )}
         {tags.length > 0 && (
           <ul className="flex flex-wrap gap-2">
             {tags.map(tag => (
               <li key={tag.value} className="rounded-lg border border-[#D8E8D9] bg-white px-2.5 py-1 text-xs font-medium">
-                {tag.value === "parasites" ? "Possible signs of parasites" : tag.label}
+                {tag.value === "parasites" ? tx("Possible signs of parasites") : tx(tag.label)}
               </li>
             ))}
           </ul>
@@ -109,7 +112,7 @@ export function SalonVisitNotes({ visit }: { visit: VisitNotes }) {
           <dl className="space-y-2 rounded-lg bg-white px-3 py-2">
             {photos.entries.map(({ area, text }) => (
               <div key={area}>
-                <dt className="text-xs font-semibold">{AREA_LABELS[area]}</dt>
+                <dt className="text-xs font-semibold">{tx(AREA_LABELS[area])}</dt>
                 <dd className="whitespace-pre-wrap">{text}</dd>
               </div>
             ))}
@@ -119,14 +122,14 @@ export function SalonVisitNotes({ visit }: { visit: VisitNotes }) {
           <dl className="space-y-2">
             {notes.map(({ key, label, text }) => (
               <div key={key}>
-                <dt className="text-xs font-semibold text-[#315B42]">{label}</dt>
+                <dt className="text-xs font-semibold text-[#315B42]">{tx(label)}</dt>
                 <dd><p className="whitespace-pre-wrap">{text}</p></dd>
               </div>
             ))}
           </dl>
         )}
         <p className="text-xs leading-5 text-[#526B57]">
-          Recorded by the groomer during this visit. For medical advice, contact your veterinarian.
+          {tx("Recorded by the groomer during this visit. For medical advice, contact your veterinarian.")}
         </p>
       </section>
       {partial}

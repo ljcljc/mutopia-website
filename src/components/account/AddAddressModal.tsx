@@ -1,3 +1,4 @@
+import { useSiteText } from "@/i18n/language";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Dialog,
@@ -40,6 +41,7 @@ export default function AddAddressModal({
   onOpenChange,
   onSuccess,
 }: AddAddressModalProps) {
+  const tx = useSiteText();
   const [address, setAddress] = useState("");
   const [province, setProvince] = useState("");
   const [city, setCity] = useState("");
@@ -162,15 +164,15 @@ export default function AddAddressModal({
 
   const handleSubmit = async () => {
     if (!address.trim()) {
-      toast.error("Address is required");
+      toast.error(tx("Address is required"));
       return;
     }
     if (!province.trim()) {
-      toast.error("Province is required");
+      toast.error(tx("Province is required"));
       return;
     }
     if (!city.trim() || !serviceAreaId) {
-      toast.error("City is required");
+      toast.error(tx("City is required"));
       return;
     }
     const nextPostalCodeError = getCanadianPostalCodeError(postalCode);
@@ -195,7 +197,7 @@ export default function AddAddressModal({
       };
 
       await createAddress(payload);
-      toast.success("Address added successfully");
+      toast.success(tx("Address added successfully"));
       onSuccess?.();
       onOpenChange(false);
     } catch (error) {
@@ -215,9 +217,9 @@ export default function AddAddressModal({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-[calc(100%-32px)] rounded-xl border border-[rgba(0,0,0,0.1)] bg-white px-6 pb-6 pt-3 shadow-[0_8px_12px_0_rgba(0,0,0,0.10)] sm:max-w-[400px] [&>button]:hidden">
-        <DialogTitle className="sr-only">Add address</DialogTitle>
+        <DialogTitle className="sr-only">{tx("Add address")}</DialogTitle>
         <DialogDescription className="sr-only">
-          Add a new address for your bookings.
+          {tx("Add a new address for your bookings.")}
         </DialogDescription>
 
         <div>
@@ -226,12 +228,12 @@ export default function AddAddressModal({
               onClick={handleCancel}
               disabled={isSubmitting}
               className="z-10 cursor-pointer opacity-70 transition-opacity hover:opacity-100 disabled:cursor-not-allowed disabled:opacity-50"
-              aria-label="Close"
+              aria-label={tx("Close")}
             >
               <Icon name="close-arrow" className="w-5 h-5 text-[#717182]" />
             </button>
             <h2 className="absolute left-1/2 -translate-x-1/2 font-comfortaa text-lg font-semibold text-[#4A3C2A]">
-              Modify address
+              {tx("Modify address")}
             </h2>
           </div>
           <div className="h-px w-full bg-[rgba(0,0,0,0.1)]" />
@@ -239,10 +241,10 @@ export default function AddAddressModal({
 
         <div className="flex flex-col">
           <h3 className="font-comfortaa text-base font-semibold text-[#4A3C2A]">
-            Tell us your location
+            {tx("Tell us your location")}
           </h3>
           <p className="font-comfortaa text-sm font-normal text-[#717182]">
-            This helps us find a groomer near you.
+            {tx("This helps us find a groomer near you.")}
           </p>
         </div>
 
@@ -252,12 +254,12 @@ export default function AddAddressModal({
               <div className="relative size-3 shrink-0">
                 <Icon
                   name="alert-info"
-                  aria-label="Info"
+                  aria-label={tx("Info")}
                   className="block size-full text-[#2374FF]"
                 />
               </div>
               <p className="min-w-0 whitespace-normal break-words font-comfortaa text-[10px] font-normal leading-[12px] text-[#193cb8]">
-                We currently provide mobile grooming services throughout Grand Vancouver and surrounding areas.
+                {tx("We currently provide mobile grooming services throughout Grand Vancouver and surrounding areas.")}
               </p>
             </div>
           </div>
@@ -267,8 +269,8 @@ export default function AddAddressModal({
           <div className="relative flex w-full shrink-0 flex-col items-start gap-3 sm:flex-row sm:gap-5">
             <div className="relative flex w-full shrink-0 flex-col items-start sm:w-[140px]">
               <CustomSelect
-                label="Province"
-                placeholder="Select province"
+                label={tx("Province")}
+                placeholder={tx("Select province")}
                 value={province}
                 displayValue={selectedProvinceName}
                 onValueChange={handleProvinceChange}
@@ -282,8 +284,8 @@ export default function AddAddressModal({
             </div>
             <div className="relative flex w-full shrink-0 flex-col items-start sm:flex-1">
               <CustomSelect
-                label="City"
-                placeholder={province ? "Select city" : "Select province first"}
+                label={tx("City")}
+                placeholder={province ? tx("Select city") : tx("Select province first")}
                 value={serviceAreaId ? String(serviceAreaId) : ""}
                 displayValue={city || undefined}
                 onValueChange={handleCityChange}
@@ -300,19 +302,19 @@ export default function AddAddressModal({
 
           <div className="w-full sm:w-[320px]">
             <CustomInput
-              label="Address"
+              label={tx("Address")}
               type="text"
-              placeholder="Enter your address"
+              placeholder={tx("Enter your address")}
               value={address}
               onChange={(e) => setAddress(e.target.value)}
               rightElement={
                 <div
                   className="ml-2 relative size-[24px] shrink-0 cursor-pointer overflow-clip transition-opacity hover:opacity-80"
-                  title="Use current location"
+                  title={tx("Use current location")}
                 >
                   <Icon
                     name="location"
-                    aria-label="Use current location"
+                    aria-label={tx("Use current location")}
                     className="block size-full text-[#de6a07]"
                   />
                 </div>
@@ -323,9 +325,9 @@ export default function AddAddressModal({
           <div className="relative flex w-full shrink-0 items-start gap-5">
             <div className="relative flex w-full shrink-0 flex-col items-start sm:w-48">
               <CustomInput
-                label="Post code"
+                label={tx("Post code")}
                 type="text"
-                placeholder="Enter post code"
+                placeholder={tx("Enter post code")}
                 value={postalCode}
                 error={postalCodeError}
                 onChange={(e) => {
@@ -344,9 +346,9 @@ export default function AddAddressModal({
 
           <div className="relative flex w-full shrink-0 flex-col items-start">
             <CustomInput
-              label="Label"
+              label={tx("Label")}
               type="text"
-              placeholder="Optional"
+              placeholder={tx("Optional")}
               value={label}
               onChange={(e) => setLabel(e.target.value)}
             />
@@ -362,7 +364,7 @@ export default function AddAddressModal({
               htmlFor="set-as-default"
               className="cursor-pointer font-comfortaa text-[14px] font-normal text-[#4a3c2a]"
             >
-              Set as default
+              {tx("Set as default")}
             </label>
           </div>
         </div>
@@ -375,7 +377,7 @@ export default function AddAddressModal({
             onClick={handleCancel}
             disabled={isSubmitting}
           >
-            Cancel
+            {tx("Cancel")}
           </OrangeButton>
           <OrangeButton
             variant="primary"
@@ -385,7 +387,7 @@ export default function AddAddressModal({
             disabled={isSubmitting}
             loading={isSubmitting}
           >
-            Save
+            {tx("Save")}
           </OrangeButton>
         </div>
       </DialogContent>

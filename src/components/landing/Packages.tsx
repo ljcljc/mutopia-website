@@ -1,3 +1,4 @@
+import { useSiteText } from "@/i18n/language";
 import { useState } from "react";
 import { MembershipCard, type FeatureItem } from "@/components/common/MembershipCard";
 import { LoginModal } from "@/components/auth/LoginModal";
@@ -7,6 +8,7 @@ import { startMembershipCheckout } from "@/lib/membershipCheckout";
 import { toast } from "sonner";
 
 export default function Packages() {
+  const tx = useSiteText();
   const user = useAuthStore((state) => state.user);
   const [loginOpen, setLoginOpen] = useState(false);
   const [processing, setProcessing] = useState(false);
@@ -17,7 +19,7 @@ export default function Packages() {
     try {
       await startMembershipCheckout(await getMembershipPlans());
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Failed to start membership payment.");
+      toast.error(error instanceof Error ? error.message : tx("Failed to start membership payment."));
       setProcessing(false);
     }
   };
@@ -73,27 +75,26 @@ export default function Packages() {
           <div className="flex flex-col gap-[20px] items-center text-center w-full max-w-[672px]">
             <h2 className="font-comfortaa leading-[40px] text-white text-[32px]">
               <span className="md:hidden">
-                Membership
+                {tx("Membership")}
                 <br />
-                Packages
+                {tx("Packages")}
               </span>
-              <span className="hidden md:inline">Membership Packages</span>
+              <span className="hidden md:inline">{tx("Membership Packages")}</span>
             </h2>
             <p className="font-comfortaa font-normal leading-[28px] text-[16px] text-[rgba(255,255,255,0.8)] max-w-[588px] px-4 md:px-0">
-              Save money and ensure your pet always looks their best with our
-              convenient annuel membership packages.
+              {tx("Save money and ensure your pet always looks their best with our convenient annuel membership packages.")}
             </p>
           </div>
 
           {/* Package Card */}
           <MembershipCard
-            title="Premium Plus"
+            title={tx("Premium Plus")}
             price="$ 99"
             priceUnit="/year"
             badgeText="Save up to 100%"
-            description="Our most popular package for complete pet care"
+            description={tx("Our most popular package for complete pet care")}
             features={features}
-            buttonText="Go premium"
+            buttonText={tx("Go premium")}
             onButtonClick={handleGoPremium}
             showMostPopular={true}
           />

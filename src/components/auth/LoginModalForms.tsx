@@ -1,3 +1,4 @@
+import { useSiteText } from "@/i18n/language";
 import { CustomInput } from "@/components/common";
 import {
   ButtonMediumPrincipalOrange,
@@ -23,12 +24,13 @@ export function EmailForm({
   error?: string;
   isLoading?: boolean;
 }) {
+  const tx = useSiteText();
   return (
     <div className="flex flex-col gap-[20px] items-start relative shrink-0 w-full">
       <div className="flex flex-col gap-[4px] items-start w-full">
         <CustomInput
-          label="Email"
-          placeholder="Enter your email"
+          label={tx("Email")}
+          placeholder={tx("Enter your email")}
           type="email"
           value={email}
           onChange={(event) => setEmail(event.target.value)}
@@ -101,13 +103,14 @@ export function DividerLine() {
 }
 
 export function DividerText() {
+  const tx = useSiteText();
   return (
     <div
       className="absolute bg-white h-[17.5px] left-1/2 -translate-x-1/2 top-[-8.25px] px-[14px]"
       data-name="Text"
     >
       <p className="font-comfortaa font-normal leading-[17.5px] text-[#717182] text-[12.25px] text-nowrap whitespace-pre">
-        or
+        {tx("or")}
       </p>
     </div>
   );
@@ -132,6 +135,7 @@ export function GoogleIcon() {
 }
 
 export function GoogleButtonContent({ isLoading }: { isLoading?: boolean }) {
+  const tx = useSiteText();
   return (
     <div className="absolute flex gap-[12px] items-center left-[16px] right-[16px] top-[7.75px]">
       {isLoading ? (
@@ -140,14 +144,14 @@ export function GoogleButtonContent({ isLoading }: { isLoading?: boolean }) {
             <div className="size-[14px] border-2 border-[#717182] border-t-transparent rounded-full animate-spin" />
           </div>
           <p className="basis-0 font-comfortaa font-bold grow leading-[20px] min-h-px min-w-px relative shrink-0 text-[#717182] text-[14px] text-center">
-            Connecting...
+            {tx("Connecting...")}
           </p>
         </>
       ) : (
         <>
           <GoogleIcon />
           <p className="basis-0 font-comfortaa font-bold grow leading-[20px] min-h-px min-w-px relative shrink-0 text-[#717182] text-[14px] text-center">
-            Continue with Google
+            {tx("Continue with Google")}
           </p>
         </>
       )}
@@ -187,6 +191,7 @@ export function FacebookIcon() {
 }
 
 export function FacebookButtonContent({ isLoading }: { isLoading?: boolean }) {
+  const tx = useSiteText();
   return (
     <div className="absolute flex gap-[12px] items-center left-[18px] right-[18px] top-[8.25px]">
       {isLoading ? (
@@ -195,14 +200,14 @@ export function FacebookButtonContent({ isLoading }: { isLoading?: boolean }) {
             <div className="size-[14px] border-2 border-[#717182] border-t-transparent rounded-full animate-spin" />
           </div>
           <p className="basis-0 font-comfortaa font-bold grow leading-[20px] min-h-px min-w-px relative shrink-0 text-[#717182] text-[14px] text-center">
-            Connecting...
+            {tx("Connecting...")}
           </p>
         </>
       ) : (
         <>
           <FacebookIcon />
           <p className="basis-0 font-comfortaa font-bold grow leading-[20px] min-h-px min-w-px relative shrink-0 text-[#717182] text-[14px] text-center">
-            Continue with Facebook
+            {tx("Continue with Facebook")}
           </p>
         </>
       )}

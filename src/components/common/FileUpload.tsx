@@ -1,3 +1,4 @@
+import { useSiteText } from "@/i18n/language";
 import { LoadingImage } from "./LoadingImage";
 import { useState, useEffect, useMemo } from "react";
 import { Icon } from "./Icon";
@@ -93,6 +94,7 @@ export function FileUpload({
   errorType,
   onError,
 }: FileUploadProps) {
+  const tx = useSiteText();
   // 计算当前文件数量（用于判断是否允许追加）
   const currentFilesCount = uploadItems?.length || 0;
 
@@ -306,10 +308,10 @@ export function FileUpload({
                             <div className="absolute flex flex-col gap-[calc(6*var(--px393))] sm:gap-[8px] items-center left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2">
                               <p className="font-['Inter:Medium',sans-serif] font-medium leading-[calc(16*var(--px393))] sm:leading-[16px] not-italic relative shrink-0 text-[calc(11*var(--px393))] sm:text-[11px] text-center text-white">
                                 {isDeleting
-                                  ? "Removing"
+                                  ? tx("Removing")
                                   : item.uploadPhase === "compressing"
-                                    ? "Preparing image"
-                                    : "Uploading"}
+                                    ? tx("Preparing image")
+                                    : tx("Uploading")}
                               </p>
                               <div className="bg-white border border-neutral-200 h-[4px] overflow-clip relative rounded-[16px] shrink-0 w-[calc(80*var(--px393))] sm:w-[80px]">
                                 <div
@@ -325,7 +327,7 @@ export function FileUpload({
                         {isUploadError && (
                           <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-[calc(8*var(--px393))] bg-[rgba(190,18,60,0.22)]">
                             <span className="rounded-full bg-white/90 px-2 py-1 font-comfortaa text-[10px] font-bold text-[#BE123C]">
-                              Upload failed
+                              {tx("Upload failed")}
                             </span>
                           </div>
                         )}
@@ -433,7 +435,7 @@ export function FileUpload({
                           />
                         </div>
                         <span className="text-center font-comfortaa text-xs font-medium leading-[18px] text-[#633479]">
-                          Add photo
+                          {tx("Add photo")}
                         </span>
                       </button>
                     )
@@ -459,7 +461,7 @@ export function FileUpload({
                         />
                       </div>
                       <span className="text-center font-comfortaa text-xs font-medium leading-[18px] text-[#633479]">
-                        Add photo
+                        {tx("Add photo")}
                       </span>
                     </>
                   ) : (
@@ -511,7 +513,7 @@ export function FileUpload({
                         "text-[rgba(222,106,7,0.35)] sm:text-[rgba(139,99,87,0.35)]"
                     )}
                   >
-                    {buttonText}
+                    {tx(buttonText)}
                   </button>
                 </div>
               </div>
@@ -523,12 +525,12 @@ export function FileUpload({
                       "text-[rgba(96,104,122,0.35)]"
                   )}
                 >
-                  or drag and drop
+                  {tx("or drag and drop")}
                 </p>
               )}
             </div>
             <p className="max-w-full text-center font-['Inter:Regular',sans-serif] text-[calc(13px*var(--px393))] font-normal leading-[calc(20*var(--px393))] not-italic text-neutral-400 sm:shrink-0 sm:text-[16.5px] sm:leading-[24px]">
-              {fileTypeHint}
+              {tx(fileTypeHint)}
             </p>
           </div>
         </div>
@@ -543,8 +545,8 @@ export function FileUpload({
               />
               <p className="font-comfortaa font-normal leading-normal relative shrink-0 text-[#de1507] text-[10px]">
                 {state === "error-size"
-                  ? "The uploaded image is too big."
-                  : "The format of uploaded is not accepted."}
+                  ? tx("The uploaded image is too big.")
+                  : tx("The format of uploaded is not accepted.")}
               </p>
             </div>
           </div>

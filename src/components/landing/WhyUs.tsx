@@ -1,3 +1,4 @@
+import { useSiteText } from "@/i18n/language";
 import { useRef } from "react";
 import Slider from "react-slick";
 import svgPaths from "@/assets/icons/svg-s9drboz5og";
@@ -10,6 +11,7 @@ import { Badge } from "@/components/ui/badge";
 
 // Feature Card Components for Desktop
 function FeatureCard1() {
+  const tx = useSiteText();
   return (
     <Card className="border-0 shadow-none bg-transparent gap-[16px] p-0 w-full lg:w-[238px]">
       <CardContent className="p-0 flex flex-col gap-[16px]">
@@ -20,17 +22,16 @@ function FeatureCard1() {
           >
             <Icon
               name="certified-professionals"
-              aria-label="Verified Professionals"
+              aria-label={tx("Verified Professionals")}
               className="size-[24px] text-white"
             />
           </Badge>
           <h3 className="font-comfortaa leading-[20px] text-[#de6a07] text-[14px] text-nowrap whitespace-pre">
-            Verified Professionals
+            {tx("Verified Professionals")}
           </h3>
         </div>
         <p className="font-comfortaa font-normal leading-[22.75px] text-[14px] text-[rgba(74,60,42,0.7)]">
-          All our groomers are certified, insured, and background-checked for
-          your peace of mind.
+          {tx("All our groomers are certified, insured, and background-checked for your peace of mind.")}
         </p>
       </CardContent>
     </Card>
@@ -38,6 +39,7 @@ function FeatureCard1() {
 }
 
 function FeatureCard2() {
+  const tx = useSiteText();
   return (
     <Card className="border-0 shadow-none bg-transparent gap-[16px] p-0 w-full lg:w-[238px]">
       <CardContent className="p-0 flex flex-col gap-[16px]">
@@ -48,17 +50,16 @@ function FeatureCard2() {
           >
             <Icon
               name="convenient-scheduling"
-              aria-label="Convenient Scheduling"
+              aria-label={tx("Convenient Scheduling")}
               className="size-[24px] text-white"
             />
           </Badge>
           <h3 className="font-comfortaa leading-[20px] text-[#de6a07] text-[14px] text-nowrap whitespace-pre">
-            Convenient Scheduling
+            {tx("Convenient Scheduling")}
           </h3>
         </div>
         <p className="font-comfortaa font-normal leading-[22.75px] text-[14px] text-[rgba(74,60,42,0.7)]">
-          Book appointments online 24/7. We work around your schedule, not the
-          other way around.
+          {tx("Book appointments online 24/7. We work around your schedule, not the other way around.")}
         </p>
       </CardContent>
     </Card>
@@ -66,6 +67,7 @@ function FeatureCard2() {
 }
 
 function FeatureCard3() {
+  const tx = useSiteText();
   return (
     <Card className="border-0 shadow-none bg-transparent gap-[16px] p-0 w-full lg:w-[238px]">
       <CardContent className="p-0 flex flex-col gap-[16px]">
@@ -76,17 +78,16 @@ function FeatureCard3() {
           >
             <Icon
               name="personalized-care"
-              aria-label="Lifelong Wellness Log"
+              aria-label={tx("Lifelong Wellness Log")}
               className="size-[24px] text-white"
             />
           </Badge>
           <h3 className="font-comfortaa leading-[20px] text-[#de6a07] text-[14px] text-nowrap whitespace-pre">
-            Lifelong Wellness Log
+            {tx("Lifelong Wellness Log")}
           </h3>
         </div>
         <p className="font-comfortaa font-normal leading-[22.75px] text-[14px] text-[rgba(74,60,42,0.7)]">
-          Every visit updates one continuous profile, helping you spot subtle
-          changes early over time.
+          {tx("Every visit updates one continuous profile, helping you spot subtle changes early over time.")}
         </p>
       </CardContent>
     </Card>
@@ -94,6 +95,7 @@ function FeatureCard3() {
 }
 
 function FeatureCard4() {
+  const tx = useSiteText();
   return (
     <Card className="border-0 shadow-none bg-transparent gap-[16px] p-0 w-full lg:w-[238px]">
       <CardContent className="p-0 flex flex-col gap-[16px]">
@@ -104,17 +106,16 @@ function FeatureCard4() {
           >
             <Icon
               name="premium-quality"
-              aria-label="Post-Session Check"
+              aria-label={tx("Post-Session Check")}
               className="size-[24px] text-white"
             />
           </Badge>
           <h3 className="font-comfortaa leading-[20px] text-[#de6a07] text-[14px] text-nowrap whitespace-pre">
-            Post-Session Check
+            {tx("Post-Session Check")}
           </h3>
         </div>
         <p className="font-comfortaa font-normal leading-[22.75px] text-[14px] text-[rgba(74,60,42,0.7)]">
-          Once clean and dry, groomers check coat, skin, eyes, ears, nose,
-          mouth, and body.
+          {tx("Once clean and dry, groomers check coat, skin, eyes, ears, nose, mouth, and body.")}
         </p>
       </CardContent>
     </Card>
@@ -122,6 +123,7 @@ function FeatureCard4() {
 }
 
 function FeatureCard5() {
+  const tx = useSiteText();
   return (
     <Card className="border-0 shadow-none bg-transparent gap-[16px] p-0 w-full lg:w-[238px]">
       <CardContent className="p-0 flex flex-col gap-[16px]">
@@ -132,17 +134,16 @@ function FeatureCard5() {
           >
             <Icon
               name="stress-free-experience"
-              aria-label="Comfort Your Way"
+              aria-label={tx("Comfort Your Way")}
               className="size-[24px] text-white"
             />
           </Badge>
           <h3 className="font-comfortaa leading-[20px] text-[#de6a07] text-[14px] text-nowrap whitespace-pre">
-            Comfort Your Way
+            {tx("Comfort Your Way")}
           </h3>
         </div>
         <p className="font-comfortaa font-normal leading-[22.75px] text-[14px] text-[rgba(74,60,42,0.7)]">
-          Choose calm At-Your-Door grooming at home or an easy In-Store visit
-          built around comfort.
+          {tx("Choose calm At-Your-Door grooming at home or an easy In-Store visit built around comfort.")}
         </p>
       </CardContent>
     </Card>
@@ -150,6 +151,7 @@ function FeatureCard5() {
 }
 
 function FeatureCard6() {
+  const tx = useSiteText();
   return (
     <Card className="border-0 shadow-none bg-transparent gap-[16px] p-0 w-full lg:w-[238px]">
       <CardContent className="p-0 flex flex-col gap-[16px]">
@@ -160,17 +162,16 @@ function FeatureCard6() {
           >
             <Icon
               name="real-time-updates"
-              aria-label="Digital Care Summary"
+              aria-label={tx("Digital Care Summary")}
               className="size-[24px] text-white"
             />
           </Badge>
           <h3 className="font-comfortaa leading-[20px] text-[#de6a07] text-[14px] text-nowrap whitespace-pre">
-            Digital Care Summary
+            {tx("Digital Care Summary")}
           </h3>
         </div>
         <p className="font-comfortaa font-normal leading-[22.75px] text-[14px] text-[rgba(74,60,42,0.7)]">
-          Get session photos, a Care Summary, and tailored care tips via our
-          mobile app.
+          {tx("Get session photos, a Care Summary, and tailored care tips via our mobile app.")}
         </p>
       </CardContent>
     </Card>
@@ -179,6 +180,7 @@ function FeatureCard6() {
 
 // Mobile Image Section Component
 function MobileImageSection() {
+  const tx = useSiteText();
   return (
     <div className="relative w-full max-w-[393px] mx-auto" data-name="Img">
       <div className="relative h-[349px]" data-name="Container">
@@ -191,7 +193,7 @@ function MobileImageSection() {
             data-name="ImageWithFallback"
           >
             <img
-              alt="Pet care decoration"
+              alt={tx("Pet care decoration")}
               className="absolute inset-0 max-w-none object-50%-50% object-cover pointer-events-none size-full"
               src={imgImageWithFallback}
             />
@@ -212,7 +214,7 @@ function MobileImageSection() {
                     100%
                   </p>
                   <p className="font-comfortaa font-normal leading-[17.5px] relative shrink-0 text-[12px]">
-                    Verified groomer
+                    {tx("Verified groomer")}
                   </p>
                 </div>
                 <div
@@ -220,10 +222,10 @@ function MobileImageSection() {
                   data-name="Container"
                 >
                   <p className="font-comfortaa leading-[28px] relative shrink-0 text-[20px]">
-                    Quick
+                    {tx("Quick")}
                   </p>
                   <p className="font-comfortaa font-normal leading-[17.5px] relative shrink-0 text-[12px]">
-                    Availability
+                    {tx("Availability")}
                   </p>
                 </div>
                 <div
@@ -231,10 +233,10 @@ function MobileImageSection() {
                   data-name="Container"
                 >
                   <p className="font-comfortaa leading-[28px] relative shrink-0 text-[20px]">
-                    Care
+                    {tx("Care")}
                   </p>
                   <p className="font-comfortaa font-normal leading-[17.5px] relative shrink-0 text-[12px]">
-                    Summary
+                    {tx("Summary")}
                   </p>
                 </div>
               </div>
@@ -271,6 +273,7 @@ function MobileImageSection() {
 
 // Desktop Image Section Component
 function DesktopImageSection() {
+  const tx = useSiteText();
   return (
     <div className="relative w-full max-w-[504px]">
       <div className="relative h-[400px]" data-name="Container">
@@ -280,7 +283,7 @@ function DesktopImageSection() {
         >
           <div className="h-full relative shrink-0 w-full">
             <img
-              alt="Pet care decoration"
+              alt={tx("Pet care decoration")}
               className="absolute inset-0 max-w-none object-50%-50% object-cover pointer-events-none size-full"
               src={imgImageWithFallback}
             />
@@ -296,23 +299,23 @@ function DesktopImageSection() {
                 100%
               </p>
               <p className="font-comfortaa font-normal leading-[17.5px] relative shrink-0 text-[12px]">
-                Verified groomer
+                {tx("Verified groomer")}
               </p>
             </div>
             <div className="flex flex-col h-[45.5px] items-center relative shrink-0 text-center text-nowrap text-white whitespace-pre">
               <p className="font-comfortaa leading-[28px] relative shrink-0 text-[20px]">
-                Quick
+                {tx("Quick")}
               </p>
               <p className="font-comfortaa font-normal leading-[17.5px] relative shrink-0 text-[12px]">
-                Availability
+                {tx("Availability")}
               </p>
             </div>
             <div className="flex flex-col h-[45.5px] items-center relative shrink-0 text-center text-nowrap text-white whitespace-pre">
               <p className="font-comfortaa leading-[28px] relative shrink-0 text-[20px]">
-                Care
+                {tx("Care")}
               </p>
               <p className="font-comfortaa font-normal leading-[17.5px] relative shrink-0 text-[12px]">
-                Summary
+                {tx("Summary")}
               </p>
             </div>
           </div>
@@ -354,6 +357,7 @@ function MobileFeatureCard({
   title: string;
   description: string;
 }) {
+  const tx = useSiteText();
   return (
     <div className="flex flex-col gap-[16px] items-start relative shrink-0 w-full">
       <div className="flex flex-col gap-[10.5px] items-center justify-center relative shrink-0 w-full">
@@ -363,12 +367,12 @@ function MobileFeatureCard({
           </div>
         </div>
         <p className="font-comfortaa leading-[20px] text-[#de6a07] text-[14px]">
-          {title}
+          {tx(title)}
         </p>
       </div>
       <div className="h-[68.25px] relative shrink-0 w-full">
         <p className="absolute font-comfortaa font-normal leading-[22.75px] left-1/2 -translate-x-1/2 text-[14px] text-[rgba(74,60,42,0.7)] text-center top-0 w-[233px]">
-          {description}
+          {tx(description)}
         </p>
       </div>
     </div>
@@ -377,87 +381,90 @@ function MobileFeatureCard({
 
 // Mobile Slide Component - Contains 2 cards (top and bottom)
 function MobileSlide1() {
+  const tx = useSiteText();
   return (
     <div className="flex flex-col gap-[36px] items-start w-[238px]">
       <MobileFeatureCard
         icon={
           <Icon
             name="certified-professionals"
-            aria-label="Verified Professionals"
+            aria-label={tx("Verified Professionals")}
             className="size-[24px] text-white"
           />
         }
-        title="Verified Professionals"
-        description="All our groomers are certified, insured, and background-checked for your peace of mind."
+        title={tx("Verified Professionals")}
+        description={tx("All our groomers are certified, insured, and background-checked for your peace of mind.")}
       />
       <MobileFeatureCard
         icon={
           <Icon
             name="convenient-scheduling"
-            aria-label="Convenient Scheduling"
+            aria-label={tx("Convenient Scheduling")}
             className="size-[24px] text-white"
           />
         }
-        title="Convenient Scheduling"
-        description="Book appointments online 24/7. We work around your schedule, not the other way around."
+        title={tx("Convenient Scheduling")}
+        description={tx("Book appointments online 24/7. We work around your schedule, not the other way around.")}
       />
     </div>
   );
 }
 
 function MobileSlide2() {
+  const tx = useSiteText();
   return (
     <div className="flex flex-col gap-[36px] items-start w-[238px]">
       <MobileFeatureCard
         icon={
           <Icon
             name="personalized-care"
-            aria-label="Lifelong Wellness Log"
+            aria-label={tx("Lifelong Wellness Log")}
             className="size-[24px] text-white"
           />
         }
-        title="Lifelong Wellness Log"
-        description="Every visit updates one continuous profile, helping you spot subtle changes early over time."
+        title={tx("Lifelong Wellness Log")}
+        description={tx("Every visit updates one continuous profile, helping you spot subtle changes early over time.")}
       />
       <MobileFeatureCard
         icon={
           <Icon
             name="premium-quality"
-            aria-label="Post-Session Check"
+            aria-label={tx("Post-Session Check")}
             className="size-[24px] text-white"
           />
         }
-        title="Post-Session Check"
-        description="Once clean and dry, groomers check coat, skin, eyes, ears, nose, mouth, and body."
+        title={tx("Post-Session Check")}
+        description={tx("Once clean and dry, groomers check coat, skin, eyes, ears, nose, mouth, and body.")}
       />
     </div>
   );
 }
 
 function MobileSlide3() {
+  const tx = useSiteText();
   return (
     <div className="flex flex-col gap-[36px] items-start w-[238px]">
       <MobileFeatureCard
         icon={
           <Icon
             name="stress-free-experience"
-            aria-label="Comfort Your Way"
+            aria-label={tx("Comfort Your Way")}
             className="size-[24px] text-white"
           />
         }
-        title="Comfort Your Way"
-        description="Choose calm At-Your-Door grooming at home or an easy In-Store visit built around comfort."
+        title={tx("Comfort Your Way")}
+        description={tx("Choose calm At-Your-Door grooming at home or an easy In-Store visit built around comfort.")}
       />
       <MobileFeatureCard
         icon={
           <Icon
             name="real-time-updates"
-            aria-label="Digital Care Summary"
+            aria-label={tx("Digital Care Summary")}
             className="size-[24px] text-white"
           />
         }
-        title="Digital Care Summary"
-        description="Get session photos, a Care Summary, and tailored care tips via our mobile app."
+        title={tx("Digital Care Summary")}
+        description={tx("Get session photos, a Care Summary, and tailored care tips via our mobile app.")}
       />
     </div>
   );
@@ -473,6 +480,7 @@ function MobileSlide3() {
 // }
 
 export default function WhyUs() {
+  const tx = useSiteText();
   const sliderRef = useRef<Slider>(null);
 
   const settings = {
@@ -502,10 +510,10 @@ export default function WhyUs() {
         {/* Title Section */}
         <div className="flex flex-col gap-[16px] items-center relative shrink-0 text-center w-full mb-[48px] lg:mb-[56px]">
           <p className="font-comfortaa leading-[40px] relative shrink-0 text-[32px] text-[rgba(99,52,121,0.8)] w-full">
-            Why Choose Mutopia?
+            {tx("Why Choose Mutopia?")}
           </p>
           <p className="font-comfortaa font-normal leading-[28px] relative shrink-0 text-[16px] text-[rgba(74,60,42,0.7)] w-full max-w-[672px] mx-auto">
-            We're more than a grooming session. Every visit pairs quality care with smart pet records to help spot changes early.
+            {tx("We're more than a grooming session. Every visit pairs quality care with smart pet records to help spot changes early.")}
           </p>
         </div>
 
@@ -536,17 +544,17 @@ export default function WhyUs() {
             data-name="Container"
           >
             <div
-              className="flex gap-[24px] sm:gap-[36px] items-center px-4 sm:px-[36px] py-0 relative shrink-0"
+              className="flex gap-2 min-[390px]:gap-[24px] sm:gap-[36px] items-center px-0 min-[390px]:px-4 sm:px-[36px] py-0 relative shrink-0"
               data-name="Frame87"
             >
               <button
                 onClick={handlePrev}
                 className="flex items-center justify-center relative shrink-0 cursor-pointer transition-all duration-300 hover:scale-110 active:scale-95"
-                aria-label="Previous"
+                aria-label={tx("Previous")}
               >
                 <Icon
                   name="nav-prev"
-                  aria-label="Previous"
+                  aria-label={tx("Previous")}
                   className="h-[36px] w-[16px] text-[#DE6A07]"
                 />
               </button>
@@ -636,11 +644,11 @@ export default function WhyUs() {
               <button
                 onClick={handleNext}
                 className="flex items-center justify-center relative shrink-0 cursor-pointer transition-all duration-300 hover:scale-110 active:scale-95"
-                aria-label="Next"
+                aria-label={tx("Next")}
               >
                 <Icon
                   name="nav-next"
-                  aria-label="Next"
+                  aria-label={tx("Next")}
                   className="h-[36px] w-[16px] text-[#DE6A07]"
                 />
               </button>

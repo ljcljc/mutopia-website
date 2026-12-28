@@ -1,3 +1,4 @@
+import { useSiteText } from "@/i18n/language";
 import { TriangleAlert } from "lucide-react";
 import { cn } from "@/components/ui/utils";
 import DEFAULT_PET_AVATAR from "@/assets/icons/icon-pet-avatar-placeholder.svg";
@@ -93,6 +94,7 @@ export function PhotoHealthBookingPetCard({
 }: {
   booking: BookingDetailOut | null;
 }) {
+  const tx = useSiteText();
   const snapshot = booking?.pet_snapshot;
   const appointment = booking?.scheduled_time
     ? parseGroomerDateTime(booking.scheduled_time)
@@ -166,7 +168,7 @@ export function PhotoHealthBookingPetCard({
         <div className="flex items-center justify-between gap-4">
           <div>
             <p className="font-comfortaa text-[10px] font-bold uppercase tracking-[1px] text-[#A89BBB]">
-              Appointment
+              {tx("Appointment")}
             </p>
             <p className="mt-[2px] font-comfortaa text-[13px] font-bold leading-[19.5px] text-[#2D1F3D]">
               {scheduled} ·{" "}

@@ -1,3 +1,4 @@
+import { useSiteText } from "@/i18n/language";
 import { useEffect, useRef, useState, useMemo } from "react";
 import { Icon } from "@/components/common/Icon";
 import { CommonCheckbox, OrangeButton, CustomRadio, Spinner, AccordionChevron, AccordionPanel } from "@/components/common";
@@ -8,6 +9,7 @@ import { cn } from "@/components/ui/utils";
 import { getServicePrice } from "@/lib/pricing";
 
 export function Step3() {
+  const tx = useSiteText();
   const {
     serviceId,
     services,
@@ -36,7 +38,7 @@ export function Step3() {
   const [serviceError, setServiceError] = useState("");
   const handleContinue = () => {
     if (serviceId !== null) return nextStep();
-    setServiceError("Select a service package");
+    setServiceError(tx("Select a service package"));
     document.querySelector<HTMLElement>("[data-booking-field=service]")?.scrollIntoView?.({ behavior: "smooth", block: "center" });
   };
 
@@ -218,7 +220,7 @@ export function Step3() {
               className="relative shrink-0 size-[calc(12*var(--px393))] sm:size-[12px] text-[#6aa31c]"
             />
             <p className="font-comfortaa font-normal leading-[normal] relative shrink-0 text-[#467900] text-[calc(10*var(--px393))] sm:text-[12px] sm:leading-[16px] sm:font-bold sm:font-comfortaa">
-              {selectedAddOns.length} add-on{selectedAddOns.length > 1 ? "s" : ""} selected
+              {selectedAddOns.length}{" " + tx("add-on")}{selectedAddOns.length > 1 ? "s" : ""}{" " + tx("selected")}
             </p>
           </div>
         </div>
@@ -245,7 +247,7 @@ export function Step3() {
                 <button
                   onClick={() => toggleAddOn(addOnId)}
                   className="flex items-center justify-center relative shrink-0 cursor-pointer hover:opacity-70 transition-opacity"
-                  aria-label={`Remove ${addOn.name}`}
+                  aria-label={tx("Remove {0}", addOn.name)}
                 >
                   <Icon
                     name="close-arrow"
@@ -266,15 +268,15 @@ export function Step3() {
       {/* Mobile Step Header */}
       <div className="relative flex w-full shrink-0 flex-col items-start gap-[calc(12*var(--px393))] sm:hidden sm:gap-3">
         <p className="font-comfortaa font-bold leading-[calc(17.5*var(--px393))] sm:leading-[17.5px] relative shrink-0 text-[calc(12*var(--px393))] sm:text-[12px] text-black w-full whitespace-pre-wrap">
-          Book your appointment
+          {tx("Book your appointment")}
         </p>
         <div className="relative flex h-[calc(24*var(--px393))] shrink-0 items-center justify-center overflow-clip rounded-[calc(12*var(--px393))] border border-solid border-[#4c4c4c] px-[calc(9*var(--px393))] py-[calc(5*var(--px393))] sm:h-6 sm:rounded-xl sm:px-[9px] sm:py-[5px]">
           <p className="font-comfortaa font-bold leading-[calc(14*var(--px393))] sm:leading-[14px] relative shrink-0 text-[#4c4c4c] text-[calc(10*var(--px393))] sm:text-[10px]">
-            Step 3 of 6
+            {tx("Step 3 of 6")}
           </p>
         </div>
         <p className="font-comfortaa font-semibold leading-[calc(28*var(--px393))] sm:leading-[28px] min-w-full relative shrink-0 text-[#4a3c2a] text-[calc(16*var(--px393))] sm:text-[16px] whitespace-pre-wrap">
-          {petName ? `${petName} - package and add-on` : "Package and add-on"}
+          {petName ? tx("{0} - package and add-on", petName) : tx("Package and add-on")}
         </p>
       </div>
       <div className="relative flex w-full flex-col items-start gap-[calc(32*var(--px393))] sm:gap-8">
@@ -284,22 +286,22 @@ export function Step3() {
             <div className="flex flex-col gap-[calc(4*var(--px393))] sm:gap-[4px] items-start relative shrink-0 w-full">
               <div className="flex gap-[7px] items-center relative shrink-0 w-full">
                 <p className="font-comfortaa font-semibold leading-[calc(28*var(--px393))] sm:leading-[28px] relative shrink-0 text-[#4a3c2a] text-[calc(16*var(--px393))] sm:text-[16px]">
-                  Select your service package
+                  {tx("Select your service package")}
                 </p>
               </div>
               <p className="font-comfortaa font-normal leading-[calc(17.5*var(--px393))] sm:leading-[17.5px] relative shrink-0 text-[#4a5565] text-[calc(12.25*var(--px393))] sm:text-[12.25px]">
-                Choose the package that best fits your pet's needs
+                {tx("Choose the package that best fits your pet's needs")}
               </p>
             </div>
             <div data-booking-field="service" className="gap-[calc(16*var(--px393))] sm:gap-[16px] grid grid-cols-1 sm:grid-cols-2 relative shrink-0 w-full">
               {isLoadingServices ? (
                 <div className="flex items-center justify-center gap-2 py-8 text-[#4a5565]">
                   <Spinner size="small" color="#4a5565" />
-                  <span>Loading services...</span>
+                  <span>{tx("Loading services...")}</span>
                 </div>
               ) : services.length === 0 ? (
                 <div className="text-center py-8 text-[#4a5565]">
-                  No services available
+                  {tx("No services available")}
                 </div>
               ) : (
                 services.map((service) => {
@@ -333,10 +335,10 @@ export function Step3() {
           <div className="flex flex-col gap-[calc(14*var(--px393))] sm:gap-[14px] items-start relative shrink-0 w-full">
             <div className="flex flex-col gap-[calc(4*var(--px393))] sm:gap-[4px] items-start relative shrink-0 w-full">
               <p className="font-comfortaa font-semibold leading-[calc(28*var(--px393))] sm:leading-[28px] relative shrink-0 text-[#4a3c2a] text-[calc(16*var(--px393))] sm:text-[16px]">
-                Enhance your service with add-on (Optional)
+                {tx("Enhance your service with add-on (Optional)")}
               </p>
               <p className="font-comfortaa font-normal leading-[calc(17.5*var(--px393))] sm:leading-[17.5px] relative shrink-0 text-[#4a5565] text-[calc(12.25*var(--px393))] sm:text-[12.25px]">
-                Add extra pampering for your furry friend
+                {tx("Add extra pampering for your furry friend")}
               </p>
             </div>
             {/* Category Badges */}
@@ -377,18 +379,18 @@ export function Step3() {
               })}
             </div>
             <p className="font-comfortaa font-bold leading-[calc(20*var(--px393))] sm:leading-[20px] relative shrink-0 text-[calc(14*var(--px393))] sm:text-[14px] text-[#de6a07]">
-              {selectedCategory === "Most Popular" ? "Most popular add-ons" : `${selectedCategory || ""} add-ons`}
+              {selectedCategory === "Most Popular" ? tx("Most popular add-ons") : tx("{0} add-ons", selectedCategory || "")}
             </p>
             {/* Add-ons Grid - 1 col on mobile, 2 on PC per Figma */}
             <div className="gap-[calc(16*var(--px393))] sm:gap-[16px] grid grid-cols-1 sm:grid-cols-2 relative shrink-0 w-full">
               {isLoadingAddOns ? (
                 <div className="col-span-2 flex items-center justify-center gap-2 py-8 text-[#4a5565]">
                   <Spinner size="small" color="#4a5565" />
-                  <span>Loading add-ons...</span>
+                  <span>{tx("Loading add-ons...")}</span>
                 </div>
               ) : filteredAddOns.length === 0 ? (
                 <div className="col-span-2 text-center py-8 text-[#4a5565]">
-                  No add-ons available in this category
+                  {tx("No add-ons available in this category")}
                 </div>
               ) : (
                 filteredAddOns.map((addOn) => {
@@ -425,10 +427,10 @@ export function Step3() {
             >
               <div className="flex flex-[1_0_0] flex-col gap-[calc(4*var(--px393))] sm:gap-[4px] items-start min-h-px min-w-px relative shrink-0">
                 <p className="font-comfortaa font-semibold leading-[calc(28*var(--px393))] sm:leading-[28px] relative shrink-0 text-[#4a3c2a] text-[calc(16*var(--px393))] sm:text-[16px]">
-                  {isEstimationExpanded ? "Total estimation for the service" : "Subtotal estimation for the service"}
+                  {isEstimationExpanded ? tx("Total estimation for the service") : tx("Subtotal estimation for the service")}
                 </p>
                 <p className="font-comfortaa font-normal leading-[calc(17.5*var(--px393))] sm:leading-[17.5px] relative shrink-0 text-[#4a5565] text-[calc(12.25*var(--px393))] sm:text-[12.25px]">
-                  Our groomer will evaluate the final price
+                  {tx("Our groomer will evaluate the final price")}
                 </p>
               </div>
               <div className="flex gap-[calc(8*var(--px393))] sm:gap-[8px] items-center relative shrink-0">
@@ -454,7 +456,7 @@ export function Step3() {
                   <div className="flex flex-col gap-[4px] items-start relative shrink-0 w-full">
                     <div className="flex items-center relative shrink-0 w-full">
                       <p className="font-comfortaa font-normal leading-[normal] relative shrink-0 text-[#4a3c2a] text-[10px]">
-                        Full rooming package
+                        {tx("Full rooming package")}
                       </p>
                     </div>
                     {/* Service package name */}
@@ -468,13 +470,13 @@ export function Step3() {
                     </div>
                     {mobileVanServiceAmount > 0 && (
                       <div className="flex font-comfortaa font-bold items-start justify-between leading-[22.75px] relative shrink-0 text-[#4a3c2a] text-[12px] w-full">
-                        <p className="relative shrink-0">Mobile van service</p>
+                        <p className="relative shrink-0">{tx("Mobile van service")}</p>
                         <p className="relative shrink-0">${mobileVanServiceAmount.toFixed(2)}</p>
                       </div>
                     )}
                     {safetyInsuranceAmount > 0 && (
                       <div className="flex font-comfortaa font-bold items-start justify-between leading-[22.75px] relative shrink-0 text-[#4a3c2a] text-[12px] w-full">
-                        <p className="relative shrink-0">Safety insurance</p>
+                        <p className="relative shrink-0">{tx("Safety insurance")}</p>
                         <p className="relative shrink-0">${safetyInsuranceAmount.toFixed(2)}</p>
                       </div>
                     )}
@@ -482,7 +484,7 @@ export function Step3() {
                     <div className="h-0 relative shrink-0 w-full border-t border-[#000000] my-[4px]" />
                     <div className="flex font-comfortaa font-bold items-start justify-between leading-[22.75px] relative shrink-0 text-[#4a3c2a] text-[12px] w-full">
                       <p className="relative shrink-0">
-                        Subtotal
+                        {tx("Subtotal")}
                       </p>
                       <p className="relative shrink-0">
                         ${packageSubtotal.toFixed(2)}
@@ -496,7 +498,7 @@ export function Step3() {
                   <div className="flex flex-col gap-[4px] items-start relative shrink-0 w-full">
                     <div className="flex items-center relative shrink-0 w-full">
                       <p className="font-comfortaa font-normal leading-[normal] relative shrink-0 text-[#4a3c2a] text-[10px]">
-                        Add-ons
+                        {tx("Add-ons")}
                       </p>
                     </div>
                     {selectedAddOnsDetails.map((addOn) => (
@@ -513,7 +515,7 @@ export function Step3() {
                     <div className="h-0 relative shrink-0 w-full border-t border-[#000000] my-[4px]" />
                     <div className="flex font-comfortaa font-bold items-start justify-between leading-[22.75px] relative shrink-0 text-[#4a3c2a] text-[12px] w-full">
                       <p className="relative shrink-0">
-                        Subtotal
+                        {tx("Subtotal")}
                       </p>
                       <p className="relative shrink-0">
                         ${addOnsPrice.toFixed(2)}
@@ -537,7 +539,7 @@ export function Step3() {
                 onClick={handleContinue}
                 className="w-full sm:w-auto"
               >
-                Continue
+                {tx("Continue")}
               </OrangeButton>
             ) : (
               <LoginModal open={isLoginModalOpen} onOpenChange={setIsLoginModalOpen}>
@@ -548,7 +550,7 @@ export function Step3() {
                   onClick={() => setIsLoginModalOpen(true)}
                   className="w-full sm:w-auto"
                 >
-                  Log in or sign up to continue
+                  {tx("Log in or sign up to continue")}
                 </OrangeButton>
               </LoginModal>
             )}
@@ -558,7 +560,7 @@ export function Step3() {
               onClick={previousStep}
               className="w-full sm:w-auto"
             >
-              Back
+              {tx("Back")}
             </OrangeButton>
         </div>
       </div>

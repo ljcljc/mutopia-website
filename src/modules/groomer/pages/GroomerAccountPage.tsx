@@ -1,3 +1,4 @@
+import { useSiteText, uiText } from "@/i18n/language";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import IdentitySwitchAction from "@/components/account/IdentitySwitchAction";
 import { OrangeButton } from "@/components/common";
@@ -76,6 +77,7 @@ function ToastStatusIcon({ type }: { type: "check" | "warning" }) {
 }
 
 export default function GroomerAccountPage() {
+  const tx = useSiteText();
   const navigate = useNavigate();
   useIsMobile();
   const hasShownAccountLoadError = useRef(false);
@@ -88,7 +90,7 @@ export default function GroomerAccountPage() {
   const showAccountLoadError = useCallback(() => {
     if (hasShownAccountLoadError.current) return;
     hasShownAccountLoadError.current = true;
-    toast.error("Failed to load account data");
+    toast.error(uiText("Failed to load account data"));
   }, []);
   const { performance, isLoading: isLoadingPerformance, error: performanceError } = useGroomerPerformance();
   const { payout, isLoading: isLoadingPayout, error: payoutError } = useGroomerPayoutSummary();
@@ -153,7 +155,7 @@ export default function GroomerAccountPage() {
       showServiceAreaToast("Service areas updated", "check");
     } catch (error) {
       console.error("Failed to save groomer service areas:", error);
-      toast.error(error instanceof Error ? error.message : "Failed to save service areas");
+      toast.error(error instanceof Error ? error.message : tx("Failed to save service areas"));
     } finally {
       setIsSavingAreas(false);
     }
@@ -180,7 +182,7 @@ export default function GroomerAccountPage() {
       window.open(url, "_blank", "noopener,noreferrer");
     } catch (error) {
       console.error("Failed to open payout settings:", error);
-      toast.error(error instanceof Error ? error.message : "Failed to open payout settings");
+      toast.error(error instanceof Error ? error.message : tx("Failed to open payout settings"));
     } finally {
       setIsOpeningPayoutSettings(false);
     }
@@ -191,7 +193,7 @@ export default function GroomerAccountPage() {
       <div className="min-h-[calc(100vh-64px)] w-full bg-[#633479] px-[calc(20*var(--px393))] pb-[calc(36*var(--px393))] pt-[calc(8*var(--px393))] sm:px-5 sm:pb-8 sm:pt-2 lg:min-h-0 lg:pb-4 lg:pt-1">
         <AccountContentContainer>
           <div className="mb-4 flex items-center gap-4 sm:mb-5">
-            <h1 className="font-comfortaa text-[20px] font-bold leading-[22px] text-white">My account</h1>
+            <h1 className="font-comfortaa text-[20px] font-bold leading-[22px] text-white">{tx("My account")}</h1>
             <IdentitySwitchAction
               mode="groomer"
               targetPath="/account/profile"
@@ -207,14 +209,14 @@ export default function GroomerAccountPage() {
             <PersonalInfoCard mode="groomer" />
 
             <SimpleListCard
-              title="Service areas"
+              title={tx("Service areas")}
               titleIcon="location"
               actionText="Modify"
               actionIcon="pencil"
               onActionClick={() => setIsAddAreaModalOpen(true)}
               actionButtonClassName={accountCenterTheme.actionInteractiveClassName}
               rows={serviceRows}
-              emptyText={isLoadingAreas ? "Loading service areas..." : "No service areas saved yet."}
+              emptyText={isLoadingAreas ? tx("Loading service areas...") : tx("No service areas saved yet.")}
             />
 
             <PayoutCard
@@ -229,7 +231,7 @@ export default function GroomerAccountPage() {
 
             <section className="rounded-[20px] border-[1.47px] border-[#4A2C55] bg-white px-5 pb-5 pt-[19px] shadow-[0px_4px_12px_rgba(0,0,0,0.08)] lg:h-[332px]">
               <div className="mb-[14px] flex items-center justify-between">
-                <h2 className="font-comfortaa text-[16px] font-bold leading-6 text-[#4A2C55]">Performance</h2>
+                <h2 className="font-comfortaa text-[16px] font-bold leading-6 text-[#4A2C55]">{tx("Performance")}</h2>
                 {selectedPerformance ? (
                   <div className={selectedPerformance.badgeClassName}>
                     <div className="flex h-full items-center">
@@ -240,12 +242,12 @@ export default function GroomerAccountPage() {
                   </div>
                 ) : (
                   <div className="inline-flex h-[26px] items-center rounded-full bg-[#F5F1EC] px-3">
-                    <span className="font-comfortaa text-[12px] font-bold leading-[17.5px] text-[#8B6357]">Loading...</span>
+                    <span className="font-comfortaa text-[12px] font-bold leading-[17.5px] text-[#8B6357]">{tx("Loading...")}</span>
                   </div>
                 )}
               </div>
               <p className="font-comfortaa text-[13px] leading-[19.5px] text-[#6B7280]">
-                {isLoadingPerformance ? "Loading your performance benefits..." : "Maintain your performance to keep these benefits:"}
+                {isLoadingPerformance ? tx("Loading your performance benefits...") : tx("Maintain your performance to keep these benefits:")}
               </p>
               <ul className="mt-3 space-y-3">
                 {(selectedPerformance?.benefits ?? []).map((benefit) => (
@@ -265,7 +267,7 @@ export default function GroomerAccountPage() {
                 onClick={() => navigate("/groomer/account/performance")}
               >
                 <span className="text-center font-comfortaa text-[15px] font-bold leading-[22.5px] text-[#633479]">
-                  View your performance
+                  {tx("View your performance")}
                 </span>
               </OrangeButton>
             </section>

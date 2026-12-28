@@ -1,3 +1,4 @@
+import { useSiteText } from "@/i18n/language";
 import { Icon } from "./Icon";
 import { Checkbox } from "./Checkbox";
 import { cn } from "@/components/ui/utils";
@@ -35,6 +36,7 @@ export function CommonCheckbox({
   className,
   disabled = false,
 }: CommonCheckboxProps) {
+  const tx = useSiteText();
   const priceText = typeof price === "number" ? `$${price}` : price;
   const isSelected = checked;
 
@@ -78,7 +80,7 @@ export function CommonCheckbox({
             </p>
             {description && (
               <p className="font-comfortaa font-normal leading-[17.5px] text-[#4a5565] text-[12.25px] break-words text-left">
-                {description}
+                {tx(description)}
               </p>
             )}
           </div>

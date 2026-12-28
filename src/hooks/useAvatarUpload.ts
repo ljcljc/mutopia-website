@@ -1,3 +1,4 @@
+import { uiText } from "@/i18n/language";
 import { useRef, useState, useCallback } from "react";
 import { uploadAvatar, getCurrentUser } from "@/lib/api";
 import { HttpError } from "@/lib/http";
@@ -86,7 +87,7 @@ export function useAvatarUpload(options: UseAvatarUploadOptions = {}): UseAvatar
 
       // 验证文件类型
       if (!validTypes.includes(file.type)) {
-        toast.error("Please upload a JPG, JPEG, or PNG image.");
+        toast.error(uiText("Please upload a JPG, JPEG, or PNG image."));
         e.target.value = "";
         return;
       }
@@ -94,7 +95,7 @@ export function useAvatarUpload(options: UseAvatarUploadOptions = {}): UseAvatar
       // 验证文件大小
       const fileSizeMB = file.size / (1024 * 1024);
       if (fileSizeMB > maxSizeMB) {
-        toast.error(`Image size must be less than ${maxSizeMB}MB.`);
+        toast.error(uiText("Image size must be less than {0}MB.", maxSizeMB));
         e.target.value = "";
         return;
       }
@@ -111,7 +112,7 @@ export function useAvatarUpload(options: UseAvatarUploadOptions = {}): UseAvatar
         const updatedUserInfo = await getCurrentUser();
         setUserInfo(updatedUserInfo);
 
-        toast.success("Avatar uploaded successfully!");
+        toast.success(uiText("Avatar uploaded successfully!"));
         onSuccess?.();
       } catch (error) {
         console.error("Failed to upload avatar:", error);

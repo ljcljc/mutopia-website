@@ -1,3 +1,4 @@
+import { useSiteText } from "@/i18n/language";
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
@@ -8,6 +9,7 @@ import type { PetBreedOut } from "@/lib/api";
 import { createPet, getPetBreeds } from "@/lib/api";
 
 export default function AddPet() {
+  const tx = useSiteText();
   const navigate = useNavigate();
   const location = useLocation();
   const [isSaving, setIsSaving] = useState(false);
@@ -59,11 +61,11 @@ export default function AddPet() {
 
   const handleSave = async () => {
     if (!petName.trim()) {
-      toast.error("Please enter your pet's name.");
+      toast.error(tx("Please enter your pet's name."));
       return;
     }
     if (!petType) {
-      toast.error("Please select a pet type.");
+      toast.error(tx("Please select a pet type."));
       return;
     }
 
@@ -92,7 +94,7 @@ export default function AddPet() {
           reference_photo_ids: referencePhotoIds.length > 0 ? referencePhotoIds : null,
         }
       );
-      toast.success("Pet saved successfully.");
+      toast.success(tx("Pet saved successfully."));
       if (location.state?.from === "my-pets") {
         navigate("/account/pets");
       } else {
@@ -100,7 +102,7 @@ export default function AddPet() {
       }
     } catch (error) {
       console.error("Failed to create pet:", error);
-      toast.error("Failed to save pet. Please try again.");
+      toast.error(tx("Failed to save pet. Please try again."));
     } finally {
       setIsSaving(false);
     }
@@ -111,24 +113,24 @@ export default function AddPet() {
       <AccountContentContainer className="relative flex shrink-0 flex-col items-start gap-4">
         <div className="flex h-[27px] w-full items-center">
           <nav
-            aria-label="Breadcrumb"
+            aria-label={tx("Breadcrumb")}
             className="flex items-center gap-1.5 font-comfortaa text-[20px] font-bold text-[#4A3C2A]"
           >
             {location.state?.from === "my-pets" ? (
               <>
                 <Link to="/account/pets" className="hover:text-[#DE6A07] transition-colors">
-                  My pets
+                  {tx("My pets")}
                 </Link>
                 <span aria-hidden="true">{" > "}</span>
-                <span>Add pet</span>
+                <span>{tx("Add pet")}</span>
               </>
             ) : (
               <>
                 <Link to="/account/dashboard" className="hover:text-[#DE6A07] transition-colors">
-                  Dashboard
+                  {tx("Dashboard")}
                 </Link>
                 <span aria-hidden="true">{" > "}</span>
-                <span>Add pet</span>
+                <span>{tx("Add pet")}</span>
               </>
             )}
           </nav>

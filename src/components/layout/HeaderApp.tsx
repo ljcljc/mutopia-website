@@ -1,3 +1,5 @@
+import { useSiteText } from "@/i18n/language";
+import { LanguagePicker } from "@/i18n/LanguagePicker";
 import { useState, useEffect, useRef } from "react";
 import { Link, useNavigate } from "react-router-dom";
 const imgIcon = "/images/logo.png";
@@ -22,18 +24,19 @@ import AccountDropdown from "./AccountDropdown";
 import BaseAccountHeaderShell from "./BaseAccountHeaderShell";
 
 function Logo({ compact }: { compact: boolean }) {
+  const tx = useSiteText();
   return (
     <div className="h-[35px] relative shrink-0" data-name="Logo">
       <div className="bg-clip-padding border-0 border-transparent border-solid flex gap-[10.5px] h-[35px] items-center relative w-full">
         <div className="h-[39px] relative shrink-0 w-[35px]" data-name="Icon">
           <img
-            alt="Mutopia Logo"
+            alt={tx("Mutopia Logo")}
             className="absolute bg-clip-padding border-0 border-transparent border-solid inset-0 max-w-none object-50%-50% object-cover pointer-events-none size-full"
             src={imgIcon}
           />
           <div className="bg-clip-padding border-0 border-transparent border-solid h-[39px] w-[35px]" />
         </div>
-        <div className={`relative shrink-0 ${compact ? "max-[400px]:hidden" : ""}`} data-name="Mutopia">
+        <div className={`relative shrink-0 ${compact ? "max-[460px]:hidden" : ""}`} data-name="Mutopia">
           <div className="bg-clip-padding border-0 border-transparent border-solid flex gap-[10px] items-center justify-center relative">
             <p className="font-comfortaa font-bold leading-[28px] relative shrink-0 text-[#8b6357] text-[21px]">
               Mutopia pet
@@ -46,6 +49,7 @@ function Logo({ compact }: { compact: boolean }) {
 }
 
 export default function HeaderApp({ compactMobile = false }: { compactMobile?: boolean }) {
+  const tx = useSiteText();
   const user = useAuthStore((state) => state.user);
   const [isScrolled, setIsScrolled] = useState(false);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
@@ -183,18 +187,18 @@ export default function HeaderApp({ compactMobile = false }: { compactMobile?: b
         transition: "box-shadow 0.3s ease-in-out",
       }}
       dataName="HeaderApp"
-      containerClassName="flex h-[63px] items-center justify-between relative shrink-0 w-full px-[20px] sm:px-8 md:px-12 lg:px-[57.5px] xl:px-[80px] 2xl:px-[120px]"
+      containerClassName="flex h-[63px] items-center justify-between relative shrink-0 w-full px-3 sm:px-8 md:px-12 lg:px-[57.5px] xl:px-[80px] 2xl:px-[120px]"
     >
       {/* Left side: Logo + Back to home */}
-      <div className="flex gap-[24px] items-center relative shrink-0">
-        <Link to="/" onClick={handleHomeClick} className="cursor-pointer" aria-label="Go to home">
-          <Logo compact={compactMobile && Boolean(user)} />
+      <div className="flex gap-1 sm:gap-[24px] items-center relative shrink-0">
+        <Link to="/" onClick={handleHomeClick} className="cursor-pointer" aria-label={tx("Go to home")}>
+          <Logo compact={Boolean(user) || compactMobile} />
         </Link>
         {!user && (
           <Link
             to="/"
             onClick={handleBackClick}
-            aria-label={compactMobile ? "Back to home" : undefined}
+            aria-label={tx("Back to home")}
             className="relative shrink-0 cursor-pointer hover:opacity-80 transition-opacity"
             data-name="Button tertiary"
           >
@@ -206,15 +210,16 @@ export default function HeaderApp({ compactMobile = false }: { compactMobile?: b
                   </div>
                 </div>
               </div>
-              <p className={`font-comfortaa font-medium leading-[17.5px] relative shrink-0 text-[#8b6357] text-[12px] ${compactMobile ? "max-[400px]:hidden" : ""}`}>
-                Back to home
+              <p className={`font-comfortaa font-medium leading-[17.5px] relative shrink-0 text-[#8b6357] text-[12px] max-[450px]:hidden`}>
+                {tx("Back to home")}
               </p>
             </div>
           </Link>
         )}
       </div>
 
-      {/* Right side: User info (only if logged in) */}
+      <div className="ml-auto flex items-center gap-1 sm:gap-3">
+        <LanguagePicker />
       {user && (
         <>
           <div className="flex items-center gap-[10.5px] lg:hidden">
@@ -231,6 +236,7 @@ export default function HeaderApp({ compactMobile = false }: { compactMobile?: b
           </div>
         </>
       )}
+      </div>
       </BaseAccountHeaderShell>
 
       <AlertDialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
@@ -238,7 +244,7 @@ export default function HeaderApp({ compactMobile = false }: { compactMobile?: b
           <div className="flex flex-col gap-[32px] items-start pb-[32px] pt-[12px] w-full">
             <AlertDialogHeader className="px-[12px] w-full">
               <AlertDialogTitle className="font-comfortaa font-normal text-[14px] text-[#4C4C4C] text-center">
-                Leave the page without saving
+                {tx("Leave the page without saving")}
               </AlertDialogTitle>
               <div className="bg-[rgba(0,0,0,0.1)] h-px w-full mt-[8px]" />
             </AlertDialogHeader>
@@ -246,10 +252,10 @@ export default function HeaderApp({ compactMobile = false }: { compactMobile?: b
               <AlertDialogDescription asChild>
                 <div className="font-comfortaa font-normal text-[#000000] leading-[22.75px] text-center">
                   <p className="text-[14px]">
-                    You have entered information in this form. If you leave this page, your changes will be lost.
+                    {tx("You have entered information in this form. If you leave this page, your changes will be lost.")}
                   </p>
                   <p className="font-comfortaa font-semibold text-[16px] leading-[28px]">
-                    Are you sure you want to continue?
+                    {tx("Are you sure you want to continue?")}
                   </p>
                 </div>
               </AlertDialogDescription>
@@ -260,7 +266,7 @@ export default function HeaderApp({ compactMobile = false }: { compactMobile?: b
                 onClick={handleCancelLeave}
                 className="w-[120px]"
               >
-                Cancel
+                {tx("Cancel")}
               </BrownOutlineButton>
               <OrangeButton
                 variant="primary"
@@ -268,7 +274,7 @@ export default function HeaderApp({ compactMobile = false }: { compactMobile?: b
                 onClick={handleConfirmLeave}
                 className="w-[120px]"
               >
-                Leave
+                {tx("Leave")}
               </OrangeButton>
             </AlertDialogFooter>
           </div>
@@ -278,6 +284,7 @@ export default function HeaderApp({ compactMobile = false }: { compactMobile?: b
   );
 }
 function CreditsBadge() {
+  const tx = useSiteText();
   const navigate = useNavigate();
   const cashCoupons = useAccountStore((state) => state.cashCoupons);
   const fetchCashCoupons = useAccountStore((state) => state.fetchCashCoupons);
@@ -321,9 +328,9 @@ function CreditsBadge() {
         }
       }}
     >
-      <div className="bg-clip-padding border-0 border-transparent border-solid flex gap-[4px] h-[24px] items-center justify-center overflow-clip px-[16px] py-[4px] relative rounded-[inherit]">
+      <div className="bg-clip-padding border-0 border-transparent border-solid flex gap-[4px] h-[24px] items-center justify-center overflow-clip px-2 sm:px-[16px] py-[4px] relative rounded-[inherit]">
         <p className="font-comfortaa font-bold leading-[14px] relative shrink-0 text-[10px] text-white whitespace-nowrap">
-          <span>Credits </span>
+          <span>{tx("Credits") + " "}</span>
           {`$${credits.toFixed(2)}`}
         </p>
       </div>

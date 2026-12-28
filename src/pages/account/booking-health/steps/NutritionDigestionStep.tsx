@@ -1,3 +1,4 @@
+import { useSiteText } from "@/i18n/language";
 import type { BookingHealthStepProps } from "../types";
 import { InlineStepperRow, OptionGrid, OptionPill, QuestionGroup, QuestionStepShell, UnderlinedFieldRow } from "../components/QuestionnairePrimitives";
 
@@ -38,16 +39,17 @@ function setSingleValue(currentValue: string, value: string): string {
 }
 
 export function NutritionDigestionStep({ value, onChange }: BookingHealthStepProps) {
+  const tx = useSiteText();
   const nutrition = value.nutrition;
   const shouldShowCurrentBrand = !nutrition.primaryDiet.includes("Home-cooked");
   const shouldShowFoodSensitivities = nutrition.vomitingFrequency !== "Never";
 
   return (
     <QuestionStepShell
-      title="Nutrition & Digestion"
-      subtitle="Help us understand your pet's daily diet and digestive health to create the best care plan."
+      title={tx("Nutrition & Digestion")}
+      subtitle={tx("Help us understand your pet's daily diet and digestive health to create the best care plan.")}
     >
-      <QuestionGroup label="What is your pet&apos;s primary diet?">
+      <QuestionGroup label={tx("What is your pet's primary diet?")}>
         <OptionGrid
           options={PRIMARY_DIET_OPTIONS}
           values={nutrition.primaryDiet}
@@ -63,7 +65,7 @@ export function NutritionDigestionStep({ value, onChange }: BookingHealthStepPro
 
       {shouldShowCurrentBrand ? (
         <UnderlinedFieldRow
-          label="Current brand (optional)"
+          label={tx("Current brand (optional)")}
           value={nutrition.currentBrand}
           onChange={(next) => onChange((current) => ({ ...current, nutrition: { ...current.nutrition, currentBrand: next } }))}
           className="border-b border-[#e5e7eb] pb-5"
@@ -71,7 +73,7 @@ export function NutritionDigestionStep({ value, onChange }: BookingHealthStepPro
         />
       ) : null}
 
-      <QuestionGroup label="Feeding habits" divider>
+      <QuestionGroup label={tx("Feeding habits")} divider>
         <OptionRow
           options={FEEDING_HABIT_OPTIONS}
           values={nutrition.feedingHabits}
@@ -86,14 +88,14 @@ export function NutritionDigestionStep({ value, onChange }: BookingHealthStepPro
           }
         />
         <InlineStepperRow
-          label="Frequency:"
+          label={tx("Frequency:")}
           value={nutrition.feedingFrequencyPerDay}
           suffix="times per day"
           onChange={(next) => onChange((current) => ({ ...current, nutrition: { ...current.nutrition, feedingFrequencyPerDay: next } }))}
         />
       </QuestionGroup>
 
-      <QuestionGroup label="Water intake" divider>
+      <QuestionGroup label={tx("Water intake")} divider>
         <OptionGrid
           options={WATER_INTAKE_OPTIONS}
           values={nutrition.waterIntake}
@@ -107,7 +109,7 @@ export function NutritionDigestionStep({ value, onChange }: BookingHealthStepPro
         />
       </QuestionGroup>
 
-      <QuestionGroup label="How is your pet&apos;s usual stool condition?">
+      <QuestionGroup label={tx("How is your pet's usual stool condition?")}>
         <OptionGrid
           options={STOOL_CONDITION_OPTIONS}
           values={nutrition.stoolCondition}
@@ -124,7 +126,7 @@ export function NutritionDigestionStep({ value, onChange }: BookingHealthStepPro
         />
       </QuestionGroup>
 
-      <QuestionGroup label="Does your pet experience vomiting?">
+      <QuestionGroup label={tx("Does your pet experience vomiting?")}>
         <OptionGrid
           options={VOMITING_OPTIONS}
           values={nutrition.vomitingFrequency ? [nutrition.vomitingFrequency] : []}
@@ -143,7 +145,7 @@ export function NutritionDigestionStep({ value, onChange }: BookingHealthStepPro
 
       {shouldShowFoodSensitivities ? (
         <div className="rounded-[14px] border border-[#E2E8F0] bg-[#F8FAFC] p-4 sm:p-[22px]">
-          <QuestionGroup label="Known food sensitivities?" compact>
+          <QuestionGroup label={tx("Known food sensitivities?")} compact>
             <OptionGrid
               options={FOOD_SENSITIVITY_OPTIONS}
               values={nutrition.foodSensitivities}
@@ -164,7 +166,7 @@ export function NutritionDigestionStep({ value, onChange }: BookingHealthStepPro
         </div>
       ) : null}
 
-      <QuestionGroup label="Treat frequency">
+      <QuestionGroup label={tx("Treat frequency")}>
         <OptionRow
           options={TREAT_FREQUENCY_OPTIONS}
           values={nutrition.treatFrequency ? [nutrition.treatFrequency] : []}
@@ -179,14 +181,14 @@ export function NutritionDigestionStep({ value, onChange }: BookingHealthStepPro
           }
         />
         <InlineStepperRow
-          label="Frequency:"
+          label={tx("Frequency:")}
           value={nutrition.treatTimesPerDay}
           suffix="times per day"
           onChange={(next) => onChange((current) => ({ ...current, nutrition: { ...current.nutrition, treatTimesPerDay: next } }))}
         />
       </QuestionGroup>
 
-      <QuestionGroup label="Types of treats" divider>
+      <QuestionGroup label={tx("Types of treats")} divider>
         <OptionGrid
           options={TREAT_TYPE_OPTIONS}
           values={nutrition.treatTypes}
@@ -200,7 +202,7 @@ export function NutritionDigestionStep({ value, onChange }: BookingHealthStepPro
         />
       </QuestionGroup>
 
-      <QuestionGroup label="Daily supplements">
+      <QuestionGroup label={tx("Daily supplements")}>
         <OptionGrid
           options={DAILY_SUPPLEMENT_OPTIONS}
           values={nutrition.dailySupplements}

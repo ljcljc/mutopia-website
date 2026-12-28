@@ -1,9 +1,11 @@
+import { useSiteText } from "@/i18n/language";
 import { useEffect, useState } from "react";
 import { createPaymentMethodPortal, getPaymentMethods, type PaymentMethodOut, type RecentPaymentCardOut } from "@/lib/api";
 import { Icon } from "@/components/common/Icon";
 import { InfoEntryRow, SectionCard } from "@/components/account-center";
 
 export default function PaymentMethodCard() {
+  const tx = useSiteText();
   const [paymentMethods, setPaymentMethods] = useState<PaymentMethodOut[]>([]);
   const [recentCards, setRecentCards] = useState<RecentPaymentCardOut[]>([]);
   const [isOpeningPortal, setIsOpeningPortal] = useState(false);
@@ -85,7 +87,7 @@ export default function PaymentMethodCard() {
             className="h-4 w-4 shrink-0 text-[#DE6A07] sm:h-5 sm:w-5"
           />
           <h2 className="font-comfortaa text-[14px] font-semibold text-[#4A3C2A] sm:text-lg">
-            Payment method
+            {tx("Payment method")}
           </h2>
         </div>
         <button
@@ -94,24 +96,24 @@ export default function PaymentMethodCard() {
           className="flex items-center gap-2 text-[#8B6357] hover:text-[#DE6A07] cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
         >
           <span className="font-comfortaa text-[12px] font-medium sm:text-sm">
-            Modify
+            {tx("Modify")}
           </span>
           <Icon name="out-link" className="h-4 w-4" />
         </button>
       </div>
 
-      {portalError && <p role="alert">Unable to open Stripe payment settings.</p>}
+      {portalError && <p role="alert">{tx("Unable to open Stripe payment settings.")}</p>}
       {!hasError && paymentMethods.length === 0 && (
-        <p className="text-sm text-[#4A3C2A]">No saved payment methods.</p>
+        <p className="text-sm text-[#4A3C2A]">{tx("No saved payment methods.")}</p>
       )}
       {hasError ? (
         <div role="alert" className="py-4 text-sm text-[#4A3C2A]">
-          <p>Unable to load payment methods.</p>
+          <p>{tx("Unable to load payment methods.")}</p>
           <button
             className="mt-2 cursor-pointer underline"
             onClick={() => setAttempt((value) => value + 1)}
           >
-            Retry
+            {tx("Retry")}
           </button>
         </div>
       ) : (
@@ -136,9 +138,9 @@ export default function PaymentMethodCard() {
       )}
       {recentCards.length > 0 && (
         <div className="mt-4 flex flex-col gap-3">
-          <h3 className="text-sm font-medium text-[#4A3C2A]">Recently used cards</h3>
+          <h3 className="text-sm font-medium text-[#4A3C2A]">{tx("Recently used cards")}</h3>
           <p className="text-sm text-[#4A3C2A]">
-            To use a card again, save it during checkout.
+            {tx("To use a card again, save it during checkout.")}
           </p>
           {recentCards.map(({ brand, last4 }) => (
             <InfoEntryRow

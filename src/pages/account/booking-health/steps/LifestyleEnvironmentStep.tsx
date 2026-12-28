@@ -1,3 +1,4 @@
+import { useSiteText } from "@/i18n/language";
 import { useState } from "react";
 import { Plus, X } from "lucide-react";
 import { LIFESTYLE_OPTIONS } from "../questionnaire";
@@ -13,6 +14,7 @@ export function LifestyleEnvironmentStep({
   onChange,
   petName,
 }: BookingHealthStepProps & { petName: string }) {
+  const tx = useSiteText();
   const lifestyle = value.lifestyle;
   const [isAddingNeighborhood, setIsAddingNeighborhood] = useState(false);
   const showNeighborhoodInput = isAddingNeighborhood || lifestyle.neighborhoods.length === 0;
@@ -34,19 +36,19 @@ export function LifestyleEnvironmentStep({
 
   return (
     <QuestionStepShell
-      title="Lifestyle & Environment"
-      subtitle={`Share ${petName}'s daily routine so we can tailor a calm, stress-free environment.`}
+      title={tx("Lifestyle & Environment")}
+      subtitle={tx("Share {0}'s daily routine so we can tailor a calm, stress-free environment.", petName)}
     >
           <div className="space-y-[14px]">
             <div className="flex items-center justify-between gap-3">
-              <FieldTitle>Living neighborhood</FieldTitle>
+              <FieldTitle>{tx("Living neighborhood")}</FieldTitle>
               <button
                 type="button"
                 onClick={() => setIsAddingNeighborhood(true)}
                 className="inline-flex cursor-pointer items-center gap-2 self-start rounded-full px-2 py-1 font-comfortaa text-[12px] font-bold leading-[17.5px] text-[#8b6357] hover:bg-[rgba(139,99,87,0.10)]"
               >
                 <Plus className="size-4" />
-                Add more
+                {tx("Add more")}
               </button>
             </div>
             <div className="grid gap-[10px] sm:grid-cols-2 sm:gap-[10.5px]">
@@ -58,7 +60,7 @@ export function LifestyleEnvironmentStep({
                   <span className="min-w-0 flex-1 truncate text-center font-comfortaa text-[14px] font-medium text-[#007a55]">{item}</span>
                   <button
                     type="button"
-                    aria-label={`Remove neighborhood ${item}`}
+                    aria-label={tx("Remove neighborhood {0}", item)}
                     onClick={() =>
                       onChange((current) => ({
                         ...current,
@@ -77,7 +79,7 @@ export function LifestyleEnvironmentStep({
               {showNeighborhoodInput ? (
                 <div className="flex min-h-[53px] items-center rounded-full border-2 border-[#00ce8d] bg-[#ecfdf5] px-5 py-3 sm:px-8">
                   <input
-                    aria-label="Add neighborhood"
+                    aria-label={tx("Add neighborhood")}
                     value={lifestyle.neighborhoodDraft}
                     onChange={(event) =>
                       onChange((current) => ({
@@ -98,7 +100,7 @@ export function LifestyleEnvironmentStep({
                   />
                   <button
                     type="button"
-                    aria-label="Cancel neighborhood input"
+                    aria-label={tx("Cancel neighborhood input")}
                     onMouseDown={(event) => event.preventDefault()}
                     onClick={() => {
                       onChange((current) => ({
@@ -116,7 +118,7 @@ export function LifestyleEnvironmentStep({
             </div>
           </div>
 
-          <QuestionGroup label="Living arrangement">
+          <QuestionGroup label={tx("Living arrangement")}>
             <OptionGrid
               columns={2}
               options={LIFESTYLE_OPTIONS.livingArrangement}
@@ -130,7 +132,7 @@ export function LifestyleEnvironmentStep({
             />
           </QuestionGroup>
 
-          <QuestionGroup label="Local environment">
+          <QuestionGroup label={tx("Local environment")}>
             <OptionGrid
               columns={3}
               options={LIFESTYLE_OPTIONS.localEnvironmentPrimary}
@@ -155,7 +157,7 @@ export function LifestyleEnvironmentStep({
             />
           </QuestionGroup>
 
-          <QuestionGroup label="Household setup">
+          <QuestionGroup label={tx("Household setup")}>
             <OptionGrid
               columns={3}
               options={LIFESTYLE_OPTIONS.householdSetup}
@@ -170,7 +172,7 @@ export function LifestyleEnvironmentStep({
             />
           </QuestionGroup>
 
-          <QuestionGroup label="Your pet care experience">
+          <QuestionGroup label={tx("Your pet care experience")}>
             <OptionGrid
               columns={2}
               options={LIFESTYLE_OPTIONS.careExperience}
@@ -184,16 +186,16 @@ export function LifestyleEnvironmentStep({
             />
           </QuestionGroup>
 
-          <QuestionGroup label="Grooming routine">
+          <QuestionGroup label={tx("Grooming routine")}>
             <div className="space-y-5">
               <InlineStepperRow
-                label="Bathing: Every"
+                label={tx("Bathing: Every")}
                 value={lifestyle.bathingIntervalDays}
                 suffix="days"
                 onChange={(next) => onChange((current) => ({ ...current, lifestyle: { ...current.lifestyle, bathingIntervalDays: next } }))}
               />
               <InlineStepperRow
-                label="Grooming: Every"
+                label={tx("Grooming: Every")}
                 value={lifestyle.groomingIntervalDays}
                 suffix="days"
                 onChange={(next) => onChange((current) => ({ ...current, lifestyle: { ...current.lifestyle, groomingIntervalDays: next } }))}

@@ -1,3 +1,4 @@
+import { siteLocale, uiText } from "@/i18n/language";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 interface Recognition {
@@ -80,13 +81,13 @@ export function useCompanionVoice(input: string, setInput: (text: string) => voi
     const browser = window as RecognitionWindow;
     const Speech = browser.SpeechRecognition ?? browser.webkitSpeechRecognition;
     if (!Speech) {
-      setVoiceNotice("Voice input isn’t supported here. Type your message or use device dictation.");
+      setVoiceNotice(uiText("Voice input isn’t supported here. Type your message or use device dictation."));
       return;
     }
     try {
       const rec = new Speech();
       current.current = rec;
-      rec.lang = "en-CA";
+      rec.lang = siteLocale();
       rec.interimResults = true;
       rec.continuous = false;
       const prefix = input && !/\s$/.test(input) ? input + " " : input;
@@ -108,11 +109,11 @@ export function useCompanionVoice(input: string, setInput: (text: string) => voi
       rec.onerror = event => finish(errorNotice(event?.error));
       rec.onend = () => finish(hasWords ? "" : errorNotice("no-speech"));
       setListening(true);
-      setVoiceNotice("Listening… tap again to stop.");
+      setVoiceNotice(uiText("Listening… tap again to stop."));
       rec.start();
     } catch {
       cancelVoice();
-      setVoiceNotice("Couldn’t start voice input. Tap Voice to try again or type your message.");
+      setVoiceNotice(uiText("Couldn’t start voice input. Tap Voice to try again or type your message."));
     }
   }
 

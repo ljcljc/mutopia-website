@@ -1,3 +1,4 @@
+import { uiText } from "@/i18n/language";
 import { forwardRef, InputHTMLAttributes, ReactNode } from "react";
 
 interface CustomInputProps
@@ -21,7 +22,7 @@ export const CustomInput = forwardRef<HTMLInputElement, CustomInputProps>(
             <p
               className={`font-comfortaa font-normal leading-[22.75px] relative shrink-0 text-[14px] text-nowrap whitespace-pre ${error ? "text-[#de1507]" : "text-[#4a3c2a]"}`}
             >
-              {label}
+              {uiText(label)}
             </p>
           </div>
         )}
@@ -53,7 +54,7 @@ export const CustomInput = forwardRef<HTMLInputElement, CustomInputProps>(
         </div>
         {error ? (
           <p className="font-comfortaa font-normal text-[12px] leading-[16px] text-[#de1507]">
-            {error}
+            {uiText(error)}
           </p>
         ) : null}
       </div>

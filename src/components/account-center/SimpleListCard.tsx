@@ -1,3 +1,4 @@
+import { useSiteText } from "@/i18n/language";
 import { Icon, type IconName } from "@/components/common/Icon";
 import SectionCard from "./SectionCard";
 import type { AccountListRow } from "./types";
@@ -32,12 +33,13 @@ export default function SimpleListCard({
   className = "",
   emptyText,
 }: SimpleListCardProps) {
+  const tx = useSiteText();
   return (
     <SectionCard className={`px-5 pb-5 pt-5 ${className}`}>
       <div className="mb-4 flex items-center justify-between">
         <div className="flex items-center gap-2">
           <Icon name={titleIcon} className="size-5 text-[#DE6A07]" />
-          <h2 className={accountCenterTheme.contentTitleClassName}>{title}</h2>
+          <h2 className={accountCenterTheme.contentTitleClassName}>{tx(title)}</h2>
         </div>
         {actionText ? (
           <button
@@ -52,7 +54,7 @@ export default function SimpleListCard({
       </div>
       <div className="space-y-3">
         {rows.length === 0 && emptyText ? (
-          <p className="font-comfortaa text-[13px] leading-[19.5px] text-[#6B7280]">{emptyText}</p>
+          <p className="font-comfortaa text-[13px] leading-[19.5px] text-[#6B7280]">{tx(emptyText)}</p>
         ) : null}
         {rows.map((row) => {
           const isRowInteractive = Boolean(onRowClick) && row.rowClickable !== false;
@@ -75,7 +77,7 @@ export default function SimpleListCard({
                   : undefined
               }
             >
-              <span className="font-comfortaa text-[14px] font-medium leading-[21px] text-[#4A2C55]">{row.label}</span>
+              <span className="font-comfortaa text-[14px] font-medium leading-[21px] text-[#4A2C55]">{tx(row.label)}</span>
               {row.rightIcon ? (
                 onRightIconClick ? (
                   <button
@@ -85,7 +87,7 @@ export default function SimpleListCard({
                       event.stopPropagation();
                       onRightIconClick(row);
                     }}
-                    aria-label={`Remove ${row.label}`}
+                    aria-label={tx("Remove {0}", row.label)}
                   >
                     <Icon
                       name={row.rightIcon}

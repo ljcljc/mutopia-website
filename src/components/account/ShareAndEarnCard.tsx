@@ -1,3 +1,4 @@
+import { useSiteText } from "@/i18n/language";
 /**
  * ShareAndEarnCard 组件 - 分享赚取卡片
  * 
@@ -12,6 +13,7 @@ import { Icon } from "@/components/common/Icon";
 import { cn } from "@/components/ui/utils";
 
 export default function ShareAndEarnCard() {
+  const tx = useSiteText();
   const userInfo = useAuthStore((state) => state.userInfo);
   const { copyReferralCode } = useAccountStore();
   const [copied, setCopied] = useState(false);
@@ -32,7 +34,7 @@ export default function ShareAndEarnCard() {
   if (!userInfo) {
     return (
       <div className="rounded-xl border-2 border-[#91B69A] bg-white p-7 shadow-[0_8px_12px_0_rgba(0,0,0,0.10)] sm:p-[22px]">
-        <div className="text-[#4A3C2A] text-sm">Loading...</div>
+        <div className="text-[#4A3C2A] text-sm">{tx("Loading...")}</div>
       </div>
     );
   }
@@ -45,18 +47,18 @@ export default function ShareAndEarnCard() {
         <div className="flex items-center gap-2">
           <Icon name="gift" className="w-5 h-5 text-[#4F8060] shrink-0" />
           <h2 className="font-comfortaa font-medium text-[15.75px] sm:text-base text-[#4A3C2A]">
-            Booking referral credit
+            {tx("Booking referral credit")}
           </h2>
         </div>
 
         {/* Description */}
         <div className="flex flex-col gap-6 px-[27px] text-left sm:pb-[27px]">
           <p className="font-comfortaa font-normal text-[14px] sm:text-sm text-[#4A5565] leading-[22.75px]">
-            Invite a friend to book our service and you'll both get{" "}
-            <span className="font-bold text-[#3F7652]">$10.00 (2x$5.00) booking credit</span>.
+            {tx("Invite a friend to book our service and you'll both get")}{" "}
+            <span className="font-bold text-[#3F7652]">{tx("$10.00 (2x$5.00) booking credit")}</span>.
           </p>
           <p className="font-comfortaa font-normal text-[14px] sm:text-sm text-[#4A5565] leading-[22.75px]">
-            This existing booking credit is separate from Mutopia Rewards points.
+            {tx("This existing booking credit is separate from Mutopia Rewards points.")}
           </p>
         </div>
       </div>
@@ -70,18 +72,18 @@ export default function ShareAndEarnCard() {
         <div className="flex items-center gap-2">
           <Icon name="gift" className="w-6 h-6 text-[#4F8060] shrink-0" />
           <h2 className="font-comfortaa font-medium text-[15.75px] sm:text-base text-[#4A3C2A]">
-            Booking referral credit
+            {tx("Booking referral credit")}
           </h2>
         </div>
 
         {/* Description */}
         <div className="flex flex-col gap-6 px-[27px] text-left">
           <p className="font-comfortaa font-normal text-[14px] sm:text-sm text-[#4A5565] leading-[22.75px]">
-            Invite a friend to book our service and you'll both get{" "}
-            <span className="font-bold text-[#3F7652]">$10.00 (2x$5.00) booking credit</span>.
+            {tx("Invite a friend to book our service and you'll both get")}{" "}
+            <span className="font-bold text-[#3F7652]">{tx("$10.00 (2x$5.00) booking credit")}</span>.
           </p>
           <p className="font-comfortaa font-normal text-[14px] sm:text-sm text-[#4A5565] leading-[22.75px]">
-            Copy your booking referral code to your friend. This booking credit is separate from Mutopia Rewards points.
+            {tx("Copy your booking referral code to your friend. This booking credit is separate from Mutopia Rewards points.")}
           </p>
         </div>
       </div>
@@ -103,7 +105,7 @@ export default function ShareAndEarnCard() {
               : "text-[#3F7652] hover:text-[#315F42]"
           )}
         >
-          {copied ? "Copied!" : "Copy"}
+          {copied ? tx("Copied!") : tx("Copy")}
         </button>
       </div>
     </div>

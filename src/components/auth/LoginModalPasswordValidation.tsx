@@ -1,3 +1,4 @@
+import { useSiteText } from "@/i18n/language";
 import { Alert } from "./LoginModalUI";
 import { hasLetterAndDigit, hasMinimumPasswordLength } from "./authSchemas";
 
@@ -23,6 +24,7 @@ export function PasswordValidationMessages({
 }: {
   validation: PasswordValidation;
 }) {
+  const tx = useSiteText();
   const allValid = validation.hasMinLength && validation.hasLetterAndDigit;
 
   return (
@@ -36,7 +38,7 @@ export function PasswordValidationMessages({
               : "text-[#de1507]"
           }`}
         >
-          Password strength: {allValid ? "Good" : "weak"}
+          {tx("Password strength:") + " "}{allValid ? tx("Good") : tx("weak")}
         </p>
       </div>
       <div className="flex gap-[4px] items-center relative shrink-0">
@@ -46,7 +48,7 @@ export function PasswordValidationMessages({
             validation.hasMinLength ? "text-[#22C55E]" : "text-[#de1507]"
           }`}
         >
-          At least 8 characters
+          {tx("At least 8 characters")}
         </p>
       </div>
       <div className="flex gap-[4px] items-center relative shrink-0">
@@ -56,7 +58,7 @@ export function PasswordValidationMessages({
             validation.hasLetterAndDigit ? "text-[#22C55E]" : "text-[#de1507]"
           }`}
         >
-          Contains a letter and a digit
+          {tx("Contains a letter and a digit")}
         </p>
       </div>
     </div>

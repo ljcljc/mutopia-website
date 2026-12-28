@@ -1,3 +1,4 @@
+import { useSiteText } from "@/i18n/language";
 import { LoadingImage } from "@/components/common/LoadingImage";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
@@ -122,12 +123,13 @@ function ReportPageShell({
   dashboardDialog?: ReactNode;
   children: ReactNode;
 }) {
+  const tx = useSiteText();
   return (
     <main className="min-h-screen bg-[#633479] pb-28">
       <AccountContentContainer className="px-4 pb-8 pt-4 sm:px-6">
         <div className="space-y-4">
           <nav
-            aria-label="Breadcrumb"
+            aria-label={tx("Breadcrumb")}
             className="flex items-center gap-1.5 whitespace-nowrap font-comfortaa text-[14px] font-bold leading-[20px] text-white"
           >
             {onDashboardClick ? (
@@ -136,14 +138,14 @@ function ReportPageShell({
                 onClick={onDashboardClick}
                 className="cursor-pointer transition-colors hover:text-[#FFE4C7]"
               >
-                Dashboard
+                {tx("Dashboard")}
               </button>
             ) : (
               <Link
                 to="/groomer/dashboard"
                 className="transition-colors hover:text-[#FFE4C7]"
               >
-                Dashboard
+                {tx("Dashboard")}
               </Link>
             )}
             <span aria-hidden="true">{">"}</span>
@@ -166,6 +168,7 @@ function IncompleteHealthReportDialog({
   onKeepEditing: () => void;
   onLeave: () => void;
 }) {
+  const tx = useSiteText();
   return (
     <Dialog
       open={open}
@@ -176,11 +179,10 @@ function IncompleteHealthReportDialog({
         className="w-[calc(100%-32px)] max-w-[353px] rounded-[12px] border-none bg-white p-6 shadow-[0px_8px_12px_-5px_rgba(0,0,0,0.1)]"
       >
         <DialogTitle className="font-comfortaa text-[20px] font-normal leading-7 text-[#4A3C2A]">
-          Incomplete Health Report
+          {tx("Incomplete Health Report")}
         </DialogTitle>
         <DialogDescription className="font-comfortaa text-[14px] leading-7 text-[#4A3C2A]">
-          The owner is expecting their AI health assessment. Completing this now
-          ensures a premium experience and locks in their payment.
+          {tx("The owner is expecting their AI health assessment. Completing this now ensures a premium experience and locks in their payment.")}
         </DialogDescription>
         <div className="flex flex-col gap-2.5">
           <button
@@ -188,14 +190,14 @@ function IncompleteHealthReportDialog({
             onClick={onKeepEditing}
             className="h-12 rounded-full bg-[#C47B2D] px-4 font-comfortaa text-[14px] text-white transition-colors hover:bg-[#B66E24] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C47B2D] focus-visible:ring-offset-2"
           >
-            Keep Editing
+            {tx("Keep Editing")}
           </button>
           <button
             type="button"
             onClick={onLeave}
             className="h-12 rounded-full border border-[#C47B2D] bg-white px-4 font-comfortaa text-[14px] text-[#C47B2D] transition-colors hover:bg-[#FFF7ED] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C47B2D] focus-visible:ring-offset-2"
           >
-            Leave and defer to End of Day
+            {tx("Leave and defer to End of Day")}
           </button>
         </div>
       </DialogContent>
@@ -204,12 +206,13 @@ function IncompleteHealthReportDialog({
 }
 
 function ReportGenerationLoadingScreen() {
+  const tx = useSiteText();
   return (
     <main
       className="fixed inset-0 z-[100] flex min-h-screen items-center justify-center bg-[#633479] px-6"
       role="status"
       aria-live="polite"
-      aria-label="Generating health report"
+      aria-label={tx("Generating health report")}
     >
       <div className="flex w-full max-w-[400px] flex-col items-center gap-5 py-10 text-center">
         <Spinner
@@ -219,9 +222,9 @@ function ReportGenerationLoadingScreen() {
           trackOpacity={0.28}
         />
         <p className="font-comfortaa text-[14px] font-normal leading-5 text-white">
-          Generating report.
+          {tx("Generating report.")}
           <br />
-          It will take about 1-2 minutes.
+          {tx("It will take about 1-2 minutes.")}
         </p>
       </div>
     </main>
@@ -270,6 +273,7 @@ function InspectionStepActions({
 }
 
 export default function GroomerPhotoHealthInspectionPage() {
+  const tx = useSiteText();
   const navigate = useNavigate();
   const bookingId = Number(useParams().bookingId);
   const [inspection, setInspection] = useState<PhotoHealthInspectionOut | null>(
@@ -623,8 +627,8 @@ export default function GroomerPhotoHealthInspectionPage() {
         <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-[14px] bg-[rgba(190,18,60,0.22)]">
           <span className="rounded-full bg-white/90 px-2 py-1 font-comfortaa text-[10px] font-bold text-[#BE123C]">
             {uploadState.errorOperation === "delete"
-              ? "Remove failed"
-              : "Upload failed"}
+              ? tx("Remove failed")
+              : tx("Upload failed")}
           </span>
         </div>
       );
@@ -634,7 +638,7 @@ export default function GroomerPhotoHealthInspectionPage() {
         <div className="pointer-events-none absolute inset-0 z-10 rounded-[14px] bg-[rgba(0,0,0,0.2)] backdrop-blur-[2px]" />
         <div className="pointer-events-none absolute left-1/2 top-1/2 z-20 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-2">
           <p className="text-center font-comfortaa text-[11px] font-medium leading-4 text-white">
-            {uploadState.status === "deleting" ? "Removing" : "Uploading"}
+            {uploadState.status === "deleting" ? tx("Removing") : tx("Uploading")}
           </p>
           <div className="relative h-1 w-20 overflow-clip rounded-2xl border border-neutral-200 bg-white">
             <div
@@ -1136,18 +1140,18 @@ export default function GroomerPhotoHealthInspectionPage() {
         onDashboardClick={dashboardAction}
         dashboardDialog={dashboardDialog}
       >
-        <PageLoadingCard label="Loading health report..." />
+        <PageLoadingCard label={tx("Loading health report...")} />
       </ReportPageShell>
     );
 
   if (loadFailed) {
     return (
       <ReportPageShell breadcrumbLabel="Health report" onDashboardClick={dashboardAction} dashboardDialog={dashboardDialog}>
-        <p role="alert" className="my-5 text-white">Could not load the report status.</p>
+        <p role="alert" className="my-5 text-white">{tx("Could not load the report status.")}</p>
         <OrangeButton onClick={() => {
           setLoadFailed(false);
           setRefreshCount((count) => count + 1);
-        }}>Reload report</OrangeButton>
+        }}>{tx("Reload report")}</OrangeButton>
       </ReportPageShell>
     );
   }
@@ -1196,13 +1200,13 @@ export default function GroomerPhotoHealthInspectionPage() {
           onPublish={async () => {
             const result = await publishPhotoHealthReport(bookingId);
             if (result.status === "preparing") {
-              toast.info("Generating PDF. Please wait...");
+              toast.info(tx("Generating PDF. Please wait..."));
               setDraft({ ...draft, pdf_generation_status: "retry" });
               setRefreshCount((count) => count + 1);
               return;
             }
             toast.success(
-              "Health report published"
+              tx("Health report published")
             );
             navigate("/groomer/dashboard");
           }}
@@ -1248,11 +1252,11 @@ export default function GroomerPhotoHealthInspectionPage() {
               <div className="flex flex-col gap-3">
                 <p className="text-[0px] leading-[0] font-comfortaa font-semibold text-[#4A3C2A]">
                   <span className="block text-[16px] leading-[28px]">
-                    {pairedAreaName} - After grooming photos
+                    {pairedAreaName}{" " + tx("- After grooming photos")}
                   </span>
                   <span className="block font-comfortaa text-[12px] font-normal leading-[16px]">
-                    Add at least 2 photos of each{" "}
-                    {pairedAreaName.toLowerCase()} for AI health inspection
+                    {tx("Add at least 2 photos of each")}{" "}
+                    {pairedAreaName.toLowerCase()}{" " + tx("for AI health inspection")}
                   </span>
                 </p>
                 <div className="flex flex-col gap-2">
@@ -1263,7 +1267,7 @@ export default function GroomerPhotoHealthInspectionPage() {
                     return (
                       <div key={area.area} role="group" aria-label={area.label}>
                         <p className="font-comfortaa text-[14px] leading-[22.75px] text-[#4A3C2A]">
-                          {area.label}
+                          {tx(area.label)}
                         </p>
                         <div className="rounded-[16px] border border-[#633479] bg-[#FAFAFA] p-4 shadow-[0px_4px_5px_0px_rgba(0,0,0,0.15)]">
                           <div className="grid w-full grid-cols-2 gap-x-1 gap-y-6 overflow-visible">
@@ -1286,12 +1290,12 @@ export default function GroomerPhotoHealthInspectionPage() {
                                 {renderPhotoUploadState(photo)}
                                 {photo.classification === "ai_scan" ? (
                                   <span className="pointer-events-none absolute bottom-[-8px] left-[12px] z-30 rounded-full border border-[#F1C9CC] bg-[#FFF6F6] px-3 py-1 font-comfortaa text-xs text-[#B23A48] shadow-sm">
-                                    AI Scan
+                                    {tx("AI Scan")}
                                   </span>
                                 ) : null}
                                 <button
                                   type="button"
-                                  aria-label={`Remove ${photo.original_filename}`}
+                                  aria-label={tx("Remove {0}", photo.original_filename)}
                                   className="absolute right-[-4px] top-[-4px] z-20 flex size-[20px] cursor-pointer items-center justify-center rounded-[8px] border border-[#4c4c4c] bg-neutral-100 shadow-[0px_2px_4px_0px_rgba(0,0,0,0.1)]"
                                   disabled={
                                     photoUploadStates[photo.id]?.status ===
@@ -1317,7 +1321,7 @@ export default function GroomerPhotoHealthInspectionPage() {
                                     pairedInputRefs.current[area.area]
                                   )
                                 }
-                                aria-label={`Upload ${area.label}`}
+                                aria-label={tx("Upload {0}", area.label)}
                               >
                                 <div className="flex h-[29px] w-[28px] items-center justify-center rounded-full bg-[#F0EBF7]">
                                   <Icon
@@ -1326,7 +1330,7 @@ export default function GroomerPhotoHealthInspectionPage() {
                                   />
                                 </div>
                                 <span className="font-comfortaa text-[12px] font-medium leading-[18px] text-[#633479]">
-                                  {area.label}
+                                  {tx(area.label)}
                                 </span>
                               </button>
                               <input
@@ -1396,11 +1400,10 @@ export default function GroomerPhotoHealthInspectionPage() {
           {step6Phase === "impression" ? (
             <section className="rounded-2xl bg-white p-6 shadow-lg">
               <h1 className="font-comfortaa text-[24px] font-semibold leading-8 text-[#4A3C2A]">
-                Overall professional impression
+                {tx("Overall professional impression")}
               </h1>
               <p className="mt-2 font-comfortaa text-[14px] leading-5 text-[#4A3C2A]">
-                Guide the AI! Select your overall professional impression to
-                ensure the most accurate report.
+                {tx("Guide the AI! Select your overall professional impression to ensure the most accurate report.")}
               </p>
               <div className="mt-6 grid gap-3">
                 {[
@@ -1423,10 +1426,10 @@ export default function GroomerPhotoHealthInspectionPage() {
                       }
                     >
                       <span className="block font-comfortaa text-[15px] font-bold text-[#4A3C2A]">
-                        {title}
+                        {tx(title)}
                       </span>
                       <span className="mt-1 block font-comfortaa text-[12px] leading-[18px] text-[#6B625D]">
-                        {description}
+                        {tx(description)}
                       </span>
                     </button>
                   );
@@ -1438,9 +1441,9 @@ export default function GroomerPhotoHealthInspectionPage() {
               <section className="rounded-[12px] bg-white px-[13.995px] pb-[14px] pt-[13.995px] shadow-[0px_8px_6px_0px_rgba(0,0,0,0.1)]">
                 <div className="flex flex-col gap-3">
                   <h2 className="font-comfortaa text-[16px] font-semibold leading-[28px] text-[#4A3C2A]">
-                    Note - After grooming
+                    {tx("Note - After grooming")}
                     <span className="block text-[12px] font-normal leading-[16px]">
-                      Add note to health report
+                      {tx("Add note to health report")}
                     </span>
                   </h2>
                   <div className="rounded-[14px] border-[1.47px] border-[#633479] bg-white p-[15.47px] shadow-[0px_1px_3px_0px_rgba(0,0,0,0.05)]">
@@ -1448,13 +1451,13 @@ export default function GroomerPhotoHealthInspectionPage() {
                       htmlFor="groomer-note"
                       className="block font-comfortaa text-[12px] font-bold uppercase leading-[18px] tracking-[0.96px] text-[#A89BBB]"
                     >
-                      Groomer Note <span className="text-red-600">*</span>
+                      {tx("Groomer Note") + " "}<span className="text-red-600">*</span>
                     </label>
                     <Textarea
                       id="groomer-note"
                       value={currentNote}
                       onChange={(event) => setCurrentNote(event.target.value)}
-                      placeholder="Add a note for the health report"
+                      placeholder={tx("Add a note for the health report")}
                       className="mt-[6px] h-[62px] resize-none border-0 bg-transparent p-0 font-comfortaa text-[13px] leading-[20.8px] text-[#5A4A6A] placeholder:text-[#A89BBB] focus-visible:ring-0"
                     />
                   </div>
@@ -1463,9 +1466,9 @@ export default function GroomerPhotoHealthInspectionPage() {
               <section className="rounded-[12px] bg-[#E5A56E] px-[13.995px] pb-[14px] pt-[13.995px] shadow-[0px_8px_6px_0px_rgba(0,0,0,0.1)]">
                 <div className="flex flex-col gap-3">
                   <h2 className="font-comfortaa text-[16px] font-semibold leading-[28px] text-[#4A3C2A]">
-                    Special instruments or notes
+                    {tx("Special instruments or notes")}
                     <span className="block text-[12px] font-normal leading-[16px]">
-                      Only visible to groomers, not visible to client
+                      {tx("Only visible to groomers, not visible to client")}
                     </span>
                   </h2>
                   <div className="rounded-[14px] border-[1.47px] border-[#633479] bg-white p-[15.47px] shadow-[0px_1px_3px_0px_rgba(0,0,0,0.05)]">
@@ -1473,13 +1476,13 @@ export default function GroomerPhotoHealthInspectionPage() {
                       htmlFor="partner-note"
                       className="block font-comfortaa text-[12px] font-bold uppercase leading-[18px] tracking-[0.96px] text-[#A89BBB]"
                     >
-                      Note for your partner
+                      {tx("Note for your partner")}
                     </label>
                     <Textarea
                       id="partner-note"
                       value={handoverNote}
                       onChange={(event) => setHandoverNote(event.target.value)}
-                      placeholder="Add a note for your partner"
+                      placeholder={tx("Add a note for your partner")}
                       className="mt-[6px] h-[62px] resize-none border-0 bg-transparent p-0 font-comfortaa text-[13px] leading-[20.8px] text-[#5A4A6A] placeholder:text-[#A89BBB] focus-visible:ring-0"
                     />
                   </div>
@@ -1563,6 +1566,7 @@ function AnalysisRecovery({ fields, onResume }: {
   fields: string[];
   onResume: (manual?: ManualFindings) => Promise<void>;
 }) {
+  const tx = useSiteText();
   const [entries, setEntries] = useState<ManualFindings>({});
   const [busy, setBusy] = useState(false);
   const isArea = (key: string) => !["insights", "recommendation"].includes(key);
@@ -1574,29 +1578,29 @@ function AnalysisRecovery({ fields, onResume }: {
     try {
       await onResume(manual);
     } catch {
-      toast.error("Could not resume the report. Please try again.");
+      toast.error(tx("Could not resume the report. Please try again."));
       setBusy(false);
     }
   };
   return (
     <section className="mt-6 space-y-5 rounded-2xl bg-white p-6 text-[#421B53]">
-      <h2 role="alert" className="text-xl font-bold">AI could not complete the report</h2>
-      <p>Completed results are saved. Retry failed items or fill in every missing entry below.</p>
-      <OrangeButton disabled={busy} onClick={() => void resume()}>Retry failed items</OrangeButton>
+      <h2 role="alert" className="text-xl font-bold">{tx("AI could not complete the report")}</h2>
+      <p>{tx("Completed results are saved. Retry failed items or fill in every missing entry below.")}</p>
+      <OrangeButton disabled={busy} onClick={() => void resume()}>{tx("Retry failed items")}</OrangeButton>
       {fields.every((key) => fieldNames[key]) && <>
         {fields.map((key) => (
           <fieldset key={key} disabled={busy} className="space-y-2">
-            <legend className="font-bold">{fieldNames[key]}</legend>
+            <legend className="font-bold">{tx(fieldNames[key])}</legend>
             {isArea(key) && (
-              <select aria-label={fieldNames[key] + " status"} className="rounded-lg border p-2"
+              <select aria-label={fieldNames[key] + (" " + tx("status"))} className="rounded-lg border p-2"
                 value={entries[key]?.status ?? ""}
                 onChange={(event) => setEntries({ ...entries, [key]: {
                   description: entries[key]?.description ?? "",
                   status: event.target.value === "normal" ? "normal" : event.target.value === "attention_needed" ? "attention_needed" : undefined,
                 } })}>
-                <option value="">Choose a finding</option>
-                <option value="normal">Normal</option>
-                <option value="attention_needed">Needs attention</option>
+                <option value="">{tx("Choose a finding")}</option>
+                <option value="normal">{tx("Normal")}</option>
+                <option value="attention_needed">{tx("Needs attention")}</option>
               </select>
             )}
             <textarea aria-label={fieldNames[key]} className="block w-full rounded-lg border p-3"
@@ -1606,7 +1610,7 @@ function AnalysisRecovery({ fields, onResume }: {
               } })} />
           </fieldset>
         ))}
-        <OrangeButton disabled={busy || !complete} onClick={() => void resume(entries)}>Save manual entries</OrangeButton>
+        <OrangeButton disabled={busy || !complete} onClick={() => void resume(entries)}>{tx("Save manual entries")}</OrangeButton>
       </>}
     </section>
   );

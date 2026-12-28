@@ -1,3 +1,4 @@
+import { useSiteText } from "@/i18n/language";
 /**
  * Custom Accordion Component
  *
@@ -28,6 +29,7 @@ export function CustomAccordionItem({
   isOpen = false,
   onToggle,
 }: CustomAccordionItemProps) {
+  const tx = useSiteText();
   const [isHovered, setIsHovered] = useState(false);
   const [isFocused, setIsFocused] = useState(false);
   const [contentHeight, setContentHeight] = useState(0);
@@ -90,7 +92,7 @@ export function CustomAccordionItem({
             {/* Question */}
             <div className="flex-1 pr-4">
               <p className="font-comfortaa font-medium leading-[17.5px] text-[#4a3c2a] text-[12.25px] text-left">
-                {question}
+                {tx(question)}
               </p>
             </div>
 
@@ -132,7 +134,7 @@ export function CustomAccordionItem({
           >
             <div ref={contentRef} className="pb-[21px] pt-[12px]">
               <p className="font-comfortaa font-normal leading-[21px] text-[12.25px] text-[rgba(74,60,42,0.7)]">
-                {answer}
+                {tx(answer)}
               </p>
             </div>
           </div>

@@ -1,3 +1,4 @@
+import { startLanguageSync } from "@/i18n/language";
 import React from "react";
 import ReactDOM from "react-dom/client";
 import { RouterProvider } from "react-router-dom";
@@ -26,6 +27,7 @@ const refreshUserInfoFromApi = async () => {
 };
 
 // Refresh user info from API on app start (localStorage user info is not used)
+startLanguageSync();
 const initialUserInfoRequest = refreshUserInfoFromApi();
 useAuthStore.setState({ initialUserInfoRequest });
 void initialUserInfoRequest.finally(() => {

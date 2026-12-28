@@ -1,3 +1,4 @@
+import { useSiteText, uiText } from "@/i18n/language";
 import { useEffect, useState } from "react";
 import { getMyReferralProgress, type ReferralProgressItemOut } from "@/lib/api";
 
@@ -8,6 +9,7 @@ const referralLabels = {
 type Props = { theme: "green" | "purple" };
 
 export default function PartnerReferralProgress({ theme }: Props) {
+  const tx = useSiteText();
   const [items, setItems] = useState<ReferralProgressItemOut[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -24,7 +26,7 @@ export default function PartnerReferralProgress({ theme }: Props) {
         if (active) setItems(result.items.filter((item) => item.kind === "partner_pet_parent" || item.kind === "partner_service"));
       })
       .catch((requestError: unknown) => {
-        if (active) setError(requestError instanceof Error ? requestError.message : "Could not load referral progress.");
+        if (active) setError(requestError instanceof Error ? requestError.message : uiText("Could not load referral progress."));
       })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
@@ -32,13 +34,11 @@ export default function PartnerReferralProgress({ theme }: Props) {
 
   return (
     <section className={`rounded-xl border ${border} bg-white p-4`} aria-labelledby="partner-referral-progress-title">
-      <div className="flex items-center justify-between gap-2"><h3 id="partner-referral-progress-title" className={`text-sm font-bold ${isPurple ? "text-[#432254]" : heading}`}>Referral progress</h3><span className={`text-[10px] font-semibold ${body}`}>{items.filter((item) => item.status === "rewarded").length} rewarded</span></div>
+      <div className="flex items-center justify-between gap-2"><h3 id="partner-referral-progress-title" className={`text-sm font-bold ${isPurple ? "text-[#432254]" : heading}`}>{tx("Referral progress")}</h3><span className={`text-[10px] font-semibold ${body}`}>{items.filter((item) => item.status === "rewarded").length}{" " + tx("rewarded")}</span></div>
       <p className={`mt-2 text-xs leading-5 ${body}`}>
-        Earn 20 Boost Credits per new pet parent who saves their first eligible record within 30 days
-        (up to 20 per month). Earn 100 Boost Credits per new partner who completes their first qualifying
-        milestone (up to 3 per month). Rewarded means credits were added to your business account.
+        {tx("Earn 20 Boost Credits per new pet parent who saves their first eligible record within 30 days (up to 20 per month). Earn 100 Boost Credits per new partner who completes their first qualifying milestone (up to 3 per month). Rewarded means credits were added to your business account.")}
       </p>
-      {loading ? <p className={`mt-3 text-xs ${body}`}>Loading…</p> : error ? <p role="alert" className="mt-3 text-xs text-[#9B4E35]">{error}</p> : items.length ? <ul className="mt-2 divide-y divide-[#EEF3EE]">{items.slice(0, 6).map((item) => <li key={item.id} className="flex items-start justify-between gap-3 py-2.5 first:pt-1"><span className="min-w-0"><span className={`block truncate text-xs font-semibold ${isPurple ? "text-[#5B4367]" : "text-[#45634D]"}`}>{item.title}</span><span className={`mt-1 block text-[10px] ${body}`}>{item.reward} · {new Date(item.created_at).toLocaleDateString()}</span></span><span className={`shrink-0 text-[10px] font-bold capitalize ${item.status === "rewarded" ? reward : body}`}>{referralLabels[item.status]}</span></li>)}</ul> : <p className={`mt-3 text-xs leading-5 ${body}`}>Pet parent and partner referrals will appear here when they join with your link.</p>}
+      {loading ? <p className={`mt-3 text-xs ${body}`}>{tx("Loading…")}</p> : error ? <p role="alert" className="mt-3 text-xs text-[#9B4E35]">{tx(error)}</p> : items.length ? <ul className="mt-2 divide-y divide-[#EEF3EE]">{items.slice(0, 6).map((item) => <li key={item.id} className="flex items-start justify-between gap-3 py-2.5 first:pt-1"><span className="min-w-0"><span className={`block truncate text-xs font-semibold ${isPurple ? "text-[#5B4367]" : "text-[#45634D]"}`}>{item.title}</span><span className={`mt-1 block text-[10px] ${body}`}>{item.reward} · {new Date(item.created_at).toLocaleDateString()}</span></span><span className={`shrink-0 text-[10px] font-bold capitalize ${item.status === "rewarded" ? reward : body}`}>{tx(referralLabels[item.status])}</span></li>)}</ul> : <p className={`mt-3 text-xs leading-5 ${body}`}>{tx("Pet parent and partner referrals will appear here when they join with your link.")}</p>}
     </section>
   );
 }

@@ -1,3 +1,4 @@
+import { useSiteText } from "@/i18n/language";
 import {
   useEffect,
   useRef,
@@ -18,6 +19,7 @@ export function InspectionTagGroup({
   onChange: (values: string[]) => void;
   disabled?: boolean;
 }) {
+  const tx = useSiteText();
   const rowRef = useRef<HTMLDivElement>(null);
   const chipRefs = useRef(new Map<string, HTMLButtonElement>());
   const dragState = useRef<{
@@ -118,7 +120,7 @@ export function InspectionTagGroup({
       className="w-full min-w-0 max-w-full space-y-2 overflow-hidden [min-inline-size:0]"
     >
       <legend className="font-comfortaa text-[12px] uppercase tracking-[0.08em] text-[#8B817F]">
-        {label}
+        {tx(label)}
       </legend>
       <div
         ref={rowRef}
@@ -152,7 +154,7 @@ export function InspectionTagGroup({
                   : "border-[#4B4B4B] text-[#B7B7B7]"
               )}
             >
-              {tag.label}
+              {tx(tag.label)}
             </button>
           );
         })}

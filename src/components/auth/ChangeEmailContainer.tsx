@@ -1,3 +1,4 @@
+import { useSiteText } from "@/i18n/language";
 import { useState } from "react";
 import React from "react";
 import { CustomInput } from "@/components/common/CustomInput";
@@ -20,6 +21,7 @@ export function ChangeEmailContainer({
   onContinue,
   isLoading = false,
 }: ChangeEmailContainerProps) {
+  const tx = useSiteText();
   const [emailError, setEmailError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -88,11 +90,11 @@ export function ChangeEmailContainer({
           <div className="flex flex-col gap-[16px] items-start relative shrink-0 w-full">
             <div className="flex flex-col gap-[8px] items-start relative shrink-0 w-full">
               <CustomInput
-                label="Email"
+                label={tx("Email")}
                 value={email}
                 onChange={handleEmailChange}
                 onBlur={handleEmailBlur}
-                placeholder="Enter your email"
+                placeholder={tx("Enter your email")}
                 error={emailError}
                 disabled={isLoading}
                 type="email"
@@ -102,7 +104,7 @@ export function ChangeEmailContainer({
               onClick={handleContinue}
               disabled={!email || !!emailError || isLoading || isSubmitting}
               isLoading={isLoading || isSubmitting}
-              text="Continue"
+              text={tx("Continue")}
             />
           </div>
         </div>

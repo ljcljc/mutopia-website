@@ -1,3 +1,4 @@
+import { useSiteText, uiText } from "@/i18n/language";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
@@ -16,6 +17,7 @@ export default function StoreCheckIn() {
 }
 
 function SalonEntry({ token }: { token: string }) {
+  const tx = useSiteText();
   const navigate = useNavigate();
   const userInfo = useAuthStore((state) => state.userInfo);
   const [visit, setVisit] = useState<StoreVisitOut | null>(null);
@@ -83,30 +85,30 @@ function SalonEntry({ token }: { token: string }) {
         const profile = await getMyPartnerProfile(controller.signal);
         if (!stillHere()) return;
         if (profile.partner_type !== "salon") {
-          setLoginMessage("This account is not set up as a salon. You can still complete the report below.");
+          setLoginMessage(uiText("This account is not set up as a salon. You can still complete the report below."));
           return;
         }
         if (!profile.id || !profile.business_name?.trim() || !profile.contact_email?.trim()) {
-          setLoginMessage("We couldn’t confirm the salon details. You can still complete this report below.");
+          setLoginMessage(uiText("We couldn’t confirm the salon details. You can still complete this report below."));
           return;
         }
         if (salonNeedsReview(visit, profile) || salonNeedsReview(edited.current, profile)) {
-          setLoginMessage("The salon details differ from the signed-in workspace. Continue below without linking. You can review the salon after submitting.");
+          setLoginMessage(uiText("The salon details differ from the signed-in workspace. Continue below without linking. You can review the salon after submitting."));
           return;
         }
         const result = await claimStoreVisitAsPartner(token);
         if (!stillHere()) return;
         if (!result?.ok || result.partner?.id !== profile.id) {
-          setLoginMessage("We couldn’t confirm the salon link. Check the account before continuing.");
+          setLoginMessage(uiText("We couldn’t confirm the salon link. Check the account before continuing."));
           return;
         }
         navigate(`/grooming/check-in/inspection?token=${encodeURIComponent(token)}`, { replace: true });
       } catch (error) {
         if (!current) return;
         if (error instanceof HttpError && error.status === 404) {
-          setLoginMessage("No salon profile was linked. You can finish the report and connect your salon afterward.");
+          setLoginMessage(uiText("No salon profile was linked. You can finish the report and connect your salon afterward."));
         } else {
-          setLoginMessage(error instanceof Error ? error.message : "Could not link your salon. You can still finish the report below.");
+          setLoginMessage(error instanceof Error ? error.message : uiText("Could not link your salon. You can still finish the report below."));
         }
       } finally {
         if (current) setCheckingPartner(false);
@@ -147,11 +149,11 @@ function SalonEntry({ token }: { token: string }) {
   const continueToReport = async () => {
     if (!token || !visit || saving || checkingPartner || conflict) return;
     if (!storeName.trim()) {
-      toast.error("Enter the salon name to continue.");
+      toast.error(tx("Enter the salon name to continue."));
       return;
     }
     if (!storeEmail.trim()) {
-      setEmailError("Enter the salon’s contact email to continue.");
+      setEmailError(tx("Enter the salon’s contact email to continue."));
       return;
     }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(storeEmail.trim())) {
@@ -177,7 +179,7 @@ function SalonEntry({ token }: { token: string }) {
       } else if (error instanceof HttpError && error.status === 400 && /email/i.test(error.message)) {
         setEmailError("Enter a valid email address, for example salon@example.com.");
       } else {
-        toast.error(error instanceof Error ? error.message : "Could not save the salon information. Please try again.");
+        toast.error(error instanceof Error ? error.message : tx("Could not save the salon information. Please try again."));
       }
     } finally {
       setSaving(false);
@@ -191,14 +193,14 @@ function SalonEntry({ token }: { token: string }) {
   if (!token || !visit) {
     return (
       <div className="flex min-h-[60vh] flex-col items-center justify-center gap-4 px-4 text-center">
-        <h2 className="font-comfortaa text-[22px] font-bold text-[#4a3c2a]">This visit link is unavailable</h2>
+        <h2 className="font-comfortaa text-[22px] font-bold text-[#4a3c2a]">{tx("This visit link is unavailable")}</h2>
         <p className="max-w-[380px] text-[14px] text-[#64748B]">
-          {token ? "Check your connection and try again. If the link has expired, ask the owner for a new QR code." : "Ask the pet owner to create a new store visit QR code."}
+          {token ? tx("Check your connection and try again. If the link has expired, ask the owner for a new QR code.") : tx("Ask the pet owner to create a new store visit QR code.")}
         </p>
         {token && (
           <button type="button" onClick={() => setLoadAttempt((n) => n + 1)}
             className="min-h-11 rounded-xl bg-[#315B42] px-5 text-sm font-bold text-white">
-            Try again
+            {tx("Try again")}
           </button>
         )}
       </div>
@@ -208,10 +210,10 @@ function SalonEntry({ token }: { token: string }) {
   if (visit.partner_claimed) {
     return (
       <main className="mx-auto flex min-h-[60vh] max-w-md flex-col items-center justify-center gap-4 px-5 text-center text-[#315B42] [overflow-wrap:anywhere]">
-        <h2 className="font-comfortaa text-xl font-bold">{visit.pet_name}’s report is already linked</h2>
-        <p className="text-sm leading-6">This visit belongs to <strong>{visit.store_name}</strong>. If this isn’t your salon, ask the pet owner for a new QR code.</p>
-        <OrangeButton onClick={() => navigate(`/grooming/check-in/inspection?token=${encodeURIComponent(token)}`)}>Continue to grooming check</OrangeButton>
-        <BrownOutlineButton onClick={() => navigate("/")}>Cancel</BrownOutlineButton>
+        <h2 className="font-comfortaa text-xl font-bold">{tx("{0}’s report is already linked", visit.pet_name)}</h2>
+        <p className="text-sm leading-6">{tx("This visit belongs to") + " "}<strong>{visit.store_name}</strong>{tx(". If this isn’t your salon, ask the pet owner for a new QR code.")}</p>
+        <OrangeButton onClick={() => navigate(`/grooming/check-in/inspection?token=${encodeURIComponent(token)}`)}>{tx("Continue to grooming check")}</OrangeButton>
+        <BrownOutlineButton onClick={() => navigate("/")}>{tx("Cancel")}</BrownOutlineButton>
       </main>
     );
   }
@@ -219,23 +221,23 @@ function SalonEntry({ token }: { token: string }) {
   return (
     <div className="flex min-h-[60vh] flex-col items-center gap-5 px-4 py-10">
       <div className="flex w-full max-w-[440px] flex-col items-center gap-2 text-center [overflow-wrap:anywhere]">
-        <p className="text-[12px] font-semibold uppercase tracking-[0.12em] text-[#6A9B6D]">In-store grooming</p>
-        <h2 className="font-comfortaa text-[22px] font-bold text-[#4a3c2a]">Start {visit.pet_name}’s report</h2>
+        <p className="text-[12px] font-semibold uppercase tracking-[0.12em] text-[#6A9B6D]">{tx("In-store grooming")}</p>
+        <h2 className="font-comfortaa text-[22px] font-bold text-[#4a3c2a]">{tx("Start {0}’s report", visit.pet_name)}</h2>
         <p className="text-[14px] text-[#64748B]">
-          No account is needed. If the details match your signed-in salon, we’ll link the visit automatically. You can also connect a salon after submitting.
+          {tx("No account is needed. If the details match your signed-in salon, we’ll link the visit automatically. You can also connect a salon after submitting.")}
         </p>
       </div>
 
       <div className="w-full max-w-[420px] rounded-xl border border-[#D8E8D9] bg-[#F7FBF7] p-4 text-center">
-        <p className="text-sm font-semibold text-[#315B42]">Already have a Mutopia salon account?</p>
-        <p className="mt-1 text-xs leading-5 text-[#718174]">Sign in to link this visit to your salon and skip entering your business details.</p>
+        <p className="text-sm font-semibold text-[#315B42]">{tx("Already have a Mutopia salon account?")}</p>
+        <p className="mt-1 text-xs leading-5 text-[#718174]">{tx("Sign in to link this visit to your salon and skip entering your business details.")}</p>
         {userInfo?.id ? (
           <button type="button" disabled={checkingPartner || saving || Boolean(conflict)} onClick={() => { reviewOnly.current = false; setLinkAttempt((n) => n + 1); }} className="mt-3 rounded-lg border border-[#BDD4C0] bg-white px-4 py-2 text-sm font-semibold text-[#3F7652] disabled:opacity-60">
-            {checkingPartner ? "Checking account…" : "Continue with my salon account"}
+            {checkingPartner ? tx("Checking account…") : tx("Continue with my salon account")}
           </button>
         ) : (
           <LoginModal open={loginOpen} onOpenChange={setLoginOpen}>
-            <button type="button" disabled={saving || Boolean(conflict)} className="mt-3 rounded-lg border border-[#BDD4C0] bg-white px-4 py-2 text-sm font-semibold text-[#3F7652]">Sign in to salon account</button>
+            <button type="button" disabled={saving || Boolean(conflict)} className="mt-3 rounded-lg border border-[#BDD4C0] bg-white px-4 py-2 text-sm font-semibold text-[#3F7652]">{tx("Sign in to salon account")}</button>
           </LoginModal>
         )}
         {loginMessage && <p role="status" className="mt-3 text-left text-xs leading-5 text-[#8A6257]">{loginMessage}</p>}
@@ -243,29 +245,29 @@ function SalonEntry({ token }: { token: string }) {
 
       <div className="w-full max-w-[420px] rounded-[16px] border border-[#E5E7EB] bg-white p-5 shadow-sm">
         <label className="mb-4 block text-[13px] font-medium text-[#4a3c2a]">
-          Salon name <span className="text-[#DC2626]">*</span>
+          {tx("Salon name") + " "}<span className="text-[#DC2626]">*</span>
           <input
             autoComplete="organization"
             disabled={checkingPartner || saving || Boolean(conflict)}
             value={storeName}
             onChange={(event) => { edited.current.store_name = event.target.value; setStoreName(event.target.value); }}
-            placeholder="e.g. Happy Paws Grooming"
+            placeholder={tx("e.g. Happy Paws Grooming")}
             className="mt-2 w-full rounded-[10px] border border-[rgba(0,0,0,0.12)] px-4 py-3 text-[15px] outline-none focus:border-[#82AA7B]"
           />
         </label>
         <label className="mb-4 block text-[13px] font-medium text-[#4a3c2a]">
-          Address <span className="font-normal text-[#94A3B8]">(optional)</span>
+          {tx("Address") + " "}<span className="font-normal text-[#94A3B8]">{tx("(optional)")}</span>
           <input
             autoComplete="street-address"
             disabled={checkingPartner || saving || Boolean(conflict)}
             value={storeAddress}
             onChange={(event) => { edited.current.store_address = event.target.value; setStoreAddress(event.target.value); }}
-            placeholder="Salon address"
+            placeholder={tx("Salon address")}
             className="mt-2 w-full rounded-[10px] border border-[rgba(0,0,0,0.12)] px-4 py-3 text-[15px] outline-none focus:border-[#82AA7B]"
           />
         </label>
         <label className="block text-[13px] font-medium text-[#4a3c2a]">
-          Contact email <span className="text-[#DC2626]">*</span>
+          {tx("Contact email") + " "}<span className="text-[#DC2626]">*</span>
           <input
             type="email"
             autoComplete="email"
@@ -286,13 +288,13 @@ function SalonEntry({ token }: { token: string }) {
         <p>{conflict}</p>
         <button type="button" disabled={saving} onClick={() => void reviewSaved()}
           className="mt-3 min-h-11 rounded-lg bg-[#315B42] px-4 py-2 font-bold text-white disabled:opacity-60">
-          {saving ? "Checking visit…" : "Review saved details"}
+          {saving ? tx("Checking visit…") : tx("Review saved details")}
         </button>
       </div>}
 
       <div className="flex w-full max-w-[420px] flex-col-reverse gap-3 sm:flex-row sm:justify-between">
-        <BrownOutlineButton onClick={() => navigate("/")}>Cancel</BrownOutlineButton>
-        <OrangeButton className="px-4" disabled={checkingPartner || saving || Boolean(conflict)} onClick={() => void continueToReport()} loading={saving}>Continue to grooming check</OrangeButton>
+        <BrownOutlineButton onClick={() => navigate("/")}>{tx("Cancel")}</BrownOutlineButton>
+        <OrangeButton className="px-4" disabled={checkingPartner || saving || Boolean(conflict)} onClick={() => void continueToReport()} loading={saving}>{tx("Continue to grooming check")}</OrangeButton>
       </div>
     </div>
   );

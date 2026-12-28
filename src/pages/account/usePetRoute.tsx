@@ -1,3 +1,4 @@
+import { useSiteText } from "@/i18n/language";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import type { PetOut } from "@/lib/api";
 
@@ -22,10 +23,11 @@ export function usePetRoute(pets: PetOut[]) {
 }
 
 export function ChooseAvailablePet({ pets, choosePet }: { pets: PetOut[]; choosePet: (id: number) => void }) {
+  const tx = useSiteText();
   return (
     <section className="mx-auto my-8 max-w-lg rounded-2xl border border-[#D8E8D9] bg-white p-6">
-      <h1 className="font-comfortaa text-lg font-bold text-[#315B42]">This pet profile is unavailable</h1>
-      <p className="mt-2 text-sm text-[#58715D]">Choose a pet to continue.</p>
+      <h1 className="font-comfortaa text-lg font-bold text-[#315B42]">{tx("This pet profile is unavailable")}</h1>
+      <p className="mt-2 text-sm text-[#58715D]">{tx("Choose a pet to continue.")}</p>
       <div className="mt-4 flex flex-wrap gap-2">
         {pets.map(pet => <button type="button" key={pet.id} onClick={() => choosePet(pet.id)}
           className="min-h-11 rounded-xl bg-[#EAF4EA] px-4 py-2 font-semibold text-[#315B42]">{pet.name}</button>)}

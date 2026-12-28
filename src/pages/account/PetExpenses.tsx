@@ -1,3 +1,4 @@
+import { useSiteText } from "@/i18n/language";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
   ArrowRight,
@@ -64,6 +65,7 @@ const newSpendingSubmissionKey = () =>
     : `spend-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
 export default function PetExpenses() {
+  const tx = useSiteText();
   const { pets, fetchPets } = useAccountStore();
   const [searchParams, setSearchParams] = useSearchParams();
   const [expenses, setExpenses] = useState<PetSpendOut[]>([]);
@@ -254,7 +256,7 @@ export default function PetExpenses() {
     const numericAmount = Number(amount);
     if (isSaving) return;
     if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
-      setErrorMessage("Enter a valid amount.");
+      setErrorMessage(tx("Enter a valid amount."));
       return;
     }
     setErrorMessage("");
@@ -292,12 +294,12 @@ export default function PetExpenses() {
       }
       openMonth(saved.spend_date.slice(0, 7), saved.id);
       setSavedMessage(
-        keptReceipt ? "This purchase already has a receipt. Review it below before replacing it." :
+        keptReceipt ? tx("This purchase already has a receipt. Review it below before replacing it.") :
         receiptFailed
-          ? "Purchase saved. The image didn’t upload. Select Add receipt below to try again."
+          ? tx("Purchase saved. The image didn’t upload. Select Add receipt below to try again.")
           : editing
-            ? "Purchase updated. Monthly totals have been refreshed."
-            : "Purchase saved."
+            ? tx("Purchase updated. Monthly totals have been refreshed.")
+            : tx("Purchase saved.")
       );
       spendingSubmissionKeyRef.current = "";
       setFormOpen(false);
@@ -306,7 +308,7 @@ export default function PetExpenses() {
     } catch (error) {
       setRecordConflict(!editing && error instanceof SubmissionConflict ? error : null);
       setErrorMessage(
-        error instanceof Error ? error.message : "Could not save this expense."
+        error instanceof Error ? error.message : tx("Could not save this expense.")
       );
     } finally {
       setIsSaving(false);
@@ -319,14 +321,13 @@ export default function PetExpenses() {
         <div className="mb-5 flex flex-col gap-3 sm:mb-7 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <p className="mb-2 flex items-center gap-2 font-comfortaa text-xs font-bold uppercase tracking-[0.13em] text-[#4E8060]">
-              <Receipt className="size-4" aria-hidden="true" /> Household record
+              <Receipt className="size-4" aria-hidden="true" />{" " + tx("Household record")}
             </p>
             <h1 className="font-['Comfortaa:Bold',sans-serif] text-2xl font-bold text-[#315B42] sm:text-[30px]">
-              Pet Spending
+              {tx("Pet Spending")}
             </h1>
             <p className="mt-2 max-w-2xl text-sm leading-6 text-[#66796A]">
-              Keep pet-related purchases together, including food, medical,
-              grooming, and supplies.
+              {tx("Keep pet-related purchases together, including food, medical, grooming, and supplies.")}
             </p>
           </div>
           <button
@@ -335,13 +336,12 @@ export default function PetExpenses() {
             onClick={() => startEdit()}
             className="inline-flex items-center justify-center gap-2 self-start rounded-lg bg-[#3F7652] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#315F42] sm:self-auto"
           >
-            <Plus className="size-4" aria-hidden="true" /> Add expense
+            <Plus className="size-4" aria-hidden="true" />{" " + tx("Add expense")}
           </button>
         </div>
 
         <div className="mb-5 rounded-xl border border-[#D8E8D9] bg-[#F7FBF7] px-4 py-3 text-sm leading-6 text-[#58715D]">
-          Household-level spending: receipts can include more than one pet. Pet
-          assignment is optional and can be left blank.
+          {tx("Household-level spending: receipts can include more than one pet. Pet assignment is optional and can be left blank.")}
         </div>
         {savedMessage && !expenseId && (
           <div
@@ -356,7 +356,7 @@ export default function PetExpenses() {
             role="alert"
             className="mb-4 rounded-lg bg-[#FFF5F1] px-3 py-2 text-sm text-[#9B4E35]"
           >
-            {errorMessage}
+            {tx(errorMessage)}
           </div>
         )}
 
@@ -367,17 +367,17 @@ export default function PetExpenses() {
           <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
             <div>
               <p className="text-xs font-semibold text-[#69806D]">
-                Monthly overview
+                {tx("Monthly overview")}
               </p>
               <h2
                 id="monthly-breakdown-title"
                 className="mt-1 font-comfortaa text-lg font-bold text-[#315B42]"
               >
-                Spending breakdown
+                {tx("Spending breakdown")}
               </h2>
             </div>
             <label className="text-xs font-semibold text-[#58715D]">
-              Month
+              {tx("Month")}
               <input
                 type="month"
                 value={selectedMonth}
@@ -391,14 +391,14 @@ export default function PetExpenses() {
           </div>
           {monthRefreshed && (
             <p role="status" className="mb-3 text-sm text-[#315B42]">
-              Spending changed while you were viewing this month. We refreshed the purchases and totals.
+              {tx("Spending changed while you were viewing this month. We refreshed the purchases and totals.")}
             </p>
           )}
           {isLoading || loadFailed ? (
             <p className="my-3 text-sm text-[#58715D]">
               {isLoading
-                ? "Loading totals…"
-                : "Totals unavailable. Retry below."}
+                ? tx("Loading totals…")
+                : tx("Totals unavailable. Retry below.")}
             </p>
           ) : (
             <>
@@ -406,7 +406,7 @@ export default function PetExpenses() {
                 <div className="flex flex-col items-center gap-3 sm:flex-row sm:justify-center">
                   <div
                     role="img"
-                    aria-label={`${monthLabel} pet spending total ${currency(monthTotal)} by category`}
+                    aria-label={tx("{0} pet spending total {1} by category", monthLabel, currency(monthTotal))}
                     className="relative size-48 shrink-0 rounded-full"
                     style={{ background: chartGradient }}
                   >
@@ -418,7 +418,7 @@ export default function PetExpenses() {
                         {currency(monthTotal)}
                       </strong>
                       <span className="text-[10px] text-[#718174]">
-                        {expenses.length} records
+                        {expenses.length}{" " + tx("records")}
                       </span>
                     </div>
                   </div>
@@ -445,7 +445,7 @@ export default function PetExpenses() {
                         aria-hidden="true"
                       />
                       <span className="min-w-0 flex-1 text-xs font-semibold text-[#58715D]">
-                        {categoryLabels[item.category]}
+                        {tx(categoryLabels[item.category])}
                       </span>
                       <span className="text-xs tabular-nums text-[#718174]">
                         {monthTotal
@@ -461,8 +461,8 @@ export default function PetExpenses() {
                   {categoryTotals.length === 0 && (
                     <p className="text-sm text-[#718174]">
                       {isLoading
-                        ? "Loading spending records…"
-                        : "No spending recorded for this month yet."}
+                        ? tx("Loading spending records…")
+                        : tx("No spending recorded for this month yet.")}
                     </p>
                   )}
                 </div>
@@ -470,18 +470,18 @@ export default function PetExpenses() {
               <div className="mt-4 grid gap-3 border-t border-[#E8F0E8] pt-4 sm:grid-cols-2">
                 <article>
                   <p className="text-xs font-semibold text-[#69806D]">
-                    Household records
+                    {tx("Household records")}
                   </p>
                   <p className="mt-1 text-sm text-[#526B57]">
-                    {expenses.length} purchases in {monthLabel}
+                    {expenses.length}{" " + tx("purchases in") + " "}{monthLabel}
                   </p>
                 </article>
                 <article>
                   <p className="text-xs font-semibold text-[#69806D]">
-                    Pet profiles
+                    {tx("Pet profiles")}
                   </p>
                   <p className="mt-1 text-sm text-[#526B57]">
-                    {pets.length} linked · pet assignment is optional
+                    {pets.length}{" " + tx("linked · pet assignment is optional")}
                   </p>
                 </article>
               </div>
@@ -499,12 +499,12 @@ export default function PetExpenses() {
             <div className="mb-4 flex items-center justify-between gap-3">
               <div>
                 <h2 className="font-comfortaa text-base font-bold text-[#315B42]">
-                  {editing ? "Edit purchase" : "Add a pet expense"}
+                  {editing ? tx("Edit purchase") : tx("Add a pet expense")}
                 </h2>
                 <p className="mt-1 text-xs text-[#718174]">
                   {editing
-                    ? "Changes update your monthly totals and keep the receipt."
-                    : "Add a receipt now or attach it later."}
+                    ? tx("Changes update your monthly totals and keep the receipt.")
+                    : tx("Add a receipt now or attach it later.")}
                 </p>
               </div>
               <button
@@ -516,7 +516,7 @@ export default function PetExpenses() {
                   setEditing(null);
                   setErrorMessage("");
                 }}
-                aria-label="Close expense form"
+                aria-label={tx("Close expense form")}
                 className="rounded-full p-2 text-[#748579] hover:bg-[#F2F8F2]"
               >
                 <X className="size-4" />
@@ -524,17 +524,17 @@ export default function PetExpenses() {
             </div>
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               <label className="text-xs font-semibold text-[#58715D]">
-                Store or provider (optional)
+                {tx("Store or provider (optional)")}
                 <input
                   maxLength={160}
                   value={merchant}
                   onChange={(event) => setMerchant(event.target.value)}
-                  placeholder="e.g. local pet shop"
+                  placeholder={tx("e.g. local pet shop")}
                   className="mt-1.5 w-full rounded-lg border border-[#D8E8D9] px-3 py-2.5 text-sm font-normal text-[#3D5142] outline-none focus:border-[#77A581]"
                 />
               </label>
               <label className="text-xs font-semibold text-[#58715D]">
-                Amount
+                {tx("Amount")}
                 <input
                   required
                   min="0.01"
@@ -548,7 +548,7 @@ export default function PetExpenses() {
                 />
               </label>
               <label className="text-xs font-semibold text-[#58715D]">
-                Category
+                {tx("Category")}
                 <select
                   value={category}
                   onChange={(event) =>
@@ -556,16 +556,16 @@ export default function PetExpenses() {
                   }
                   className="mt-1.5 w-full rounded-lg border border-[#D8E8D9] bg-white px-3 py-2.5 text-sm font-normal text-[#3D5142]"
                 >
-                  <option value="supplies">Supplies</option>
-                  <option value="food">Food & treats</option>
-                  <option value="medical">Medical</option>
-                  <option value="grooming">Grooming</option>
-                  <option value="daycare_training">Daycare & training</option>
-                  <option value="other">Other</option>
+                  <option value="supplies">{tx("Supplies")}</option>
+                  <option value="food">{tx("Food & treats")}</option>
+                  <option value="medical">{tx("Medical")}</option>
+                  <option value="grooming">{tx("Grooming")}</option>
+                  <option value="daycare_training">{tx("Daycare & training")}</option>
+                  <option value="other">{tx("Other")}</option>
                 </select>
               </label>
               <label className="text-xs font-semibold text-[#58715D]">
-                Purchase date
+                {tx("Purchase date")}
                 <input
                   required
                   type="date"
@@ -575,16 +575,16 @@ export default function PetExpenses() {
                 />
               </label>
               <label className="text-xs font-semibold text-[#58715D]">
-                Pet (optional)
+                {tx("Pet (optional)")}
                 <select
                   value={petId}
                   onChange={(event) => setPetId(event.target.value)}
                   className="mt-1.5 w-full rounded-lg border border-[#D8E8D9] bg-white px-3 py-2.5 text-sm font-normal text-[#3D5142]"
                 >
-                  <option value="">Household / multiple pets</option>
+                  <option value="">{tx("Household / multiple pets")}</option>
                   {editing?.pet_id && !petNames.has(editing.pet_id) && (
                     <option value={editing.pet_id}>
-                      Previously linked pet
+                      {tx("Previously linked pet")}
                     </option>
                   )}
                   {pets.map((pet) => (
@@ -595,11 +595,11 @@ export default function PetExpenses() {
                 </select>
               </label>
               <label className="text-xs font-semibold text-[#58715D]">
-                Short note
+                {tx("Short note")}
                 <input
                   value={note}
                   onChange={(event) => setNote(event.target.value)}
-                  placeholder="What was this for?"
+                  placeholder={tx("What was this for?")}
                   className="mt-1.5 w-full rounded-lg border border-[#D8E8D9] px-3 py-2.5 text-sm font-normal text-[#3D5142]"
                 />
               </label>
@@ -615,15 +615,14 @@ export default function PetExpenses() {
                     onChange={(event) =>
                       setReceipt(event.target.files?.[0] ?? null)
                     }
-                    aria-label="Choose a receipt photo"
+                    aria-label={tx("Choose a receipt photo")}
                   />
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
                     className="inline-flex items-center gap-2 rounded-lg border border-[#CFE0D0] bg-[#F7FBF7] px-3 py-2 text-sm font-semibold text-[#3F7652] hover:bg-[#EEF6EE]"
                   >
-                    <Camera className="size-4" aria-hidden="true" /> Add receipt
-                    photo
+                    <Camera className="size-4" aria-hidden="true" />{" " + tx("Add receipt photo")}
                   </button>
                   {receipt && (
                     <span className="text-xs text-[#5C715F]">
@@ -638,15 +637,15 @@ export default function PetExpenses() {
                 className="ml-auto inline-flex items-center gap-2 rounded-lg bg-[#3F7652] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#315F42] disabled:cursor-wait disabled:opacity-60"
               >
                 {isSaving
-                  ? "Saving…"
+                  ? tx("Saving…")
                   : editing
-                    ? "Save changes"
-                    : "Save expense"}
+                    ? tx("Save changes")
+                    : tx("Save expense")}
               </button>
             </div>
             {errorMessage && (
               <p className="mt-2 text-sm text-red-800" role="alert">
-                {errorMessage}{" "}
+                {tx(errorMessage)}{" "}
                 {recordConflict && recordConflict.message === errorMessage && (
                   <button type="button" disabled={isSaving} className="mr-3 min-h-10 underline"
                     onClick={() => {
@@ -654,7 +653,7 @@ export default function PetExpenses() {
                       setRecordConflict(null);
                       setErrorMessage("");
                     }}>
-                    Keep draft as a separate expense
+                    {tx("Keep draft as a separate expense")}
                   </button>
                 )}
                 <button
@@ -667,7 +666,7 @@ export default function PetExpenses() {
                     refresh();
                   }}
                 >
-                  Refresh history
+                  {tx("Refresh history")}
                 </button>
               </p>
             )}
@@ -681,14 +680,14 @@ export default function PetExpenses() {
           <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h2 className="font-comfortaa text-base font-bold text-[#315B42]">
-                Spending history
+                {tx("Spending history")}
               </h2>
               <p className="mt-1 text-xs text-[#718174]">
-                Open a purchase to view the receipt or edit details.
+                {tx("Open a purchase to view the receipt or edit details.")}
               </p>
             </div>
             <label className="relative block sm:w-64">
-              <span className="sr-only">Search spending history</span>
+              <span className="sr-only">{tx("Search spending history")}</span>
               <Search
                 className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#829184]"
                 aria-hidden="true"
@@ -696,7 +695,7 @@ export default function PetExpenses() {
               <input
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
-                placeholder="Search purchases"
+                placeholder={tx("Search purchases")}
                 className="w-full rounded-lg border border-[#D8E8D9] py-2 pl-9 pr-3 text-sm text-[#3D5142] outline-none focus:border-[#77A581]"
               />
             </label>
@@ -704,27 +703,27 @@ export default function PetExpenses() {
           <div className="mb-3 flex flex-wrap items-center gap-2 text-sm text-[#315B42]">
             <select
               className="min-h-10 max-w-full rounded-xl border border-[#D8E8D9] bg-white px-3"
-              aria-label="Filter by category"
+              aria-label={tx("Filter by category")}
               value={filter}
               onChange={(e) =>
                 setFilter(e.target.value as PetSpendingCategory | "")
               }
             >
-              <option value="">All categories</option>
+              <option value="">{tx("All categories")}</option>
               {Object.entries(categoryLabels).map(([key, label]) => (
                 <option key={key} value={key}>
-                  {label}
+                  {tx(label)}
                 </option>
               ))}
             </select>
             <select
               className="min-h-10 max-w-full rounded-xl border border-[#D8E8D9] bg-white px-3"
-              aria-label="Filter by pet"
+              aria-label={tx("Filter by pet")}
               value={who}
               onChange={(e) => setWho(e.target.value)}
             >
-              <option value="">All purchases</option>
-              <option value="household">Household / multiple pets</option>
+              <option value="">{tx("All purchases")}</option>
+              <option value="household">{tx("Household / multiple pets")}</option>
               {pets.map((pet) => (
                 <option key={pet.id} value={pet.id}>
                   {pet.name}
@@ -740,25 +739,24 @@ export default function PetExpenses() {
                   setFilter("");
                 }}
               >
-                Clear filters
+                {tx("Clear filters")}
               </button>
             )}
           </div>
           {loadFailed ? (
             <div role="alert" className="py-3 text-sm">
-              Couldn’t load the complete month.{" "}
+              {tx("Couldn’t load the complete month.")}{" "}
               <button className="underline" onClick={refresh}>
-                Retry
+                {tx("Retry")}
               </button>
             </div>
           ) : isLoading ? (
-            <p role="status">Loading spending history…</p>
+            <p role="status">{tx("Loading spending history…")}</p>
           ) : (
             <>
               {expenseId && !expenses.some((item) => item.id === expenseId) && (
                 <p role="status" className="py-2 text-sm">
-                  This purchase isn’t in this month. Check the date or refresh
-                  your history.
+                  {tx("This purchase isn’t in this month. Check the date or refresh your history.")}
                 </p>
               )}
               {filtering && (
@@ -766,8 +764,8 @@ export default function PetExpenses() {
                   role="status"
                   className="mb-2 rounded-xl bg-[#EFF6EF] p-3 text-sm font-semibold text-[#315B42]"
                 >
-                  {ordered.length} matching · {currency(subtotal)} of{" "}
-                  {currency(monthTotal)} this month
+                  {ordered.length}{" " + tx("matching ·") + " "}{currency(subtotal)}{" " + tx("of")}{" "}
+                  {currency(monthTotal)}{" " + tx("this month")}
                 </p>
               )}
               <div className="divide-y divide-[#E4EEE4]">
@@ -805,7 +803,7 @@ export default function PetExpenses() {
                           <span className="block text-sm font-bold">
                             {expense.merchant ||
                               expense.description ||
-                              categoryLabels[expense.category]}
+                              tx(categoryLabels[expense.category])}
                           </span>
                           <span className="mt-1 block text-xs leading-5 text-[#58715D]">
                             {new Date(
@@ -814,11 +812,11 @@ export default function PetExpenses() {
                               day: "numeric",
                               month: "short",
                             })}{" "}
-                            · {categoryLabels[expense.category]} ·{" "}
+                            · {tx(categoryLabels[expense.category])} ·{" "}
                             {expense.pet_id
-                              ? (petNames.get(expense.pet_id) ?? "Pet")
-                              : "Household"}
-                            {expense.receipt_url ? " · Receipt" : ""}
+                              ? (petNames.get(expense.pet_id) ?? tx("Pet"))
+                              : tx("Household")}
+                            {expense.receipt_url ? (" " + tx("· Receipt")) : ""}
                           </span>
                           {expense.merchant && expense.description && (
                             <span className="block text-xs leading-5 text-[#58715D]">
@@ -844,7 +842,7 @@ export default function PetExpenses() {
                             className="min-h-10 text-sm font-bold text-[#315B42] underline"
                             onClick={() => startEdit(expense)}
                           >
-                            Edit purchase
+                            {tx("Edit purchase")}
                           </button>
                           <PurchaseReceipt
                             expense={expense}
@@ -869,14 +867,14 @@ export default function PetExpenses() {
                   className="min-h-11 text-sm font-bold text-[#315B42] underline"
                   onClick={() => setLimit((n) => n + 25)}
                 >
-                  Show more purchases
+                  {tx("Show more purchases")}
                 </button>
               )}
               {!ordered.length && (
                 <p className="py-5 text-center text-sm text-[#58715D]">
                   {expenses.length
-                    ? "No matching expenses. Try different filters."
-                    : "No spending recorded for this month yet."}
+                    ? tx("No matching expenses. Try different filters.")
+                    : tx("No spending recorded for this month yet.")}
                 </p>
               )}
             </>
@@ -889,13 +887,13 @@ export default function PetExpenses() {
               className="size-4 shrink-0 text-[#5F8A67]"
               aria-hidden="true"
             />
-            Pet medical and grooming reports live in each pet’s Care History.
+            {tx("Pet medical and grooming reports live in each pet’s Care History.")}
           </p>
           <Link
             to="/account/reports"
             className="inline-flex shrink-0 items-center gap-1 text-sm font-bold text-[#3F7652]"
           >
-            Care History <ArrowRight className="size-4" aria-hidden="true" />
+            {tx("Care History") + " "}<ArrowRight className="size-4" aria-hidden="true" />
           </Link>
         </div>
       </AccountContentContainer>

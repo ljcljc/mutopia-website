@@ -1,3 +1,4 @@
+import { useSiteText } from "@/i18n/language";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -50,6 +51,7 @@ export default function AccountDropdown({
   contentSide?: "top" | "right" | "bottom" | "left";
   contentSideOffset?: number;
 }) {
+  const tx = useSiteText();
   const userName = userInfo
     ? (userInfo.first_name || userInfo.email.split("@")[0] || "User")
     : (fallbackName || "User");
@@ -92,7 +94,7 @@ export default function AccountDropdown({
           <div className="relative shrink-0 cursor-pointer hover:opacity-80 transition-opacity" data-name="Button tertiary">
             <div className="bg-clip-padding border-0 border-transparent border-solid flex gap-[8px] items-center px-[12px] py-[4px] relative">
               <div className={`${triggerAvatarClassName} relative rounded-[100px] shrink-0 size-[20px] flex items-center justify-center`} data-name="Icons/Avatar/Brown/Default/Rempli">
-                <Icon name="user" aria-label="User" className="block size-full text-white" />
+                <Icon name="user" aria-label={tx("User")} className="block size-full text-white" />
                 {userInfo?.is_member && (
                   <span className="absolute -right-[4px] -top-[4px] z-10 inline-flex h-[12px] w-[12px] items-center justify-center rounded-full border border-white bg-[#DCFCE7] text-[8px] font-comfortaa font-bold leading-none text-[#008236] pointer-events-none">
                     M
@@ -116,7 +118,7 @@ export default function AccountDropdown({
           <>
             <div className="flex items-center gap-3 px-2 py-2.5">
               <div className={`${triggerAvatarClassName} relative rounded-[100px] shrink-0 size-8 flex items-center justify-center`}>
-                <Icon name="user" aria-label="User" className="block size-full text-white" />
+                <Icon name="user" aria-label={tx("User")} className="block size-full text-white" />
                 {userInfo?.is_member && (
                   <span className="absolute -right-[3px] -top-[3px] z-10 inline-flex h-[12px] w-[12px] items-center justify-center rounded-full border border-white bg-[#DCFCE7] text-[8px] font-comfortaa font-bold leading-none text-[#008236] pointer-events-none">
                     M
@@ -166,7 +168,7 @@ export default function AccountDropdown({
             }`}
           >
             <span className="font-comfortaa font-normal text-[14px]">
-              Dashboard
+              {tx("Dashboard")}
             </span>
           </DropdownMenuItem>
         ) : null}
@@ -178,7 +180,7 @@ export default function AccountDropdown({
             }`}
           >
             <span className="font-comfortaa font-normal text-[14px]">
-              Notifications
+              {tx("Notifications")}
             </span>
           </DropdownMenuItem>
         ) : null}
@@ -191,7 +193,7 @@ export default function AccountDropdown({
                 onClick={() => navigate(item.path)}
                 className={`cursor-pointer ${itemBaseClassName} ${location.pathname.startsWith(item.path) ? activeItemClassName : ""}`}
               >
-                <span className="font-comfortaa font-normal text-[14px]">{item.label}</span>
+                <span className="font-comfortaa font-normal text-[14px]">{tx(item.label)}</span>
               </DropdownMenuItem>
             ))}
           </>
@@ -201,7 +203,7 @@ export default function AccountDropdown({
           className={`cursor-pointer ${itemBaseClassName}`}
         >
           <span className="font-comfortaa font-normal text-[14px]">
-            Log out
+            {tx("Log out")}
           </span>
         </DropdownMenuItem>
       </DropdownMenuContent>

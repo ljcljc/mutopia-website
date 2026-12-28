@@ -1,3 +1,4 @@
+import { useSiteText } from "@/i18n/language";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Spinner } from "@/components/common/Spinner";
@@ -20,6 +21,7 @@ function getActionErrorMessage(error: unknown, fallback: string): string {
 }
 
 export default function GroomerTransactionsPage() {
+  const tx = useSiteText();
   const navigate = useNavigate();
   const loadMoreRef = useRef<HTMLDivElement | null>(null);
   const [transactions, setTransactions] = useState<TransactionItemView[]>([]);
@@ -87,18 +89,18 @@ export default function GroomerTransactionsPage() {
             type="button"
             onClick={() => navigate("/groomer/earnings")}
             className="flex size-10 items-center justify-center rounded-full bg-white/14 text-white transition-colors hover:bg-white/20 sm:hidden"
-            aria-label="Back to earnings"
+            aria-label={tx("Back to earnings")}
           >
             <Icon name="nav-prev" size={18} className="text-current" aria-hidden="true" />
           </button>
           <div className="sm:hidden">
-            <h1 className="font-comfortaa text-[20px] font-bold leading-[22px] text-white">Transaction</h1>
+            <h1 className="font-comfortaa text-[20px] font-bold leading-[22px] text-white">{tx("Transaction")}</h1>
             {summaryLabel ? (
-              <p className="mt-1 font-comfortaa text-[12px] leading-[18px] text-[rgba(255,255,255,0.78)]">{summaryLabel}</p>
+              <p className="mt-1 font-comfortaa text-[12px] leading-[18px] text-[rgba(255,255,255,0.78)]">{tx(summaryLabel)}</p>
             ) : null}
           </div>
           <nav
-            aria-label="Breadcrumb"
+            aria-label={tx("Breadcrumb")}
             className="hidden items-center gap-2 font-comfortaa text-[20px] font-bold leading-[22px] text-white sm:flex"
           >
             <button
@@ -106,22 +108,22 @@ export default function GroomerTransactionsPage() {
               onClick={() => navigate("/groomer/earnings")}
               className="cursor-pointer transition-opacity hover:opacity-80"
             >
-              Earnings
+              {tx("Earnings")}
             </button>
             <span aria-hidden="true">&gt;</span>
-            <span>Transaction</span>
+            <span>{tx("Transaction")}</span>
           </nav>
         </header>
 
         {isInitialLoading ? (
-          <PageLoadingCard label="Loading transactions..." />
+          <PageLoadingCard label={tx("Loading transactions...")} />
         ) : (
           <section className="rounded-[20px] bg-white px-5 py-5 shadow-[0px_4px_12px_rgba(0,0,0,0.08)]">
             <div className="flex items-center justify-between gap-3">
               <div>
-                <h2 className="font-comfortaa text-[16px] font-bold leading-6 text-[#4A2C55]">All transactions</h2>
+                <h2 className="font-comfortaa text-[16px] font-bold leading-6 text-[#4A2C55]">{tx("All transactions")}</h2>
                 <p className="mt-1 font-comfortaa text-[12px] leading-[18px] text-[#8B6357]">
-                  {hasMore ? "Scroll to load more transaction records" : "Latest first"}
+                  {hasMore ? tx("Scroll to load more transaction records") : tx("Latest first")}
                 </p>
               </div>
             </div>
@@ -138,15 +140,15 @@ export default function GroomerTransactionsPage() {
                   {isLoadingMore ? (
                     <Spinner size={24} color="#DE6A07" showTrack trackOpacity={0.22} />
                   ) : hasMore ? (
-                    <p className="font-comfortaa text-[12px] leading-[18px] text-[#8B6357]">Keep scrolling to load more</p>
+                    <p className="font-comfortaa text-[12px] leading-[18px] text-[#8B6357]">{tx("Keep scrolling to load more")}</p>
                   ) : (
-                    <p className="font-comfortaa text-[12px] leading-[18px] text-[#8B6357]">No more transactions</p>
+                    <p className="font-comfortaa text-[12px] leading-[18px] text-[#8B6357]">{tx("No more transactions")}</p>
                   )}
                 </div>
               </>
             ) : (
               <div className="mt-2">
-                <EarningsEmptyState title="No record" description="Your transaction history will show here." />
+                <EarningsEmptyState title={tx("No record")} description={tx("Your transaction history will show here.")} />
               </div>
             )}
           </section>

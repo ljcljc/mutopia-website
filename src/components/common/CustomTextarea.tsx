@@ -1,3 +1,4 @@
+import { useSiteText } from "@/i18n/language";
 import * as React from "react";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/components/ui/utils";
@@ -26,6 +27,7 @@ export function CustomTextarea({
   disabled,
   ...props
 }: CustomTextareaProps) {
+  const tx = useSiteText();
   const [isFocused, setIsFocused] = React.useState(false);
   const [isHovered, setIsHovered] = React.useState(false);
   const isDisabled = Boolean(disabled);
@@ -66,7 +68,7 @@ export function CustomTextarea({
               labelClassName
             )}
           >
-            {label}
+            {tx(label)}
           </p>
         </div>
       )}
@@ -137,14 +139,14 @@ export function CustomTextarea({
 
       {error ? (
         <p className="font-comfortaa text-[12px] text-[#de1507]">
-          {error}
+          {tx(error)}
         </p>
       ) : helperText ? (
         <p className={cn(
           "font-comfortaa font-normal leading-[14px] text-[10.5px] text-[#6a7282]",
           helperTextClassName
         )}>
-          {helperText}
+          {tx(helperText)}
         </p>
       ) : null}
     </div>
