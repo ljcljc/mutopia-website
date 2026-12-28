@@ -8,12 +8,14 @@ export interface UsePdfPreviewResult {
   loading: boolean;
   openWithBlob: (source: PdfBlobSource) => Promise<void>;
   close: () => void;
+  reload: () => void;
 }
 
-export function usePdfPreview(): UsePdfPreviewResult {
+export function usePdfPreview(allowReload = false): UsePdfPreviewResult {
   const [blobUrl, setBlobUrl] = useState("");
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
+  const lastSource = useRef<PdfBlobSource | null>(null);
   const requestIdRef = useRef(0);
   const abortControllerRef = useRef<AbortController | null>(null);
 
@@ -39,6 +41,7 @@ export function usePdfPreview(): UsePdfPreviewResult {
     abortControllerRef.current = null;
     if (blobUrl) URL.revokeObjectURL(blobUrl);
     setBlobUrl("");
+    lastSource.current = null;
     setOpen(false);
     setLoading(false);
   }, [blobUrl]);
@@ -49,6 +52,7 @@ export function usePdfPreview(): UsePdfPreviewResult {
     abortControllerRef.current?.abort();
     const controller = new AbortController();
     abortControllerRef.current = controller;
+    lastSource.current = source;
     setOpen(true);
     setLoading(true);
     try {
@@ -61,7 +65,7 @@ export function usePdfPreview(): UsePdfPreviewResult {
       });
     } catch (error) {
       if (controller.signal.aborted) return;
-      setOpen(false);
+      setOpen(allowReload);
       setBlobUrl("");
       throw error;
     } finally {
@@ -70,7 +74,12 @@ export function usePdfPreview(): UsePdfPreviewResult {
         setLoading(false);
       }
     }
-  }, []);
+  }, [allowReload]);
 
-  return { blobUrl, open, loading, openWithBlob, close };
+  const reload = () => {
+    if (lastSource.current) void openWithBlob(lastSource.current).catch(() => {
+      // The dialog remains open with the retry action.
+    });
+  };
+  return { blobUrl, open, loading, openWithBlob, close, reload };
 }

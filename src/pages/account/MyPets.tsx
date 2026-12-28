@@ -111,7 +111,7 @@ export default function MyPets() {
   const [petPhoto, setPetPhoto] = useState<File | null>(null);
   const [referenceStyles, setReferenceStyles] = useState<File[]>([]);
   const [healthReports, setHealthReports] = useState<PublishedPetHealthReportOut[]>([]);
-  const { blobUrl: reportPdfUrl, open: reportPdfOpen, loading: reportPdfLoading, openWithBlob: openReportPdf, close: closeReportPdf } = usePdfPreview();
+  const { blobUrl: reportPdfUrl, open: reportPdfOpen, loading: reportPdfLoading, openWithBlob: openReportPdf, close: closeReportPdf, reload: reloadReportPdf } = usePdfPreview(true);
   const healthReportRef = useRef<HTMLDivElement>(null);
   const {
     reset: resetBookingStore,
@@ -983,7 +983,7 @@ export default function MyPets() {
             <StoreVisitHistorySection key={activePetId} petId={activePetId} petName={activePet.name || "your pet"} />
           )}
 
-          {activePetId && <VaccinationRecordSection key={activePetId} petId={activePetId} />}
+          {activePetId && <VaccinationRecordSection key={`vaccinations-${activePetId}`} petId={activePetId} />}
 
           <div className="bg-white rounded-[12px] shadow-[0px_8px_12px_0px_rgba(0,0,0,0.1)] p-[12px] sm:p-[20px]">
             <div className="flex flex-col gap-[12px]">
@@ -1086,6 +1086,7 @@ export default function MyPets() {
         fileName={`${activePet?.name || "pet"}-health-report.pdf`}
         open={reportPdfOpen}
         loading={reportPdfLoading}
+        onReload={reloadReportPdf}
         onClose={closeReportPdf}
       />
     </div>

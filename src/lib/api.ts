@@ -2862,6 +2862,19 @@ export async function getPhotoHealthAnalysis(
   return response.data;
 }
 
+export type ManualFindings = Record<string, {
+  description: string;
+  status?: PhotoHealthAreaResult["status"];
+}>;
+
+export async function completeManualAnalysis(bookingId: number, manual: ManualFindings) {
+  const response = await http.post<PhotoHealthAnalysisOut>(
+    `/api/groomers/bookings/${bookingId}/photo_health_inspection/analysis/manual`,
+    { manual }
+  );
+  return response.data;
+}
+
 export async function retryPhotoHealthAnalysis(
   bookingId: number
 ): Promise<PhotoHealthAnalysisOut> {

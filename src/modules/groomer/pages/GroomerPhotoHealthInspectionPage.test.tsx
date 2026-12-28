@@ -415,28 +415,23 @@ describe("GroomerPhotoHealthInspectionPage", () => {
         locked: true,
       },
     });
+    vi.mocked(getPhotoHealthAnalysis)
+      .mockResolvedValueOnce({ status: "failed", area_errors: { recommendation: "Timeout" } } as never)
+      .mockReturnValue(new Promise(() => {}));
     vi.mocked(retryPhotoHealthAnalysis)
       .mockRejectedValueOnce(new Error("offline"))
       .mockResolvedValueOnce({ status: "pending" } as never);
     renderPage();
 
-    const generate = await screen.findByRole("button", {
-      name: "All good! Generate Report",
-    });
-    await screen.findByText(/Health report generation failed/);
-    expect(generate).toBeEnabled();
-    expect(
-      screen.getByRole("button", { name: "Previous: Summary" })
-    ).toBeDisabled();
-    expect(
-      screen.queryByRole("button", { name: "Retry generating report" })
-    ).not.toBeInTheDocument();
-
+    const generate = await screen.findByRole("button", { name: "Retry failed items" });
+    expect(screen.getByRole("button", { name: "Save manual entries" })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("Care recommendation"), { target: { value: "Care advice." } });
+    expect(screen.getByRole("button", { name: "Save manual entries" })).toBeEnabled();
     fireEvent.click(generate);
     await waitFor(() => expect(retryPhotoHealthAnalysis).toHaveBeenCalledWith(42));
     expect(submitPhotoHealthInspection).not.toHaveBeenCalled();
     fireEvent.click(
-      await screen.findByRole("button", { name: "All good! Generate Report" })
+      await screen.findByRole("button", { name: "Retry failed items" })
     );
     await waitFor(() => expect(retryPhotoHealthAnalysis).toHaveBeenCalledTimes(2));
     expect(

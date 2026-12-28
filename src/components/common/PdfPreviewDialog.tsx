@@ -11,6 +11,7 @@ export interface PdfPreviewDialogProps {
   loading?: boolean;
   title?: string;
   onClose: () => void;
+  onReload?: () => void;
 }
 
 /** Generic PDF preview modal with download/share actions. */
@@ -21,6 +22,7 @@ export function PdfPreviewDialog({
   loading = false,
   title = "PDF preview",
   onClose,
+  onReload,
 }: PdfPreviewDialogProps) {
   const isMobile = useIsMobile();
 
@@ -39,10 +41,18 @@ export function PdfPreviewDialog({
         <DialogTitle className="sr-only">{title}</DialogTitle>
         <DialogDescription className="sr-only">Preview the health report PDF.</DialogDescription>
         <div className={cn("flex shrink-0 items-center justify-end gap-2", isMobile ? "px-5 pb-3 pt-5" : "mb-3")}>
+          {onReload && !loading && blobUrl && (
+            <button type="button" onClick={onReload} className="whitespace-nowrap rounded-full bg-white px-2 py-2 text-[#633479]">Reload PDF</button>
+          )}
           {blobUrl ? <a href={blobUrl} download={fileName} className="cursor-pointer rounded-full bg-white px-4 py-2 text-[#633479]">Download</a> : null}
           <button type="button" onClick={onClose} aria-label={`Close ${title}`} className="cursor-pointer rounded-full bg-white px-4 py-2 text-[#633479]">Close</button>
         </div>
-        {loading || !blobUrl ? (
+        {!loading && !blobUrl && onReload ? (
+          <div className="flex flex-1 flex-col items-center justify-center gap-4 rounded-xl bg-white text-[#633479]">
+            <p role="alert">Could not load the health report.</p>
+            <button type="button" onClick={onReload} className="rounded-full bg-[#633479] px-5 py-3 text-white">Reload PDF</button>
+          </div>
+        ) : loading || !blobUrl ? (
           <div className={cn("flex min-h-0 flex-1 items-center justify-center bg-white", isMobile ? "mx-5 mb-5 rounded-xl" : "rounded-xl")}>
             <Spinner size="large" color="#633479" />
           </div>

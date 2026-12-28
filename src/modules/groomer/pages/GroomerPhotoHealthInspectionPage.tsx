@@ -29,6 +29,8 @@ import {
   fetchAuthenticatedBlob,
   getPhotoHealthInspection,
   retryPhotoHealthAnalysis,
+  completeManualAnalysis,
+  type ManualFindings,
   publishPhotoHealthReport,
   startPhotoHealthInspection,
   submitPhotoHealthInspection,
@@ -75,22 +77,6 @@ function normalizeStep6Phase(
   value: unknown
 ): PhotoHealthInspectionOut["step6_phase"] {
   return value === "notes" ? "notes" : "impression";
-}
-
-async function waitForPublishedHealthReport(bookingId: number) {
-  const deadline = Date.now() + 5 * 60 * 1000;
-  while (Date.now() < deadline) {
-    const draft = await getPhotoHealthReportDraft(bookingId);
-    if (draft.pdf_generation_status === "failed") {
-      throw new Error("Health report PDF generation failed.");
-    }
-    if (draft.pdf_generation_status === "succeeded") {
-      const published = await getPublishedPhotoHealthReport(bookingId);
-      if (published.published) return published;
-    }
-    await new Promise((resolve) => window.setTimeout(resolve, 2000));
-  }
-  throw new Error("Health report generation timed out.");
 }
 
 function getPetCacheId(petSnapshot?: Record<string, unknown>): number | null {
@@ -317,7 +303,9 @@ export default function GroomerPhotoHealthInspectionPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [analysisFailed, setAnalysisFailed] = useState(false);
+  const [refreshCount, setRefreshCount] = useState(0);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [failedFields, setFailedFields] = useState<string[]>([]);
   const [draft, setDraft] = useState<PhotoHealthReportDraftOut | null>(null);
   const [showOverview, setShowOverview] = useState(false);
   const [showIncompleteReportDialog, setShowIncompleteReportDialog] =
@@ -433,9 +421,7 @@ export default function GroomerPhotoHealthInspectionPage() {
             restoredInspection?.observation_tags ??
               inspectionData.observation_tags
           );
-          if (inspectionData.status === "published") {
-            getPublishedPhotoHealthReport(bookingId).then(setDraft);
-          }
+
         }
       })
       .finally(() => setLoading(false));
@@ -476,54 +462,58 @@ export default function GroomerPhotoHealthInspectionPage() {
   ]);
 
   useEffect(() => {
-    if (
-      !inspectionStatus ||
-      !["submitted", "analyzing", "analysis_failed", "review"].includes(
-        inspectionStatus
-      )
-    )
-      return;
-    if (inspectionStatus === "review") {
-      getPhotoHealthReportDraft(bookingId).then(setDraft);
-      return;
-    }
-    if (inspectionStatus === "analysis_failed") {
-      setAnalysisFailed(true);
-      setSubmitting(false);
-      return;
-    }
-    setSubmitting(true);
+    if (!inspectionStatus || !["submitted", "analyzing", "analysis_failed", "review", "published"].includes(inspectionStatus)) return;
     let cancelled = false;
     let timer: number | undefined;
+    let failures = 0;
+    const review = inspectionStatus === "review" || inspectionStatus === "published";
+    if (!review) setSubmitting(true);
     const poll = async () => {
       try {
-        const analysis = await getPhotoHealthAnalysis(bookingId);
-        if (cancelled) return;
-        if (analysis.review_ready) {
-          const reportDraft = await getPhotoHealthReportDraft(bookingId);
-          if (!cancelled) {
-            setDraft(reportDraft);
-            setInspection((current) =>
-              current ? { ...current, status: "review" } : current
-            );
-            setSubmitting(false);
+        if (review) {
+          const report = inspectionStatus === "published"
+            ? await getPublishedPhotoHealthReport(bookingId)
+            : await getPhotoHealthReportDraft(bookingId);
+          if (cancelled) return;
+          if (!report.published && report.pdf_generation_status === "succeeded") {
+            const published = await getPublishedPhotoHealthReport(bookingId);
+            if (!cancelled) setDraft(published);
+            return;
           }
-        } else if (analysis.status === "failed") {
-          setAnalysisFailed(true);
-          setSubmitting(false);
+          setDraft(report);
+          if (!["retry", "running"].includes(report.pdf_generation_status ?? "")) return;
         } else {
-          timer = window.setTimeout(() => void poll(), 2000);
+          const analysis = await getPhotoHealthAnalysis(bookingId);
+          if (cancelled) return;
+          if (analysis.review_ready) {
+            setInspection((current) => current ? { ...current, status: "review" } : current);
+            setSubmitting(false);
+            return;
+          }
+          if (analysis.status === "failed") {
+            const fields = Object.keys(analysis.area_errors);
+            setFailedFields(fields.length ? fields : ["analysis"]);
+            setSubmitting(false);
+            return;
+          }
         }
+        failures = 0;
       } catch {
-        if (!cancelled) timer = window.setTimeout(() => void poll(), 3000);
+        if (cancelled) return;
+        if (++failures >= 3) {
+          setLoadFailed(true);
+          setSubmitting(false);
+          return;
+        }
       }
+      timer = window.setTimeout(poll, 2000);
     };
     void poll();
     return () => {
       cancelled = true;
-      if (timer) window.clearTimeout(timer);
+      window.clearTimeout(timer);
     };
-  }, [bookingId, inspectionStatus]);
+  }, [bookingId, inspectionStatus, refreshCount]);
 
   const step = inspection?.current_step ?? 0;
   const stepConfig = step >= 1 && step <= 5 ? INSPECTION_STEPS[step] : null;
@@ -555,7 +545,10 @@ export default function GroomerPhotoHealthInspectionPage() {
       .find((area) => area.area === activeReviewPhoto?.area) ??
     null;
   const isPairedInspection = step === 2 || step === 4;
-  const pairedAreas = isPairedInspection ? (stepConfig?.areas ?? []) : [];
+  const pairedAreas = useMemo(
+    () => isPairedInspection ? (stepConfig?.areas ?? []) : [],
+    [isPairedInspection, stepConfig]
+  );
   const pairedAreaName = step === 2 ? "Ear" : "Eye";
   const currentStepHasContent = useMemo(() => {
     if (!inspection || inspection.status !== "draft") return false;
@@ -1095,20 +1088,6 @@ export default function GroomerPhotoHealthInspectionPage() {
   const submit = async () => {
     const latestInspection = inspectionRef.current ?? inspection;
     if (!latestInspection) return;
-    if (latestInspection.status === "analysis_failed") {
-      setSubmitting(true);
-      try {
-        await retryPhotoHealthAnalysis(bookingId);
-        setAnalysisFailed(false);
-        setInspection((current) =>
-          current ? { ...current, status: "analyzing" } : current
-        );
-      } catch {
-        setSubmitting(false);
-        setAnalysisFailed(true);
-      }
-      return;
-    }
     if (!currentNote.trim()) {
       setErrors((current) => ({
         ...current,
@@ -1133,7 +1112,7 @@ export default function GroomerPhotoHealthInspectionPage() {
         overall_professional_impression: overallProfessionalImpression,
       });
       if (localDraftKey) window.localStorage.removeItem(localDraftKey);
-      setAnalysisFailed(false);
+      setFailedFields([]);
       setInspection((current) =>
         current ? { ...current, status: "analyzing", locked: true } : current
       );
@@ -1161,7 +1140,34 @@ export default function GroomerPhotoHealthInspectionPage() {
       </ReportPageShell>
     );
 
-  if (submitting) return <ReportGenerationLoadingScreen />;
+  if (loadFailed) {
+    return (
+      <ReportPageShell breadcrumbLabel="Health report" onDashboardClick={dashboardAction} dashboardDialog={dashboardDialog}>
+        <p role="alert" className="my-5 text-white">Could not load the report status.</p>
+        <OrangeButton onClick={() => {
+          setLoadFailed(false);
+          setRefreshCount((count) => count + 1);
+        }}>Reload report</OrangeButton>
+      </ReportPageShell>
+    );
+  }
+
+  if (failedFields.length) {
+    return (
+      <ReportPageShell breadcrumbLabel="Complete health report" onDashboardClick={dashboardAction} dashboardDialog={dashboardDialog}>
+        <AnalysisRecovery fields={failedFields} onResume={async (manual) => {
+          if (manual) await completeManualAnalysis(bookingId, manual);
+          else await retryPhotoHealthAnalysis(bookingId);
+          setFailedFields([]);
+          setRefreshCount((count) => count + 1);
+          setSubmitting(true);
+          setInspection((current) => current ? { ...current, status: "analyzing" } : current);
+        }} />
+      </ReportPageShell>
+    );
+  }
+
+  if (submitting || (!draft && (inspectionStatus === "review" || inspectionStatus === "published"))) return <ReportGenerationLoadingScreen />;
 
   if (draft) {
     return (
@@ -1191,7 +1197,9 @@ export default function GroomerPhotoHealthInspectionPage() {
             const result = await publishPhotoHealthReport(bookingId);
             if (result.status === "preparing") {
               toast.info("Generating PDF. Please wait...");
-              await waitForPublishedHealthReport(bookingId);
+              setDraft({ ...draft, pdf_generation_status: "retry" });
+              setRefreshCount((count) => count + 1);
+              return;
             }
             toast.success(
               "Health report published"
@@ -1487,18 +1495,9 @@ export default function GroomerPhotoHealthInspectionPage() {
               {errors.page}
             </p>
           ) : null}
-          {analysisFailed ? (
-            <p
-              role="alert"
-              className="mt-4 rounded-xl bg-red-50 p-4 text-red-700"
-            >
-              Health report generation failed. Your inspection is saved and
-              locked.
-            </p>
-          ) : null}
           <InspectionStepActions
             disabled={
-              saving || submitting || (inspection.locked && !analysisFailed)
+              saving || submitting || inspection.locked
             }
             previousDisabled={inspection.locked}
             nextDisabled={
@@ -1552,5 +1551,63 @@ export default function GroomerPhotoHealthInspectionPage() {
         }
       />
     </ReportPageShell>
+  );
+}
+
+const fieldNames: Record<string, string> = {
+  skin: "Skin", ear: "Ears", mouth: "Mouth", eye: "Eyes", mobility: "Posture",
+  insights: "Grooming insights", recommendation: "Care recommendation",
+};
+
+function AnalysisRecovery({ fields, onResume }: {
+  fields: string[];
+  onResume: (manual?: ManualFindings) => Promise<void>;
+}) {
+  const [entries, setEntries] = useState<ManualFindings>({});
+  const [busy, setBusy] = useState(false);
+  const isArea = (key: string) => !["insights", "recommendation"].includes(key);
+  const complete = fields.every((key) =>
+    entries[key]?.description.trim() && (!isArea(key) || entries[key].status)
+  );
+  const resume = async (manual?: ManualFindings) => {
+    setBusy(true);
+    try {
+      await onResume(manual);
+    } catch {
+      toast.error("Could not resume the report. Please try again.");
+      setBusy(false);
+    }
+  };
+  return (
+    <section className="mt-6 space-y-5 rounded-2xl bg-white p-6 text-[#421B53]">
+      <h2 role="alert" className="text-xl font-bold">AI could not complete the report</h2>
+      <p>Completed results are saved. Retry failed items or fill in every missing entry below.</p>
+      <OrangeButton disabled={busy} onClick={() => void resume()}>Retry failed items</OrangeButton>
+      {fields.every((key) => fieldNames[key]) && <>
+        {fields.map((key) => (
+          <fieldset key={key} disabled={busy} className="space-y-2">
+            <legend className="font-bold">{fieldNames[key]}</legend>
+            {isArea(key) && (
+              <select aria-label={fieldNames[key] + " status"} className="rounded-lg border p-2"
+                value={entries[key]?.status ?? ""}
+                onChange={(event) => setEntries({ ...entries, [key]: {
+                  description: entries[key]?.description ?? "",
+                  status: event.target.value === "normal" ? "normal" : event.target.value === "attention_needed" ? "attention_needed" : undefined,
+                } })}>
+                <option value="">Choose a finding</option>
+                <option value="normal">Normal</option>
+                <option value="attention_needed">Needs attention</option>
+              </select>
+            )}
+            <textarea aria-label={fieldNames[key]} className="block w-full rounded-lg border p-3"
+              value={entries[key]?.description ?? ""}
+              onChange={(event) => setEntries({ ...entries, [key]: {
+                ...entries[key], description: event.target.value,
+              } })} />
+          </fieldset>
+        ))}
+        <OrangeButton disabled={busy || !complete} onClick={() => void resume(entries)}>Save manual entries</OrangeButton>
+      </>}
+    </section>
   );
 }

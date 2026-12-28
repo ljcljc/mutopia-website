@@ -106,13 +106,13 @@ export function PhotoHealthReportReview({
               className="size-[17.5px] shrink-0"
             />
             <h2 className="font-comfortaa text-[16px] font-bold leading-6 text-[#92400E]">
-              Groomer &amp; AI Insights
+              Grooming insights
             </h2>
           </div>
           {!editing && !readOnly && !preparing && !generationFailed ? (
             <button
               type="button"
-              aria-label="Edit Groomer’s note & AI Insights"
+              aria-label="Edit grooming insights"
               onClick={() => setEditing(true)}
               className="size-5 shrink-0 cursor-pointer rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#92400E] focus-visible:ring-offset-2 focus-visible:ring-offset-[#FFF7ED]"
             >
@@ -129,7 +129,7 @@ export function PhotoHealthReportReview({
           <div className="mt-2 space-y-3">
             <CustomTextarea
               label=""
-              aria-label="Groomer & AI Insights"
+              aria-label="Grooming insights"
               value={value}
               onChange={(event) => setValue(event.target.value)}
               showResizeHandle={false}
@@ -169,12 +169,11 @@ export function PhotoHealthReportReview({
             ♡
           </span>
           <h2 className="font-comfortaa text-[16px] font-bold leading-6 text-[#92400E]">
-            AI recommendation
+            Care recommendation
           </h2>
         </div>
         <p className="mt-2 whitespace-pre-wrap font-comfortaa text-[14px] font-normal leading-[22.75px] text-[#78350F]">
-          {draft.ai_recommendation ||
-            "Keep meals balanced, maintain regular grooming and coat care, provide daily exercise and enrichment, and arrange a veterinary check if any concerning symptom persists or worsens."}
+          {draft.ai_recommendation}
         </p>
       </section>
 
@@ -226,12 +225,12 @@ export function PhotoHealthReportReview({
         <OrangeButton
           type="button"
           fullWidth
-          disabled={editing || preparing}
+          disabled={editing || preparing || !draft.groomer_insights.trim() || !draft.ai_recommendation?.trim()}
           loading={publishing}
           className="mt-7 !bg-[#00A63E] shadow-[0_4px_6px_rgba(0,166,62,0.3)] hover:!bg-[rgba(0,166,62,0.8)] active:!bg-[rgba(0,166,62,0.8)] focus-visible:!bg-[rgba(0,166,62,0.8)]"
           onClick={() => {
             setPublishing(true);
-            void onPublish().finally(() => setPublishing(false));
+            void onPublish().catch(() => toast.error("Could not confirm publication. Please check the report and retry.")).finally(() => setPublishing(false));
           }}
         >
           <span className="flex items-center justify-center gap-3 font-comfortaa text-[16px] font-bold leading-6 text-white">

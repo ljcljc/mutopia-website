@@ -10,6 +10,7 @@ const draft: PhotoHealthReportDraftOut = {
   booking_id: 42,
   pet: { name: "Max" },
   appointment: { service_name: "Full Groom", status: "completed" },
+  ai_recommendation: "Brush daily.",
   original_insights: "Max appears comfortable.",
   groomer_insights: "Max appears comfortable.",
   wellness_summary: {

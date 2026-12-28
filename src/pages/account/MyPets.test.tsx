@@ -115,8 +115,7 @@ describe("MyPets", () => {
     fireEvent.click(reportButton);
 
     await waitFor(() => expect(getPetHealthReportPdf).toHaveBeenCalledWith(42, 8, expect.any(AbortSignal)));
-    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-    fireEvent.click(reportButton);
+    fireEvent.click(await screen.findByRole("button", { name: "Reload PDF" }));
     expect(await screen.findByRole("link", { name: "Download" })).toHaveAttribute("href", "blob:report");
     expect(await screen.findByRole("dialog", { name: "PDF preview" })).toBeInTheDocument();
   });

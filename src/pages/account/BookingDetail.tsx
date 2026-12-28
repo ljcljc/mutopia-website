@@ -306,13 +306,12 @@ function BookingHealthReportAction({ petId, reportId, bookingCode }: {
   reportId: number;
   bookingCode: string;
 }) {
-  const preview = usePdfPreview();
+  const preview = usePdfPreview(true);
 
   const openReport = async () => {
     try {
       await preview.openWithBlob((signal) => getPetHealthReportPdf(petId, reportId, signal));
     } catch (error) {
-      preview.close();
       toast.error(error instanceof HttpError && error.status === 404
         ? "Health report is no longer available"
         : "Could not open the health report. Please try again.");
@@ -329,6 +328,7 @@ function BookingHealthReportAction({ petId, reportId, bookingCode }: {
         fileName={`health-report-${bookingCode}.pdf`}
         open={preview.open}
         loading={preview.loading}
+        onReload={preview.reload}
         onClose={preview.close}
       />
     </>

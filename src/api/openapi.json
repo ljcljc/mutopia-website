@@ -3565,6 +3565,78 @@
             ]
         }
     },
+    "/api/groomers/bookings/{booking_id}/photo_health_inspection/analysis/manual": {
+        "post": {
+            "operationId": "api_photo_health_complete_manual_analysis",
+            "summary": "Complete Manual Analysis",
+            "parameters": [
+                {
+                    "in": "path",
+                    "name": "booking_id",
+                    "schema": {
+                        "title": "Booking Id",
+                        "type": "integer"
+                    },
+                    "required": true
+                }
+            ],
+            "responses": {
+                "200": {
+                    "description": "OK"
+                },
+                "409": {
+                    "description": "Already running"
+                },
+                "422": {
+                    "description": "Incomplete manual entries"
+                }
+            },
+            "tags": [
+                "photo-health"
+            ],
+            "security": [
+                {
+                    "JWTAuth": []
+                }
+            ],
+            "requestBody": {
+                "required": true,
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "type": "object",
+                            "required": [
+                                "manual"
+                            ],
+                            "properties": {
+                                "manual": {
+                                    "type": "object",
+                                    "additionalProperties": {
+                                        "type": "object",
+                                        "required": [
+                                            "description"
+                                        ],
+                                        "properties": {
+                                            "description": {
+                                                "type": "string"
+                                            },
+                                            "status": {
+                                                "type": "string",
+                                                "enum": [
+                                                    "normal",
+                                                    "attention_needed"
+                                                ]
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    },
     "/api/groomers/bookings/{booking_id}/photo_health_inspection/analysis/retry": {
         "post": {
             "operationId": "api_photo_health_retry_photo_health_analysis",
