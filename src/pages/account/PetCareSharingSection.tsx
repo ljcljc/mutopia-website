@@ -1,4 +1,4 @@
-import { useSiteText, uiText } from "@/i18n/language";
+import { useLanguage, useSiteText, uiText } from "@/i18n/language";
 import { useEffect, useState } from "react";
 import {
   Dialog,
@@ -33,6 +33,7 @@ function SharingForPet({
   savingVisit,
 }: SharingProps) {
   const tx = useSiteText();
+  const language = useLanguage();
   const [open, setOpen] = useState(false);
   const [revision, setRevision] = useState(0);
   const [data, setData] = useState<PetCareSharingOut | null>(null);
@@ -267,7 +268,7 @@ function SharingForPet({
       ) : (
         data && (
           <div className="mt-4 rounded-xl border border-dashed border-[#D8E8D9] bg-[#F9FCF9] p-4 text-sm leading-6 text-[#718174]">
-            {tx("No linked salon reports for") + " "}{petName}{" " + tx("yet. After a salon submits and links a report, you can choose whether to share these care notes.")}
+            {tx("No linked salon reports for {0} yet. After a salon submits and links a report, you can choose whether to share these care notes.", petName)}
           </div>
         )
       )}
@@ -277,7 +278,7 @@ function SharingForPet({
 
   const shared = data?.partners.filter((partner) => partner.shared) ?? [];
   const audience =
-    shared.length > 1 ? shared.length + " salons" : shared[0]?.business_name;
+    shared.length > 1 ? tx("{0} salons", shared.length) : shared[0]?.business_name;
   return (
     <div className="flex flex-wrap items-center gap-x-3 rounded-xl border border-[#D8E8D9] bg-[#F7FBF7] px-3 py-1.5 text-xs leading-5 text-[#315B42]">
       <p
@@ -289,13 +290,13 @@ function SharingForPet({
         ) : !data ? (
           tx("Couldn’t check access. Approved salons can see the 20 most recent visit notes, including extra comments.")
         ) : shared.length === 0 ? (
-          (tx("No salons currently have access to") + " ") + petName + tx("’s visit notes.")
+          tx("No salons currently have access to {0}’s visit notes.", petName)
         ) : (
           <>
             <strong>{audience}</strong>
-            {(" " + tx("can see") + " ") +
-              petName +
-              tx("’s 20 most recent visit notes, including extra comments. Attachments stay private.")}
+            {" "}{language === "fr" && shared.length > 1
+              ? tx("can view {0}’s 20 most recent visit notes, including extra comments. Attachments stay private.", petName)
+              : tx("can see {0}’s 20 most recent visit notes, including extra comments. Attachments stay private.", petName)}
           </>
         )}
       </p>
@@ -329,7 +330,7 @@ function SharingForPet({
             showCloseButton={savingId === null}
           >
             <DialogTitle className="pr-6 text-[#315B42] [overflow-wrap:anywhere]">
-              {tx("Salon access for") + " "}{petName}
+              {tx("Salon access for {0}", petName)}
             </DialogTitle>
             <DialogDescription className="text-sm text-[#526B57]">
               {tx("Save changes for each salon separately. They apply to this pet’s care history right away, even if you discard this visit.")}

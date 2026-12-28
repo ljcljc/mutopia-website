@@ -643,7 +643,7 @@ function PetOffers({ activePet, visiblePets, choosePet, previewMode, cycle, view
           </DialogContent>
         </Dialog>
       )}
-      <span className="sr-only">{tx("Selected category:") + " "}{category}</span>
+      <span className="sr-only">{tx("Selected category:") + " "}{tx(category)}</span>
     </div>
   );
 }

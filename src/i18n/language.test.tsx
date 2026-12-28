@@ -103,3 +103,20 @@ it("keeps both catalogs non-empty with matching keys and interpolation slots", (
     expect(broken).toEqual([]);
   }
 });
+
+it("distinguishes consent, cancellation, and unsuccessful refunds in both locales", () => {
+  setLanguage("zh");
+  expect(uiText("I approve")).toBe("我同意");
+  expect(uiText("I do not approve")).toBe("我不同意");
+  expect(uiText("Service canceled · Refund failed")).toBe("服务已取消，退款失败");
+  expect(uiText("Service canceled · Refund processing")).toBe("服务已取消，退款处理中");
+  expect(uiText("Service canceled and refunded")).toBe("服务已取消，已退款");
+  expect(uiText("Code resent")).toBe("验证码已重新发送");
+  setLanguage("fr");
+  expect(uiText("I approve")).toBe("J’autorise");
+  expect(uiText("I do not approve")).toBe("Je refuse");
+  expect(uiText("Service canceled · Refund failed")).toBe("Service annulé · Échec du remboursement");
+  expect(uiText("Service canceled · Refund processing")).toBe("Service annulé · Remboursement en cours");
+  expect(uiText("Service canceled and refunded")).toBe("Service annulé et remboursé");
+  expect(uiText("Couldn’t update your picks. Please try again.")).toMatch(/^Impossible/);
+});
