@@ -90,10 +90,13 @@ export function useCompanionVoice(input: string, setInput: (text: string) => voi
       rec.interimResults = true;
       rec.continuous = false;
       const prefix = input && !/\s$/.test(input) ? input + " " : input;
+      let hasWords = false;
       rec.onresult = event => {
         if (current.current !== rec) return;
         const spoken = Array.from(event.results, row => row[0]?.transcript ?? "").join(" ").trim();
-        if (spoken) setInput(prefix + spoken);
+        // A browser can retract its last interim result, including an amount.
+        hasWords = Boolean(spoken);
+        setInput(hasWords ? prefix + spoken : input);
       };
       function finish(notice: string) {
         if (current.current !== rec) return;
@@ -103,7 +106,7 @@ export function useCompanionVoice(input: string, setInput: (text: string) => voi
         setVoiceNotice(notice);
       }
       rec.onerror = event => finish(errorNotice(event?.error));
-      rec.onend = () => finish("");
+      rec.onend = () => finish(hasWords ? "" : errorNotice("no-speech"));
       setListening(true);
       setVoiceNotice("Listening… tap again to stop.");
       rec.start();

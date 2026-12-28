@@ -249,12 +249,14 @@ export default function Companion({
     <div style={{ display: session.status === "ready" ? "contents" : "none" }}>
       <PetSession key={String(account) + ":" + `${activePet?.id}:${requestedScenario}:${linkedDay}`} linkedDay={linkedDay} returnEnd={searchParams.get("end_date")} activePet={activePet} pets={pets}
         choosePet={choosePet} requestedScenario={requestedScenario} previewMode={previewMode} canContinue={session.canContinue}
+        sessionReady={session.status === "ready"}
         isLoadingPets={!previewMode && isLoadingPets} hasCheckedPets={hasCheckedPets} />
     </div>
   </>;
 }
 
-function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode, isLoadingPets, hasCheckedPets, linkedDay, returnEnd, canContinue }: {
+function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode, isLoadingPets, hasCheckedPets, linkedDay, returnEnd, canContinue, sessionReady }: {
+  sessionReady: boolean;
   canContinue: () => boolean;
   linkedDay: string | null;
   returnEnd: string | null;
@@ -298,7 +300,9 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
   const [quickReplies, setQuickReplies] = useState<QuickReply[]>([]);
   const [inputText, setInputText] = useState("");
   const [attachMenuOpen, setAttachMenuOpen] = useState(false);
-  const { listening, voiceNotice, toggleVoice, cancelVoice } = useCompanionVoice(inputText, setInputText);
+  const { listening, voiceNotice, toggleVoice, cancelVoice } = useCompanionVoice(inputText, text => {
+    if (canContinue()) setInputText(text);
+  });
 
   // Real AI chat capability & per-session privacy consent
   const [chatAvailable, setChatAvailable] = useState(false);
@@ -313,7 +317,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
   const [pendingReceipt, setPendingReceipt] = useState<File | null>(null);
   const [preparingReceipt, setPreparingReceipt] = useState(false);
   const receiptConsentOpen = preparingReceipt || pendingReceipt !== null;
-  const voicePaused = receiptConsentOpen || !!calendarDraft || isSendingAi;
+  const voicePaused = !sessionReady || receiptConsentOpen || !!calendarDraft || isSendingAi;
   useEffect(() => {
     if (voicePaused) cancelVoice();
   }, [voicePaused, cancelVoice]);
@@ -1585,6 +1589,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
               type="button"
               onClick={(e) => {
                 e.stopPropagation();
+                cancelVoice();
                 setAttachMenuOpen((prev) => !prev);
               }}
               className="w-9 h-9 rounded-full hover:bg-[#FAF7F4] border border-transparent hover:border-[#DECFC7] text-[#8B6357] flex items-center justify-center transition-colors cursor-pointer"
@@ -1664,7 +1669,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
             {/* Voice input inside composer */}
             <button
               type="button"
-              onClick={toggleVoice}
+              onClick={() => { setAttachMenuOpen(false); toggleVoice(); }}
               disabled={voicePaused}
               aria-pressed={listening}
               className={`inline-flex items-center gap-1.5 h-9 px-3 rounded-full border text-xs font-medium transition-all cursor-pointer ${
