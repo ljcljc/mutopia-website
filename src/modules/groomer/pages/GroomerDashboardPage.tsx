@@ -2411,6 +2411,10 @@ export default function GroomerDashboardPage() {
             />
           </div>
 
+          <div className="flex flex-wrap gap-3 rounded-xl bg-white p-4 text-sm font-bold text-[#9B480E]">
+            <button onClick={() => navigate("/grooming/requests?tab=inbox")}>Incoming quote requests</button>
+            <button onClick={() => navigate("/grooming/requests?tab=rates")}>My services &amp; prices</button>
+          </div>
           {bookingRequestSuccessAlert ? (
             <BookingRequestSuccessAlert
               kind={bookingRequestSuccessAlert}

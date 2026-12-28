@@ -139,3 +139,9 @@ describe("selectCurrentDashboardBooking", () => {
   });
 
 });
+
+it("labels an unconfirmed paid quote as under review", () => {
+  const held = makeBooking({ status: "quote_review" });
+  expect(selectCurrentDashboardBooking([held])).toBe(held);
+  expect(getStatusBadgeConfig("quote_review").label).toBe("Appointment under review");
+});

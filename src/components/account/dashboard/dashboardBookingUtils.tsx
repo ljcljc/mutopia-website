@@ -42,6 +42,8 @@ export function getStatusBadgeConfig(
       return { label: booking.adjustment_status === "refund_pending" ? "Refund processing" : "Waiting for payment", tone: "orange" };
     case "in_progress":
       return { label: "Service started", tone: "purple" };
+    case "quote_review":
+      return { label: "Appointment under review", tone: "orange" };
     case "awaiting_payment":
       return { label: "Waiting for payment", tone: "orange" };
     case "pending_report":
@@ -111,7 +113,7 @@ function getCurrentBookingPriority(booking: BookingListOut, now: Date): number |
 
   if (isStartedUnfinishedStatus(booking.status)) return 0;
   const status = normalizeBookingStatus(booking.status);
-  if (status === "awaiting_payment") return 1;
+  if (status === "awaiting_payment" || status === "quote_review") return 1;
   if (isNotStartedStatus(status)) return 2;
   if (status === "waiting_tip") return 3;
   if (["completed", "reviewed", "terminated", "terminated_and_refunded", "canceled", "cancelled", "booking_canceled", "canceled_and_refunded", "cancelled_and_refunded", "refunded"].includes(status)) return 4;

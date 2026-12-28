@@ -30,6 +30,10 @@ async function receiptCanvas(file: File, signal: AbortSignal) {
 // This module is loaded only on request. All assets ship with Mutopia. The
 // worker receives pixels, never an upload URL or account details.
 export async function readOnDevice(file: File, signal: AbortSignal) {
+  return parseDeviceReceipt(await readPriceText(file, signal));
+}
+
+export async function readPriceText(file: File, signal: AbortSignal) {
   signal.throwIfAborted();
   const canvas = await receiptCanvas(file, signal);
   const langPath = new URL(".", new URL(englishUrl, window.location.href)).href;
@@ -52,7 +56,7 @@ export async function readOnDevice(file: File, signal: AbortSignal) {
       if (signal.aborted) { stop(); signal.throwIfAborted(); }
       await worker.setParameters({ tessedit_pageseg_mode: PSM.SINGLE_BLOCK });
       const { data: result } = await worker.recognize(canvas);
-      return parseDeviceReceipt(result.text);
+      return result.text;
     };
     return await Promise.race([scan(), interrupted]);
   } finally {
