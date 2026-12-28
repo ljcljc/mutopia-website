@@ -1,3 +1,4 @@
+import { QuoteReviewNotice } from "@/modules/grooming/QuoteReviewNotice";
 import { CircleCheckBig } from "lucide-react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { Icon } from "@/components/common/Icon";
@@ -17,6 +18,7 @@ export default function PaymentSuccess() {
     ? Number(bookingParam)
     : 0;
   const validBookingId = Number.isSafeInteger(bookingId) && bookingId > 0;
+  const [checkNumber, setCheckNumber] = useState(0);
   const [result, setResult] = useState<{ id: number; sessionId?: string; detail: BookingDetailOut | null; showMembership?: boolean }>();
   const { membershipPlans } = useBookingStore();
 
@@ -28,7 +30,8 @@ export default function PaymentSuccess() {
         if (!active) return;
         const bookingResult = { id: bookingId, sessionId, detail };
         setResult(bookingResult);
-        if (detail.checkout_adjustment) return;
+        if (detail.checkout_adjustment || detail.status === "quote_review" ||
+            (detail.address_snapshot?.travel_mode && detail.status !== "confirmed")) return;
 
         const membership = await getMembershipInfo().catch(() => null);
         if (!active || !membership) return;
@@ -40,7 +43,7 @@ export default function PaymentSuccess() {
       () => { if (active) setResult({ id: bookingId, sessionId, detail: null }); },
     );
     return () => { active = false; };
-  }, [bookingId, sessionId, validBookingId]);
+  }, [bookingId, sessionId, validBookingId, checkNumber]);
 
   const currentResult = result?.id === bookingId && result.sessionId === sessionId ? result : undefined;
   const detail = currentResult?.detail;
@@ -92,6 +95,22 @@ export default function PaymentSuccess() {
     navigate("/account/dashboard");
   };
 
+  const checking = bookingParam !== null && !adjustment &&
+    (!detail || (quoteBooking && detail.status !== "confirmed"));
+  if (detail?.status === "quote_review") {
+    return (
+      <main className="min-h-full bg-[#f9f1e8] px-4 py-12 font-comfortaa">
+        <div className="mx-auto max-w-lg space-y-5 rounded-2xl bg-white p-6 shadow-sm">
+          <h1 className="text-xl font-bold text-[#4a3c2a]">Appointment under review</h1>
+          <QuoteReviewNotice />
+          <a className="block font-bold text-[#84420e] underline" href="/grooming/requests?tab=mine">
+            View my requests
+          </a>
+        </div>
+      </main>
+    );
+  }
+
   const handleBookAnother = () => {
     navigate("/booking");
   };
@@ -101,14 +120,25 @@ export default function PaymentSuccess() {
       <div className="relative flex w-full max-w-[780px] shrink-0 flex-col items-start gap-8">
         {/* Confirmation Header */}
         <div className="flex w-full flex-col items-center">
-          <div className="mb-1 flex size-10 items-center justify-center rounded-[20px] bg-[#6AA31C] md:mb-4 md:size-20 md:rounded-full">
-            <Icon name="check" className="size-5 text-white md:size-12" />
-          </div>
+          {!checking && (
+            <div className="mb-1 flex size-10 items-center justify-center rounded-[20px] bg-[#6AA31C] md:mb-4 md:size-20 md:rounded-full">
+              <Icon name="check" className="size-5 text-white md:size-12" />
+            </div>
+          )}
           <h1 className="font-comfortaa text-[16px] leading-[28px] font-semibold text-[#4C4C4C] md:text-2xl md:font-bold md:text-[#4a3c2a]">
-            {bookingParam === null || adjustment ? "Checkout complete" : quoteBooking && detail?.status !== "confirmed" ? "Checking appointment status" : "Appointment confirmed"}
+            {bookingParam === null || adjustment ? "Checkout complete" : checking ? "Checking appointment status" : "Appointment confirmed"}
           </h1>
         </div>
 
+        {quoteBooking && !adjustment && detail?.status === "awaiting_payment" && (
+          <div className="w-full space-y-3 rounded-xl bg-white p-6" role="status">
+            <p>We’re waiting for payment confirmation. Please don’t pay again.</p>
+            <button type="button" className="font-bold text-[#84420e] underline"
+              onClick={() => { setResult(undefined); setCheckNumber((n) => n + 1); }}>
+              Check status again
+            </button>
+          </div>
+        )}
         {bookingParam !== null && !detail && (
           <p role="status" className="w-full rounded-xl bg-white p-6">
             {loading ? "Loading appointment details…" : "Appointment details are unavailable. Check My account for your booking."}

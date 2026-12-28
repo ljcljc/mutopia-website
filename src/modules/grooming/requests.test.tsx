@@ -327,3 +327,21 @@ it("flags overlapping rates, then accepts touching ranges", async () => {
   expect(save.hasAttribute("disabled")).toBe(false);
   expect(send).not.toHaveBeenCalled();
 });
+
+it("keeps held quotes accessible without a second checkout", () => {
+  const job = {
+    id: 42, booking: 53, state: "quote_review", mode: "home" as const,
+    time: "2027-01-02T19:00:00Z", closes: "2027-01-02T19:00:00Z",
+    city: "Burnaby", service: "Bath", waiting: 0, quotes: [],
+    details: { name: "Sky", pet_type: "dog", breed: "Lab", weight: "10", unit: "kg", notes: "" },
+  };
+  render(
+    <MemoryRouter>
+      <RequestCards inbox={false} run={run} data={{ ...data, mine: [job] }} go={() => {}} />
+    </MemoryRouter>
+  );
+  expect(screen.getByText(/Please don’t pay again/)).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Order details" }).getAttribute("href")).toBe("/account/bookings/53");
+  expect(screen.queryByText("Continue to secure payment")).toBeNull();
+  expect(screen.queryByText(/Confirmed ·/)).toBeNull();
+});

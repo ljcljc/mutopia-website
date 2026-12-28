@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import AccountContentContainer from "@/components/layout/AccountContentContainer";
+import { QuoteReviewNotice } from "@/modules/grooming/QuoteReviewNotice";
 import { getRefundedBadgeLabel } from "@/components/account/dashboard/dashboardBookingUtils";
 import { CustomInput, CustomRadio, OrangeButton, AccordionChevron, AccordionPanel, PdfPreviewDialog } from "@/components/common";
 import { usePdfPreview } from "@/components/common/usePdfPreview";
@@ -726,6 +727,16 @@ function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) 
           showNextStep: false,
           actionKind: "none",
         };
+      case "quote_review":
+        return {
+          subtitleIncludesScheduled: false,
+          progressColor: "#DE6A07",
+          progressWidth: 37.1,
+          badgeLabel: "Appointment under review",
+          badgeTone: "orange",
+          showNextStep: false,
+          actionKind: "none",
+        };
       case "awaiting_payment":
         return {
           subtitleIncludesScheduled: Boolean(detail?.scheduled_time),
@@ -1372,6 +1383,8 @@ function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) 
                   </div>
                 </div>
               </div>
+
+              {normalizedStatus === "quote_review" && <QuoteReviewNotice />}
 
               {detailCardConfig.actionKind === "confirm" ? (
                 <>

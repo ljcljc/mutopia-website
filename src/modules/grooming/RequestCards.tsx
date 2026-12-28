@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { QuoteReviewNotice } from "./QuoteReviewNotice";
 import { Link } from "react-router-dom";
 import {
   action,
@@ -177,6 +178,7 @@ function Compare({ job, run }: { job: Job; run: Act }) {
   if (job.booking)
     return (
       <div className="space-y-3">
+        {job.state === "quote_review" && <QuoteReviewNotice />}
         {job.quotes.map((q) => (
           <div key={q.id}>
             <strong>Groomer · {q.name}</strong>
@@ -349,7 +351,7 @@ export function RequestCards({
               {j.details.name} · {j.service}
             </h2>
             <span className="rounded-full px-3 py-1 text-sm bg-stone-100 capitalize">
-              #{j.id} · {j.state.replace(/_/g, " ")}
+              #{j.id} · {j.state === "quote_review" ? "Appointment under review" : j.state.replace(/_/g, " ")}
             </span>
           </div>
           <div>
@@ -357,7 +359,7 @@ export function RequestCards({
               {j.location && j.location + " · "}
               {names[j.mode]} · {j.city}
             </p>
-            {j.state === "confirmed" || j.state === "awaiting_payment" ? (
+            {["confirmed", "awaiting_payment", "quote_review"].includes(j.state) ? (
               <p className="mt-1 font-bold text-[var(--accent)]">
                 {j.state === "confirmed" ? "Confirmed" : "Selected"} ·{" "}
                 {when(j.quotes[0]?.time ?? j.time)} PT
