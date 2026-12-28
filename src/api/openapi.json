@@ -5396,6 +5396,7 @@
       },
       "BookingDetailOut": {
         "properties": {
+          "invitation_id": { "type": ["integer", "null"], "title": "Invitation ID" },
           "created_at": { "anyOf": [{ "format": "date-time", "type": "string" }, { "type": "null" }], "title": "Created At" },
           "groomer_name": { "anyOf": [{ "type": "string" }, { "type": "null" }], "title": "Groomer Name" },
           "receipt": {
@@ -5783,6 +5784,7 @@
       },
       "ClientInvitationDecisionIn": {
         "properties": {
+          "invitation_id": { "type": ["integer", "null"], "title": "Invitation ID" },
           "accept": { "default": true, "title": "Accept", "type": "boolean" },
           "selected_time": {
             "anyOf": [

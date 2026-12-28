@@ -154,6 +154,9 @@ export function BookingRequestContent({
   const expiryBadgeColor = request.expiresInLabel === "Expired" ? "#DE1507" : "#DE6A07";
   const canProposeNewTime = request.canProposeNewTime !== false;
   const hasProposedTime = isProposedInvitation(request);
+  const canClaimFromWaitlist = ["waitlisted", "waitlisted_proposal"].includes(
+    normalizeInvitationStatus(request.invitationStatus),
+  );
   const selectedAvailableTime = selectedProposalSlot ? availableTimeBySlot[selectedProposalSlot] ?? "" : "";
   const selectedTimeOption = useMemo(
     () => (selectedProposalSlot ? buildDecisionTimeOption(selectedProposalSlot, selectedAvailableTime) : null),
@@ -422,7 +425,7 @@ export function BookingRequestContent({
                     className="inline-flex h-12 items-center justify-center gap-3 rounded-full bg-[#00A63E] px-4 font-comfortaa text-[16px] font-bold leading-6 text-white shadow-[0px_4px_12px_rgba(0,166,62,0.3)] transition-[transform,filter] duration-150 active:scale-[0.98] active:brightness-95 disabled:cursor-not-allowed disabled:opacity-70 cursor-pointer"
                   >
                     <Icon name="target" className="size-5 text-white" aria-hidden="true" />
-                    {isSubmittingAction === "confirm" ? "Confirming..." : "Confirm"}
+                    {isSubmittingAction === "confirm" ? "Confirming..." : canClaimFromWaitlist ? "Claim now" : "Confirm"}
                   </button>
                   {canProposeNewTime && (
                     <button

@@ -554,6 +554,7 @@ describe("BookingDetail", () => {
   it("sends the proposed time with a local datetime string when confirming", async () => {
     const initialBooking: BookingDetailOut = {
       id: 126,
+      invitation_id: 45,
       order_code: "ORDER-126",
       status: "awaiting_client_confirmation",
       scheduled_time: null,
@@ -606,6 +607,7 @@ describe("BookingDetail", () => {
 
     await waitFor(() => {
       expect(clientConfirmBookingTime).toHaveBeenCalledWith(126, {
+        invitation_id: 45,
         accept: true,
         selected_time: {
           date: "2026-05-17",

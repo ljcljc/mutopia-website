@@ -974,6 +974,7 @@ function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) 
     try {
       const datetimeLocal = selectedTime.datetime_local ?? toLocalDateTimeString(selectedTime.date, selectedTime.time);
       await clientConfirmBookingTime(detail.id, {
+        invitation_id: detail.invitation_id,
         accept: true,
         selected_time: {
           date: selectedTime.date,
@@ -1002,7 +1003,7 @@ function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) 
 
     setIsRejectingProposedTime(true);
     try {
-      await clientConfirmBookingTime(detail.id, { accept: false });
+      await clientConfirmBookingTime(detail.id, { invitation_id: detail.invitation_id, accept: false });
       const updatedDetail = await getBookingDetail(detail.id);
       setDetail(updatedDetail);
       toast.success("Proposed time declined");

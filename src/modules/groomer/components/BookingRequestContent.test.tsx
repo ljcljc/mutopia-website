@@ -60,10 +60,15 @@ describe("BookingRequestInteraction", () => {
     });
   });
 
-  it.each([true, false])("allows confirmation with canProposeNewTime=%s", (canProposeNewTime) => {
+  it.each([
+    ["pending", true, "Confirm"],
+    ["pending", false, "Confirm"],
+    ["waitlisted", false, "Claim now"],
+    ["waitlisted_proposal", false, "Claim now"],
+  ] as const)("shows the %s action with canProposeNewTime=%s", (invitationStatus, canProposeNewTime, label) => {
     render(
       <BookingRequestInteraction
-        request={{ ...proposedRequest, invitationStatus: "pending", proposedTimeOptions: [], canProposeNewTime }}
+        request={{ ...proposedRequest, invitationStatus, canProposeNewTime }}
         expanded
         passAppointmentContextLabel="BOOKING REQUEST"
         passAppointmentReturnLabel="Go back"
@@ -73,7 +78,7 @@ describe("BookingRequestInteraction", () => {
       />,
     );
 
-    expect(screen.getByRole("button", { name: "Confirm" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: label })).toBeEnabled();
     expect(Boolean(screen.queryByRole("button", { name: "Propose new time" }))).toBe(canProposeNewTime);
   });
 

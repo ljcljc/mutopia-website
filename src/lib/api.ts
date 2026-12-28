@@ -625,6 +625,7 @@ export interface PetOwnerComplaintOut {
 }
 
 export interface BookingDetailOut {
+  invitation_id?: number | null;
   id: number;
   created_at?: string | null;
   groomer_name?: string | null;
@@ -1970,6 +1971,7 @@ export interface InvitationDecisionTimeOptionIn {
 }
 
 export interface ClientInvitationDecisionIn {
+  invitation_id?: number | null;
   accept?: boolean;
   selected_time?: InvitationDecisionTimeOptionIn | null;
 }
