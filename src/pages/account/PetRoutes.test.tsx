@@ -445,8 +445,10 @@ describe("Pet identity across notifications and handoffs", () => {
       const first = selectReceipt("old.png");
       expect(mocks.extract).not.toHaveBeenCalled();
       click(scan);
-      expect(mocks.extract).toHaveBeenCalledWith(first, true);
+      expect(mocks.extract).toHaveBeenCalledWith(first, true, expect.any(AbortSignal));
+      const firstSignal = mocks.extract.mock.calls[0][2] as AbortSignal;
       const second = selectReceipt("new.png");
+      expect(firstSignal.aborted).toBe(true);
       await act(async () => finish(sample));
       expect(screen.queryByText(/I’ve read the receipt/)).toBeNull();
       expect(mocks.extract).toHaveBeenCalledTimes(1);
@@ -454,7 +456,7 @@ describe("Pet identity across notifications and handoffs", () => {
       click(scan);
       const merchant = await screen.findByLabelText("Receipt merchant");
       expect((merchant as HTMLInputElement).value).toBe("New Shop");
-      expect(mocks.extract).toHaveBeenLastCalledWith(second, true);
+      expect(mocks.extract).toHaveBeenLastCalledWith(second, true, expect.any(AbortSignal));
       expect(mocks.spend).not.toHaveBeenCalled();
       fireEvent.change(merchant, { target: { value: "Corrected shop" } });
       fireEvent.change(screen.getByLabelText("Receipt items"), { target: { value: "Cat food" } });
@@ -466,6 +468,55 @@ describe("Pet identity across notifications and handoffs", () => {
         pet_id: 2, spend_date: "2025-12-10", category: "food",
       }));
       expect(mocks.uploadReceipt).toHaveBeenCalledWith(66, second, "r1");
+    });
+
+    it("asks again before sending the same photo after a session change", async () => {
+      mocks.extract.mockRejectedValueOnce(new HttpError("Session changed", 401, "Unauthorized"))
+        .mockResolvedValueOnce(sample);
+      const file = selectReceipt("renew.png");
+      click(scan);
+      await screen.findByText(/Your session changed/i);
+      expect(mocks.extract).toHaveBeenCalledTimes(1);
+      expect(mocks.spend).not.toHaveBeenCalled();
+      click(scan);
+      await screen.findByLabelText("Receipt merchant");
+      expect(mocks.extract).toHaveBeenCalledTimes(2);
+      expect(mocks.extract.mock.calls[1][0]).toBe(file);
+      expect(mocks.spend).not.toHaveBeenCalled();
+    });
+
+    it("stops waiting on disconnect and never sends the selected image on reconnect", async () => {
+      let finish!: (result: typeof sample) => void;
+      mocks.extract.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+      const original = selectReceipt("travel.png");
+      click(scan);
+      fireEvent(window, new Event("offline"));
+      expect(await screen.findByText(/You're offline/i)).toBeTruthy();
+      expect(mocks.extract.mock.calls[0][2].aborted).toBe(true);
+      expect((screen.getByRole("button", { name: scan }) as HTMLButtonElement).disabled).toBe(true);
+      await act(async () => finish(sample));
+      fireEvent(window, new Event("online"));
+      expect(screen.queryByText(/You're offline/i)).toBeNull();
+      expect(screen.queryByText(/I’ve read the receipt/)).toBeNull();
+      expect(mocks.extract).toHaveBeenCalledTimes(1);
+      expect(mocks.spend).not.toHaveBeenCalled();
+      expect(mocks.uploadReceipt).not.toHaveBeenCalled();
+      mocks.extract.mockResolvedValueOnce(sample);
+      click(scan);
+      await screen.findByText(/I’ve read the receipt/);
+      expect(mocks.extract).toHaveBeenLastCalledWith(original, true, expect.any(AbortSignal));
+      expect(mocks.extract).toHaveBeenCalledTimes(2);
+    });
+
+    it("lets the owner keep the receipt for manual review without a connection", async () => {
+      fireEvent(window, new Event("offline"));
+      selectReceipt("offline.png");
+      click(scan);
+      expect(mocks.extract).not.toHaveBeenCalled();
+      click("Continue manually");
+      expect(screen.getByLabelText("Expense amount in CAD")).toBeTruthy();
+      expect(mocks.uploadReceipt).not.toHaveBeenCalled();
+      expect(mocks.spend).not.toHaveBeenCalled();
     });
 
     it("uses a local reading after a cloud outage and only saves after owner review", async () => {
@@ -521,7 +572,7 @@ describe("Pet identity across notifications and handoffs", () => {
       await screen.findByText(/Nothing was saved. Try again/);
       expect(mocks.spend).not.toHaveBeenCalled();
       click(scan);
-      expect(mocks.extract).toHaveBeenLastCalledWith(original, true);
+      expect(mocks.extract).toHaveBeenLastCalledWith(original, true, expect.any(AbortSignal));
       await screen.findByText(/I need your help with the total paid in CAD\./);
       expect((screen.getByLabelText("Receipt merchant") as HTMLInputElement).value).toBe(sample.merchant);
       expect((screen.getByLabelText("Purchase date") as HTMLInputElement).value).toBe(sample.spend_date);
@@ -541,6 +592,7 @@ describe("Pet identity across notifications and handoffs", () => {
       const original = selectReceipt("bowl.png");
       click(scan);
       click("Ignore AI result and continue manually");
+      expect(mocks.extract.mock.calls[0][2].aborted).toBe(true);
       const amount = screen.getByLabelText("Expense amount in CAD") as HTMLInputElement;
       fireEvent.change(amount, { target: { value: "15.10" } });
       await act(async () => finish(sample));
@@ -593,6 +645,7 @@ describe("Pet identity across notifications and handoffs", () => {
       selectReceipt("discard.png");
       click(scan);
       fireEvent.click(screen.getAllByRole("button", { name: "New chat" })[0]);
+      expect(mocks.extract.mock.calls[0][2].aborted).toBe(true);
       await act(async () => fail(new Error("Old scan failed")));
       expect(screen.queryByText("Old scan failed")).toBeNull();
       expect(screen.queryByLabelText("Purchase date")).toBeNull();

@@ -4465,7 +4465,7 @@ export async function deletePetSpendReceipt(spendId: number, revision?: string) 
   return (await http.delete<{receipt_url: null; revision?: string}>(spendReceiptUrl(spendId, revision))).data;
 }
 
-export async function extractPetSpendReceipt(file: File, externalAiConsent: boolean): Promise<{
+export async function extractPetSpendReceipt(file: File, externalAiConsent: boolean, signal?: AbortSignal): Promise<{
   merchant: string;
   description: string;
   amount: string | null;
@@ -4487,6 +4487,8 @@ export async function extractPetSpendReceipt(file: File, externalAiConsent: bool
     // Vision can take longer than the normal API timeout. Never retry a photo automatically.
     timeout: 110_000,
     retry: 0,
+    replayAfterRefresh: false,
+    signal,
   });
   return response.data;
 }
