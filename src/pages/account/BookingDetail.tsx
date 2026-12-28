@@ -2,6 +2,7 @@ import { useSiteText, uiText } from "@/i18n/language";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import AccountContentContainer from "@/components/layout/AccountContentContainer";
+import { QuoteReviewNotice } from "@/modules/grooming/QuoteReviewNotice";
 import { getRefundedBadgeLabel } from "@/components/account/dashboard/dashboardBookingUtils";
 import { CustomInput, CustomRadio, OrangeButton, AccordionChevron, AccordionPanel, PdfPreviewDialog } from "@/components/common";
 import { usePdfPreview } from "@/components/common/usePdfPreview";
@@ -576,7 +577,11 @@ function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) 
         subtitleIncludesScheduled: true,
         progressColor: "#EAB308",
         progressWidth: 98.5,
-        badgeLabel: detail.cancellation_refund_status === "pending" ? "Service canceled · Refund processing" : "Service canceled · Refund failed",
+        badgeLabel: {
+          review: "Appointment canceled · Refund under review",
+          pending: "Service canceled · Refund processing",
+          failed: "Service canceled · Refund failed",
+        }[detail.cancellation_refund_status],
         badgeTone: "outlined",
         showNextStep: false,
         actionKind: "none",
@@ -729,6 +734,16 @@ function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) 
           progressWidth: 100,
           badgeLabel: getRefundedBadgeLabel(normalizedStatus, detail?.notes),
           badgeTone: "outlined",
+          showNextStep: false,
+          actionKind: "none",
+        };
+      case "quote_review":
+        return {
+          subtitleIncludesScheduled: false,
+          progressColor: "#DE6A07",
+          progressWidth: 37.1,
+          badgeLabel: "Appointment under review",
+          badgeTone: "orange",
           showNextStep: false,
           actionKind: "none",
         };
@@ -1380,6 +1395,9 @@ function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) 
                 </div>
               </div>
 
+              {normalizedStatus === "quote_review" && <QuoteReviewNotice />}
+              {detail?.cancellation_refund_status === "review" && <QuoteReviewNotice refund />}
+
               {detailCardConfig.actionKind === "confirm" ? (
                 <>
                   {detailCardConfig.showNextStep ? (
@@ -1455,14 +1473,14 @@ function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) 
                             </span>
                           ))}
                         </p>
-                        <button
+                        {!detail?.address_snapshot?.travel_mode && <button
                           type="button"
                           className="flex size-5 cursor-pointer items-center justify-center rounded-full text-[#8B6357] transition-colors hover:bg-[#F9F1E8]"
                           aria-label={tx("Edit booking")}
                           onClick={handleEditAwaitingPaymentBooking}
                         >
                           <Icon name="pencil" className="size-4 text-current" />
-                        </button>
+                        </button>}
                       </div>
                     </div>
                   ) : null}

@@ -18,6 +18,7 @@ export default function Orders() {
             {tx("Review upcoming bookings and your completed service history.")}
           </p>
         </div>
+        <a href="/grooming/requests?tab=mine" className="mb-4 inline-block rounded-xl bg-[#356845] px-4 py-3 text-sm font-bold text-white">{tx("Grooming quotes & salon requests")}</a>
         <DashboardBookingCard />
       </AccountContentContainer>
     </div>
