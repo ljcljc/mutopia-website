@@ -43,7 +43,8 @@ export function NewRequest({
   const [petId, choose] = useState(
     claim?.pet ?? initialPet ?? data.pets[0]?.id
   );
-  const pet = data.pets.find((x) => x.id === petId) ?? data.pets[0];
+  const pet = data.pets.find((x) => x.id === petId);
+  const [checkReceipt, setCheckReceipt] = useState(false);
   const [ref] = useState(() => crypto.randomUUID());
   const list = places.filter(
     (p) =>
@@ -145,6 +146,26 @@ export function NewRequest({
         ))}
       </section>
     );
+  if (!pet && data.pets.length)
+    return (
+      <section className={card}>
+        <h2 className={title}>Choose a pet for this request</h2>
+        <p>The selected pet is no longer available. Choose another pet and review their details.</p>
+        {data.pets.map((option) => (
+          <button
+            key={option.id}
+            type="button"
+            className={plain}
+            onClick={() => {
+              choose(option.id);
+              if (!claim) setCouponId(0);
+            }}
+          >
+            Choose {option.name} · {option.pet_type}
+          </button>
+        ))}
+      </section>
+    );
   if (!pet)
     return (
       <section className={card}>
@@ -175,7 +196,7 @@ export function NewRequest({
         const form = new FormData(e.currentTarget);
         const mode = String(form.get("mode")) as Mode;
         void run(async () => {
-          const result = await submit<{ id: number }>("new", {
+          const payload = {
             ref,
             mode,
             pet: pet.id,
@@ -194,7 +215,18 @@ export function NewRequest({
                   street: form.get("street"),
                   postal: form.get("postal"),
                 }),
-          });
+          };
+          let result: { id: number; replayed?: boolean };
+          try {
+            result = await submit<typeof result>("new", payload);
+          } catch (error) {
+            const status = (error as { status?: number } | null)?.status;
+            if (!status || status === 409 || status >= 500) setCheckReceipt(true);
+            throw error;
+          }
+          if (result.replayed) {
+            return `Request #${result.id} was already received. No duplicate was sent.`;
+          }
           return (
             "Request #" +
             result.id +
@@ -325,6 +357,7 @@ export function NewRequest({
           Special requests
           <textarea
             rows={3}
+            key={pet.id}
             name="notes"
             maxLength={1500}
             placeholder="Coat condition, style, add-ons or handling needs. Keep contact details private."
@@ -413,10 +446,19 @@ export function NewRequest({
         </section>
       )}
       <label className="flex gap-3 items-start">
-        <input type="checkbox" name="consent" required />
+        <input key={pet.id} type="checkbox" name="consent" required />
         Share the pet details and notes above with{" "}
         {place ? place.name : "eligible groomers"} for this request.
       </label>
+      {checkReceipt && (
+        <p role="alert" className="rounded-xl bg-white p-4 text-sm">
+          Your earlier request may already have gone through. Check{" "}
+          <Link className="font-bold underline" to="/grooming/requests?tab=mine">
+            My requests
+          </Link>{" "}
+          before making changes. You can retry the same details safely.
+        </p>
+      )}
       <button type="submit" className={action} disabled={expiredForVisit}>
         {place ? "Request appointment" : "Request quotes"} · No payment now
       </button>

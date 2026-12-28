@@ -68,6 +68,67 @@ it("can combine a studio with home service without submitting prices automatical
   expect(screen.getByLabelText("Price · CAD")).toBeTruthy();
   expect(send).not.toHaveBeenCalled();
 });
+const secondPet = { ...data.pets[0], name: "Clover", id: 42, breed: "Spaniel" };
+
+it("does not silently replace a missing pet when the household refreshes", () => {
+  const form = (pets: Dashboard["pets"]) => (
+    <MemoryRouter>
+      <NewRequest data={{ ...data, pets }} initialPet={42} places={[]} run={run} visit={false} claimId={0} />
+    </MemoryRouter>
+  );
+  const page = render(form([...data.pets, secondPet]));
+  expect(screen.getByDisplayValue("Spaniel")).toBeTruthy();
+  fireEvent.change(screen.getByLabelText("Special requests"), { target: { value: "Clover only" } });
+  fireEvent.click(screen.getByRole("checkbox"));
+  page.rerender(form(data.pets));
+  expect(screen.queryByRole("button", { name: "Request quotes" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: /Choose Maple/ }));
+  expect(screen.getByDisplayValue("Lab")).toBeTruthy();
+  expect(screen.queryByDisplayValue("Clover only")).toBeNull();
+  expect((screen.getByRole("checkbox") as HTMLInputElement).checked).toBe(false);
+  expect(send).not.toHaveBeenCalled();
+});
+
+it("resets private notes and sharing consent when switching pets", () => {
+  render(
+    <MemoryRouter>
+      <NewRequest data={{ ...data, pets: [...data.pets, secondPet] }} places={[]} run={run} visit={false} claimId={0} />
+    </MemoryRouter>
+  );
+  fireEvent.change(screen.getByLabelText("Special requests"), { target: { value: "Maple only" } });
+  fireEvent.click(screen.getByRole("checkbox"));
+  fireEvent.change(screen.getByLabelText("Pet"), { target: { value: "42" } });
+  expect(screen.queryByDisplayValue("Maple only")).toBeNull();
+  expect((screen.getByRole("checkbox") as HTMLInputElement).checked).toBe(false);
+  expect(screen.getByDisplayValue("Spaniel")).toBeTruthy();
+});
+
+it("allows an unchanged retry after a lost response and explains the existing receipt", async () => {
+  const result = vi.fn();
+  const capture = async (task: () => Promise<string>) => {
+    try { result(await task()); } catch { /* The page displays the error above the form. */ }
+  };
+  send.mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce({ data: { id: 97, replayed: true } });
+  render(
+    <MemoryRouter>
+      <NewRequest data={{ ...data, home: { address: "Test street", service_area_id: 1, postal_code: "X0X 0X0" } }}
+        places={[]} run={capture} visit={false} claimId={0} />
+    </MemoryRouter>
+  );
+  fireEvent.change(screen.getByLabelText("Service"), { target: { value: "1" } });
+  fireEvent.change(screen.getByLabelText(/Preferred date/), { target: { value: "2027-01-02T14:30" } });
+  fireEvent.click(screen.getByRole("checkbox"));
+  const button = screen.getByRole("button", { name: /Request quotes/ });
+  fireEvent.click(button);
+  expect((await screen.findByRole("link", { name: "My requests" })).getAttribute("href"))
+    .toBe("/grooming/requests?tab=mine");
+  fireEvent.click(button);
+  await waitFor(() => expect(result).toHaveBeenCalledWith(expect.stringMatching(/#97.*already/i)));
+  expect(send).toHaveBeenCalledTimes(2);
+  expect(send.mock.calls[0][1]).toEqual(send.mock.calls[1][1]);
+});
+
 it("a wallet link submits only to its location with an unredeemed coupon", async () => {
   send.mockResolvedValue({ data: { id: 8 } });
   render(
