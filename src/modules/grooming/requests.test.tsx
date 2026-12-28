@@ -185,7 +185,7 @@ it("does not carry a wallet location or pet into the at-your-door tab", () => {
   expect(screen.getByLabelText("Pet").hasAttribute("disabled")).toBe(false);
 });
 
-function visitCard(status: string, state: string, inbox = false) {
+function visitCard(status: string, state: string, inbox = false, pets = data.pets) {
   const job = {
     id: 12, service: "Bath", city: "Burnaby", location: "Cloud Studio",
     time: "2027-02-07T19:00:00Z", closes: "2027-02-03T19:00:00Z",
@@ -195,7 +195,7 @@ function visitCard(status: string, state: string, inbox = false) {
   };
   render(
     <MemoryRouter>
-      <RequestCards inbox={inbox} run={run} data={{ ...data, mine: [job], inbox: [job] }} go={() => {}} />
+      <RequestCards inbox={inbox} run={run} data={{ ...data, pets, mine: [job], inbox: [job] }} go={() => {}} />
     </MemoryRouter>
   );
 }
@@ -225,6 +225,14 @@ it("gives a confirmed owner a wallet and handoff without exposing either to the 
   visitCard("active", "confirmed", true);
   expect(screen.queryByRole("link", { name: "My Coupons" })).toBeNull();
   expect(screen.queryByRole("link", { name: "Open handoff QR" })).toBeNull();
+  expect(send).not.toHaveBeenCalled();
+});
+
+it("keeps the visit and wallet but removes handoff when a matching pet is no longer active", () => {
+  visitCard("active", "confirmed", false, [{ ...data.pets[0], id: 77 }]);
+  expect(screen.queryByRole("link", { name: "Open handoff QR" })).toBeNull();
+  expect(screen.getByText(/no longer available for this visit/)).toBeTruthy();
+  expect(screen.getByRole("link", { name: "My Coupons" })).toBeTruthy();
   expect(send).not.toHaveBeenCalled();
 });
 

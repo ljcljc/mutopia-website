@@ -172,7 +172,7 @@ function Reply({
   );
 }
 
-function Compare({ job, run }: { job: Job; run: Act }) {
+function Compare({ job, run, pets }: { job: Job; run: Act; pets: Dashboard["pets"] }) {
   const [selected, pick] = useState<number | null>(null);
   const chosen = job.quotes.find((q) => q.id === selected);
   if (job.booking)
@@ -204,9 +204,15 @@ function Compare({ job, run }: { job: Job; run: Act }) {
     return job.state === "confirmed" && job.location ? (
       <div>
         <p>{job.address} · Pay in person</p>
-        <Link className={plain} to={"/grooming/store-qr?pet_id=" + job.pet_id}>
-          Open handoff QR
-        </Link>
+        {pets.some((pet) => pet.id === job.pet_id) ? (
+          <Link className={plain} to={"/grooming/store-qr?pet_id=" + job.pet_id}>
+            Open handoff QR
+          </Link>
+        ) : (
+          <p className="mt-2 text-sm text-stone-600">
+            This pet’s profile is no longer available for this visit. You can still view the appointment here.
+          </p>
+        )}
       </div>
     ) : null;
   return (
@@ -402,7 +408,7 @@ export function RequestCards({
           {inbox ? (
             <Reply data={data} job={j} run={run} go={go} />
           ) : (
-            <Compare job={j} run={run} />
+            <Compare job={j} run={run} pets={data.pets} />
           )}
         </section>
       ))}
