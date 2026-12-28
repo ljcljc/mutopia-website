@@ -25,6 +25,9 @@ describe("private partner reads", () => {
     "/api/partners/workspace?page=1&search=private-search",
     "/api/partners/pets/42/care-sharing",
     "/api/partners/photos/12/content",
+    "/api/store-visits/mine?pet_id=33",
+    "/api/store-visits/fixture-visit",
+    "/api/store-visits/fixture-visit/photos",
   ])("does not reuse a previous session's pending response for %s", async (path) => {
     let finish!: (value: Response) => void;
     const slow = new Promise<Response>((resolve) => { finish = resolve; });
@@ -48,6 +51,32 @@ describe("private partner reads", () => {
     const log = JSON.stringify(vi.mocked(console.log).mock.calls);
     expect(log).not.toContain("private-search");
     expect(log).not.toContain("private-observation");
+  });
+
+  it("keeps guest link details, response headers, and report notes out of debug logs", async () => {
+    const fetcher = vi.fn().mockImplementation(() => {
+      const response = record(1);
+      response.headers.set("X-Fixture", "private-metadata");
+      return response;
+    });
+    vi.stubGlobal("fetch", fetcher);
+    await http.post("/api/store-visits", { pet_id: 33 });
+    await http.get("/api/store-visits/fixture-visit", { skipAuth: true });
+    await http.post("/api/store-visits/fixture-visit/submit", {}, { skipAuth: true });
+    const log = JSON.stringify(vi.mocked(console.log).mock.calls);
+    expect(log).not.toContain("/api/store-visits");
+    expect(log).not.toContain("private-metadata");
+    expect(log).not.toContain("private-observation");
+    expect(fetcher.mock.calls[1][1].headers).not.toHaveProperty("Authorization");
+    expect(fetcher.mock.calls[2][1].headers).not.toHaveProperty("Authorization");
+  });
+
+  it("does not log a private parse error or the failed response body", async () => {
+    const response = new Response("bad-json", { status: 404, headers: { "Content-Type": "application/json" } });
+    vi.spyOn(response, "json").mockRejectedValueOnce(new SyntaxError("private-parser-detail"));
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response));
+    await expect(http.get("/api/store-visits/fixture-visit", { skipAuth: true })).rejects.toMatchObject({ status: 404 });
+    expect(vi.mocked(console.log).mock.calls.flat().map(String).join(" ")).not.toContain("private-parser-detail");
   });
 
   it("retains in-flight deduplication for the public catalogue", async () => {
