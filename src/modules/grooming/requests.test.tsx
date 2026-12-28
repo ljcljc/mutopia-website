@@ -116,7 +116,7 @@ it("a wallet link submits only to its location with an unredeemed coupon", async
     expect.objectContaining({ target: 2, mode: "studio", claim: 5, pet: 1 }),
   ]);
 });
-function couponRequest(pet = 1) {
+function couponRequest(pet = 1, visit = true) {
   send.mockResolvedValue({ data: { id: 9 } });
   render(
     <MemoryRouter>
@@ -131,7 +131,7 @@ function couponRequest(pet = 1) {
           { id: 2, modes: ["studio"], name: "Studio", city: "Richmond", reviews: 0, favorite: false, rating: null },
         ]}
         run={run}
-        visit
+        visit={visit}
         claimId={5}
       />
     </MemoryRouter>
@@ -173,6 +173,58 @@ it("never substitutes a different pet when the wallet pet is unavailable", () =>
   couponRequest(99);
   expect(screen.getByRole("link", { name: "My Coupons" })).toBeTruthy();
   expect(screen.queryByRole("button", { name: /Request appointment/ })).toBeNull();
+  expect(send).not.toHaveBeenCalled();
+});
+
+it("does not carry a wallet location or pet into the at-your-door tab", () => {
+  couponRequest(1, false);
+  expect(screen.getByText("At your door grooming")).toBeTruthy();
+  expect(screen.getByRole("button", { name: /Request quotes/ })).toBeTruthy();
+  expect(screen.queryByText("Studio")).toBeNull();
+  expect(screen.queryByLabelText(/Link a coupon/)).toBeNull();
+  expect(screen.getByLabelText("Pet").hasAttribute("disabled")).toBe(false);
+});
+
+function visitCard(status: string, state: string, inbox = false) {
+  const job = {
+    id: 12, service: "Bath", city: "Burnaby", location: "Cloud Studio",
+    time: "2027-02-07T19:00:00Z", closes: "2027-02-03T19:00:00Z",
+    mode: "studio" as const, pet_id: 1, state, claim: { title: "Bath coupon", status },
+    details: { name: "Maple", breed: "Lab", weight: "12", unit: "kg", notes: "", pet_type: "dog" },
+    quotes: [], waiting: 0,
+  };
+  render(
+    <MemoryRouter>
+      <RequestCards inbox={inbox} run={run} data={{ ...data, mine: [job], inbox: [job] }} go={() => {}} />
+    </MemoryRouter>
+  );
+}
+
+it.each(["expired", "redeemed", "revoked"])("does not invite redemption of a %s coupon", (status) => {
+  visitCard(status, "confirmed");
+  expect(screen.getByText(/Bath coupon/).textContent).toContain(status);
+  expect(screen.queryByText(/Redeem separately/i)).toBeNull();
+  expect(screen.getByRole("link", { name: "My Coupons" }).getAttribute("href")).toBe("/account/offers?view=coupons");
+  expect(send).not.toHaveBeenCalled();
+});
+
+it("separates an expired booking from an active coupon in the wallet", () => {
+  visitCard("active", "expired");
+  expect(screen.getByText(/didn’t confirm in time/)).toBeTruthy();
+  expect(screen.getByRole("link", { name: "My Coupons" })).toBeTruthy();
+  expect(screen.queryByText(/Redeem separately/i)).toBeNull();
+  expect(screen.queryByRole("link", { name: "Open handoff QR" })).toBeNull();
+  expect(send).not.toHaveBeenCalled();
+});
+
+it("gives a confirmed owner a wallet and handoff without exposing either to the salon", () => {
+  visitCard("active", "confirmed");
+  expect(screen.getByRole("link", { name: "My Coupons" })).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Open handoff QR" }).getAttribute("href")).toBe("/grooming/store-qr?pet_id=1");
+  cleanup();
+  visitCard("active", "confirmed", true);
+  expect(screen.queryByRole("link", { name: "My Coupons" })).toBeNull();
+  expect(screen.queryByRole("link", { name: "Open handoff QR" })).toBeNull();
   expect(send).not.toHaveBeenCalled();
 });
 

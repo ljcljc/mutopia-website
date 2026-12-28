@@ -33,7 +33,7 @@ export function NewRequest({
   claimId,
   initialPet,
 }: Props) {
-  const claim = data.claims.find((c) => c.id === claimId);
+  const claim = visit ? data.claims.find((c) => c.id === claimId) : undefined;
   const [couponId, setCouponId] = useState(claim?.id ?? 0);
   const [visitTime, setVisitTime] = useState("");
   const [search, query] = useState("");

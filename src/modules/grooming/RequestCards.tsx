@@ -374,10 +374,21 @@ export function RequestCards({
               <p className="mt-1 text-stone-600">{j.details.notes}</p>
             )}
             {j.claim && (
-              <p>
-                Coupon · {j.claim.title} · {j.claim.status}. Redeem separately
-                at checkout.
-              </p>
+              <div className="mt-2 space-y-1 text-sm">
+                <p>Coupon · {j.claim.title} · {j.claim.status}</p>
+                {j.claim.status === "active" && j.state === "confirmed" && (
+                  <p>
+                    {inbox
+                      ? "Check the coupon at checkout before applying the discount."
+                      : "Show your coupon at checkout if it’s still valid."}
+                  </p>
+                )}
+                {!inbox && (
+                  <Link className="inline-block py-1 font-semibold underline" to="/account/offers?view=coupons">
+                    My Coupons
+                  </Link>
+                )}
+              </div>
             )}
             {j.state === "open" && (
               <p className="text-sm mt-2">Reply by {when(j.closes)} PT</p>
