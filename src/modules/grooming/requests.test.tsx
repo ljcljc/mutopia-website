@@ -116,6 +116,66 @@ it("a wallet link submits only to its location with an unredeemed coupon", async
     expect.objectContaining({ target: 2, mode: "studio", claim: 5, pet: 1 }),
   ]);
 });
+function couponRequest(pet = 1) {
+  send.mockResolvedValue({ data: { id: 9 } });
+  render(
+    <MemoryRouter>
+      <NewRequest
+        data={{
+          ...data,
+          claims: [
+            { id: 5, pet, target: 2, title: "Bath offer", expires: "2027-06-10T17:00:00Z" },
+          ],
+        }}
+        places={[
+          { id: 2, modes: ["studio"], name: "Studio", city: "Richmond", reviews: 0, favorite: false, rating: null },
+        ]}
+        run={run}
+        visit
+        claimId={5}
+      />
+    </MemoryRouter>
+  );
+}
+
+it("only links a coupon to a visit before expiry, in Pacific time", async () => {
+  couponRequest();
+  fireEvent.change(screen.getByLabelText("Service"), { target: { value: "1" } });
+  fireEvent.click(screen.getByRole("checkbox"));
+  const time = screen.getByLabelText(/Preferred date/);
+  const book = screen.getByRole("button", { name: /Request appointment/ });
+  fireEvent.change(time, { target: { value: "2027-06-10T10:00" } });
+  expect(screen.getByRole("alert").textContent).toMatch(/earlier time/i);
+  expect(book.hasAttribute("disabled")).toBe(true);
+  fireEvent.submit(book.closest("form")!);
+  expect(send).not.toHaveBeenCalled();
+  fireEvent.change(time, { target: { value: "2027-06-10T09:59" } });
+  expect(screen.queryByRole("alert")).toBeNull();
+  fireEvent.click(book);
+  await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+  expect(send.mock.calls[0][1]).toMatchObject({ claim: 5, pet: 1 });
+});
+
+it("allows a later visit without redeeming or silently dropping a coupon", async () => {
+  couponRequest();
+  fireEvent.change(screen.getByLabelText("Service"), { target: { value: "1" } });
+  fireEvent.click(screen.getByRole("checkbox"));
+  fireEvent.change(screen.getByLabelText(/Preferred date/), { target: { value: "2027-06-11T10:00" } });
+  expect(screen.getByRole("alert")).toBeTruthy();
+  fireEvent.change(screen.getByLabelText(/Link a coupon/), { target: { value: "" } });
+  expect(screen.queryByRole("alert")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: /Request appointment/ }));
+  await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+  expect(send.mock.calls[0][1]).toMatchObject({ claim: null, target: 2 });
+});
+
+it("never substitutes a different pet when the wallet pet is unavailable", () => {
+  couponRequest(99);
+  expect(screen.getByRole("link", { name: "My Coupons" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /Request appointment/ })).toBeNull();
+  expect(send).not.toHaveBeenCalled();
+});
+
 it("reviewing a quote does not start a payment", () => {
   const job = {
     id: 1,

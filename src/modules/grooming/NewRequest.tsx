@@ -10,6 +10,7 @@ import {
   grid,
   submit,
   when,
+  localInput,
   type Dashboard,
   type Act,
   type Mode,
@@ -33,6 +34,8 @@ export function NewRequest({
   initialPet,
 }: Props) {
   const claim = data.claims.find((c) => c.id === claimId);
+  const [couponId, setCouponId] = useState(claim?.id ?? 0);
+  const [visitTime, setVisitTime] = useState("");
   const [search, query] = useState("");
   const [only, favorites] = useState(false);
   const [target, pick] = useState(claim?.target ?? 0);
@@ -53,11 +56,13 @@ export function NewRequest({
   if (
     visit &&
     claimId &&
-    (!claim || !places.some((p) => p.id === claim.target))
+    (!claim ||
+      !places.some((p) => p.id === claim.target) ||
+      (claim.pet != null && !data.pets.some((p) => p.id === claim.pet)))
   )
     return (
       <div className={card}>
-        This coupon isn’t available for online booking at this location. You can
+        This coupon isn’t available for this location or pet. You can
         still check your coupon in{" "}
         <Link className="underline" to="/account/offers?view=coupons">
           My Coupons
@@ -153,11 +158,20 @@ export function NewRequest({
   const coupons = data.claims.filter(
     (c) => c.target === target && (!c.pet || c.pet === pet.id)
   );
+  const selected = coupons.find((c) => c.id === couponId);
+  // The server requires expiry strictly after the visit. Compare the final
+  // valid minute in Vancouver, independent of the phone's time zone.
+  const expires = selected ? Date.parse(selected.expires) : NaN;
+  const expiredForVisit = Boolean(
+    visit && couponId && (!Number.isFinite(expires) ||
+      (visitTime && visitTime > localInput(new Date(expires - 1).toISOString())))
+  );
   return (
     <form
       className="space-y-5"
       onSubmit={(e) => {
         e.preventDefault();
+        if (expiredForVisit) return;
         const form = new FormData(e.currentTarget);
         const mode = String(form.get("mode")) as Mode;
         void run(async () => {
@@ -206,7 +220,7 @@ export function NewRequest({
               <button
                 type="button"
                 className="underline mt-2"
-                onClick={() => pick(0)}
+                onClick={() => { pick(0); setCouponId(0); setVisitTime(""); }}
               >
                 Change location
               </button>
@@ -234,7 +248,10 @@ export function NewRequest({
             <select
               value={pet.id}
               disabled={!!claim?.pet}
-              onChange={(e) => choose(Number(e.target.value))}
+              onChange={(e) => {
+                choose(Number(e.target.value));
+                if (selected?.pet) setCouponId(0);
+              }}
             >
               {data.pets.map((p) => (
                 <option key={p.id} value={p.id}>
@@ -295,7 +312,14 @@ export function NewRequest({
         </div>
         <label>
           Preferred date &amp; time · Pacific
-          <input name="time" type="datetime-local" required />
+          <input
+            name="time"
+            type="datetime-local"
+            value={visitTime}
+            onChange={(e) => setVisitTime(e.target.value)}
+            aria-describedby={expiredForVisit ? "coupon-time-warning" : undefined}
+            required
+          />
         </label>
         <label>
           Special requests
@@ -317,7 +341,11 @@ export function NewRequest({
           {coupons.length > 0 && (
             <label>
               Link a coupon (optional)
-              <select key={pet.id} name="claim" defaultValue={claim?.id ?? ""}>
+              <select
+                name="claim"
+                value={couponId || ""}
+                onChange={(e) => setCouponId(Number(e.target.value))}
+              >
                 <option value="">No coupon</option>
                 {coupons.map((c) => (
                   <option value={c.id} key={c.id}>
@@ -326,6 +354,12 @@ export function NewRequest({
                 ))}
               </select>
             </label>
+          )}
+          {expiredForVisit && (
+            <p role="alert" id="coupon-time-warning" className="font-semibold text-red-800">
+              This coupon expires before or at your visit. Pick an earlier time
+              or choose “No coupon” to book without it.
+            </p>
           )}
           <p>
             Booking won’t use your coupon. Show the code at checkout before it
@@ -383,7 +417,7 @@ export function NewRequest({
         Share the pet details and notes above with{" "}
         {place ? place.name : "eligible groomers"} for this request.
       </label>
-      <button type="submit" className={action}>
+      <button type="submit" className={action} disabled={expiredForVisit}>
         {place ? "Request appointment" : "Request quotes"} · No payment now
       </button>
     </form>
