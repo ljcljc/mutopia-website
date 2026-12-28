@@ -2,6 +2,7 @@ import { prepareReceiptPhoto, receiptPhotoTypes } from "@/lib/receiptPhoto";
 import { useCompanionVoice } from "./useCompanionVoice";
 import { useCompanionSession } from "./useCompanionSession";
 import { useOfferReach } from "./useOfferReach";
+import OfferPromotionLabel from "./OfferPromotionLabel";
 import { ChooseAvailablePet, usePetRoute } from "./usePetRoute";
 import PetCareSharingSection from "./PetCareSharingSection";
 import { VetReminderEditor, careKind } from "./VetReminderEditor";
@@ -175,7 +176,7 @@ function PetAvatar({ pet, size = "sm" }: { pet: PetOut; size?: "sm" | "lg" }) {
 }
 
 function CompanionOfferCard({ offer, petId, enabled }: { offer: LocalOfferOut; petId: number; enabled: boolean }) {
-  const elementRef = useOfferReach(offer.id, petId, enabled);
+  const elementRef = useOfferReach(offer.id, petId, enabled, offer.updated_at, offer.promoted);
   return (
     <article ref={elementRef} className="rounded-xl border border-[#E5D9D2] bg-[#FAF7F4] p-2.5">
       <div className="flex items-start justify-between gap-2">
@@ -186,11 +187,7 @@ function CompanionOfferCard({ offer, petId, enabled }: { offer: LocalOfferOut; p
           </p>
           <p className="mt-1 line-clamp-2 text-[11px] leading-4 text-[#7B665D]">{offer.description}</p>
         </div>
-        {offer.promoted && (
-          <span className="shrink-0 rounded-full bg-[#F1F6EB] border border-[#D4E2C3] px-2 py-0.5 text-[10px] font-semibold text-[#587538]">
-            Promoted
-          </span>
-        )}
+        <OfferPromotionLabel promoted={offer.promoted} sponsored={offer.sponsored} />
       </div>
     </article>
   );
@@ -252,12 +249,14 @@ export default function Companion({
     <div style={{ display: session.status === "ready" ? "contents" : "none" }}>
       <PetSession key={String(account) + ":" + `${activePet?.id}:${requestedScenario}:${linkedDay}`} linkedDay={linkedDay} returnEnd={searchParams.get("end_date")} activePet={activePet} pets={pets}
         choosePet={choosePet} requestedScenario={requestedScenario} previewMode={previewMode} canContinue={session.canContinue}
+        sessionReady={session.status === "ready"}
         isLoadingPets={!previewMode && isLoadingPets} hasCheckedPets={hasCheckedPets} />
     </div>
   </>;
 }
 
-function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode, isLoadingPets, hasCheckedPets, linkedDay, returnEnd, canContinue }: {
+function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode, isLoadingPets, hasCheckedPets, linkedDay, returnEnd, canContinue, sessionReady }: {
+  sessionReady: boolean;
   canContinue: () => boolean;
   linkedDay: string | null;
   returnEnd: string | null;
@@ -301,7 +300,9 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
   const [quickReplies, setQuickReplies] = useState<QuickReply[]>([]);
   const [inputText, setInputText] = useState("");
   const [attachMenuOpen, setAttachMenuOpen] = useState(false);
-  const { listening, voiceNotice, toggleVoice, cancelVoice } = useCompanionVoice(inputText, setInputText);
+  const { listening, voiceNotice, toggleVoice, cancelVoice } = useCompanionVoice(inputText, text => {
+    if (canContinue()) setInputText(text);
+  });
 
   // Real AI chat capability & per-session privacy consent
   const [chatAvailable, setChatAvailable] = useState(false);
@@ -316,12 +317,18 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
   const [pendingReceipt, setPendingReceipt] = useState<File | null>(null);
   const [preparingReceipt, setPreparingReceipt] = useState(false);
   const receiptConsentOpen = preparingReceipt || pendingReceipt !== null;
-  const voicePaused = receiptConsentOpen || !!calendarDraft || isSendingAi;
+  const voicePaused = !sessionReady || receiptConsentOpen || !!calendarDraft || isSendingAi;
   useEffect(() => {
     if (voicePaused) cancelVoice();
   }, [voicePaused, cancelVoice]);
   const receiptVersion = useRef(0);
-  const [isReadingReceipt, setIsReadingReceipt] = useState(false);
+  const [readingMode, setReadingMode] = useState<"device" | "cloud" | null>(null);
+  const isReadingReceipt = readingMode !== null;
+  const deviceScan = useRef<AbortController | null>(null);
+  useEffect(() => () => {
+    receiptVersion.current += 1;
+    deviceScan.current?.abort();
+  }, []);
   const [medicalFiles, setMedicalFiles] = useState<File[]>([]);
 
   // Captured structured records
@@ -965,9 +972,11 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
   function changePendingReceipt(file: File | null) {
     // Replacement, cancellation and New chat must all invalidate a delayed response.
     receiptVersion.current += 1;
+    deviceScan.current?.abort();
+    deviceScan.current = null;
     setPreparingReceipt(false);
     setPendingReceipt(file);
-    setIsReadingReceipt(false);
+    setReadingMode(null);
     setSaveError("");
   }
 
@@ -982,18 +991,27 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
     appendMessage({ role: "user", text: "Receipt attached", files: [file.name] });
   }
 
-  const scanReceiptWithAI = async () => {
-    if (!pendingReceipt || !activePet || isReadingReceipt) return;
-    if (previewMode) {
+  const scanReceipt = async (mode: "device" | "cloud") => {
+    if (!pendingReceipt || !activePet || isReadingReceipt || !canContinue()) return;
+    if (previewMode && mode === "cloud") {
       setSaveError("Preview mode does not send receipt photos to AI. Continue manually instead.");
       return;
     }
     const version = ++receiptVersion.current;
-    setIsReadingReceipt(true);
+    setReadingMode(mode);
     setSaveError("");
+    const device = mode === "device" ? new AbortController() : null;
+    deviceScan.current = device;
+    const timer = device ? window.setTimeout(() => device.abort(), 35000) : undefined;
     try {
-      const extracted = await extractPetSpendReceipt(pendingReceipt, true);
-      if (version !== receiptVersion.current) return;
+      const extracted = device
+        ? await (await import("@/lib/readOnDevice")).readOnDevice(pendingReceipt, device.signal)
+        : await extractPetSpendReceipt(pendingReceipt, true);
+      if (version !== receiptVersion.current || !canContinue()) return;
+      if (device && !extracted.amount && !isCareDate(extracted.spend_date, localDateString())) {
+        setSaveError("I couldn’t find a clear CAD total or date. Try a closer photo or enter the details manually.");
+        return;
+      }
       const currency = extracted.currency?.trim().toUpperCase() || null;
       const sourceAmount = extracted.amount?.trim() || null;
       const draft: SpendingDraft = {
@@ -1006,22 +1024,37 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
         receiptCurrency: currency,
         receiptSourceAmount: sourceAmount,
       };
+      if (device && spendingDraft && !spendingSaved) {
+        draft.merchant = spendingDraft.merchant;
+        draft.description = spendingDraft.description;
+        draft.category = spendingDraft.category;
+      }
       acceptReceipt(pendingReceipt, draft);
       appendMessage({
         role: "assistant",
         text: !draft.amount || !draft.spendDate
           ? `I need your help with the ${[!draft.amount && "total paid in CAD", !draft.spendDate && "purchase date"].filter(Boolean).join(" and ")}. Check the receipt and fill in what’s missing before saving.`
-          : "I’ve read the receipt. Check the items, purchase date and CAD total before saving.",
+          : device
+            ? "I found the date and CAD total on this device. Check both and add what you bought before saving."
+            : "I’ve read the receipt. Check the items, purchase date and CAD total before saving.",
         capturedTags: [draft.amount ? `Expense: $${draft.amount} CAD` : "Receipt extracted"],
       });
     } catch (error) {
-      if (version !== receiptVersion.current) return;
+      if (version !== receiptVersion.current || !canContinue()) return;
+      if (device) {
+        setSaveError("This device couldn’t finish reading the receipt. Try a smaller screenshot or continue manually.");
+        return;
+      }
       const status = error && typeof error === "object" && "status" in error ? error.status : undefined;
       setSaveError(status === 408 || status === 502 || status === 503 || status === 504
         ? "AI couldn’t finish reading this photo. Nothing was saved. Try again or continue manually with the same photo."
         : error instanceof Error ? error.message : "Could not read this receipt. You can enter the details manually.");
     } finally {
-      if (version === receiptVersion.current) setIsReadingReceipt(false);
+      window.clearTimeout(timer);
+      if (version === receiptVersion.current) {
+        deviceScan.current = null;
+        setReadingMode(null);
+      }
     }
   };
 
@@ -1588,6 +1621,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
               type="button"
               onClick={(e) => {
                 e.stopPropagation();
+                cancelVoice();
                 setAttachMenuOpen((prev) => !prev);
               }}
               className="w-9 h-9 rounded-full hover:bg-[#FAF7F4] border border-transparent hover:border-[#DECFC7] text-[#8B6357] flex items-center justify-center transition-colors cursor-pointer"
@@ -1667,7 +1701,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
             {/* Voice input inside composer */}
             <button
               type="button"
-              onClick={toggleVoice}
+              onClick={() => { setAttachMenuOpen(false); toggleVoice(); }}
               disabled={voicePaused}
               aria-pressed={listening}
               className={`inline-flex items-center gap-1.5 h-9 px-3 rounded-full border text-xs font-medium transition-all cursor-pointer ${
@@ -2198,17 +2232,25 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                     <div className="cmp-msg-enter rounded-2xl bg-white border border-[#D4E2C3] p-4 space-y-2.5 shadow-2xs">
                       <p className="break-all text-xs font-bold text-[#352D2A]">Selected receipt: {pendingReceipt.name}</p>
                       <p className="text-xs leading-5 text-[#7B665D]">
-                        If you choose AI reading, this receipt photo will be sent to Mutopia’s AI service to extract the
-                        merchant, total, date and items. Check the details before saving. Choose manual entry to keep the photo out of AI.
+                        Read the date and CAD total on this device. The photo stays here until you save.
+                        For item details, you can send this photo to Mutopia’s AI service instead. Check the result before saving.
                       </p>
                       <div className="flex flex-wrap gap-2">
                         <button
                           type="button"
-                          disabled={previewMode || isReadingReceipt}
-                          onClick={() => void scanReceiptWithAI()}
+                          disabled={isReadingReceipt}
+                          onClick={() => void scanReceipt("device")}
                           className="px-4 py-1.5 rounded-full bg-[#587538] hover:bg-[#47602C] text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
                         >
-                          {isReadingReceipt ? "Reading receipt… This may take a minute." : "Send photo for AI reading"}
+                          {readingMode === "device" ? "Reading on this device…" : "Read on this device"}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={previewMode || isReadingReceipt}
+                          onClick={() => void scanReceipt("cloud")}
+                          className="px-3.5 py-1.5 rounded-full border border-[#DECFC7] text-xs font-semibold text-[#587538] disabled:opacity-50 cursor-pointer"
+                        >
+                          {readingMode === "cloud" ? "Reading receipt… This may take a minute." : "Send photo for AI reading"}
                         </button>
                         <button
                           type="button"
@@ -2221,7 +2263,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                           }}
                           className="px-3.5 py-1.5 rounded-full border border-[#DECFC7] text-xs font-semibold text-[#587538] cursor-pointer"
                         >
-                          {isReadingReceipt ? "Ignore AI result and continue manually" : "Continue manually"}
+                          {readingMode === "cloud" ? "Ignore AI result and continue manually" : "Continue manually"}
                         </button>
                         <button type="button" className="px-2 py-1.5 text-xs text-[#587538] underline"
                           onClick={() => changePendingReceipt(null)}>

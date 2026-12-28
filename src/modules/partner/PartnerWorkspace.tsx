@@ -6,6 +6,8 @@ import { SalonReport } from "./SalonReport";
 import { useEffect, useState, type FormEvent } from "react";
 import { ArrowRight, Copy, Gift, Megaphone, PawPrint, Plus, Search, Store, Users } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
+import { useAuthStore } from "@/components/auth/authStore";
+import { LoginModal } from "@/components/auth/LoginModal";
 import AccountContentContainer from "@/components/layout/AccountContentContainer";
 import { createPartnerOffer, getMyPartnerProfile, getPartnerBoostBalance, getPartnerOffers, updatePartnerOffer, uploadPartnerOfferImage, type LocalOfferOut, type PartnerBoostBalanceOut, type PartnerOfferCreateIn, type PartnerProfileOut, type PartnerWorkspaceOut } from "@/lib/api";
 import OfferAudienceFields from "@/modules/partner/OfferAudienceFields";
@@ -78,6 +80,31 @@ function SharedCareNotes({ notes }: { notes: SharedCareNotesOut | null }) {
 }
 
 export default function PartnerWorkspace() {
+  const account = useAuthStore((state) =>
+    state.isResolvingUserInfo ? null : state.userInfo?.id || state.userInfo?.email
+  );
+  if (account === null) {
+    return <p role="status" className="p-6 text-sm text-[#526B57]">Checking your sign-in…</p>;
+  }
+  if (!account) {
+    return (
+      <AccountContentContainer className="px-5 py-8 sm:px-6">
+        <h1 className="font-comfortaa text-2xl font-bold text-[#315B42]">Partner workspace</h1>
+        <p className="my-4 text-sm text-[#526B57]">Sign in with the account that manages your business.</p>
+        <LoginModal>
+          <button type="button" className="min-h-11 rounded-lg bg-[#3F7652] px-5 text-sm font-bold text-white">
+            Sign in
+          </button>
+        </LoginModal>
+      </AccountContentContainer>
+    );
+  }
+  // A session can change without navigating. Discard the whole previous
+  // workspace, including portal dialogs, drafts and outstanding reads.
+  return <AccountWorkspace key={account} />;
+}
+
+function AccountWorkspace() {
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedTab = searchParams.get("tab");
   const reportParam = Number(searchParams.get("visit_id"));

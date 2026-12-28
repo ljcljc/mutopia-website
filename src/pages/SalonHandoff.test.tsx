@@ -256,15 +256,41 @@ describe("QR handoff", () => {
     expect(claim).not.toHaveBeenCalled();
     expect(screen.queryByText(/partner\/setup/)).toBeNull();
   });
+  it("does not label an incomplete area as clear when the overall report is ready", async () => {
+    getVisit.mockResolvedValueOnce({
+      ...report,
+      analysis_results: {
+        ear: { status: "attention_needed", description: "Ear note" },
+        eye: { status: "failed", description: "Unfinished check" },
+      },
+    });
+    open();
+    await screen.findByText("Ear note");
+    expect(screen.queryByText("Unfinished check")).toBeNull();
+    expect(screen.queryByText(/No concern flagged/)).toBeNull();
+  });
+  it("shows saved observations on the handoff even if the AI service is unavailable", async () => {
+    getVisit.mockResolvedValueOnce({
+      ...report, analysis_status: "failed", overall_note: "Short trim", photos: [],
+      observations: { observation_tags: ["unusually_restless", "severe_scratching"] },
+    });
+    open();
+    await screen.findByText("Grooming report submitted");
+    expect(screen.getByText("Short trim")).toBeVisible();
+    expect(screen.getByText("Unusually Restless")).toBeVisible();
+    expect(screen.getByText("Severe scratching")).toBeVisible();
+    expect(screen.getByText("Keep this visit for your salon")).toBeVisible();
+    expect(screen.queryByText(report.analysis_summary)).toBeNull();
+  });
   it("keeps both notes, AI observations, and every photo with its caption", () => {
     const visit = {
-      ...report, visit_date: "2026-12-24", observations: {}, overall_professional_impression: "grade_a",
+      ...report, visit_date: "2026-12-24", observations: { observation_tags: ["chewing_on_self"] }, overall_professional_impression: "grade_a",
       overall_note: "Coat brushed", handover_note: "Check the ears", analysis_results: { skin: { status: "clear", description: "Smooth coat" } },
       photos: Array.from({ length: 8 }, (_, i) => ({ area: "coat_skin", description: "Photo " + i, url: "/test/" + i })),
     };
     const pet = { id: 1, name: "Clover", birthday: null, gender: "", pet_type: "dog", breed: "", weight_value: null, weight_unit: "", medical_history: null, visits: [visit] };
     render(<SalonReport customer={{ owner_id: 7, owner_name: "Test", owner_email: "test@example.invalid", pets: [pet] }} pet={pet} visit={visit} />);
     expect(screen.getAllByRole("img")).toHaveLength(8);
-    for (const note of ["Coat brushed", "Check the ears", /Smooth coat/, /Photo 7/]) expect(screen.getByText(note)).toBeTruthy();
+    for (const note of ["Grade A · Optimal", "Chewing on self", "Coat brushed", "Check the ears", /Smooth coat/, /Photo 7/]) expect(screen.getByText(note)).toBeTruthy();
   });
 });

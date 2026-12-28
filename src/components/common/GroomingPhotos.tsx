@@ -1,6 +1,7 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Expand, X, ZoomIn, ZoomOut } from "lucide-react";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { http } from "@/lib/http";
 import { buildImageUrl } from "@/lib/api";
 import { AREA_LABELS } from "@/lib/salonReport";
 
@@ -19,7 +20,7 @@ function identity(url: string) {
   return /\/api\/store-visits\/photos\/[1-9]\d*\/content$/.test(path) ? path : url;
 }
 
-function PhotoButton({ url, alt, label, className, imageClass, refresh, onOpen, children }: {
+type PhotoButtonProps = {
   url: string;
   alt: string;
   label: string;
@@ -28,7 +29,75 @@ function PhotoButton({ url, alt, label, className, imageClass, refresh, onOpen, 
   refresh: () => void;
   onOpen: () => void;
   children?: React.ReactNode;
-}) {
+};
+
+function PhotoButton(props: PhotoButtonProps) {
+  // Never pass an arbitrary or absolute URL from a report to the authenticated client.
+  if (/^\/api\/partners\/photos\/[1-9]\d*\/content$/.test(props.url)) {
+    return <SalonPhoto key={props.url} {...props} />;
+  }
+  return <SignedPhoto {...props} />;
+}
+
+function SalonPhoto({ url, alt, label, className, imageClass, onOpen, children }: PhotoButtonProps) {
+  const placeholder = useRef<HTMLSpanElement>(null);
+  const [attempt, setAttempt] = useState(0);
+  const [src, setSrc] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    let objectUrl: string | undefined;
+    let observer: IntersectionObserver | undefined;
+    const load = async () => {
+      observer?.disconnect();
+      if (signal.aborted) return;
+      try {
+        const { data } = await http.get<Blob>(url, { signal, cache: "no-store", redirect: "error" });
+        if (signal.aborted) return;
+        if (!(data instanceof Blob) || !data.size) throw new Error("Empty photo");
+        objectUrl = URL.createObjectURL(data);
+        setSrc(objectUrl);
+      } catch {
+        if (!signal.aborted) setFailed(true);
+      }
+    };
+    if (typeof IntersectionObserver === "undefined" || !placeholder.current) {
+      void load();
+    } else {
+      observer = new IntersectionObserver(entries => {
+        if (entries.some(entry => entry.isIntersecting)) void load();
+      }, { rootMargin: "160px" });
+      observer.observe(placeholder.current);
+    }
+    return () => {
+      controller.abort();
+      observer?.disconnect();
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [url, attempt]);
+
+  if (failed) return (
+    <button type="button" className={`${className} bg-[#F2F7F0] text-xs font-semibold text-[#315B42]`}
+      aria-label={`Retry ${label.replace(/^Open /, "")}`} onClick={() => {
+        setSrc(null);
+        setFailed(false);
+        setAttempt(value => value + 1);
+      }}>
+      Retry photo
+    </button>
+  );
+  if (!src) return <span ref={placeholder} className={className} aria-busy="true" aria-label="Loading photo" />;
+  return (
+    <button type="button" aria-label={label} onClick={onOpen} className={className}>
+      <img alt={alt} src={src} className={imageClass} onError={() => setFailed(true)} />
+      {children}
+    </button>
+  );
+}
+
+function SignedPhoto({ url, alt, label, className, imageClass, refresh, onOpen, children }: PhotoButtonProps) {
   const [source, setSource] = useState(url);
   const [failed, setFailed] = useState<string | null>(null);
   const [retrying, setRetrying] = useState(false);

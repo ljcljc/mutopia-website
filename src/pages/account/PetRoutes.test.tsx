@@ -3,7 +3,8 @@ import type { ComponentProps, ReactNode } from "react";
 import { MemoryRouter, Routes, Route as Page, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SubmissionConflict } from "@/lib/ownerSubmission";
-import { HttpError } from "@/lib/http";
+import { http, HttpError } from "@/lib/http";
+import { STORAGE_KEYS } from "@/lib/storageKeys";
 import CareReports from "./CareReports";
 import { careDateLabel, careToday } from "./carePeriod";
 import Companion from "./Companion";
@@ -12,6 +13,7 @@ import StoreQR from "../StoreQR";
 
 const mocks = vi.hoisted(() => ({
   account: {
+    petsOwnerId: "fixture",
     pets: [{ id: 1, name: "Mochi", pet_type: "Dog" }, { id: 2, name: "Clover", pet_type: "Cat" }],
     isLoadingPets: false, fetchPets: vi.fn().mockResolvedValue(undefined),
   },
@@ -27,13 +29,17 @@ const mocks = vi.hoisted(() => ({
   sharing: vi.fn().mockImplementation(async (pet_id) => ({ pet_id, partners: [] })),
   grant: vi.fn(),
   reminders: vi.fn().mockResolvedValue(undefined), saveReminders: vi.fn(),
-  visit: vi.fn(), spend: vi.fn(), extract: vi.fn(), uploadReceipt: vi.fn(),
+  deviceRead: vi.fn(), visit: vi.fn(), spend: vi.fn(), extract: vi.fn(), uploadReceipt: vi.fn(),
   capability: vi.fn().mockResolvedValue({ enabled: false }), chat: vi.fn(),
   feedback: vi.fn(), reach: vi.fn(),
   feed: vi.fn().mockResolvedValue({ picks: [], offers: [], listings: [], preferences: { saved_keys: [], hidden_keys: [] } }),
 }));
+vi.mock("@/lib/readOnDevice", () => ({ readOnDevice: mocks.deviceRead }));
 vi.mock("@/components/account/accountStore", () => ({ useAccountStore: () => mocks.account }));
-vi.mock("@/components/auth/authStore", () => ({ useAuthStore: () => ({ id: "fixture" }) }));
+vi.mock("@/components/auth/authStore", () => ({
+  useAuthStore: (select: (state: object) => unknown) =>
+    select({ userInfo: { id: "fixture" }, isResolvingUserInfo: false }),
+}));
 vi.mock("@/components/layout/AccountContentContainer", () => ({ default: ({ children }: { children: ReactNode }) => children }));
 vi.mock("@/components/common", () => {
   const Button = ({ children, onClick }: ComponentProps<"button">) => <button onClick={onClick}>{children}</button>;
@@ -242,6 +248,61 @@ describe("Pet identity across notifications and handoffs", () => {
     });
     afterEach(() => { vi.unstubAllGlobals(); });
 
+    it("stops dictation while another tab triggers an account check", async () => {
+      const get = vi.spyOn(http, "get").mockRejectedValueOnce(new Error("offline"));
+      try {
+        voice();
+        const rec = sessions[0];
+        act(() => rec.onresult?.(speak("Food $17")));
+        await act(async () => {
+          window.dispatchEvent(new StorageEvent("storage", { key: STORAGE_KEYS.USER_INFO, newValue: "changed" }));
+        });
+        expect(screen.getByText(/draft is hidden/i)).toBeTruthy();
+        expect(rec.abort).toHaveBeenCalledTimes(1);
+        expect(rec.onresult).toBeNull();
+        expect(box().value).toBe("Food $17");
+      } finally {
+        get.mockRestore();
+      }
+    });
+
+    it("stops hearing new words before the receipt or clinic picker opens", () => {
+      voice();
+      const rec = sessions[0], late = rec.onresult!;
+      act(() => rec.onresult?.(speak("Food $17")));
+      fireEvent.click(screen.getByRole("button", {name: "Add receipt photo or clinic document"}));
+      act(() => late(speak("Food $70")));
+      expect(box().value).toBe("Food $17");
+      expect(rec.abort).toHaveBeenCalledTimes(1);
+      expect(screen.getByRole("button", {name: "Voice"}).getAttribute("aria-pressed")).toBe("false");
+      expect(mocks.extract).not.toHaveBeenCalled();
+      expect(mocks.spend).not.toHaveBeenCalled();
+    });
+
+    it("drops a withdrawn interim amount and keeps the exact original typed text", () => {
+      fireEvent.change(box(), {target: {value: "Food:"}});
+      voice();
+      const rec = sessions[0];
+      act(() => rec.onresult?.(speak("$70")));
+      act(() => rec.onresult?.({results: []}));
+      expect(box().value).toBe("Food:");
+      act(() => rec.onresult?.(speak("$17")));
+      act(() => rec.onend?.());
+      expect(box().value).toBe("Food: $17");
+      expect(mocks.spend).not.toHaveBeenCalled();
+    });
+
+    it("offers a retry if the browser ends silently without words", () => {
+      voice();
+      act(() => sessions[0].onend?.());
+      expect(screen.getByText(/didn’t catch/i)).toBeTruthy();
+      voice();
+      act(() => sessions[1].onresult?.(speak("Treats")));
+      act(() => sessions[1].onend?.());
+      expect(box().value).toBe("Treats");
+      expect(screen.queryByText(/didn’t catch/i)).toBeNull();
+    });
+
     it("keeps typed words, replaces partial speech and waits for Send", () => {
       fireEvent.change(box(), {target:{value:"Food:"}});
       voice();
@@ -405,6 +466,51 @@ describe("Pet identity across notifications and handoffs", () => {
         pet_id: 2, spend_date: "2025-12-10", category: "food",
       }));
       expect(mocks.uploadReceipt).toHaveBeenCalledWith(66, second, "r1");
+    });
+
+    it("uses a local reading after a cloud outage and only saves after owner review", async () => {
+      const file = selectReceipt("receipt.png");
+      mocks.extract.mockRejectedValueOnce(new HttpError("Unavailable", 503, "Service unavailable"));
+      click(scan);
+      await screen.findByText(/Nothing was saved. Try again/);
+      mocks.deviceRead.mockResolvedValueOnce(sample);
+      click("Read on this device");
+      await screen.findByText(/I found the date and CAD total/);
+      expect(mocks.deviceRead).toHaveBeenCalledWith(file, expect.any(AbortSignal));
+      expect(mocks.extract).toHaveBeenCalledTimes(1);
+      expect(mocks.spend).not.toHaveBeenCalled();
+      expect(mocks.uploadReceipt).not.toHaveBeenCalled();
+      expect((screen.getByLabelText("Purchase date") as HTMLInputElement).value).toBe(sample.spend_date);
+      expect((screen.getByLabelText("Expense amount in CAD") as HTMLInputElement).value).toBe(sample.amount);
+      click("Save expense");
+      await screen.findByText("View purchase →");
+      expect(mocks.spend).toHaveBeenCalledTimes(1);
+      expect(mocks.uploadReceipt).toHaveBeenCalledWith(66, file, "r1");
+    });
+
+    it("drops a late reading when cancelled and never automatically uploads a photo", async () => {
+      let resolve!: (value: typeof sample) => void;
+      mocks.deviceRead.mockImplementationOnce(() => new Promise(done => { resolve = done; }));
+      selectReceipt("old.png");
+      click("Read on this device");
+      await waitFor(() => expect(mocks.deviceRead).toHaveBeenCalled());
+      click("Discard result");
+      expect(mocks.deviceRead.mock.calls[0][1].aborted).toBe(true);
+      await act(async () => resolve(sample));
+      expect(screen.queryByText(/I found the date and CAD total/)).toBeNull();
+      expect(mocks.extract).not.toHaveBeenCalled();
+      expect(mocks.spend).not.toHaveBeenCalled();
+    });
+
+    it("leaves the photo attached for manual review after an unreadable local result", async () => {
+      mocks.deviceRead.mockResolvedValueOnce({...sample, amount: null, spend_date: null});
+      selectReceipt("blur.png");
+      click("Read on this device");
+      await screen.findByText(/couldn’t find a clear CAD total/);
+      expect(screen.getByText(/Selected receipt: blur.png/)).toBeTruthy();
+      click("Continue manually");
+      expect(mocks.extract).not.toHaveBeenCalled();
+      expect(mocks.spend).not.toHaveBeenCalled();
     });
 
     it("keeps the same receipt after an upstream failure and prompts only for missing fields", async () => {
@@ -1370,7 +1476,7 @@ describe("Pet identity across notifications and handoffs", () => {
     action_url: "https://shop.example.invalid/item", ends_at: new Date(Date.now() + 86400000).toISOString(),
   };
   const mixedFeed = {
-    offers: [{ id: 2, title: "Grooming coupon", partner_name: "Salon" }],
+    offers: [{ id: 2, title: "Grooming coupon", partner_name: "Salon", promoted: true, updated_at: "2026-12-27T12:00:00.123456Z" }],
     listings: [
       publicPick,
       { ...publicPick, id: 4, kind: "activity", title: "Park walk", starts_at: publicPick.ends_at },
@@ -1418,7 +1524,7 @@ describe("Pet identity across notifications and handoffs", () => {
       panel.open = true;
       observers[1](visible);
       vi.advanceTimersByTime(1000);
-      expect(mocks.reach).toHaveBeenCalledExactlyOnceWith(2, 2);
+      expect(mocks.reach).toHaveBeenCalledExactlyOnceWith(2, 2, mixedFeed.offers[0].updated_at, true);
     } finally {
       vi.useRealTimers();
       vi.unstubAllGlobals();

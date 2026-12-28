@@ -1163,14 +1163,14 @@ export async function bindInvitation(data: InviteBindIn): Promise<OkOut> {
 export async function getPets(params?: {
   page?: number;
   page_size?: number;
-}): Promise<PetPageOut> {
+}, signal?: AbortSignal): Promise<PetPageOut> {
   const queryParams = new URLSearchParams();
   if (params?.page) queryParams.append("page", String(params.page));
   if (params?.page_size)
     queryParams.append("page_size", String(params.page_size));
 
   const url = `/api/pets/pets${queryParams.toString() ? "?" + queryParams.toString() : ""}`;
-  const response = await http.get<PetPageOut>(url);
+  const response = await http.get<PetPageOut>(url, signal ? { signal, cache: "no-store" } : undefined);
   return response.data;
 }
 
@@ -3547,6 +3547,15 @@ export async function getMyPartnerProfile(signal?: AbortSignal): Promise<Partner
   return response.data;
 }
 
+export async function checkSalonReportLink(
+  reference: { store_visit_token: string } | { store_visit_claim_token: string }
+): Promise<{ linked_visit_id: number | null }> {
+  const response = await http.post<{ linked_visit_id: number | null }>(
+    "/api/partners/me/report-link-status", reference, { retry: 0, cache: "no-store" }
+  );
+  return response.data;
+}
+
 export async function createOrUpdatePartnerProfile(
   data: PartnerProfileCreateIn
 ): Promise<PartnerProfileOut> {
@@ -3587,6 +3596,7 @@ export interface RewardReviewRequest {
 }
 
 export interface RewardReview {
+  evidence?: "matching_reversal" | "reply_only" | "missing_evidence" | "amount_mismatch" | null;
   id: number;
   reason: RewardReviewRequest["reason"];
   entry_id: number | null;
@@ -3600,7 +3610,7 @@ export interface RewardReview {
 
 export async function getRewardReviews(wallet: RewardWallet, before?: number) {
   const response = await http.get<{ items: RewardReview[]; has_more: boolean }>(
-    `/api/rewards/reviews/${wallet}${before ? "?before=" + before : ""}`
+    `/api/rewards/reviews/${wallet}?evidence=true${before ? "&before=" + before : ""}`
   );
   return response.data;
 }
@@ -3640,6 +3650,22 @@ export interface PartnerBoostBalanceOut {
 export async function getPartnerBoostBalance(beforeId?: number): Promise<PartnerBoostBalanceOut> {
   const query = beforeId === undefined ? "" : `?before_id=${beforeId}&limit=50`;
   const response = await http.request<PartnerBoostBalanceOut>(`/api/rewards/partner-boost${query}`, { method: "GET", cache: "no-store" });
+  return response.data;
+}
+
+export type BoostCreditSources = {
+  next_view?: "reward" | "purchase" | "insufficient_credits" | "needs_review";
+  balance: number;
+  earned: number | null;
+  purchased: number | null;
+  status: "verified" | "unavailable";
+};
+
+export async function getBoostCreditSources(partnerId: number): Promise<BoostCreditSources> {
+  if (!Number.isSafeInteger(partnerId) || partnerId <= 0) throw new Error("Invalid partner");
+  const response = await http.request<BoostCreditSources>(
+    `/api/rewards/partner-boost/sources?partner_id=${partnerId}&include_next_view=true`, { method: "GET", cache: "no-store" },
+  );
   return response.data;
 }
 
@@ -3764,6 +3790,8 @@ export interface LocalOfferOut {
   status: "draft" | "pending_review" | "live" | "paused" | "rejected" | "ended";
   moderation_note?: string;
   promoted: boolean;
+  /** Set only by the server for paid placements. Never inferred from a coupon price. */
+  sponsored?: boolean;
   created_at: string;
   metrics?: {
     unique_reach: number;
@@ -3829,7 +3857,7 @@ export async function updatePartnerOffer(offerId: number, data: PartnerOfferCrea
   return response.data;
 }
 
-export type PartnerCouponReview = Omit<PartnerOfferClaimOut, "pet_id" | "points_charged" | "claim_code" | "claimed_at">;
+export type PartnerCouponReview = Omit<PartnerOfferClaimOut, "pet_id" | "points_charged" | "points_return_status" | "claim_code" | "claimed_at">;
 
 export async function checkPartnerOfferCode(code: string): Promise<PartnerCouponReview> {
   const response = await http.post<PartnerCouponReview>("/api/local-offers/partner/claims/check", { code });
@@ -3885,6 +3913,7 @@ export interface PartnerOfferClaimOut {
   discount_label: string;
   minimum_spend: string | null;
   points_charged: number;
+  points_return_status?: "returned" | "review";
   claim_code: string;
   status: "active" | "redeemed" | "expired";
   claimed_at: string;
@@ -3942,8 +3971,12 @@ export async function updateOwnerOfferPreferences(preferredCategories: string[],
   return response.data;
 }
 
-export async function recordLocalOfferReach(offerId: number, petId?: number): Promise<{ counted: boolean; charged_credit?: boolean; reason?: string }> {
-  const response = await http.post<{ counted: boolean; charged_credit?: boolean; reason?: string }>(`/api/local-offers/${offerId}/reach`, { pet_id: petId ?? null });
+export async function recordLocalOfferReach(
+  offerId: number, petId: number | undefined, updatedAt: string, promoted: boolean,
+): Promise<{ counted: boolean; charged_credit?: boolean; reason?: string }> {
+  const response = await http.post<{ counted: boolean; charged_credit?: boolean; reason?: string }>(`/api/local-offers/${offerId}/reach`, {
+    pet_id: petId ?? null, offer_updated_at: updatedAt, expected_promoted: promoted,
+  });
   return response.data;
 }
 

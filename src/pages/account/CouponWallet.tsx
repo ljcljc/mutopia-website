@@ -144,7 +144,16 @@ export default function CouponWallet({
                 <p className="mt-1 text-xs leading-5 text-[#526B5B]">
                   {cost
                     ? item.status === "expired"
-                      ? `${cost} Paw Points returned`
+                      ? item.points_return_status === "returned"
+                        ? `${cost} Paw Points returned`
+                        : (
+                          <>
+                            We couldn’t verify the return of {cost} Paw Points.{" "}
+                            <a href="/account/rewards" className="font-semibold text-[#315B42] underline underline-offset-2">
+                              Check your points or request a review
+                            </a>
+                          </>
+                        )
                       : active || used || unknown
                         ? `${cost} Paw Points spent`
                         : "Refresh to check the points return."

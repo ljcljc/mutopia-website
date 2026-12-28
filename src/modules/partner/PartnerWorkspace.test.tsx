@@ -10,6 +10,16 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import PartnerWorkspace from "./PartnerWorkspace";
 
+const session = vi.hoisted(() => ({
+  userInfo: { id: "first" } as { id: string } | null,
+  isResolvingUserInfo: false,
+}));
+vi.mock("@/components/auth/authStore", () => ({
+  useAuthStore: (select: (state: typeof session) => unknown) => select(session),
+}));
+vi.mock("@/components/auth/LoginModal", () => ({
+  LoginModal: ({ children }: { children: ReactNode }) => children,
+}));
 const mocks = vi.hoisted(() => ({
   profile: vi.fn(),
   offers: vi.fn(),
@@ -92,6 +102,8 @@ const search = () =>
 
 beforeEach(() => {
   vi.resetAllMocks();
+  session.userInfo = { id: "first" };
+  session.isResolvingUserInfo = false;
   mocks.profile.mockResolvedValue(profile);
   mocks.offers.mockResolvedValue({ items: [] });
   mocks.balance.mockResolvedValue({ items: [] });
@@ -100,6 +112,76 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("Salon records", () => {
+  it("does not use a remembered account until login has been verified", async () => {
+    session.isResolvingUserInfo = true;
+    const workspace = () => <MemoryRouter><PartnerWorkspace /></MemoryRouter>;
+    const view = render(workspace());
+    expect(screen.getByRole("status")).toHaveTextContent("Checking your sign-in");
+    expect(mocks.profile).not.toHaveBeenCalled();
+    session.isResolvingUserInfo = false;
+    view.rerender(workspace());
+    await screen.findByText("Maple");
+    expect(mocks.profile).toHaveBeenCalledTimes(1);
+  });
+  it("defers a linked report until sign-in and unmounts its open photo on sign-out", async () => {
+    session.userInfo = null;
+    const report = page();
+    Object.assign(report.customers[0].pets[0].visits[0], {
+      photos: [{ area: "skin", url: "/test/image", description: "Private caption" }],
+    });
+    mocks.records.mockResolvedValue(report);
+    const workspace = () => (
+      <MemoryRouter initialEntries={["/partner/workspace?tab=visits&visit_id=49"]}>
+        <PartnerWorkspace />
+      </MemoryRouter>
+    );
+    const view = render(workspace());
+    expect(mocks.profile).not.toHaveBeenCalled();
+    expect(mocks.records).not.toHaveBeenCalled();
+    session.userInfo = { id: "first" };
+    view.rerender(workspace());
+    fireEvent.click(await screen.findByRole("button", { name: "Open Coat and skin photo 1" }));
+    expect(mocks.records).toHaveBeenCalledWith("", 1, 25, 49);
+    expect(screen.getByRole("dialog")).toHaveTextContent("Private caption");
+    session.userInfo = null;
+    view.rerender(workspace());
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.queryByText("Private caption")).toBeNull();
+    expect(screen.queryByRole("img")).toBeNull();
+    expect(mocks.profile).toHaveBeenCalledTimes(1);
+  });
+  it("removes the old record immediately on an account switch and does not read while signed out", async () => {
+    const workspace = () => <MemoryRouter><PartnerWorkspace /></MemoryRouter>;
+    const view = render(workspace());
+    await screen.findByText("Maple");
+    expect(sharedNote()).toBeTruthy();
+    const next = { ...profile, id: 15, business_name: "Second salon" };
+    mocks.profile.mockResolvedValueOnce(next);
+    mocks.records.mockResolvedValueOnce({ ...page("Plum", false), partner: next });
+    session.userInfo = { id: "second" };
+    view.rerender(workspace());
+    expect(screen.queryByText("Maple")).toBeNull();
+    expect(sharedNote()).toBeNull();
+    await screen.findByText("Plum");
+    session.userInfo = null;
+    view.rerender(workspace());
+    expect(screen.queryByText("Plum")).toBeNull();
+    expect(screen.getByRole("button", { name: "Sign in" })).toBeVisible();
+    expect(mocks.profile).toHaveBeenCalledTimes(2);
+    expect(mocks.records).toHaveBeenCalledTimes(2);
+  });
+  it("ignores a delayed profile from the previous account on the same route", async () => {
+    let finish!: (value: typeof profile) => void;
+    mocks.profile.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+    const workspace = () => <MemoryRouter><PartnerWorkspace /></MemoryRouter>;
+    const view = render(workspace());
+    session.userInfo = { id: "second" };
+    view.rerender(workspace());
+    await act(async () => finish({ ...profile, id: 99, business_name: "Old salon" }));
+    expect(screen.queryByText("Old salon")).toBeNull();
+    await screen.findByText("Maple");
+    expect(mocks.records).toHaveBeenCalledTimes(1);
+  });
   it("hides a revoked share on an open pet list without needing a visit or tab switch", async () => {
     vi.useFakeTimers();
     try {

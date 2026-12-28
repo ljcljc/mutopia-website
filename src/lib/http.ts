@@ -48,6 +48,11 @@ export interface HttpResponse<T = unknown> {
 
 const inFlightGetRequests = new Map<string, Promise<HttpResponse<unknown>>>();
 
+function isPrivateHandoffRequest(url: string): boolean {
+  // QR creation also returns a private visit link, even without a path suffix.
+  return url.startsWith("/api/partners/") || /^\/api\/store-visits(?:[/?]|$)/.test(url);
+}
+
 function getGetRequestKey(url: string, config?: RequestConfig): string {
   const skipAuth = config?.skipAuth ? "skip-auth" : "with-auth";
   return `GET:${url}:${skipAuth}`;
@@ -126,14 +131,14 @@ export const clearAuthTokens = async (): Promise<void> => {
 // 解析响应数据
 type ParsedResponse = unknown | string | Blob | null;
 
-const parseResponse = async (response: Response): Promise<ParsedResponse> => {
+const parseResponse = async (response: Response, privateResponse: boolean): Promise<ParsedResponse> => {
   const contentType = response.headers.get("content-type");
 
   if (contentType?.includes("application/json")) {
     try {
       return (await response.json()) as unknown;
     } catch (error) {
-      debugLog("Failed to parse JSON response:", error);
+      if (!privateResponse) debugLog("Failed to parse JSON response:", error);
       return null;
     }
   }
@@ -155,12 +160,12 @@ interface ErrorResponseData {
 }
 
 // 处理错误响应
-const handleErrorResponse = async (response: Response): Promise<HttpError> => {
+const handleErrorResponse = async (response: Response, privateResponse: boolean): Promise<HttpError> => {
   let errorMessage = `API error: ${response.status} ${response.statusText}`;
   let errorData: unknown = null;
 
   try {
-    const parsed = await parseResponse(response);
+    const parsed = await parseResponse(response, privateResponse);
     if (parsed && typeof parsed === "object") {
       errorData = parsed;
       const errorObj = parsed as ErrorResponseData;
@@ -215,7 +220,8 @@ const request = async <T = unknown>(
   }
 
   // 请求函数
-  const privateResponse = url.startsWith("/api/local-offers") || url.startsWith("/api/rewards/reviews/");
+  const privateResponse = isPrivateHandoffRequest(url) ||
+    url.startsWith("/api/local-offers") || url.startsWith("/api/rewards/reviews/");
   const makeRequest = async (): Promise<Response> => {
     // 动态构建请求头，每次都获取最新的 token
     const requestHeaders: Record<string, string> = { ...baseHeaders };
@@ -333,7 +339,7 @@ const request = async <T = unknown>(
 
       const response = await makeRequest();
 
-      debugLog("Response:", {
+      if (!privateResponse) debugLog("Response:", {
         status: response.status,
         statusText: response.statusText,
         headers: Object.fromEntries(response.headers.entries()),
@@ -341,7 +347,7 @@ const request = async <T = unknown>(
 
       // 处理 HTTP 错误状态
       if (!response.ok) {
-        const error = await handleErrorResponse(response);
+        const error = await handleErrorResponse(response, privateResponse);
 
         // 401 未授权 - 尝试刷新 token
         if (response.status === 401 && !skipAuth && attempt === 0) {
@@ -353,10 +359,10 @@ const request = async <T = unknown>(
               // 重试请求（不增加 attempt 计数，因为这是 token 刷新后的重试）
               const retryResponse = await makeRequest();
               if (!retryResponse.ok) {
-                throw await handleErrorResponse(retryResponse);
+                throw await handleErrorResponse(retryResponse, privateResponse);
               }
               // 解析重试后的响应
-              const retryData = await parseResponse(retryResponse);
+              const retryData = await parseResponse(retryResponse, privateResponse);
               if (!privateResponse) debugResponse("Response data (after token refresh):", retryData);
               return {
                 data: retryData as T,
@@ -390,7 +396,7 @@ const request = async <T = unknown>(
       }
 
       // 解析成功响应
-      const data = await parseResponse(response);
+      const data = await parseResponse(response, privateResponse);
       if (!privateResponse) debugResponse("Response data:", data);
 
       return {
@@ -408,7 +414,7 @@ const request = async <T = unknown>(
         (error.status === 0 || error.status === 408) &&
         attempt < retry
       ) {
-        debugLog(`Request failed, will retry:`, error.message);
+        if (!privateResponse) debugLog(`Request failed, will retry:`, error.message);
         continue;
       }
 
@@ -430,6 +436,11 @@ export const http = {
     url: string,
     config?: RequestConfig
   ): Promise<HttpResponse<T>> => {
+    // A new session or a sharing change can occur while the previous read is
+    // pending. Browser cache controls alone don't isolate the promise map.
+    if (isPrivateHandoffRequest(url)) {
+      return request<T>(url, { ...config, method: "GET", cache: "no-store" });
+    }
     if (config?.signal) {
       return request<T>(url, { ...config, method: "GET" });
     }

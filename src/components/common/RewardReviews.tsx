@@ -1,4 +1,5 @@
 import { useRef, useState, type FormEvent } from "react";
+import { useAuthStore } from "@/components/auth/authStore";
 import { ChevronDown, MessageCircleQuestion } from "lucide-react";
 import {
   getRewardReviews, submitRewardReview,
@@ -95,7 +96,32 @@ function ReviewForm({ wallet, entries, onSent, onCancel }: {
   );
 }
 
-export default function RewardReviews({ wallet, entries }: { wallet: RewardWallet; entries: Entry[] }) {
+function AdjustmentNote({ item, wallet }: { item: RewardReview; wallet: RewardWallet }) {
+  const unit = wallet === "points" ? "Paw Points" : "Boost Credits";
+  const closed = item.status === "resolved" || item.status === "declined";
+  let message: string;
+  if (item.evidence === "matching_reversal" && item.entry_id) {
+    message = `Your ${unit} history shows a reversal for the full amount of this entry. Cash refunds are tracked separately.`;
+  } else if (item.evidence === "amount_mismatch" && item.entry_id) {
+    message = `The ${unit} adjustment differs from the original amount. Please contact support with request #${item.id}.`;
+  } else if (closed && item.evidence === "reply_only" && item.reply.trim()) {
+    message = `There’s a reply on file. No matching ${unit} reversal was found.`;
+  } else if (item.status === "resolved" && item.evidence === "missing_evidence") {
+    message = `We couldn’t verify a ${unit} adjustment. If you expected one, contact support with request #${item.id}.`;
+  } else {
+    return null;
+  }
+  return <p className="mt-2 rounded-lg bg-[#F1F8F1] px-3 py-2 text-[#315B42]">{message}</p>;
+}
+
+type ReviewProps = { wallet: RewardWallet; entries: Entry[] };
+
+export default function RewardReviews(props: ReviewProps) {
+  const account = useAuthStore(state => state.userInfo?.id);
+  return <WalletReviews key={JSON.stringify([account, props.wallet])} {...props} />;
+}
+
+function WalletReviews({ wallet, entries }: ReviewProps) {
   const [expanded, setExpanded] = useState(false);
   const [writing, setWriting] = useState(false);
   const [items, setItems] = useState<RewardReview[]>([]);
@@ -155,6 +181,7 @@ export default function RewardReviews({ wallet, entries }: { wallet: RewardWalle
               <p>{item.activity_date}{item.entry_id && ` · Transaction #${item.entry_id}`}</p>
               <p className="mt-1 whitespace-pre-wrap">{item.details}</p>
               {item.reply && <p className="mt-2 whitespace-pre-wrap border-t pt-2"><strong>Mutopia reply</strong><br />{item.reply}</p>}
+              <AdjustmentNote item={item} wallet={wallet} />
             </li>
           ))}
         </ul>

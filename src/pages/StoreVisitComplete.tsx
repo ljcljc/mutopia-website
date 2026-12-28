@@ -1,3 +1,4 @@
+import { SalonVisitNotes } from "@/components/common/SalonVisitNotes";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { AlertCircle, Check, LoaderCircle, Megaphone, PawPrint, RefreshCw, Store, Users } from "lucide-react";
@@ -6,7 +7,7 @@ import { useAuthStore } from "@/components/auth/authStore";
 import { HttpError } from "@/lib/http";
 import { claimStoreVisitAsPartner, getMyPartnerProfile, getStoreVisit, retryStoreVisitAnalysis, sendStoreVisitPartnerInvite, type StoreVisitOut } from "@/lib/api";
 
-import { AREA_LABELS, salonNeedsReview } from "@/lib/salonReport";
+import { completedSalonChecks, AREA_LABELS, salonNeedsReview } from "@/lib/salonReport";
 
 export default function StoreVisitComplete() {
   const [searchParams] = useSearchParams();
@@ -274,7 +275,9 @@ function VisitReceipt({ token }: { token: string }) {
         )}
       </section>
 
-      {!loading && analysisStatus === "succeeded" && visit && <section className="w-full rounded-2xl border border-[#E5E7EB] bg-white p-5 shadow-sm"><div className="flex items-center gap-2"><Check className="size-5 text-[#548454]" /><h2 className="font-comfortaa text-lg font-bold text-[#4a3c2a]">AI-assisted grooming summary</h2></div><p className="mt-3 text-sm leading-6 text-[#64748B]">{visit.analysis_summary}</p>{Object.keys(visit.analysis_results ?? {}).length > 0 && <div className="mt-4 space-y-3">{Object.entries(visit.analysis_results).map(([area, result]) => <article key={area} className="rounded-xl bg-[#F7FAF6] p-3"><p className="text-xs font-bold uppercase tracking-wide text-[#548454]">{AREA_LABELS[area] ?? area} · {result.status === "attention_needed" ? "Follow up" : "No concern flagged"}</p><p className="mt-1 text-sm leading-5 text-[#526B57]">{result.description}</p></article>)}</div>}<p className="mt-4 text-xs leading-5 text-[#7B897D]">This is a visual grooming screening, not a veterinary diagnosis. If you remain concerned, contact a veterinarian.</p></section>}
+      <SalonVisitNotes visit={visit} />
+
+      {!loading && analysisStatus === "succeeded" && visit && <section className="w-full rounded-2xl border border-[#E5E7EB] bg-white p-5 shadow-sm"><div className="flex items-center gap-2"><Check className="size-5 text-[#548454]" /><h2 className="font-comfortaa text-lg font-bold text-[#4a3c2a]">AI-assisted grooming summary</h2></div><p className="mt-3 text-sm leading-6 text-[#64748B]">{visit.analysis_summary}</p>{completedSalonChecks(visit.analysis_results).length > 0 && <div className="mt-4 space-y-3">{completedSalonChecks(visit.analysis_results).map(([area, result]) => <article key={area} className="rounded-xl bg-[#F7FAF6] p-3"><p className="text-xs font-bold uppercase tracking-wide text-[#548454]">{AREA_LABELS[area] ?? area} · {result.status === "attention_needed" ? "Follow up" : "No concern flagged"}</p><p className="mt-1 text-sm leading-5 text-[#526B57]">{result.description}</p></article>)}</div>}<p className="mt-4 text-xs leading-5 text-[#7B897D]">This is a visual grooming screening, not a veterinary diagnosis. If you remain concerned, contact a veterinarian.</p></section>}
 
       {!loading && analysisStatus === "failed" && <section className="w-full rounded-xl border border-[#F3D4CA] bg-[#FFF8F5] p-4"><div className="flex items-center gap-2 text-sm font-bold text-[#8A4E3D]"><AlertCircle className="size-4" /> The report was saved, but AI summary generation did not finish.</div><p className="mt-2 text-xs leading-5 text-[#8A6257]">{visit?.analysis_error_code === "provider_not_configured" ? "The AI service is not fully configured yet. Your report and photos are saved; Mutopia support can finish setup and retry the summary." : visit?.analysis_error_code === "provider_auth_failed" ? "The AI service could not authorize this request. Your report and photos are saved; Mutopia support needs to check the service configuration." : visit?.analysis_error_code === "provider_unavailable" ? "The configured AI service is temporarily unavailable. Your report and photos are saved; please retry in a few minutes." : visit?.analysis_error_code === "provider_rate_limited" ? "The configured AI service is receiving too many requests. Your report and photos are saved; please retry shortly." : "Your report and photos are saved. Mutopia support can review the failure and retry the AI summary."}</p>{visit?.analysis_error_code !== "provider_not_configured" && visit?.analysis_error_code !== "provider_auth_failed" && <button type="button" disabled={retrying} onClick={() => void retry()} className="mt-3 inline-flex items-center gap-2 rounded-lg bg-[#3F7652] px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60"><RefreshCw className={`size-4 ${retrying ? "animate-spin" : ""}`} />{retrying ? "Retrying…" : "Retry AI summary"}</button>}</section>}
 

@@ -53,6 +53,10 @@ export default defineConfig(({ mode }) => {
         output: {
           // Rotate the entry URL so even browsers with a cached HTML fallback fetch the bundle.
           entryFileNames: "assets/[name]-[hash:12].js",
+          // The OCR worker requires the language filename to stay intact.
+          assetFileNames: (asset) => asset.names.includes("eng.traineddata.gz")
+            ? "assets/receipt-[hash]/eng.traineddata.gz"
+            : "assets/[name]-[hash][extname]",
           manualChunks: (id) => {
             if (!id.includes("node_modules")) return;
             // React 相关库

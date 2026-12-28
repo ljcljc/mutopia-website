@@ -40,6 +40,8 @@ interface AccountState {
   pets: PetOut[];
   isLoadingPets: boolean;
   petsLastFetchedAt: number;
+  petsOwnerId: string | null;
+  petsLoadFailed: boolean;
   petsFetchPromise: Promise<void> | null;
   
   // 已纪念宠物列表（✅ 已实现接口）
@@ -78,6 +80,8 @@ interface AccountState {
   showComingSoonMessage: (feature: string) => void;
 }
 
+let petRequest: AbortController | undefined;
+
 export const useAccountStore = create<AccountState>((set, get: () => AccountState) => ({
   addresses: [],
   isLoadingAddresses: false,
@@ -99,6 +103,8 @@ export const useAccountStore = create<AccountState>((set, get: () => AccountStat
   historyBookings: [],
   isLoadingBookings: false,
   petsLastFetchedAt: 0,
+  petsOwnerId: null,
+  petsLoadFailed: false,
   petsFetchPromise: null,
   upcomingBookingsLastFetchedAt: 0,
   upcomingBookingsFetchPromise: null,
@@ -192,31 +198,43 @@ export const useAccountStore = create<AccountState>((set, get: () => AccountStat
   fetchPets: async (options = {}) => {
     const { force = false, maxAgeMs = 10000 } = options;
     const state = get();
-    const now = Date.now();
-    if (!force && state.petsFetchPromise) {
+    const ownerId = useAuthStore.getState().userInfo?.id ?? null;
+    const sameOwner = state.petsOwnerId === ownerId;
+    if (!force && sameOwner && state.petsFetchPromise) {
       await state.petsFetchPromise;
       return;
     }
-    if (!force && state.petsLastFetchedAt > 0 && now - state.petsLastFetchedAt < maxAgeMs) {
+    if (!force && sameOwner && state.petsLastFetchedAt > 0 && Date.now() - state.petsLastFetchedAt < maxAgeMs) {
       return;
     }
-    const request = (async () => {
-      set({ isLoadingPets: true });
+
+    // A previous owner or slower refresh must not populate the next QR picker.
+    petRequest?.abort();
+    const controller = new AbortController();
+    petRequest = controller;
+    const active = () => petRequest === controller && (useAuthStore.getState().userInfo?.id ?? null) === ownerId;
+    const request = Promise.resolve().then(async () => {
       try {
-        const response = await getPets({ page: 1, page_size: 50 });
-        const pets = response.items;
-        set({ pets, isLoadingPets: false, petsLastFetchedAt: Date.now() });
-      } catch (error) {
-        console.error("Failed to load pets:", error);
-        set({ pets: [], isLoadingPets: false });
+        if (!active()) return;
+        const response = await getPets({ page: 1, page_size: 50 }, controller.signal);
+        if (!Array.isArray(response?.items)) throw new Error("Invalid pet list");
+        if (active()) set({ pets: response.items, petsLastFetchedAt: Date.now() });
+      } catch {
+        if (active()) set({ pets: [], petsLoadFailed: true, petsLastFetchedAt: 0 });
       } finally {
-        set({ petsFetchPromise: null });
+        if (petRequest === controller) {
+          petRequest = undefined;
+          set({ isLoadingPets: false, petsFetchPromise: null });
+        }
       }
-    })();
-    set({ petsFetchPromise: request });
+    });
+    set({
+      petsOwnerId: ownerId, isLoadingPets: true, petsLoadFailed: false, petsFetchPromise: request,
+      ...(!sameOwner ? { pets: [], petsLastFetchedAt: 0 } : {}),
+    });
     await request;
   },
-  
+
   fetchMemorializedPets: async () => {
     set({ isLoadingMemorializedPets: true });
     try {
@@ -391,6 +409,12 @@ export const useAccountStore = create<AccountState>((set, get: () => AccountStat
 
 useAuthStore.subscribe((state, previous) => {
   if (state.userInfo?.id !== previous.userInfo?.id) {
-    useAccountStore.setState({ membershipInfo: null, isLoadingMembershipInfo: false });
+    petRequest?.abort();
+    petRequest = undefined;
+    useAccountStore.setState({
+      membershipInfo: null, isLoadingMembershipInfo: false,
+      pets: [], petsOwnerId: null, petsLastFetchedAt: 0, petsFetchPromise: null,
+      isLoadingPets: false, petsLoadFailed: false,
+    });
   }
 });

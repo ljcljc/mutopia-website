@@ -1,3 +1,4 @@
+import { DigestSettings } from "@/components/account/DigestSettings";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
@@ -467,6 +468,8 @@ export default function Notifications({
               </button>
             ) : null}
           </div>
+
+          {!isGroomerVariant && <DigestSettings compact />}
 
           <div
             ref={scrollContainerRef}

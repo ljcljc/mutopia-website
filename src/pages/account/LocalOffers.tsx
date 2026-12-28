@@ -1,4 +1,5 @@
 import { useOfferReach } from "./useOfferReach";
+import OfferPromotionLabel from "./OfferPromotionLabel";
 import { ChooseAvailablePet, usePetRoute } from "./usePetRoute";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowRight, ArrowUpRight, BadgePercent, Check, CheckCircle2, Clock3, Gift, MapPin, PawPrint, Search, ShieldCheck, Sparkles, Store, X } from "lucide-react";
@@ -16,7 +17,7 @@ import { OfferInterestsPanel } from "./OfferInterests";
 
 type OfferCategory = "all" | "services" | "products" | "events";
 type OfferView = "picks" | "discover" | "coupons";
-type LocalOffer = { id: string; backendId?: number; updatedAt?: string; imageUrl?: string; claimLimit?: number | null; remainingClaims?: number | null; title: string; partner: string; category: Exclude<OfferCategory, "all">; discount: string; pointsCost?: number | null; audience: "dogs" | "cats" | "all"; region: string; expiry: string; details: string };
+type LocalOffer = { id: string; promoted?: boolean; sponsored?: boolean; backendId?: number; updatedAt?: string; imageUrl?: string; claimLimit?: number | null; remainingClaims?: number | null; title: string; partner: string; category: Exclude<OfferCategory, "all">; discount: string; pointsCost?: number | null; audience: "dogs" | "cats" | "all"; region: string; expiry: string; details: string };
 
 const categories: { id: OfferCategory; label: string }[] = [
   { id: "all", label: "All" },
@@ -75,8 +76,11 @@ function matchesPet(offer: LocalOffer, petType?: string) {
   return offer.audience === "dogs" ? normalized.includes("dog") : normalized.includes("cat");
 }
 
-function ReachTrackedOffer({ offerId, petId, enabled, imageUrl, children }: { offerId?: number; petId?: number; enabled: boolean; imageUrl?: string; children: ReactNode }) {
-  const elementRef = useOfferReach(offerId, petId, enabled);
+function ReachTrackedOffer({ offer, petId, enabled, children }: {
+  offer: LocalOffer; petId?: number; enabled: boolean; children: ReactNode;
+}) {
+  const { imageUrl } = offer;
+  const elementRef = useOfferReach(offer.backendId, petId, enabled, offer.updatedAt, offer.promoted);
   return <article ref={elementRef} className="rounded-2xl border border-[#D8E8D9] bg-white p-4 shadow-sm sm:p-5">{imageUrl && <img src={imageUrl} alt="" className="mb-3 aspect-[16/7] w-full rounded-xl object-cover" />}{children}</article>;
 }
 
@@ -90,7 +94,7 @@ function mapServerOffer(offer: LocalOfferOut): LocalOffer {
     offer.pet_life_stages.length ? `Age: ${offer.pet_life_stages.join(", ")}.` : "",
   ].filter(Boolean).join(" ");
   const details = [offer.description, audienceDetails, offer.minimum_spend ? `Minimum spend: $${offer.minimum_spend} CAD.` : ""].filter(Boolean).join(" ");
-  return { id: `server-${offer.id}`, backendId: offer.id, updatedAt: offer.updated_at, imageUrl: offer.image_url ? buildImageUrl(offer.image_url) : undefined, claimLimit: offer.claim_limit, remainingClaims: offer.remaining_claims, title: offer.title, partner: offer.partner_name, category, discount: offer.discount_label, pointsCost: offer.points_cost || null, audience, region: offer.region || "Metro Vancouver", expiry, details };
+  return { id: `server-${offer.id}`, backendId: offer.id, promoted: offer.promoted, sponsored: offer.sponsored, updatedAt: offer.updated_at, imageUrl: offer.image_url ? buildImageUrl(offer.image_url) : undefined, claimLimit: offer.claim_limit, remainingClaims: offer.remaining_claims, title: offer.title, partner: offer.partner_name, category, discount: offer.discount_label, pointsCost: offer.points_cost || null, audience, region: offer.region || "Metro Vancouver", expiry, details };
 }
 
 function publicListingDate(date: string | null, kind: PublicDiscoveryListingOut["kind"]) {
@@ -491,8 +495,12 @@ function PetOffers({ activePet, visiblePets, choosePet, previewMode, cycle, view
         {visibleOffers.length > 0 ? <div className="grid gap-3 md:grid-cols-2">{visibleOffers.map((offer) => {
           const saved = savedIds.includes(offer.id);
           const petMatch = matchesPet(offer, activePet?.pet_type);
-          return <ReachTrackedOffer key={offer.id} offerId={offer.backendId} petId={feedPetId} enabled={!previewMode && view !== "coupons" && !selectedOffer} imageUrl={offer.imageUrl}>
-            <div className="flex items-start justify-between gap-3"><span className="flex size-10 items-center justify-center rounded-full bg-[#EAF4EA] text-[#4F8060]"><BadgePercent className="size-5" /></span><span className="rounded-full bg-[#F1F8F1] px-2.5 py-1 text-[10px] font-bold text-[#416B4A]">{offer.discount}</span></div>
+          return <ReachTrackedOffer key={offer.id} offer={offer} petId={feedPetId} enabled={!previewMode && view !== "coupons" && !selectedOffer}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="flex size-10 items-center justify-center rounded-full bg-[#EAF4EA] text-[#4F8060]"><BadgePercent className="size-5" /></span>
+              <OfferPromotionLabel promoted={offer.promoted} sponsored={offer.sponsored} />
+              <span className="rounded-full bg-[#F1F8F1] px-2.5 py-1 text-[10px] font-bold text-[#416B4A]">{offer.discount}</span>
+            </div>
             <h3 className="mt-3 font-comfortaa text-sm font-bold text-[#315B42]">{offer.title}</h3><p className="mt-1 text-xs text-[#66796A]">{offer.partner} · {offer.region}</p>
             <p className="mt-3 flex items-center gap-1 text-[11px] text-[#718174]"><Clock3 className="size-3.5" /> Expires {offer.expiry} · {offer.audience === "all" ? "All pets" : offer.audience}</p>
             {offer.claimLimit != null && <p className="mt-2 text-[11px] font-semibold text-[#8A671D]">Limited offer · {offer.remainingClaims ?? 0} of {offer.claimLimit} left</p>}
@@ -533,6 +541,7 @@ function PetOffers({ activePet, visiblePets, choosePet, previewMode, cycle, view
                 <p className="text-xs font-bold uppercase tracking-wide text-[#4E8060]">
                   {selectedOffer.partner} · {selectedOffer.region}
                 </p>
+                <OfferPromotionLabel promoted={selectedOffer.promoted} sponsored={selectedOffer.sponsored} />
                 <DialogTitle className="mt-2 font-comfortaa text-lg font-bold text-[#315B42]">
                   {selectedOffer.title}
                 </DialogTitle>
