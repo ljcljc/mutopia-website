@@ -1,4 +1,5 @@
 import { useSiteText } from "@/i18n/language";
+import { QuoteReviewNotice } from "@/modules/grooming/QuoteReviewNotice";
 import { CircleCheckBig } from "lucide-react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { Icon } from "@/components/common/Icon";
@@ -19,6 +20,7 @@ export default function PaymentSuccess() {
     ? Number(bookingParam)
     : 0;
   const validBookingId = Number.isSafeInteger(bookingId) && bookingId > 0;
+  const [checkNumber, setCheckNumber] = useState(0);
   const [result, setResult] = useState<{ id: number; sessionId?: string; detail: BookingDetailOut | null; showMembership?: boolean }>();
   const { membershipPlans } = useBookingStore();
 
@@ -30,7 +32,9 @@ export default function PaymentSuccess() {
         if (!active) return;
         const bookingResult = { id: bookingId, sessionId, detail };
         setResult(bookingResult);
-        if (detail.checkout_adjustment) return;
+        if (detail.checkout_adjustment || detail.status === "quote_review" ||
+            detail.cancellation_refund_status === "review" ||
+            (detail.address_snapshot?.travel_mode && detail.status !== "confirmed")) return;
 
         const membership = await getMembershipInfo().catch(() => null);
         if (!active || !membership) return;
@@ -42,7 +46,7 @@ export default function PaymentSuccess() {
       () => { if (active) setResult({ id: bookingId, sessionId, detail: null }); },
     );
     return () => { active = false; };
-  }, [bookingId, sessionId, validBookingId]);
+  }, [bookingId, sessionId, validBookingId, checkNumber]);
 
   const currentResult = result?.id === bookingId && result.sessionId === sessionId ? result : undefined;
   const detail = currentResult?.detail;
@@ -55,7 +59,8 @@ export default function PaymentSuccess() {
   const locality = [address?.city, address?.province, address?.postal_code]
     .filter((part): part is string => typeof part === "string" && Boolean(part.trim()))
     .join(" ");
-  const formattedTimeSlots = (detail?.preferred_time_slots ?? [])
+  const quoteBooking = Boolean(detail?.address_snapshot?.travel_mode);
+  const formattedTimeSlots = quoteBooking && detail?.scheduled_time ? [detail.scheduled_time + " PT"] : (detail?.preferred_time_slots ?? [])
     .map((slot) => formatPreferredTimeSlotLocal(slot, { includeWeekday: true }))
     .filter((slot): slot is string => Boolean(slot));
   const adjustment = detail?.checkout_adjustment;
@@ -93,6 +98,25 @@ export default function PaymentSuccess() {
     navigate("/account/dashboard");
   };
 
+  const checking = bookingParam !== null && !adjustment &&
+    (!detail || (quoteBooking && detail.status !== "confirmed"));
+  const refundReview = detail?.cancellation_refund_status === "review";
+  if (detail?.status === "quote_review" || refundReview) {
+    return (
+      <main className="min-h-full bg-[#f9f1e8] px-4 py-12 font-comfortaa">
+        <div className="mx-auto max-w-lg space-y-5 rounded-2xl bg-white p-6 shadow-sm">
+          <h1 className="text-xl font-bold text-[#4a3c2a]">
+            {refundReview ? tx("Refund under review") : tx("Appointment under review")}
+          </h1>
+          <QuoteReviewNotice refund={refundReview} />
+          <a className="block font-bold text-[#84420e] underline" href="/grooming/requests?tab=mine">
+            {tx("View my requests")}
+          </a>
+        </div>
+      </main>
+    );
+  }
+
   const handleBookAnother = () => {
     navigate("/booking");
   };
@@ -102,14 +126,25 @@ export default function PaymentSuccess() {
       <div className="relative flex w-full max-w-[780px] shrink-0 flex-col items-start gap-8">
         {/* Confirmation Header */}
         <div className="flex w-full flex-col items-center">
-          <div className="mb-1 flex size-10 items-center justify-center rounded-[20px] bg-[#6AA31C] md:mb-4 md:size-20 md:rounded-full">
-            <Icon name="check" className="size-5 text-white md:size-12" />
-          </div>
+          {!checking && (
+            <div className="mb-1 flex size-10 items-center justify-center rounded-[20px] bg-[#6AA31C] md:mb-4 md:size-20 md:rounded-full">
+              <Icon name="check" className="size-5 text-white md:size-12" />
+            </div>
+          )}
           <h1 className="font-comfortaa text-[16px] leading-[28px] font-semibold text-[#4C4C4C] md:text-2xl md:font-bold md:text-[#4a3c2a]">
-            {bookingParam === null || adjustment ? tx("Checkout complete") : tx("Appointment confirmed")}
+            {bookingParam === null || adjustment ? tx("Checkout complete") : checking ? tx("Checking appointment status") : tx("Appointment confirmed")}
           </h1>
         </div>
 
+        {quoteBooking && !adjustment && detail?.status === "awaiting_payment" && (
+          <div className="w-full space-y-3 rounded-xl bg-white p-6" role="status">
+            <p>{tx("We’re waiting for payment confirmation. Please don’t pay again.")}</p>
+            <button type="button" className="font-bold text-[#84420e] underline"
+              onClick={() => { setResult(undefined); setCheckNumber((n) => n + 1); }}>
+              {tx("Check status again")}
+            </button>
+          </div>
+        )}
         {bookingParam !== null && !detail && (
           <p role="status" className="w-full rounded-xl bg-white p-6">
             {loading ? tx("Loading appointment details…") : tx("Appointment details are unavailable. Check My account for your booking.")}
@@ -179,8 +214,10 @@ export default function PaymentSuccess() {
                       {tx("Next step")}
                     </h3>
                     <ol className="font-comfortaa list-decimal space-y-1 pl-4.5 text-[12px] leading-[16px] font-bold text-[#4A3C2A] md:space-y-2 md:pl-5 md:text-base md:leading-[24px] md:font-normal">
+                      {quoteBooking ? <li>{tx("View the selected time and payment status in")}{" "}<a href="/grooming/requests?tab=mine" className="underline">{tx("My requests")}</a>.</li> : <>
                       <li>{tx("You will receive a confirmation with the date and time within 48 hours.")}</li>
                       <li>{tx("The appointment can be confirmed using the link provided in the email.")}</li>
+                      </>}
                     </ol>
                   </div>
                 </>

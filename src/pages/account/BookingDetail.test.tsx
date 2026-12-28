@@ -287,6 +287,7 @@ describe("BookingDetail", () => {
   });
 
   it.each([
+    ["canceled", "review", "Appointment canceled · Refund under review"],
     ["canceled", "pending", "Service canceled · Refund processing"],
     ["refunded", "failed", "Service canceled · Refund failed"],
   ] as const)("shows %s with a %s cancellation refund", async (status, refundStatus, label) => {
@@ -1251,4 +1252,11 @@ describe("BookingDetail", () => {
     });
     expect(toast.success).toHaveBeenCalledWith("Review submitted");
   });
+});
+
+it("shows paid quote review without offering cancellation or repeat payment", async () => {
+  renderBookingDetail(makeCompletedBooking({ status: "quote_review" }));
+  expect(await screen.findByText("Appointment under review")).toBeInTheDocument();
+  expect(screen.getByText(/Please don’t pay again/)).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /pay now|cancel booking|confirm time/i })).toBeNull();
 });

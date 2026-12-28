@@ -276,6 +276,8 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
   const petQuery = activePetId && !previewMode ? `?pet_id=${activePetId}` : "";
   const historyLink = previewMode ? "/preview/care-history" : `/account/reports${petQuery}`;
   const groomingHistoryLink = previewMode ? "/preview/care-history?tab=grooming" : `${historyLink}#grooming-history`;
+  const quoteLink = "/grooming/requests?tab=home&pet=" + (activePetId ?? "");
+  const salonBookingLink = "/grooming/requests?tab=visit&pet=" + (activePetId ?? "");
   const storeCodeLink = `/grooming/store-qr${petQuery}`;
   const groomingReminderLink = `/account/reports?pet_id=${activePet?.id}&reminders=1&grooming=1`;
   const [petMenuOpen, setPetMenuOpen] = useState(false);
@@ -2156,12 +2158,13 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                               <div className="pl-1 pt-0.5 flex flex-wrap gap-2">
                                 <button
                                   type="button"
-                                  onClick={() => navigate("/booking")}
+                                  onClick={() => navigate(previewMode ? "/booking" : quoteLink)}
                                   className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#DE6A07] hover:bg-[#C75D05] text-white text-xs font-semibold cursor-pointer"
                                 >
                                   <span>{tx("Book At-Your-Door Grooming")}</span>
                                   <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                                 </button>
+                                {!previewMode && <Link to={salonBookingLink} className="inline-flex items-center rounded-full bg-[#356845] px-3.5 py-2 text-xs font-semibold text-white">{tx("Book a salon or studio")}</Link>}
                                 <button
                                   type="button"
                                   onClick={() => navigate(storeCodeLink)}
@@ -3058,13 +3061,14 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                       )}
                       <button
                         type="button"
-                        onClick={() => navigate("/booking")}
+                        onClick={() => navigate(previewMode ? "/booking" : quoteLink)}
                         className="inline-flex items-center justify-center gap-1.5 w-full py-2 rounded-full bg-[#DE6A07] hover:bg-[#C75D05] text-white font-semibold text-xs cursor-pointer"
                       >
                         <span>{tx("Book At-Your-Door Grooming")}</span>
                         <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                       </button>
                       <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px]">
+                        {!previewMode && <Link to={salonBookingLink} className="font-semibold text-[#356845]">{tx("Book a salon or studio")} →</Link>}
                         <Link to={storeCodeLink} className="font-semibold text-[#8B6357] hover:text-[#352D2A]">
                           {tx("I’m at a salon now →")}
                         </Link>

@@ -4,6 +4,8 @@ import AccountLayout from "@/components/layout/AccountLayout";
 import PetHome from "@/components/landing/PetHome";
 import Home from "@/pages/Home";
 import Booking from "@/pages/Booking";
+import { useBookingStore } from "@/components/booking/bookingStore";
+import RequestsPage from "@/modules/grooming/RequestsPage";
 import BookingHealthInfo from "@/pages/account/BookingHealthInfo";
 import HowItWorks from "@/pages/HowItWorks";
 import PaymentSuccess from "@/pages/PaymentSuccess";
@@ -23,6 +25,15 @@ import PartnerTypeSelection from "@/modules/partner/PartnerTypeSelection";
 import PartnerWorkspace from "@/modules/partner/PartnerWorkspace";
 import PartnerSetup from "@/modules/partner/PartnerSetup";
 import { isPreviewEnvironment } from "@/lib/previewEnvironment";
+
+// Existing orders and in-progress edits must continue in the original wizard.
+function BookingEntry() {
+  const editing = useBookingStore(s => s.editingBookingId);
+  const step = useBookingStore(s => s.currentStep);
+  const pet = useBookingStore(s => s.selectedPetId);
+  if (editing || step > 1) return <Booking />;
+  return <Navigate replace to={"/grooming/requests?tab=home" + (pet ? "&pet=" + pet : "")} />;
+}
 
 export const router = createBrowserRouter([
   {
@@ -66,8 +77,11 @@ export const router = createBrowserRouter([
         element: isPreviewEnvironment ? <LocalOffers previewMode /> : <Navigate to="/" replace />,
       },
       {
+        path: "grooming/requests", element: <RequestsPage />,
+      },
+      {
         path: "booking",
-        element: <Booking />,
+        element: <BookingEntry />,
       },
       {
         path: "health-form/:bookingId",

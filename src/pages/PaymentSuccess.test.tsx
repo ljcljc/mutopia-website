@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { expect, it, vi } from "vitest";
 import { getBookingDetail, getMembershipInfo, type BookingDetailOut } from "@/lib/api";
@@ -92,4 +92,55 @@ it.each([
   } finally {
     clock.mockRestore();
   }
+});
+
+it("never confirms a paid quote that requires manual review", async () => {
+  vi.mocked(getBookingDetail).mockResolvedValueOnce({ ...booking, status: "quote_review" });
+  const calls = vi.mocked(getMembershipInfo).mock.calls.length;
+  render(
+    <MemoryRouter initialEntries={["/success?session_id=checkout&booking_id=42"]}>
+      <PaymentSuccess />
+    </MemoryRouter>,
+  );
+  expect(screen.queryByText("Appointment confirmed")).toBeNull();
+  expect(await screen.findByText("Appointment under review")).toBeInTheDocument();
+  expect(screen.getByText(/Please don’t pay again/)).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "View my requests" })).toHaveAttribute("href", "/grooming/requests?tab=mine");
+  expect(screen.queryByText("Appointment confirmed")).toBeNull();
+  expect(screen.queryByText("Add membership")).toBeNull();
+  expect(getMembershipInfo).toHaveBeenCalledTimes(calls);
+});
+
+it("checks delayed confirmation without starting another payment", async () => {
+  const quote = { ...booking, address_snapshot: { ...booking.address_snapshot, travel_mode: "home" } };
+  vi.mocked(getBookingDetail)
+    .mockResolvedValueOnce({ ...quote, status: "awaiting_payment" })
+    .mockResolvedValueOnce({ ...quote, status: "quote_review" });
+  render(
+    <MemoryRouter initialEntries={["/success?session_id=checkout&booking_id=42"]}>
+      <PaymentSuccess />
+    </MemoryRouter>,
+  );
+  const checkAgain = await screen.findByRole("button", { name: "Check status again" });
+  expect(screen.queryByText("Appointment confirmed")).toBeNull();
+  fireEvent.click(checkAgain);
+  expect(await screen.findByText("Appointment under review")).toBeInTheDocument();
+  expect(screen.queryByText("Appointment confirmed")).toBeNull();
+  expect(screen.queryByText("Check status again")).toBeNull();
+});
+
+it("does not claim a canceled quote was refunded without a receipt", async () => {
+  vi.mocked(getBookingDetail).mockResolvedValueOnce({
+    ...booking, status: "canceled", cancellation_refund_status: "review",
+  });
+  render(
+    <MemoryRouter initialEntries={["/success?session_id=checkout&booking_id=42"]}>
+      <PaymentSuccess />
+    </MemoryRouter>,
+  );
+  expect(await screen.findByText("Refund under review")).toBeInTheDocument();
+  expect(screen.getByText(/checking whether your payment was refunded/)).toBeInTheDocument();
+  expect(screen.queryByText("Appointment confirmed")).toBeNull();
+  expect(screen.queryByText("Service canceled and refunded")).toBeNull();
+  expect(screen.queryByText("Add membership")).toBeNull();
 });
