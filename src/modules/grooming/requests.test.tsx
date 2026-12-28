@@ -172,6 +172,9 @@ it("shows ignored photo lines and requires manual confirmation of the draft", as
     },
   });
   expect(await screen.findByText("Check unrecognized lines (1)")).toBeTruthy();
+  expect(screen.getByRole("status").textContent).toContain(
+    "Added 1 draft rate and 0 extras."
+  );
   expect(screen.getByRole("listitem").textContent).toBe("10+ kg $100 or $150");
   expect(screen.getByDisplayValue("Toy Poodle")).toBeTruthy();
   expect(send).not.toHaveBeenCalled();

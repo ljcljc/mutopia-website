@@ -67,12 +67,12 @@ export function PriceBook({ data, run }: { data: Dashboard; run: Act }) {
         prices: [...old.prices, ...result.prices],
         extras: [...old.extras, ...result.extras],
       }));
+      const rates = result.prices.length;
+      const extras = result.extras.length;
       tell(
-        "Added " +
-          result.prices.length +
-          " draft rates and " +
-          result.extras.length +
-          " extras. Check each rate and add anything missing before saving."
+        rates || extras
+          ? `Added ${rates} draft ${rates === 1 ? "rate" : "rates"} and ${extras} ${extras === 1 ? "extra" : "extras"}. Check each price before saving.`
+          : "No prices added. Try a clearer photo or enter your rates manually."
       );
     } catch {
       tell(
