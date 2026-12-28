@@ -3,7 +3,8 @@ import type { ComponentProps, ReactNode } from "react";
 import { MemoryRouter, Routes, Route as Page, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SubmissionConflict } from "@/lib/ownerSubmission";
-import { HttpError } from "@/lib/http";
+import { http, HttpError } from "@/lib/http";
+import { STORAGE_KEYS } from "@/lib/storageKeys";
 import CareReports from "./CareReports";
 import { careDateLabel, careToday } from "./carePeriod";
 import Companion from "./Companion";
@@ -12,6 +13,7 @@ import StoreQR from "../StoreQR";
 
 const mocks = vi.hoisted(() => ({
   account: {
+    petsOwnerId: "fixture",
     pets: [{ id: 1, name: "Mochi", pet_type: "Dog" }, { id: 2, name: "Clover", pet_type: "Cat" }],
     isLoadingPets: false, fetchPets: vi.fn().mockResolvedValue(undefined),
   },
@@ -33,7 +35,10 @@ const mocks = vi.hoisted(() => ({
   feed: vi.fn().mockResolvedValue({ picks: [], offers: [], listings: [], preferences: { saved_keys: [], hidden_keys: [] } }),
 }));
 vi.mock("@/components/account/accountStore", () => ({ useAccountStore: () => mocks.account }));
-vi.mock("@/components/auth/authStore", () => ({ useAuthStore: () => ({ id: "fixture" }) }));
+vi.mock("@/components/auth/authStore", () => ({
+  useAuthStore: (select: (state: object) => unknown) =>
+    select({ userInfo: { id: "fixture" }, isResolvingUserInfo: false }),
+}));
 vi.mock("@/components/layout/AccountContentContainer", () => ({ default: ({ children }: { children: ReactNode }) => children }));
 vi.mock("@/components/common", () => {
   const Button = ({ children, onClick }: ComponentProps<"button">) => <button onClick={onClick}>{children}</button>;
@@ -241,6 +246,61 @@ describe("Pet identity across notifications and handoffs", () => {
       await screen.findByLabelText("Message Pet Companion about Clover");
     });
     afterEach(() => { vi.unstubAllGlobals(); });
+
+    it("stops dictation while another tab triggers an account check", async () => {
+      const get = vi.spyOn(http, "get").mockRejectedValueOnce(new Error("offline"));
+      try {
+        voice();
+        const rec = sessions[0];
+        act(() => rec.onresult?.(speak("Food $17")));
+        await act(async () => {
+          window.dispatchEvent(new StorageEvent("storage", { key: STORAGE_KEYS.USER_INFO, newValue: "changed" }));
+        });
+        expect(screen.getByText(/draft is hidden/i)).toBeTruthy();
+        expect(rec.abort).toHaveBeenCalledTimes(1);
+        expect(rec.onresult).toBeNull();
+        expect(box().value).toBe("Food $17");
+      } finally {
+        get.mockRestore();
+      }
+    });
+
+    it("stops hearing new words before the receipt or clinic picker opens", () => {
+      voice();
+      const rec = sessions[0], late = rec.onresult!;
+      act(() => rec.onresult?.(speak("Food $17")));
+      fireEvent.click(screen.getByRole("button", {name: "Add receipt photo or clinic document"}));
+      act(() => late(speak("Food $70")));
+      expect(box().value).toBe("Food $17");
+      expect(rec.abort).toHaveBeenCalledTimes(1);
+      expect(screen.getByRole("button", {name: "Voice"}).getAttribute("aria-pressed")).toBe("false");
+      expect(mocks.extract).not.toHaveBeenCalled();
+      expect(mocks.spend).not.toHaveBeenCalled();
+    });
+
+    it("drops a withdrawn interim amount and keeps the exact original typed text", () => {
+      fireEvent.change(box(), {target: {value: "Food:"}});
+      voice();
+      const rec = sessions[0];
+      act(() => rec.onresult?.(speak("$70")));
+      act(() => rec.onresult?.({results: []}));
+      expect(box().value).toBe("Food:");
+      act(() => rec.onresult?.(speak("$17")));
+      act(() => rec.onend?.());
+      expect(box().value).toBe("Food: $17");
+      expect(mocks.spend).not.toHaveBeenCalled();
+    });
+
+    it("offers a retry if the browser ends silently without words", () => {
+      voice();
+      act(() => sessions[0].onend?.());
+      expect(screen.getByText(/didn’t catch/i)).toBeTruthy();
+      voice();
+      act(() => sessions[1].onresult?.(speak("Treats")));
+      act(() => sessions[1].onend?.());
+      expect(box().value).toBe("Treats");
+      expect(screen.queryByText(/didn’t catch/i)).toBeNull();
+    });
 
     it("keeps typed words, replaces partial speech and waits for Send", () => {
       fireEvent.change(box(), {target:{value:"Food:"}});
