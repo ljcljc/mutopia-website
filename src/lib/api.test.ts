@@ -31,6 +31,8 @@ describe("getPetHealthReportPdf", () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
   });
 
   it("requests a fresh authenticated PDF on each open and preserves cancellation", async () => {
@@ -41,6 +43,18 @@ describe("getPetHealthReportPdf", () => {
     }
     expect(get).toHaveBeenCalledTimes(2);
     expect(get).toHaveBeenCalledWith("/api/pets/7/health_reports/42/pdf", { cache: "no-store", signal });
+  });
+
+  it("bypasses Pages only on the production site with the default API", async () => {
+    vi.stubEnv("PROD", true);
+    vi.stubEnv("VITE_API_BASE_URL", "");
+    vi.stubGlobal("window", { location: { origin: "https://mutopia.ca" } });
+    const get = vi.spyOn(http, "get").mockResolvedValue(response(pdf));
+    await getPetHealthReportPdf(5, 13);
+    expect(get.mock.calls[0][0]).toBe("https://api.mutopia.ca/api/pets/5/health_reports/13/pdf");
+    vi.stubEnv("VITE_API_BASE_URL", "https://qa.example");
+    await getPetHealthReportPdf(5, 13);
+    expect(get.mock.calls[1][0]).toBe("/api/pets/5/health_reports/13/pdf");
   });
 
   it.each([

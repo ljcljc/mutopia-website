@@ -2968,8 +2968,12 @@ export async function getPetHealthReportPdf(
   reportId: number,
   signal?: AbortSignal
 ): Promise<Blob> {
+  // Large reports can be cut short by the Pages proxy. Keep custom API targets intact.
+  const direct = import.meta.env.PROD && !import.meta.env.VITE_API_BASE_URL &&
+    typeof window !== "undefined" &&
+    ["https://mutopia.ca", "https://www.mutopia.ca"].includes(window.location.origin);
   return fetchAuthenticatedBlob(
-    `/api/pets/${petId}/health_reports/${reportId}/pdf`,
+    `${direct ? "https://api.mutopia.ca" : ""}/api/pets/${petId}/health_reports/${reportId}/pdf`,
     signal
   );
 }
