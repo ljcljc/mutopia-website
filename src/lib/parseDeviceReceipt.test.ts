@@ -27,4 +27,30 @@ describe("receipt drafts from on-device text", () => {
     expect(parseDeviceReceipt("2025-01-01\n2025-01-02").spend_date).toBeNull();
     expect(parseDeviceReceipt("Dec 10, 2025\nReturn by 2026/01/10").spend_date).toBe("2025-12-10");
   });
+  it.each(["10 DEC 2025", "10-Dec-2025", "Dec. 10, 2025", "December 10th, 2025"])(
+    "recognizes the printed purchase date %s", date => {
+      const draft = parseDeviceReceipt(`Purchase ${date}\nTotal CAD 23.45\nReturn until Jan 9, 2026`);
+      expect(draft.spend_date).toBe("2025-12-10");
+      expect(draft.amount).toBe("23.45");
+    },
+  );
+  it.each([
+    "MARKET 10 2025", "Maybe 1, 2025", "31 Feb 2025", "2025-12/10", "10 Dec 2025\n2025-12-11",
+    "Return before 2025-12-20", "Payment due 2025-12-20", "Estimated arrival Dec 20, 2025",
+  ])("does not use a misleading receipt date from %s", text => {
+    expect(parseDeviceReceipt(text).spend_date).toBeNull();
+  });
+  it.each([
+    "Deposit paid $25.00", "Balance due CAD 75.00", "Amount owing: $10.00",
+    "Partial payment", "Payment pending", "Payment declined", "Not paid", "Unpaid",
+    "Total due CAD 100.00", "Return transaction", "Estimate only",
+  ])("asks the owner to check the paid amount when the receipt says %s", line => {
+    const draft = parseDeviceReceipt(`2025-12-10\nTotal CAD 100.00\n${line}`);
+    expect(draft.spend_date).toBe("2025-12-10");
+    expect(draft.amount).toBeNull();
+  });
+  it("allows a fully settled receipt without treating the return deadline as a purchase", () => {
+    const draft = parseDeviceReceipt("2025-12-10\nTOTAL $23.45 CAD\nBalance due: $0.00\nReturn until 2026-01-10");
+    expect([draft.spend_date, draft.amount]).toEqual(["2025-12-10", "23.45"]);
+  });
 });
