@@ -14,6 +14,7 @@ import { NewRequest } from "./NewRequest";
 import { PriceBook } from "./PriceBook";
 
 const send = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/readOnDevice", () => ({ readPriceText: vi.fn() }));
 vi.mock("@/lib/http", () => ({ http: { post: send } }));
 vi.mock("@/lib/api", () => ({ getPaymentSessionRedirectUrl: () => null }));
 const data: Dashboard = {
@@ -156,5 +157,58 @@ it("reviewing a quote does not start a payment", () => {
   );
   fireEvent.click(screen.getByText("Review quote"));
   expect(screen.getByText("Choose Sky · CA$21.00")).toBeTruthy();
+  expect(send).not.toHaveBeenCalled();
+});
+
+it("shows ignored photo lines and requires manual confirmation of the draft", async () => {
+  const { readPriceText } = await import("@/lib/readOnDevice");
+  vi.mocked(readPriceText).mockResolvedValue(
+    "Dog Bath\nBreed: Toy Poodle\n0-10 kg $70\n10+ kg $100 or $150"
+  );
+  render(<PriceBook data={data} run={run} />);
+  fireEvent.change(screen.getByLabelText("Scan a price list"), {
+    target: {
+      files: [new File(["image"], "prices.jpg", { type: "image/jpeg" })],
+    },
+  });
+  expect(await screen.findByText("Check unrecognized lines (1)")).toBeTruthy();
+  expect(screen.getByRole("listitem").textContent).toBe("10+ kg $100 or $150");
+  expect(screen.getByDisplayValue("Toy Poodle")).toBeTruthy();
+  expect(send).not.toHaveBeenCalled();
+  send.mockResolvedValue({ data: {} });
+  fireEvent.click(screen.getByText(/Confirm services/));
+  await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+  expect(send.mock.calls[0][1].prices).toEqual([
+    expect.objectContaining({
+      breed: "Toy Poodle",
+      price: "70",
+      high: "10",
+      low: "0",
+      pet: "dog",
+    }),
+  ]);
+});
+
+it("flags overlapping rates, then accepts touching ranges", async () => {
+  render(<PriceBook data={data} run={run} />);
+  for (const price of [40, 50]) {
+    fireEvent.click(screen.getByText("Add a rate"));
+    fireEvent.change(screen.getAllByLabelText("Price · CAD").slice(-1)[0], {
+      target: { value: String(price) },
+    });
+  }
+  const save = screen.getByText(/Confirm services/);
+  expect(screen.getByRole("alert").textContent).toMatch(
+    /Rates 1 and 2 overlap/
+  );
+  expect(save.hasAttribute("disabled")).toBe(true);
+  fireEvent.change(screen.getAllByLabelText("Below")[0], {
+    target: { value: "10" },
+  });
+  fireEvent.change(screen.getAllByLabelText("From")[1], {
+    target: { value: "10" },
+  });
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(save.hasAttribute("disabled")).toBe(false);
   expect(send).not.toHaveBeenCalled();
 });

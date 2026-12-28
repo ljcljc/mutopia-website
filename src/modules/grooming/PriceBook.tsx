@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect } from "react";
 import { Camera, Plus, Trash2 } from "lucide-react";
 import { prepareReceiptPhoto, receiptPhotoTypes } from "@/lib/receiptPhoto";
-import { draftPrices } from "./rates";
+import { draftPrices, rateConflict } from "./rates";
 import {
   names,
   action,
@@ -30,6 +30,7 @@ export function PriceBook({ data, run }: { data: Dashboard; run: Act }) {
     }
   );
   const [reading, busy] = useState(false);
+  const [skipped, setSkipped] = useState<string[]>([]);
   const [preview, show] = useState("");
   const [notice, tell] = useState("");
   const controller = useRef<AbortController | null>(null);
@@ -41,6 +42,7 @@ export function PriceBook({ data, run }: { data: Dashboard; run: Act }) {
     });
   const onsite = p.modes.some((m) => m === "salon" || m === "studio");
   const travel = p.modes.some((m) => m === "home" || m === "van");
+  const conflict = rateConflict(p.prices);
   async function scan(file: File) {
     controller.current?.abort();
     const c = new AbortController();
@@ -48,6 +50,7 @@ export function PriceBook({ data, run }: { data: Dashboard; run: Act }) {
     busy(true);
     tell("");
     show("");
+    setSkipped([]);
     const timer = setTimeout(() => c.abort(), 30000);
     try {
       const { readPriceText } = await import("@/lib/readOnDevice");
@@ -58,6 +61,7 @@ export function PriceBook({ data, run }: { data: Dashboard; run: Act }) {
       c.signal.throwIfAborted();
       show(text);
       const result = draftPrices(text, data.services);
+      setSkipped(result.skipped);
       set((old) => ({
         ...old,
         prices: [...old.prices, ...result.prices],
@@ -68,7 +72,7 @@ export function PriceBook({ data, run }: { data: Dashboard; run: Act }) {
           result.prices.length +
           " draft rates and " +
           result.extras.length +
-          " extras. Check every line against your original. Enter missing or breed-specific prices by hand."
+          " extras. Check each rate and add anything missing before saving."
       );
     } catch {
       tell(
@@ -84,6 +88,7 @@ export function PriceBook({ data, run }: { data: Dashboard; run: Act }) {
       className="space-y-5"
       onSubmit={(e) => {
         e.preventDefault();
+        if (reading || conflict || !p.modes.length) return;
         void run(async () => {
           await submit("provider", { ...p, confirmed: true });
           return "Settings confirmed. You can now review incoming requests.";
@@ -189,10 +194,27 @@ export function PriceBook({ data, run }: { data: Dashboard; run: Act }) {
             />
           </label>
           <p className="text-xs">
-            English photo example · Dog Bath 0–10 kg $45. Use your service names
-            below. Photos stay on this device.
+            Use the service names below, e.g. Dog Bath 0–10 kg $45. For a breed
+            price, put “Breed: Toy Poodle” under the service heading, above its
+            rates. Photos stay on this device.
           </p>
           {notice && <p role="status">{notice}</p>}
+          {skipped.length > 0 && (
+            <details open className="rounded-xl bg-[#FAF7F2] p-3 text-sm">
+              <summary className="cursor-pointer font-semibold">
+                Check unrecognized lines ({skipped.length})
+              </summary>
+              <p>
+                These lines were left out. Add any missing rates or extras
+                below.
+              </p>
+              <ul className="mt-2 list-inside list-disc break-words">
+                {skipped.map((line, i) => (
+                  <li key={i}>{line}</li>
+                ))}
+              </ul>
+            </details>
+          )}
           {preview && (
             <details>
               <summary>Check recognized text</summary>
@@ -397,7 +419,16 @@ export function PriceBook({ data, run }: { data: Dashboard; run: Act }) {
           </button>
         </section>
       )}
-      <button className={action} disabled={reading || !p.modes.length}>
+      {conflict && (
+        <p role="alert" className="text-sm font-semibold text-red-800">
+          {conflict}
+          {!travel && " Enable an at-your-door service to edit these rates."}
+        </p>
+      )}
+      <button
+        className={action}
+        disabled={reading || !!conflict || !p.modes.length}
+      >
         Confirm services &amp; save prices
       </button>
     </form>
