@@ -6,15 +6,20 @@ import { StoreVisitHistorySection } from "@/components/common/StoreVisitHistoryS
 import StoreQR from "./StoreQR";
 
 const mocks = vi.hoisted(() => ({
-  user: { id: "owner" }, pets: undefined as { id: number; name: string }[] | undefined, fetchPets: vi.fn(), add: vi.fn(), create: vi.fn(), check: vi.fn(),
+  user: { id: "owner" } as { id: string } | null, resolving: false, failed: false, breeds: vi.fn(),
+  pets: undefined as { id: number; name: string }[] | undefined, fetchPets: vi.fn(), add: vi.fn(), create: vi.fn(), check: vi.fn(),
   reports: vi.fn(), retry: vi.fn(), qr: vi.fn(),
 }));
-vi.mock("@/components/auth/authStore", () => ({ useAuthStore: () => mocks.user }));
+vi.mock("@/components/auth/authStore", () => ({ useAuthStore: (select: (state: object) => unknown) =>
+  select({ userInfo: mocks.user, isResolvingUserInfo: mocks.resolving }) }));
 vi.mock("@/components/account/accountStore", () => ({
   useAccountStore: () => ({
     pets: mocks.pets ?? [{ id: 1, name: "Clover" }, { id: 2, name: "Maple" }],
-    fetchPets: mocks.fetchPets, isLoadingPets: false,
+    fetchPets: mocks.fetchPets, isLoadingPets: false, petsOwnerId: mocks.user?.id, petsLoadFailed: mocks.failed,
   }),
+}));
+vi.mock("@/components/auth/LoginModal", () => ({
+  LoginModal: ({ children }: { children: React.ReactNode }) => <div data-testid="owner-sign-in">{children}</div>,
 }));
 vi.mock("@/components/common", () => {
   const Button = ({ children, onClick }: React.ComponentProps<"button">) => <button onClick={onClick}>{children}</button>;
@@ -22,7 +27,7 @@ vi.mock("@/components/common", () => {
 });
 vi.mock("@/lib/api", () => ({
   createPet: mocks.add, createStoreVisit: mocks.create, getStoreVisit: mocks.check, listMyStoreVisits: mocks.reports,
-  retryMyStoreVisitAnalysis: mocks.retry, getPetBreeds: async () => [], buildImageUrl: (url: string) => url,
+  retryMyStoreVisitAnalysis: mocks.retry, getPetBreeds: async () => (await mocks.breeds()) ?? [], buildImageUrl: (url: string) => url,
 }));
 vi.mock("qrcode", () => ({ toDataURL: mocks.qr }));
 const draft = {
@@ -62,6 +67,49 @@ afterEach(() => {
   vi.resetAllMocks();
   mocks.user = { id: "owner" };
   mocks.pets = undefined;
+  mocks.failed = mocks.resolving = false;
+});
+
+describe("Opening the owner handoff", () => {
+  it("checks the owner before loading pets or showing a code", async () => {
+    mocks.resolving = true;
+    const update = open();
+    expect(screen.queryByRole("combobox")).toBeNull();
+    expect(mocks.fetchPets).not.toHaveBeenCalled();
+    mocks.resolving = false;
+    mocks.user = null;
+    update();
+    expect(screen.getByTestId("owner-sign-in")).toHaveTextContent("Log In / Sign Up");
+    expect(mocks.fetchPets).not.toHaveBeenCalled();
+    mocks.user = { id: "owner" };
+    update();
+    expect(screen.getByRole("combobox")).toHaveValue("2");
+  });
+
+  it("offers retry instead of an empty profile when pets could not load", async () => {
+    mocks.failed = true;
+    mocks.pets = [];
+    const update = open();
+    expect(screen.queryByText("Create a quick pet profile")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Retry loading pets" }));
+    expect(mocks.fetchPets).toHaveBeenCalledTimes(2);
+    mocks.failed = false;
+    mocks.pets = [{ id: 2, name: "Maple" }];
+    update();
+    expect(screen.getByRole("combobox")).toHaveValue("2");
+  });
+
+  it("keeps typed details when retrying an interrupted breed list", async () => {
+    mocks.pets = [];
+    mocks.breeds.mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce([{ pet_type: "dog", breed: "Poodle" }]);
+    open("/grooming/store-qr");
+    fireEvent.change(screen.getByLabelText(/Pet name/), { target: { value: "Pip" } });
+    const retry = await screen.findByRole("button", { name: "Retry breed list" });
+    fireEvent.click(retry);
+    expect(await screen.findByRole("option", { name: "Poodle" })).toBeInTheDocument();
+    expect(screen.getByLabelText(/Pet name/)).toHaveValue("Pip");
+    expect(mocks.add).not.toHaveBeenCalled();
+  });
 });
 
 describe("Quick pet creation during a salon handoff", () => {
