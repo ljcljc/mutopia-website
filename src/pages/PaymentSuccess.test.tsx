@@ -128,3 +128,19 @@ it("checks delayed confirmation without starting another payment", async () => {
   expect(screen.queryByText("Appointment confirmed")).toBeNull();
   expect(screen.queryByText("Check status again")).toBeNull();
 });
+
+it("does not claim a canceled quote was refunded without a receipt", async () => {
+  vi.mocked(getBookingDetail).mockResolvedValueOnce({
+    ...booking, status: "canceled", cancellation_refund_status: "review",
+  });
+  render(
+    <MemoryRouter initialEntries={["/success?session_id=checkout&booking_id=42"]}>
+      <PaymentSuccess />
+    </MemoryRouter>,
+  );
+  expect(await screen.findByText("Refund under review")).toBeInTheDocument();
+  expect(screen.getByText(/checking whether your payment was refunded/)).toBeInTheDocument();
+  expect(screen.queryByText("Appointment confirmed")).toBeNull();
+  expect(screen.queryByText("Service canceled and refunded")).toBeNull();
+  expect(screen.queryByText("Add membership")).toBeNull();
+});

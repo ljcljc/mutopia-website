@@ -287,6 +287,7 @@ describe("BookingDetail", () => {
   });
 
   it.each([
+    ["canceled", "review", "Appointment canceled · Refund under review"],
     ["canceled", "pending", "Service canceled · Refund processing"],
     ["refunded", "failed", "Service canceled · Refund failed"],
   ] as const)("shows %s with a %s cancellation refund", async (status, refundStatus, label) => {

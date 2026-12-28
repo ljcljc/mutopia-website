@@ -571,7 +571,11 @@ function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) 
         subtitleIncludesScheduled: true,
         progressColor: "#EAB308",
         progressWidth: 98.5,
-        badgeLabel: detail.cancellation_refund_status === "pending" ? "Service canceled · Refund processing" : "Service canceled · Refund failed",
+        badgeLabel: {
+          review: "Appointment canceled · Refund under review",
+          pending: "Service canceled · Refund processing",
+          failed: "Service canceled · Refund failed",
+        }[detail.cancellation_refund_status],
         badgeTone: "outlined",
         showNextStep: false,
         actionKind: "none",
@@ -1385,6 +1389,7 @@ function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) 
               </div>
 
               {normalizedStatus === "quote_review" && <QuoteReviewNotice />}
+              {detail?.cancellation_refund_status === "review" && <QuoteReviewNotice refund />}
 
               {detailCardConfig.actionKind === "confirm" ? (
                 <>

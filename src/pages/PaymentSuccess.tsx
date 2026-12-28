@@ -31,6 +31,7 @@ export default function PaymentSuccess() {
         const bookingResult = { id: bookingId, sessionId, detail };
         setResult(bookingResult);
         if (detail.checkout_adjustment || detail.status === "quote_review" ||
+            detail.cancellation_refund_status === "review" ||
             (detail.address_snapshot?.travel_mode && detail.status !== "confirmed")) return;
 
         const membership = await getMembershipInfo().catch(() => null);
@@ -97,12 +98,15 @@ export default function PaymentSuccess() {
 
   const checking = bookingParam !== null && !adjustment &&
     (!detail || (quoteBooking && detail.status !== "confirmed"));
-  if (detail?.status === "quote_review") {
+  const refundReview = detail?.cancellation_refund_status === "review";
+  if (detail?.status === "quote_review" || refundReview) {
     return (
       <main className="min-h-full bg-[#f9f1e8] px-4 py-12 font-comfortaa">
         <div className="mx-auto max-w-lg space-y-5 rounded-2xl bg-white p-6 shadow-sm">
-          <h1 className="text-xl font-bold text-[#4a3c2a]">Appointment under review</h1>
-          <QuoteReviewNotice />
+          <h1 className="text-xl font-bold text-[#4a3c2a]">
+            {refundReview ? "Refund under review" : "Appointment under review"}
+          </h1>
+          <QuoteReviewNotice refund={refundReview} />
           <a className="block font-bold text-[#84420e] underline" href="/grooming/requests?tab=mine">
             View my requests
           </a>

@@ -1,4 +1,4 @@
-export function QuoteReviewNotice() {
+export function QuoteReviewNotice({ refund = false }: { refund?: boolean }) {
   return (
     <div
       role="status"
@@ -6,7 +6,9 @@ export function QuoteReviewNotice() {
     >
       <p className="font-bold">Payment received</p>
       <p>
-        Your appointment is not confirmed. We’re reviewing your booking.
+        {refund
+          ? "Your appointment was canceled. We’re checking whether your payment was refunded."
+          : "Your appointment is not confirmed. We’re reviewing your booking."}{" "}
         Please don’t pay again.
       </p>
     </div>
