@@ -36,6 +36,7 @@ export interface RequestConfig extends globalThis.RequestInit {
   retry?: number; // 重试次数
   retryDelay?: number; // 重试延迟（毫秒）
   skipAuth?: boolean; // 跳过认证（用于登录等接口）
+  replayAfterRefresh?: boolean;
 }
 
 // 响应接口
@@ -196,6 +197,7 @@ const request = async <T = unknown>(
     retry = 0, // 默认不重试
     retryDelay = 1000, // 默认重试延迟 1 秒
     skipAuth = false,
+    replayAfterRefresh = true,
     signal: externalSignal,
     headers = {},
     ...fetchConfig
@@ -354,7 +356,7 @@ const request = async <T = unknown>(
           debugLog("Unauthorized, attempting token refresh...");
           try {
             const refreshed = await refreshAccessToken();
-            if (refreshed) {
+            if (refreshed && replayAfterRefresh) {
               debugLog("Token refreshed successfully, retrying request...");
               // 重试请求（不增加 attempt 计数，因为这是 token 刷新后的重试）
               const retryResponse = await makeRequest();
@@ -370,7 +372,7 @@ const request = async <T = unknown>(
                 statusText: retryResponse.statusText,
                 headers: retryResponse.headers,
               };
-            } else {
+            } else if (!refreshed) {
               // 没有 refresh token 或刷新失败，主动退出登录
               debugLog("No refresh token or refresh failed, logging out...");
               await performLogout();
