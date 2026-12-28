@@ -327,10 +327,27 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
   const receiptVersion = useRef(0);
   const [readingMode, setReadingMode] = useState<"device" | "cloud" | null>(null);
   const isReadingReceipt = readingMode !== null;
-  const deviceScan = useRef<AbortController | null>(null);
-  useEffect(() => () => {
-    receiptVersion.current += 1;
-    deviceScan.current?.abort();
+  const activeScan = useRef<{ mode: "device" | "cloud"; controller: AbortController } | null>(null);
+  const [receiptOffline, setReceiptOffline] = useState(() => navigator.onLine === false);
+  useEffect(() => {
+    const online = () => setReceiptOffline(false);
+    const offline = () => {
+      setReceiptOffline(true);
+      if (activeScan.current?.mode !== "cloud") return;
+      receiptVersion.current += 1;
+      activeScan.current.controller.abort();
+      activeScan.current = null;
+      setReadingMode(null);
+    };
+    window.addEventListener("offline", offline);
+    window.addEventListener("online", online);
+    return () => {
+      window.removeEventListener("offline", offline);
+      window.removeEventListener("online", online);
+      receiptVersion.current += 1;
+      activeScan.current?.controller.abort();
+      activeScan.current = null;
+    };
   }, []);
   const [medicalFiles, setMedicalFiles] = useState<File[]>([]);
 
@@ -975,8 +992,8 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
   function changePendingReceipt(file: File | null) {
     // Replacement, cancellation and New chat must all invalidate a delayed response.
     receiptVersion.current += 1;
-    deviceScan.current?.abort();
-    deviceScan.current = null;
+    activeScan.current?.controller.abort();
+    activeScan.current = null;
     setPreparingReceipt(false);
     setPendingReceipt(file);
     setReadingMode(null);
@@ -995,7 +1012,8 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
   }
 
   const scanReceipt = async (mode: "device" | "cloud") => {
-    if (!pendingReceipt || !activePet || isReadingReceipt || !canContinue()) return;
+    if (!pendingReceipt || !activePet || isReadingReceipt || activeScan.current || !canContinue()) return;
+    if (mode === "cloud" && receiptOffline) return;
     if (previewMode && mode === "cloud") {
       setSaveError(tx("Preview mode does not send receipt photos to AI. Continue manually instead."));
       return;
@@ -1003,13 +1021,14 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
     const version = ++receiptVersion.current;
     setReadingMode(mode);
     setSaveError("");
-    const device = mode === "device" ? new AbortController() : null;
-    deviceScan.current = device;
-    const timer = device ? window.setTimeout(() => device.abort(), 35000) : undefined;
+    const controller = new AbortController();
+    const device = mode === "device";
+    activeScan.current = { mode, controller };
+    const timer = device ? window.setTimeout(() => controller.abort(), 35000) : undefined;
     try {
       const extracted = device
-        ? await (await import("@/lib/readOnDevice")).readOnDevice(pendingReceipt, device.signal)
-        : await extractPetSpendReceipt(pendingReceipt, true);
+        ? await (await import("@/lib/readOnDevice")).readOnDevice(pendingReceipt, controller.signal)
+        : await extractPetSpendReceipt(pendingReceipt, true, controller.signal);
       if (version !== receiptVersion.current || !canContinue()) return;
       if (device && !extracted.amount && !isCareDate(extracted.spend_date, localDateString())) {
         setSaveError(tx("I couldn’t find a clear CAD total or date. Try a closer photo or enter the details manually."));
@@ -1049,13 +1068,17 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
         return;
       }
       const status = error && typeof error === "object" && "status" in error ? error.status : undefined;
-      setSaveError(status === 408 || status === 502 || status === 503 || status === 504
-        ? tx("AI couldn’t finish reading this photo. Nothing was saved. Try again or continue manually with the same photo.")
+      if (status === 401) {
+        setSaveError(tx("Your session changed. Choose AI reading again to resend this receipt, or enter the details manually."));
+        return;
+      }
+      setSaveError(status === 0 || status === 408 || status === 429 || status === 502 || status === 503 || status === 504
+        ? tx("AI couldn’t finish reading this photo. Nothing was saved. Try again, read on this device, or enter the details manually.")
         : error instanceof Error ? error.message : tx("Could not read this receipt. You can enter the details manually."));
     } finally {
       window.clearTimeout(timer);
       if (version === receiptVersion.current) {
-        deviceScan.current = null;
+        activeScan.current = null;
         setReadingMode(null);
       }
     }
@@ -2231,6 +2254,11 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                   {pendingReceipt && (
                     <div className="cmp-msg-enter rounded-2xl bg-white border border-[#D4E2C3] p-4 space-y-2.5 shadow-2xs">
                       <p className="break-all text-xs font-bold text-[#352D2A]">{tx("Selected receipt:") + " "}{pendingReceipt.name}</p>
+                      {receiptOffline && (
+                        <p role="status" className="text-xs font-semibold leading-5 text-[#805F20]">
+                          {tx("You're offline. Your photo is still selected. Enter the details manually or reconnect and choose AI reading again.")}
+                        </p>
+                      )}
                       <p className="text-xs leading-5 text-[#7B665D]">
                         {tx("Read the date and CAD total on this device. The photo stays here until you save. For item details, you can send this photo to Mutopia’s AI service instead. Check the result before saving.")}
                       </p>
@@ -2245,7 +2273,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                         </button>
                         <button
                           type="button"
-                          disabled={previewMode || isReadingReceipt}
+                          disabled={previewMode || isReadingReceipt || receiptOffline}
                           onClick={() => void scanReceipt("cloud")}
                           className="px-3.5 py-1.5 rounded-full border border-[#DECFC7] text-xs font-semibold text-[#587538] disabled:opacity-50 cursor-pointer"
                         >

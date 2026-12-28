@@ -294,6 +294,7 @@ describe("in-store inspection recovery", () => {
   });
 });
 
+const report = "/grooming/check-in/complete";
 const versioned = {
   ...draft,
   draft_version: "visit-v1",
@@ -574,6 +575,68 @@ describe("salon final draft", () => {
       expect.objectContaining({ expected_draft_version: "visit-v1" })
     );
   });
+  it("rechecks a visible draft every minute without a second scan", async () => {
+    vi.useFakeTimers();
+    api.getStoreVisit.mockResolvedValueOnce(versioned).mockRejectedValueOnce({ status: 404 });
+    open();
+    await advanceDraftClock(0);
+    expect(screen.getByDisplayValue("Original handover")).toBeInTheDocument();
+    await advanceDraftClock(60_000);
+    expect(screen.getByText("/grooming/check-in")).toBeInTheDocument();
+    expect(screen.queryByDisplayValue("Original handover")).toBeNull();
+    expect(api.getStoreVisit).toHaveBeenCalledTimes(2);
+  });
+
+  it("ignores an old access result after a different QR is scanned", async () => {
+    const old = deferred<typeof versioned>();
+    api.getStoreVisit.mockResolvedValueOnce(versioned).mockReturnValueOnce(old.promise)
+      .mockResolvedValueOnce({ ...versioned, pet_id: 99, id: 23, handover_note: "Second pet" });
+    open();
+    await screen.findByDisplayValue("Original handover");
+    fireEvent.focus(window);
+    fireEvent.focus(window);
+    expect(api.getStoreVisit).toHaveBeenCalledTimes(2);
+    await click("Scan next QR");
+    await screen.findByDisplayValue("Second pet");
+    await act(async () => old.resolve({ ...versioned, status: "submitted" }));
+    expect(screen.getByDisplayValue("Second pet")).toBeInTheDocument();
+    expect(screen.queryByText(report)).toBeNull();
+  });
+
+  it.each([403, 404, 410])("clears notes and photos on a revoked QR after resume (%i)", async (status) => {
+    api.getStoreVisit.mockResolvedValueOnce(versioned).mockRejectedValueOnce({ status });
+    open();
+    await screen.findByDisplayValue("Original handover");
+    fireEvent(document, new Event("visibilitychange"));
+    await screen.findByText("/grooming/check-in");
+    expect(screen.queryByDisplayValue("Original handover")).toBeNull();
+    expect(screen.queryByRole("button", { name: /Submit & Generate/ })).toBeNull();
+    expect(api.submitStoreVisit).not.toHaveBeenCalled();
+  });
+
+  it("does not display an unrelated visit or open its saved report on resume", async () => {
+    api.getStoreVisit.mockResolvedValueOnce(versioned)
+      .mockResolvedValueOnce({ ...versioned, status: "submitted", pet_id: 99 });
+    open();
+    await screen.findByDisplayValue("Original handover");
+    fireEvent.focus(window);
+    await screen.findByText("/grooming/check-in");
+    expect(screen.queryByText(report)).toBeNull();
+  });
+
+  it("keeps local work during temporary connection loss and checks again when online", async () => {
+    api.getStoreVisit.mockResolvedValueOnce(versioned).mockRejectedValueOnce({ status: 503 })
+      .mockResolvedValueOnce({ ...versioned, status: "submitted" });
+    open();
+    await screen.findByDisplayValue("Original handover");
+    fireEvent.focus(window);
+    await waitFor(() => expect(api.getStoreVisit).toHaveBeenCalledTimes(2));
+    expect(screen.getByDisplayValue("Original handover")).toBeInTheDocument();
+    fireEvent(window, new Event("online"));
+    await screen.findByText(report);
+    expect(api.submitStoreVisit).not.toHaveBeenCalled();
+  });
+
   it("never submits or retries an expired link", async () => {
     api.getStoreVisit.mockResolvedValueOnce(versioned);
     api.updateStoreVisit.mockRejectedValueOnce({ status: 404 });
@@ -582,9 +645,8 @@ describe("salon final draft", () => {
     typeHandover("Unavailable");
     await click("Save draft");
     await screen.findByText(/no longer editable/);
-    expect(
-      screen.getByRole("button", { name: /Submit & Generate/ })
-    ).toBeDisabled();
+    expect(screen.queryByRole("button", { name: /Submit & Generate/ })).toBeNull();
+    expect(screen.queryByDisplayValue("Unavailable")).toBeNull();
     expect(screen.queryByText("Try saving again")).toBeNull();
     expect(api.submitStoreVisit).not.toHaveBeenCalled();
   });
@@ -619,7 +681,6 @@ describe("salon final draft", () => {
 });
 
 describe("interrupted salon writes", () => {
-  const report = "/grooming/check-in/complete";
   const ear = { ...versioned, photos: all.filter((p) => p.id !== 3) };
   const choose = async (...names: string[]) => {
     const input = await screen.findByLabelText("Choose photos for Right ear");
@@ -755,7 +816,8 @@ describe("interrupted salon writes", () => {
     await click("Check again");
     expect(await screen.findByText(/no longer editable/)).toBeInTheDocument();
     expect(screen.queryByText(report)).toBeNull();
-    expect(screen.getByRole("button", {name: /Submit & Generate/})).toBeDisabled();
+    expect(screen.queryByRole("button", {name: /Submit & Generate/})).toBeNull();
+    expect(screen.queryByDisplayValue("Original handover")).toBeNull();
   });
 
   it("does not replace the text of a draft that changed on a second device", async () => {
