@@ -1,3 +1,5 @@
+import { useBookingRequestClock } from "../useBookingRequestClock";
+import { requestCountdown } from "../bookingRequestExpiry";
 import { useEffect, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import IdentitySwitchAction from "@/components/account/IdentitySwitchAction";
@@ -2063,7 +2065,7 @@ export default function GroomerDashboardPage() {
     nextAppointment,
     pendingReports,
     reportInteractions,
-    bookingRequests,
+    bookingRequests: loadedRequests,
     dailyGoal,
     metrics,
     isLoadingDashboard,
@@ -2085,16 +2087,19 @@ export default function GroomerDashboardPage() {
     terminateService,
   } = useGroomerDashboardStore();
 
+  const bookingRequests = loadedRequests.flatMap((request) => {
+    if (!request.requestDeadline) return [request];
+    const expiry = requestCountdown(request.requestDeadline);
+    return expiry.expired ? [] : [{ ...request, expiresInLabel: expiry.label }];
+  });
+  const nextExpiry = Math.min(...bookingRequests.map((request) => request.requestDeadline ?? Infinity));
+  useBookingRequestClock(nextExpiry, now, setNow);
+
   useEffect(() => {
     fetchDashboard().catch((error) => {
       console.error("Failed to load groomer dashboard:", error);
     });
   }, [fetchDashboard]);
-
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(new Date()), 60 * 1000);
-    return () => window.clearInterval(timer);
-  }, []);
 
   useEffect(() => {
     if (!bookingRequestSuccessAlert) return;

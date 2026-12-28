@@ -420,6 +420,17 @@ describe("groomer dashboard current booking selection", () => {
     });
   });
 
+  it("omits requests when the server deadline precedes the 72-hour limit", async () => {
+    apiMocks.getGroomerPendingBookingInvitations.mockResolvedValue({
+      items: [
+        { booking_id: 1, created_at: new Date().toISOString(), expires_at: new Date(Date.now() - 1).toISOString() },
+        { booking_id: 2, expires_at: new Date(Date.now() + 1800000).toISOString() },
+      ],
+    });
+    await useGroomerDashboardStore.getState().fetchPendingBookingRequests();
+    expect(useGroomerDashboardStore.getState().bookingRequests).toMatchObject([{ id: 2, expiresInLabel: "Expire in 1 hour" }]);
+  });
+
   it("reuses pending booking request resolution for standalone refresh", async () => {
     apiMocks.getGroomerPendingBookingInvitations.mockResolvedValue({
       items: [

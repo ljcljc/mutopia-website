@@ -1,3 +1,4 @@
+import { bookingRequestExpiry } from "@/modules/groomer/bookingRequestExpiry";
 import { create } from "zustand";
 import {
   buildImageUrl,
@@ -63,6 +64,7 @@ export type DashboardAppointment = GroomerUpNextAppointment & {
   businessTimezone?: string;
   invitationStatus?: string;
   expiresInLabel?: string;
+  requestDeadline?: number;
 };
 
 export type DashboardAmountLine = {
@@ -142,9 +144,6 @@ const EMPTY_METRICS: DashboardMetrics = {
   rating: "-",
 };
 
-const BOOKING_REQUEST_EXPIRES_IN_MS = 7 * 24 * 60 * 60 * 1000;
-const BOOKING_REQUEST_EXPIRY_WARNING_MS = 24 * 60 * 60 * 1000;
-const HOUR_IN_MS = 60 * 60 * 1000;
 
 function asRecord(value: unknown): Record<string, unknown> {
   return value && typeof value === "object" && !Array.isArray(value)
@@ -517,19 +516,6 @@ function getPreferredTimeSlotLabels(record: Record<string, unknown>): string[] {
     .filter((slot): slot is string => Boolean(slot));
 }
 
-function getBookingRequestExpiresInLabel(createdAt: string): string | undefined {
-  if (!createdAt) return undefined;
-  const createdTime = new Date(createdAt).getTime();
-  if (Number.isNaN(createdTime)) return undefined;
-
-  const remainingMs = createdTime + BOOKING_REQUEST_EXPIRES_IN_MS - Date.now();
-  if (remainingMs <= 0) return "Expired";
-  if (remainingMs > BOOKING_REQUEST_EXPIRY_WARNING_MS) return undefined;
-
-  const remainingHours = Math.max(1, Math.ceil(remainingMs / HOUR_IN_MS));
-  return `Expire in ${remainingHours} hour${remainingHours === 1 ? "" : "s"}`;
-}
-
 function getPetAvatarUrl(record: Record<string, unknown>, pet: Record<string, unknown> = {}): string {
   return (
     buildImageUrl(getString(record, ["pet_avatar", "avatar", "avatar_url"])) ||
@@ -622,6 +608,8 @@ function mapNearestDashboardAppointment(raw: unknown): DashboardAppointment | nu
 function mapPendingBookingRequest(raw: unknown): DashboardAppointment | null {
   const record = asRecord(raw);
   if (!Object.keys(record).length) return null;
+  const expiry = bookingRequestExpiry(record);
+  if (expiry.expired) return null;
   const pet = getNestedRecord(record, ["pet", "pet_snapshot"]);
 
   return {
@@ -648,7 +636,8 @@ function mapPendingBookingRequest(raw: unknown): DashboardAppointment | null {
     proposedTimeOptions: getDecisionTimeOptions(record),
     businessTimezone: getString(record, ["business_timezone"]),
     invitationStatus: getString(record, ["invitation_status", "status"]),
-    expiresInLabel: getBookingRequestExpiresInLabel(getString(record, ["created_at"])),
+    expiresInLabel: expiry.label,
+    requestDeadline: expiry.deadline,
   };
 }
 

@@ -2217,6 +2217,7 @@ export interface GroomerPendingInvitationOut {
   can_propose_new_time?: boolean;
   invitation_id: number;
   invitation_status?: string;
+  expires_at?: string | null;
   booking_id: number;
   created_at: string;
   preferred_time_slots: GroomerPendingTimeSlotOut[];

@@ -1,3 +1,5 @@
+import { useBookingRequestClock } from "../useBookingRequestClock";
+import { bookingRequestExpiry } from "@/modules/groomer/bookingRequestExpiry";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
@@ -49,6 +51,7 @@ type PendingJobCard = GroomerUpNextAppointment & {
   invitationStatus: string;
   receivedAtLabel: string;
   expiresInLabel?: string;
+  requestDeadline?: number;
 };
 
 type UpNextCard = GroomerUpNextAppointment & {
@@ -278,18 +281,9 @@ function formatPreferredTimeSlotLabel(slot: Record<string, unknown>): string {
   return formatPreferredTimeSlotLocal(slot) ?? "";
 }
 
-function getBookingRequestExpiresInLabel(createdAt: string): string | undefined {
-  if (!createdAt) return undefined;
-  const createdTime = new Date(createdAt).getTime();
-  if (Number.isNaN(createdTime)) return undefined;
-  const remainingMs = createdTime + 7 * 24 * 60 * 60 * 1000 - Date.now();
-  if (remainingMs <= 0) return "Expired";
-  if (remainingMs > 24 * 60 * 60 * 1000) return undefined;
-  const hours = Math.max(1, Math.ceil(remainingMs / (60 * 60 * 1000)));
-  return `Expire in ${hours} hour${hours === 1 ? "" : "s"}`;
-}
-
-function mapPendingJob(item: Record<string, unknown>, dateKey: string): PendingJobCard {
+function mapPendingJob(item: Record<string, unknown>, dateKey: string, now: number): PendingJobCard | null {
+  const expiry = bookingRequestExpiry(item, now);
+  if (expiry.expired) return null;
   const bookingId = getNumber(item, ["booking_id", "id"], 0);
   const invitationId = getNumber(item, ["invitation_id"], 0);
   const petName = getString(item, ["pet_name"], "Pet");
@@ -314,7 +308,8 @@ function mapPendingJob(item: Record<string, unknown>, dateKey: string): PendingJ
     businessTimezone: getString(item, ["business_timezone"]),
     invitationStatus: getString(item, ["invitation_status", "status"]),
     receivedAtLabel: formatReceivedAtLabel(createdAt),
-    expiresInLabel: getBookingRequestExpiresInLabel(createdAt),
+    expiresInLabel: expiry.label,
+    requestDeadline: expiry.deadline,
   };
 }
 
@@ -386,7 +381,7 @@ function buildWeekCalendarDays(days: CalendarDay[], today: Date): CalendarDay[] 
   });
 }
 
-function mapScheduleSections(myWork: Record<string, unknown>, today: Date): ScheduleSection[] {
+function mapScheduleSections(myWork: Record<string, unknown>, today: Date, now: number): ScheduleSection[] {
   return getArray(myWork, "schedule_sections").map((section) => {
     const dateKey = getString(section, ["date"]);
     const date = parseDateKey(dateKey) ?? today;
@@ -394,7 +389,8 @@ function mapScheduleSections(myWork: Record<string, unknown>, today: Date): Sche
       id: `schedule-${dateKey}`,
       label: formatScheduleSectionLabel(date, today),
       dateKey,
-      pendingJobs: getArray(section, "pending_jobs").map((item) => mapPendingJob(item, dateKey)),
+      pendingJobs: getArray(section, "pending_jobs").map((item) => mapPendingJob(item, dateKey, now))
+        .filter((job): job is PendingJobCard => job !== null),
       upNext: getArray(section, "up_next").map((item) => mapUpNext(item, dateKey)),
     };
   });
@@ -905,11 +901,6 @@ export default function GroomerMyWorkPage() {
   }, [fetchMyWork]);
 
   useEffect(() => {
-    const timer = window.setInterval(() => setNow(new Date()), 60 * 1000);
-    return () => window.clearInterval(timer);
-  }, []);
-
-  useEffect(() => {
     const timeoutId = window.setTimeout(() => setDebouncedHistorySearch(historySearchValue.trim()), 300);
     return () => window.clearTimeout(timeoutId);
   }, [historySearchValue]);
@@ -933,7 +924,11 @@ export default function GroomerMyWorkPage() {
   const calendarDays = useMemo(() => mapCalendarDays(myWorkRecord, today), [myWorkRecord, today]);
   const weekCalendarDays = useMemo(() => buildWeekCalendarDays(calendarDays, today), [calendarDays, today]);
   const monthCalendarDays = useMemo(() => buildMonthCalendarDays(calendarDays), [calendarDays]);
-  const scheduleSections = useMemo(() => mapScheduleSections(myWorkRecord, today), [myWorkRecord, today]);
+  const scheduleSections = useMemo(() => mapScheduleSections(myWorkRecord, today, now.getTime()), [myWorkRecord, today, now]);
+  const nextExpiry = Math.min(...scheduleSections.flatMap((section) =>
+    section.pendingJobs.map((job) => job.requestDeadline ?? Infinity),
+  ));
+  useBookingRequestClock(nextExpiry, now, setNow);
   const monthLabel = useMemo(() => {
     const month = asRecord(myWorkRecord.month);
     return getString(month, ["label"]) || formatMonthYear(today);

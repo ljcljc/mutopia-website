@@ -2274,7 +2274,7 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Calendar and schedule sections. Each up_next booking includes previous_business_timezone (string or null): the service-area timezone of the immediately preceding valid groomer booking on that booking's service-area date, ordered by scheduled time; canceled bookings are excluded."
+            "description": "Calendar and schedule sections. Each pending_jobs item includes expires_at (ISO 8601 timestamp, null while awaiting client confirmation). Each up_next booking includes previous_business_timezone (string or null): the service-area timezone of the immediately preceding valid groomer booking on that booking's service-area date, ordered by scheduled time; canceled bookings are excluded."
           }
         },
         "tags": ["groomer-portal"],
@@ -2288,7 +2288,7 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Schedule sections. Each up_next booking includes previous_business_timezone (string or null): the service-area timezone of the immediately preceding valid groomer booking on that booking's service-area date, ordered by scheduled time; canceled bookings are excluded."
+            "description": "Schedule sections. Each pending_jobs item includes expires_at (ISO 8601 timestamp, null while awaiting client confirmation). Each up_next booking includes previous_business_timezone (string or null): the service-area timezone of the immediately preceding valid groomer booking on that booking's service-area date, ordered by scheduled time; canceled bookings are excluded."
           }
         },
         "tags": ["groomer-portal"],
@@ -2330,7 +2330,12 @@
                       "items": {
                         "type": "object",
                         "properties": {
-                          "can_propose_new_time": { "type": "boolean" }
+                          "can_propose_new_time": { "type": "boolean" },
+                          "expires_at": {
+                            "type": ["string", "null"],
+                            "format": "date-time",
+                            "description": "Earlier of 72 hours after booking creation and the last requested time. Null while awaiting client confirmation."
+                          }
                         }
                       }
                     }
