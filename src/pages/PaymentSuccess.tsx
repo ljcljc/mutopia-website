@@ -53,7 +53,8 @@ export default function PaymentSuccess() {
   const locality = [address?.city, address?.province, address?.postal_code]
     .filter((part): part is string => typeof part === "string" && Boolean(part.trim()))
     .join(" ");
-  const formattedTimeSlots = (detail?.preferred_time_slots ?? [])
+  const quoteBooking = Boolean(detail?.address_snapshot?.travel_mode);
+  const formattedTimeSlots = quoteBooking && detail?.scheduled_time ? [detail.scheduled_time + " PT"] : (detail?.preferred_time_slots ?? [])
     .map((slot) => formatPreferredTimeSlotLocal(slot, { includeWeekday: true }))
     .filter((slot): slot is string => Boolean(slot));
   const adjustment = detail?.checkout_adjustment;
@@ -104,7 +105,7 @@ export default function PaymentSuccess() {
             <Icon name="check" className="size-5 text-white md:size-12" />
           </div>
           <h1 className="font-comfortaa text-[16px] leading-[28px] font-semibold text-[#4C4C4C] md:text-2xl md:font-bold md:text-[#4a3c2a]">
-            {bookingParam === null || adjustment ? "Checkout complete" : "Appointment confirmed"}
+            {bookingParam === null || adjustment ? "Checkout complete" : quoteBooking && detail?.status !== "confirmed" ? "Checking appointment status" : "Appointment confirmed"}
           </h1>
         </div>
 
@@ -177,8 +178,10 @@ export default function PaymentSuccess() {
                       Next step
                     </h3>
                     <ol className="font-comfortaa list-decimal space-y-1 pl-4.5 text-[12px] leading-[16px] font-bold text-[#4A3C2A] md:space-y-2 md:pl-5 md:text-base md:leading-[24px] md:font-normal">
-                      <li>You will receive a confirmation with the date and time within 48 hours.</li>
-                      <li>The appointment can be confirmed using the link provided in the email.</li>
+                      {quoteBooking ? <li>View the selected time and payment status in <a href="/grooming/requests?tab=mine" className="underline">My requests</a>.</li> : <>
+                        <li>You will receive a confirmation with the date and time within 48 hours.</li>
+                        <li>The appointment can be confirmed using the link provided in the email.</li>
+                      </>}
                     </ol>
                   </div>
                 </>

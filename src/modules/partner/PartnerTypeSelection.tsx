@@ -32,7 +32,7 @@ export default function PartnerTypeSelection() {
           <span className="flex size-11 items-center justify-center rounded-xl bg-[#E0EFE1] text-[#3F7652]"><Store className="size-5" aria-hidden="true" /></span>
           <p className="mt-4 text-xs font-bold uppercase tracking-wide text-[#4E8060]">Salon partner workspace</p>
           <h2 className="mt-1 font-comfortaa text-lg font-bold text-[#315B42]">In-store grooming salon</h2>
-          <p className="mt-2 text-sm leading-6 text-[#66796A]">For a physical salon. No online booking flow here: scan the owner’s pet QR at handoff, complete the grooming check, and save a visit summary to the pet record.</p>
+          <p className="mt-2 text-sm leading-6 text-[#66796A]">Accept direct appointment requests at your salon or studio. Collect payment in person and scan the pet QR at handoff. Approved groomers can offer home visits too.</p>
           <Link to={`/partner/setup?partner_type=salon${window.location.search.replace(/^\?/, "&")}`} className="mt-5 inline-flex items-center gap-2 rounded-lg bg-[#3F7652] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#315F42]">Set up salon workspace <ArrowRight className="size-4" aria-hidden="true" /></Link>
         </article>
       </div>

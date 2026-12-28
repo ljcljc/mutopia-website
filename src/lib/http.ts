@@ -50,7 +50,7 @@ const inFlightGetRequests = new Map<string, Promise<HttpResponse<unknown>>>();
 
 function isPrivateHandoffRequest(url: string): boolean {
   // QR creation also returns a private visit link, even without a path suffix.
-  return url.startsWith("/api/partners/") || /^\/api\/store-visits(?:[/?]|$)/.test(url);
+  return url.startsWith("/api/grooming-requests/") || url.startsWith("/api/partners/") || /^\/api\/store-visits(?:[/?]|$)/.test(url);
 }
 
 function getGetRequestKey(url: string, config?: RequestConfig): string {

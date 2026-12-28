@@ -159,6 +159,10 @@ export default function CouponWallet({
                         : "Refresh to check the points return."
                     : "Free coupon"}
                 </p>
+                {active && item.can_book_visit && (
+                  <a className="mt-3 inline-flex rounded-lg bg-[#356845] px-3 py-2 text-sm font-bold text-white"
+                    href={"/grooming/requests?tab=visit&claim=" + item.id}>Book with {item.partner_name}</a>
+                )}
                 {active && item.claim_code && (
                   <button
                     type="button"

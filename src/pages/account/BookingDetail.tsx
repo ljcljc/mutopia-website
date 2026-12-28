@@ -1448,14 +1448,14 @@ function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) 
                             </span>
                           ))}
                         </p>
-                        <button
+                        {!detail?.address_snapshot?.travel_mode && <button
                           type="button"
                           className="flex size-5 cursor-pointer items-center justify-center rounded-full text-[#8B6357] transition-colors hover:bg-[#F9F1E8]"
                           aria-label="Edit booking"
                           onClick={handleEditAwaitingPaymentBooking}
                         >
                           <Icon name="pencil" className="size-4 text-current" />
-                        </button>
+                        </button>}
                       </div>
                     </div>
                   ) : null}

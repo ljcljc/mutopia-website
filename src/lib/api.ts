@@ -3919,6 +3919,7 @@ export async function redeemPartnerOfferCode(code: string, claimId: number): Pro
 }
 
 export interface PartnerOfferClaimOut {
+  can_book_visit?: boolean;
   description?: string;
   region?: string;
   category?: string;

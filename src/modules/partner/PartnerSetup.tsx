@@ -102,6 +102,7 @@ function PartnerProfileEditor({ account, params }: { account: Account | null; pa
   const requestedType = params.get("partner_type") as SettablePartnerType | null;
   const partnerType = requestedType && partnerTypes.includes(requestedType) ? requestedType : "salon";
   const isSalon = partnerType === "salon";
+  const [configureServices, setConfigureServices] = useState(false);
   const userId = account?.id;
   const [profile, setProfile] = useState<Profile>();
   const [attempt, setAttempt] = useState(0);
@@ -204,7 +205,7 @@ function PartnerProfileEditor({ account, params }: { account: Account | null; pa
         result = await readProfile(signal).catch(() => null);
       }
       if (!currentAccount()) return;
-      if (confirmed(result)) navigate("/partner/workspace", { replace: true });
+      if (confirmed(result)) navigate(isSalon && configureServices ? "/grooming/requests?tab=rates" : "/partner/workspace", { replace: true });
       else setError("We couldn’t confirm your changes. Check your workspace before trying again.");
     } catch {
       if (currentAccount())
@@ -313,6 +314,7 @@ function PartnerProfileEditor({ account, params }: { account: Account | null; pa
                     className="mt-1.5 block min-w-0 w-full rounded-lg border border-[#D8E8D9] px-3 py-2.5 font-normal"
                   />
                 </label>
+                {isSalon && <label className="flex gap-2 items-start text-sm text-[#356845]"><input type="checkbox" checked={configureServices} onChange={e=>setConfigureServices(e.target.checked)}/>Set up salon or studio appointments after saving. You can also add approved at-your-door services.</label>}
                 {partnerInviteCode && (
                   <p className="rounded-lg bg-[#F1F8F1] px-3 py-2 text-xs text-[#58715D]">
                     Partner invitation code {partnerInviteCode} will be attached to this new partner account.
