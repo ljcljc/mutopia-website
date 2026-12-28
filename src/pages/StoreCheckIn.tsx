@@ -7,8 +7,9 @@ import { LoginModal } from "@/components/auth/LoginModal";
 import { useAuthStore } from "@/components/auth/authStore";
 import { Spinner } from "@/components/common/Spinner";
 import { claimStoreVisitAsPartner, getMyPartnerProfile, getStoreVisit, updateStoreVisit, type StoreVisitOut } from "@/lib/api";
-import { salonNeedsReview } from "@/lib/salonReport";
+import { isVisitAccessDenied, salonNeedsReview } from "@/lib/salonReport";
 import { HttpError } from "@/lib/http";
+import { useSalonDraftAccess } from "@/hooks/useSalonDraftAccess";
 
 export default function StoreCheckIn() {
   const [searchParams] = useSearchParams();
@@ -37,6 +38,7 @@ function SalonEntry({ token }: { token: string }) {
   const [linkAttempt, setLinkAttempt] = useState(0);
   const mounted = useRef(false);
   const userId = userInfo?.id;
+  useSalonDraftAccess(token, visit);
 
   useEffect(() => {
     mounted.current = true;
@@ -139,7 +141,11 @@ function SalonEntry({ token }: { token: string }) {
       setStoreEmail(latest.store_email || "");
       setEmailError("");
       setConflict("");
-    } catch {
+    } catch (error) {
+      if (mounted.current && isVisitAccessDenied(error)) {
+        navigate("/grooming/check-in", { replace: true });
+        return;
+      }
       if (mounted.current) setConflict("We couldn’t reload the saved details. Your entries are still here. Check your connection or ask the owner for a new QR code.");
     } finally {
       if (mounted.current) setSaving(false);

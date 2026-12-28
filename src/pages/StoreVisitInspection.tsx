@@ -20,6 +20,7 @@ import {
 } from "@/lib/api";
 import { useSalonWriteRecovery } from "@/hooks/useSalonWriteRecovery";
 import { useSalonDraft } from "@/hooks/useSalonDraft";
+import { useSalonDraftAccess } from "@/hooks/useSalonDraftAccess";
 import { prepareSalonPhoto, salonPhotoTypes } from "@/lib/salonPhoto";
 import { InspectionAreaSection } from "@/modules/groomer/components/InspectionAreaSection";
 import { InspectionPhotoReview } from "@/modules/groomer/components/InspectionPhotoReview";
@@ -200,6 +201,8 @@ function InspectionDraft({ token, previewMode }: { token: string | null; preview
   const stepIssue = issues[step - 1];
   const completedStepCount = issues.filter((issue) => !issue).length;
   const recovery = useSalonWriteRecovery(token, draft.handleConflict);
+  // A lost write reply already has its own read and retry path.
+  useSalonDraftAccess(recovery.checking || draft.status === "closed" ? null : token, visit);
   const [notice, setNotice] = useState("");
   const noticeRef = useRef<HTMLDivElement>(null);
   const busy = Boolean(uploadProgress) || savingPhoto || removingPhoto || submitting || draft.readOnly || recovery.checking;
@@ -453,6 +456,15 @@ function InspectionDraft({ token, previewMode }: { token: string | null; preview
   };
 
   if (loading) return <div className="flex min-h-[60vh] items-center justify-center"><Spinner /></div>;
+
+  if (draft.status === "closed") {
+    return (
+      <main role="alert" className="mx-auto max-w-md px-5 py-16 text-center">
+        <h1 className="font-comfortaa text-xl font-bold text-[#315B42]">{tx("This report is no longer editable")}</h1>
+        <p className="mt-3 text-sm text-[#526B57]">{tx("Check whether it was submitted. If the link expired, ask the pet owner for a new QR code.")}</p>
+      </main>
+    );
+  }
 
   if (previewMode && previewSubmitted) {
     return (

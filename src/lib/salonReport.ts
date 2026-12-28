@@ -1,5 +1,10 @@
 import type { PartnerProfileOut, StoreVisitOut } from "./api";
 
+export function isVisitAccessDenied(error: unknown) {
+  const status = (error as { status?: number } | null)?.status;
+  return status === 403 || status === 404 || status === 410;
+}
+
 export const AREA_LABELS: Record<string, string> = {
   coat_skin: "Coat and skin",
   skin: "Coat and skin",
