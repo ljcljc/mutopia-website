@@ -1,3 +1,4 @@
+import { useSiteText, uiText } from "@/i18n/language";
 import { usePartnerOffers } from "@/modules/partner/usePartnerOffers";
 import BoostHistory from "@/modules/partner/BoostHistory";
 import { OfferResults, PromotionSummary } from "@/modules/partner/PromotionResults";
@@ -62,38 +63,40 @@ function localDateTimeInput(value: string | null) {
 type SharedCareNotesOut = NonNullable<PartnerWorkspaceOut["customers"][number]["pets"][number]["medical_history"]>;
 
 function SharedCareNotes({ notes }: { notes: SharedCareNotesOut | null }) {
+  const tx = useSiteText();
   if (!notes) return null;
   const medicationEntries = Object.entries(notes.current_medications);
   const hasProfileNotes = medicationEntries.length + notes.allergies.length + notes.conditions.length + notes.surgery_history.length > 0 || Boolean(notes.care_restrictions);
-  return <section className="mt-3 rounded-lg border border-[#DCE9DC] bg-white p-3" aria-label="Owner-shared care notes">
-    <div className="flex items-center justify-between gap-2"><h4 className="text-[11px] font-bold uppercase tracking-wide text-[#416B4A]">Owner-shared care notes</h4><span className="text-[9px] font-semibold text-[#718174]">Owner-controlled access</span></div>
+  return <section className="mt-3 rounded-lg border border-[#DCE9DC] bg-white p-3" aria-label={tx("Owner-shared care notes")}>
+    <div className="flex items-center justify-between gap-2"><h4 className="text-[11px] font-bold uppercase tracking-wide text-[#416B4A]">{tx("Owner-shared care notes")}</h4><span className="text-[9px] font-semibold text-[#718174]">{tx("Owner-controlled access")}</span></div>
     {hasProfileNotes ? <div className="mt-2 space-y-2 text-[11px] leading-5 text-[#526B57]">
-      {medicationEntries.map(([kind, value]) => <p key={kind}><strong>{kind === "oral" ? "Oral medication" : "Topical medication"}:</strong> {value}</p>)}
-      {notes.allergies.length > 0 && <p><strong>Allergies:</strong> {notes.allergies.join(", ")}</p>}
-      {notes.conditions.length > 0 && <p><strong>Known conditions:</strong> {notes.conditions.join(", ")}</p>}
-      {notes.surgery_history.length > 0 && <p><strong>Surgery history:</strong> {notes.surgery_history.join(", ")}</p>}
-      {notes.care_restrictions && <p><strong>Care restrictions:</strong> {notes.care_restrictions}</p>}
-    </div> : <p className="mt-2 text-[11px] text-[#718174]">No current care profile notes were shared.</p>}
-    {notes.medical_visits.length > 0 && <div className="mt-3 border-t border-[#E7EEE7] pt-2"><p className="mb-2 text-[10px] font-bold text-[#58715D]">Medical visit notes</p><div className="space-y-2">{notes.medical_visits.map((visit, index) => <div key={`${visit.visit_date}-${index}`} className="rounded-md bg-[#F7FBF7] p-2 text-[10px] leading-4 text-[#526B57]"><p className="font-semibold">{visit.visit_date} · {visit.reason}</p>{visit.observed_signs && <p className="mt-1"><strong>Observed:</strong> {visit.observed_signs}</p>}{visit.clinic_findings && <p><strong>Findings:</strong> {visit.clinic_findings}</p>}{visit.treatment && <p><strong>Treatment:</strong> {visit.treatment}</p>}{visit.follow_up && <p><strong>Follow-up:</strong> {visit.follow_up}</p>}</div>)}</div></div>}
-    <p className="mt-2 text-[9px] leading-4 text-[#879488]">Medical attachments and the separate cost field are excluded. Contact the owner with questions.</p>
+      {medicationEntries.map(([kind, value]) => <p key={kind}><strong>{kind === "oral" ? tx("Oral medication") : tx("Topical medication")}:</strong> {value}</p>)}
+      {notes.allergies.length > 0 && <p><strong>{tx("Allergies:")}</strong> {notes.allergies.join(", ")}</p>}
+      {notes.conditions.length > 0 && <p><strong>{tx("Known conditions:")}</strong> {notes.conditions.join(", ")}</p>}
+      {notes.surgery_history.length > 0 && <p><strong>{tx("Surgery history:")}</strong> {notes.surgery_history.join(", ")}</p>}
+      {notes.care_restrictions && <p><strong>{tx("Care restrictions:")}</strong> {notes.care_restrictions}</p>}
+    </div> : <p className="mt-2 text-[11px] text-[#718174]">{tx("No current care profile notes were shared.")}</p>}
+    {notes.medical_visits.length > 0 && <div className="mt-3 border-t border-[#E7EEE7] pt-2"><p className="mb-2 text-[10px] font-bold text-[#58715D]">{tx("Medical visit notes")}</p><div className="space-y-2">{notes.medical_visits.map((visit, index) => <div key={`${visit.visit_date}-${index}`} className="rounded-md bg-[#F7FBF7] p-2 text-[10px] leading-4 text-[#526B57]"><p className="font-semibold">{visit.visit_date} · {visit.reason}</p>{visit.observed_signs && <p className="mt-1"><strong>{tx("Observed:")}</strong> {visit.observed_signs}</p>}{visit.clinic_findings && <p><strong>{tx("Findings:")}</strong> {visit.clinic_findings}</p>}{visit.treatment && <p><strong>{tx("Treatment:")}</strong> {visit.treatment}</p>}{visit.follow_up && <p><strong>{tx("Follow-up:")}</strong> {visit.follow_up}</p>}</div>)}</div></div>}
+    <p className="mt-2 text-[9px] leading-4 text-[#879488]">{tx("Medical attachments and the separate cost field are excluded. Contact the owner with questions.")}</p>
   </section>;
 }
 
 export default function PartnerWorkspace() {
+  const tx = useSiteText();
   const account = useAuthStore((state) =>
     state.isResolvingUserInfo ? null : state.userInfo?.id || state.userInfo?.email
   );
   if (account === null) {
-    return <p role="status" className="p-6 text-sm text-[#526B57]">Checking your sign-in…</p>;
+    return <p role="status" className="p-6 text-sm text-[#526B57]">{tx("Checking your sign-in…")}</p>;
   }
   if (!account) {
     return (
       <AccountContentContainer className="px-5 py-8 sm:px-6">
-        <h1 className="font-comfortaa text-2xl font-bold text-[#315B42]">Partner workspace</h1>
-        <p className="my-4 text-sm text-[#526B57]">Sign in with the account that manages your business.</p>
+        <h1 className="font-comfortaa text-2xl font-bold text-[#315B42]">{tx("Partner workspace")}</h1>
+        <p className="my-4 text-sm text-[#526B57]">{tx("Sign in with the account that manages your business.")}</p>
         <LoginModal>
           <button type="button" className="min-h-11 rounded-lg bg-[#3F7652] px-5 text-sm font-bold text-white">
-            Sign in
+            {tx("Sign in")}
           </button>
         </LoginModal>
       </AccountContentContainer>
@@ -105,6 +108,7 @@ export default function PartnerWorkspace() {
 }
 
 function AccountWorkspace() {
+  const tx = useSiteText();
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedTab = searchParams.get("tab");
   const reportParam = Number(searchParams.get("visit_id"));
@@ -156,7 +160,7 @@ function AccountWorkspace() {
     }).catch(cause => {
       if (!active) return;
       setProfile(null);
-      setError(cause instanceof Error ? cause.message : "Could not load the partner workspace.");
+      setError(cause instanceof Error ? cause.message : uiText("Could not load the partner workspace."));
     }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [profileAttempt]);
@@ -209,11 +213,11 @@ function AccountWorkspace() {
       setOfferTitle(""); setDiscount(""); setOfferDescription(""); setOfferPointsCost("0"); setOfferMinimumSpend(""); setOfferPetType("all"); setOfferPetBreeds([]); setOfferPetSizes([]); setOfferPetLifeStages([]);
       setOfferClaimLimit("");
       setEditingOfferId(null);
-      setNotice(offer.status === "pending_review" ? "Offer submitted for review. It will appear in Local Offers after approval." : editingOfferId ? "Offer updated." : "Your offer was saved.");
+      setNotice(offer.status === "pending_review" ? tx("Offer submitted for review. It will appear in Local Offers after approval.") : editingOfferId ? tx("Offer updated.") : tx("Your offer was saved."));
       const credits = await getPartnerBoostBalance();
       setBoost(credits);
     } catch (requestError) {
-      setError(requestError instanceof Error ? requestError.message : "Could not publish this offer.");
+      setError(requestError instanceof Error ? requestError.message : tx("Could not publish this offer."));
     } finally { setSaving(false); }
   };
 
@@ -235,7 +239,7 @@ function AccountWorkspace() {
     setStartsAt(localDateTimeInput(offer.starts_at));
     setEndsAt(localDateTimeInput(offer.ends_at));
     setError("");
-    setNotice("Editing this offer. Changes to a live offer must be reviewed before they appear to customers.");
+    setNotice(tx("Editing this offer. Changes to a live offer must be reviewed before they appear to customers."));
   };
 
   const cancelOfferEdit = () => {
@@ -251,9 +255,9 @@ function AccountWorkspace() {
     try {
       const updated = await uploadPartnerOfferImage(offerId, file);
       setOffers((current) => current.map((offer) => offer.id === updated.id ? updated : offer));
-      setNotice(updated.status === "pending_review" ? "Image updated; the offer was sent for review." : "Offer image updated.");
+      setNotice(updated.status === "pending_review" ? tx("Image updated; the offer was sent for review.") : tx("Offer image updated."));
     } catch (requestError) {
-      setError(requestError instanceof Error ? requestError.message : "Could not upload the offer image.");
+      setError(requestError instanceof Error ? requestError.message : tx("Could not upload the offer image."));
     } finally { setSaving(false); }
   };
 
@@ -281,9 +285,9 @@ function AccountWorkspace() {
         promoted: offer.promoted,
       });
       setOffers((current) => current.map((item) => item.id === updated.id ? updated : item));
-      setNotice(nextStatus === "paused" ? "Offer paused." : updated.status === "pending_review" ? "Offer resubmitted for review." : "Offer is live again.");
+      setNotice(nextStatus === "paused" ? tx("Offer paused.") : updated.status === "pending_review" ? tx("Offer resubmitted for review.") : tx("Offer is live again."));
     } catch (requestError) {
-      setError(requestError instanceof Error ? requestError.message : "Could not update this offer.");
+      setError(requestError instanceof Error ? requestError.message : tx("Could not update this offer."));
     } finally { setSaving(false); }
   };
 
@@ -294,9 +298,9 @@ function AccountWorkspace() {
       : `${window.location.origin}/?partner_invite_code=${encodeURIComponent(profile.invite_code)}`;
     try {
       await navigator.clipboard.writeText(invitation);
-      setNotice(target === "partner" ? "Partner invite link copied." : "Pet-parent invite link copied.");
+      setNotice(target === "partner" ? tx("Partner invite link copied.") : tx("Pet-parent invite link copied."));
     } catch {
-      setNotice(`Partner invite code: ${profile.invite_code}`);
+      setNotice(tx("Partner invite code: {0}", profile.invite_code));
     }
   };
 
@@ -305,77 +309,77 @@ function AccountWorkspace() {
     <div className="pet-care-theme min-h-full w-full">
       <AccountContentContainer className="px-5 pb-10 pt-6 sm:px-6">
         <header className="mb-6 flex flex-wrap items-start justify-between gap-3">
-          <div><p className="mb-2 flex items-center gap-2 font-comfortaa text-xs font-bold uppercase tracking-[.13em] text-[#4E8060]"><Store className="size-4" /> {profile ? partnerTypeLabels[profile.partner_type] : "Partner workspace"}</p><h1 className="font-comfortaa text-2xl font-bold text-[#315B42] sm:text-3xl">{profile?.business_name || "Your partner account"}</h1><p className="mt-2 text-sm leading-6 text-[#66796A]">{isSalonPartner ? "Pet profiles, grooming handoff records and local offers are managed in this salon workspace." : "Publish local offers and use Partner Boost Credits to reach nearby pet families."}</p>{isSalonPartner && <p className="mt-2 max-w-3xl text-xs leading-5 text-[#718174]">To record a visit, ask the pet parent to open their pet handoff QR and scan it with this device. Signed-in salon accounts link the report to this workspace automatically.</p>}</div>
-          <div className="flex flex-wrap gap-2"><Link to="/account/dashboard" className="inline-flex items-center gap-2 rounded-lg border border-[#CFE0D0] bg-white px-3 py-2 text-xs font-bold text-[#3F7652]">Pet-parent account</Link>{profile && profile.partner_type !== "independent_groomer" && <Link to={`/partner/setup?partner_type=${profile.partner_type}`} className="inline-flex items-center gap-2 rounded-lg border border-[#CFE0D0] bg-white px-3 py-2 text-xs font-bold text-[#3F7652]">Edit business profile</Link>}</div>
+          <div><p className="mb-2 flex items-center gap-2 font-comfortaa text-xs font-bold uppercase tracking-[.13em] text-[#4E8060]"><Store className="size-4" /> {profile ? tx(partnerTypeLabels[profile.partner_type]) : tx("Partner workspace")}</p><h1 className="font-comfortaa text-2xl font-bold text-[#315B42] sm:text-3xl">{profile?.business_name || tx("Your partner account")}</h1><p className="mt-2 text-sm leading-6 text-[#66796A]">{isSalonPartner ? tx("Pet profiles, grooming handoff records and local offers are managed in this salon workspace.") : tx("Publish local offers and use Partner Boost Credits to reach nearby pet families.")}</p>{isSalonPartner && <p className="mt-2 max-w-3xl text-xs leading-5 text-[#718174]">{tx("To record a visit, ask the pet parent to open their pet handoff QR and scan it with this device. Signed-in salon accounts link the report to this workspace automatically.")}</p>}</div>
+          <div className="flex flex-wrap gap-2"><Link to="/account/dashboard" className="inline-flex items-center gap-2 rounded-lg border border-[#CFE0D0] bg-white px-3 py-2 text-xs font-bold text-[#3F7652]">{tx("Pet-parent account")}</Link>{profile && profile.partner_type !== "independent_groomer" && <Link to={`/partner/setup?partner_type=${profile.partner_type}`} className="inline-flex items-center gap-2 rounded-lg border border-[#CFE0D0] bg-white px-3 py-2 text-xs font-bold text-[#3F7652]">{tx("Edit business profile")}</Link>}</div>
         </header>
-        {notice && <p role="status" className="mb-4 rounded-lg bg-[#F1F8F1] px-4 py-3 text-sm text-[#416B4A]">{notice}</p>}
-        {error && <div className="mb-4 rounded-lg bg-[#FFF5F1] px-4 py-3 text-sm text-[#9B4E35]"><p role="alert">{error}</p>{error.toLowerCase().includes("partner profile") && <Link to="/partner/join" className="mt-2 inline-flex font-bold text-[#3F7652]">Set up a partner account <ArrowRight className="ml-1 size-4" /></Link>}</div>}
-        <nav className="mb-5 flex gap-2 overflow-x-auto border-b border-[#E3ECE3] pb-2" aria-label="Partner workspace sections">{tabItems.filter((item) => isSalonPartner || (item.id === "offers" || item.id === "credits")).map(({ id, title, icon: Icon }) => <button key={id} type="button" onClick={() => showTab(id)} aria-pressed={tab === id} className={`inline-flex shrink-0 items-center gap-2 rounded-lg px-3 py-2.5 text-sm font-semibold ${tab === id ? "bg-[#EAF4EA] text-[#315B42]" : "text-[#66796A] hover:bg-[#F7FBF7]"}`}><Icon className="size-4" />{title}</button>)}</nav>
-        {loading ? <p className="rounded-xl bg-white p-8 text-center text-sm text-[#718174]">Loading your workspace…</p> : <>
+        {notice && <p role="status" className="mb-4 rounded-lg bg-[#F1F8F1] px-4 py-3 text-sm text-[#416B4A]">{tx(notice)}</p>}
+        {error && <div className="mb-4 rounded-lg bg-[#FFF5F1] px-4 py-3 text-sm text-[#9B4E35]"><p role="alert">{tx(error)}</p>{error.toLowerCase().includes("partner profile") && <Link to="/partner/join" className="mt-2 inline-flex font-bold text-[#3F7652]">{tx("Set up a partner account") + " "}<ArrowRight className="ml-1 size-4" /></Link>}</div>}
+        <nav className="mb-5 flex gap-2 overflow-x-auto border-b border-[#E3ECE3] pb-2" aria-label={tx("Partner workspace sections")}>{tabItems.filter((item) => isSalonPartner || (item.id === "offers" || item.id === "credits")).map(({ id, title, icon: Icon }) => <button key={id} type="button" onClick={() => showTab(id)} aria-pressed={tab === id} className={`inline-flex shrink-0 items-center gap-2 rounded-lg px-3 py-2.5 text-sm font-semibold ${tab === id ? "bg-[#EAF4EA] text-[#315B42]" : "text-[#66796A] hover:bg-[#F7FBF7]"}`}><Icon className="size-4" />{tx(title)}</button>)}</nav>
+        {loading ? <p className="rounded-xl bg-white p-8 text-center text-sm text-[#718174]">{tx("Loading your workspace…")}</p> : <>
           {isSalonPartner && tab === "pets" && (
             <div className="mb-4 flex flex-wrap items-center gap-3">
-              <label className="relative block min-w-0 max-w-md flex-1 basis-64"><Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#7A9080]" /><input type="search" aria-label="Search a pet, owner or email" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search a pet, owner or email" className="w-full rounded-lg border border-[#D8E8D9] py-2.5 pl-9 pr-3 text-sm" /></label>
+              <label className="relative block min-w-0 max-w-md flex-1 basis-64"><Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#7A9080]" /><input type="search" aria-label={tx("Search a pet, owner or email")} value={search} onChange={(event) => setSearch(event.target.value)} placeholder={tx("Search a pet, owner or email")} className="w-full rounded-lg border border-[#D8E8D9] py-2.5 pl-9 pr-3 text-sm" /></label>
               <button type="button" disabled={loadingRecords} onClick={refreshRecords}
                 className="min-h-10 rounded-lg border border-[#CFE0D0] bg-white px-3 text-xs font-bold text-[#315B42] disabled:opacity-60">
-                Refresh records
+                {tx("Refresh records")}
               </button>
             </div>
           )}
           {isSalonPartner && (tab === "pets" || tab === "visits") && (
-            loadingRecords ? <p role="status" className="py-5 text-sm text-[#526B57]">Loading salon records…</p>
+            loadingRecords ? <p role="status" className="py-5 text-sm text-[#526B57]">{tx("Loading salon records…")}</p>
               : recordsError && <div role="alert" className="mb-4 rounded-lg bg-[#FFF5F1] px-4 py-3 text-sm text-[#9B4E35]">
                 {recordsError} <button type="button" className="font-bold underline" onClick={workspace ? loadMoreReports : refreshRecords}>
-                  Retry records
+                  {tx("Retry records")}
                 </button>
               </div>
           )}
 
           {isSalonPartner && tab === "pets" && workspace && sharing !== "ready" && (
             <p className="mb-4 rounded-lg bg-[#F1F8F1] px-4 py-3 text-sm text-[#416B4A]" role="status">
-              {sharing === "checking" ? "Checking owner permissions…" : "We couldn’t verify sharing. Care notes are hidden. Refresh records when connected."}
+              {sharing === "checking" ? tx("Checking owner permissions…") : tx("We couldn’t verify sharing. Care notes are hidden. Refresh records when connected.")}
             </p>
           )}
           {isSalonPartner && tab === "pets" && workspace && <section className="space-y-4">
             {workspace.customers.length ? workspace.customers.map((customer) => <article key={customer.owner_id} className="rounded-2xl border border-[#D8E8D9] bg-white p-4 shadow-sm sm:p-5">
-              <div className="flex flex-wrap items-start justify-between gap-2"><div className="min-w-0 [overflow-wrap:anywhere]"><h2 className="font-comfortaa text-base font-bold text-[#315B42]">{customer.owner_name}</h2><p className="mt-1 text-xs text-[#718174]">{customer.owner_email}</p></div><span className="rounded-full bg-[#F1F8F1] px-3 py-1 text-[10px] font-bold text-[#58715D]">{customer.pets.length} pets shared with your salon</span></div>
+              <div className="flex flex-wrap items-start justify-between gap-2"><div className="min-w-0 [overflow-wrap:anywhere]"><h2 className="font-comfortaa text-base font-bold text-[#315B42]">{customer.owner_name}</h2><p className="mt-1 text-xs text-[#718174]">{customer.owner_email}</p></div><span className="rounded-full bg-[#F1F8F1] px-3 py-1 text-[10px] font-bold text-[#58715D]">{customer.pets.length}{" " + tx("pets shared with your salon")}</span></div>
               <div className="mt-4 grid gap-3 sm:grid-cols-2">{customer.pets.map((pet) => <div key={pet.id} className="min-w-0 [overflow-wrap:anywhere] rounded-xl border border-[#E7EEE7] bg-[#FBFDFB] p-4">
                 <div className="flex items-start justify-between gap-2"><h3 className="font-comfortaa text-sm font-bold text-[#315B42]">{pet.name}</h3><span className="text-[10px] text-[#718174]">{pet.breed || pet.pet_type}</span></div>
-                <p className="mt-1 text-xs text-[#718174]">{pet.gender}{pet.birthday ? ` · Born ${pet.birthday}` : ""}{pet.weight_value ? ` · ${pet.weight_value} ${pet.weight_unit}` : ""}</p>
-                <p className="mt-3 text-xs font-semibold text-[#45634D]">{pet.visits.length} grooming {pet.visits.length === 1 ? "record" : "records"}</p>
+                <p className="mt-1 text-xs text-[#718174]">{pet.gender}{pet.birthday ? (" " + tx("· Born {0}", pet.birthday)) : ""}{pet.weight_value ? ` · ${pet.weight_value} ${pet.weight_unit}` : ""}</p>
+                <p className="mt-3 text-xs font-semibold text-[#45634D]">{pet.visits.length}{" " + tx("grooming") + " "}{pet.visits.length === 1 ? tx("record") : tx("records")}</p>
                 {pet.visits.map((visit) => (
                   <button type="button" key={visit.id} className="mt-2 block text-left text-xs font-semibold leading-6 text-[#315B42] underline" onClick={() => {
                     setSearchParams({ tab: "visits", visit_id: String(visit.id) }, { replace: true });
-                  }}>View {visit.visit_date} report · {visit.analysis_status === "succeeded" ? "AI summary ready" : "Report submitted"}</button>
+                  }}>{tx("View") + " "}{visit.visit_date}{" " + tx("report ·") + " "}{visit.analysis_status === "succeeded" ? tx("AI summary ready") : tx("Report submitted")}</button>
                 ))}
                 {sharing === "ready" && <SharedCareNotes notes={pet.medical_history} />}
               </div>)}</div>
-            </article>) : <div className="rounded-2xl border border-dashed border-[#CFE0D0] bg-white p-8 text-center"><PawPrint className="mx-auto size-7 text-[#6B9573]" /><h2 className="mt-3 font-comfortaa font-bold text-[#315B42]">{search.trim() ? "No matching pets or owners" : "No grooming customers yet"}</h2><p className="mt-2 text-sm text-[#718174]">{search.trim() ? "Try a different name or email." : "Reports linked to your salon will create pet profiles here."}</p></div>}
+            </article>) : <div className="rounded-2xl border border-dashed border-[#CFE0D0] bg-white p-8 text-center"><PawPrint className="mx-auto size-7 text-[#6B9573]" /><h2 className="mt-3 font-comfortaa font-bold text-[#315B42]">{search.trim() ? tx("No matching pets or owners") : tx("No grooming customers yet")}</h2><p className="mt-2 text-sm text-[#718174]">{search.trim() ? tx("Try a different name or email.") : tx("Reports linked to your salon will create pet profiles here.")}</p></div>}
           </section>}
 
           {isSalonPartner && tab === "visits" && workspace && (
             <section className="space-y-3">
-              {focusId && <button type="button" onClick={() => showTab("visits")} className="text-sm font-bold text-[#315B42] underline">All grooming records</button>}
+              {focusId && <button type="button" onClick={() => showTab("visits")} className="text-sm font-bold text-[#315B42] underline">{tx("All grooming records")}</button>}
               {reportRows.length ? reportRows.map(({ customer, pet, visit }) => (
                 <SalonReport onRefresh={refreshRecords} key={visit.id} customer={customer} pet={pet} visit={visit} />
-              )) : <p className="rounded-xl bg-white p-8 text-center text-sm text-[#526B57]">{focusId ? "This report is unavailable in this salon account." : "Submitted grooming reports will appear here."}</p>}
+              )) : <p className="rounded-xl bg-white p-8 text-center text-sm text-[#526B57]">{focusId ? tx("This report is unavailable in this salon account.") : tx("Submitted grooming reports will appear here.")}</p>}
             </section>
           )}
-          {isSalonPartner && (tab === "pets" || tab === "visits") && !focusId && !recordsError && workspace?.has_more && <div className="mt-4 flex justify-center"><button type="button" onClick={() => void loadMoreReports()} disabled={loadingMore} className="rounded-lg border border-[#CFE0D0] bg-white px-4 py-2.5 text-sm font-bold text-[#3F7652] disabled:opacity-60">{loadingMore ? "Loading…" : `Load more records (${Math.max(0, workspace.total_reports - reportRows.length)} remaining)`}</button></div>}
+          {isSalonPartner && (tab === "pets" || tab === "visits") && !focusId && !recordsError && workspace?.has_more && <div className="mt-4 flex justify-center"><button type="button" onClick={() => void loadMoreReports()} disabled={loadingMore} className="rounded-lg border border-[#CFE0D0] bg-white px-4 py-2.5 text-sm font-bold text-[#3F7652] disabled:opacity-60">{loadingMore ? tx("Loading…") : tx("Load more records ({0} remaining)", Math.max(0, workspace.total_reports - reportRows.length))}</button></div>}
 
           {!profile && <button type="button" className="text-sm font-bold text-[#315B42] underline"
-            onClick={() => setProfileAttempt(value => value + 1)}>Retry workspace</button>}
+            onClick={() => setProfileAttempt(value => value + 1)}>{tx("Retry workspace")}</button>}
           {profile && (tab === "offers" || tab === "credits") && toolsState !== tab && (
             toolsState === "error"
               ? <p role="alert" className="py-5 text-sm text-[#9B4E35]">
-                  Couldn’t load {tab === "offers" ? "promotions" : "credits"}.{" "}
+                  {tx("Couldn’t load") + " "}{tab === "offers" ? tx("promotions") : tx("credits")}.{" "}
                   <button type="button" className="font-semibold underline"
-                    onClick={() => setToolsAttempt(value => value + 1)}>Retry</button>
+                    onClick={() => setToolsAttempt(value => value + 1)}>{tx("Retry")}</button>
                 </p>
-              : <p role="status" className="py-5 text-sm text-[#526B57]">Loading {tab === "offers" ? "promotions" : "credits"}…</p>
+              : <p role="status" className="py-5 text-sm text-[#526B57]">{tx("Loading") + " "}{tab === "offers" ? tx("promotions") : tx("credits")}…</p>
           )}
-          {profile && tab === "offers" && toolsState === tab && <section className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]"><form onSubmit={(event) => void saveOffer(event)} className="space-y-3 rounded-2xl border border-[#D8E8D9] bg-white p-4 sm:p-5"><div><h2 className="font-comfortaa text-lg font-bold text-[#315B42]">{editingOfferId ? "Edit local offer" : "Publish a local offer"}</h2><p className="mt-1 text-xs leading-5 text-[#718174]">Choose the service, item or pet type this offer suits. Health history is not used for targeting.</p></div><label className="block text-xs font-semibold text-[#58715D]">Offer title<input required maxLength={120} value={offerTitle} onChange={(event) => setOfferTitle(event.target.value)} className="mt-1 block w-full rounded-lg border border-[#D8E8D9] px-3 py-2.5 text-sm font-normal" /></label><div className="grid gap-3 sm:grid-cols-2"><label className="block text-xs font-semibold text-[#58715D]">Discount or offer<input required maxLength={80} value={discount} onChange={(event) => setDiscount(event.target.value)} placeholder="$5 off or 10% off" className="mt-1 block w-full rounded-lg border border-[#D8E8D9] px-3 py-2.5 text-sm font-normal" /></label><label className="block text-xs font-semibold text-[#58715D]">Category<select value={offerCategory} onChange={(event) => setOfferCategory(event.target.value)} className="mt-1 block w-full rounded-lg border border-[#D8E8D9] px-3 py-2.5 text-sm font-normal"><option value="grooming">Grooming service</option><option value="medical">Veterinary & medical</option><option value="daycare_training">Daycare, boarding & training</option><option value="food">Food & treats</option><option value="supplies">Supplies</option><option value="activity">Event or activity</option><option value="service">Other service</option></select></label><div className="sm:col-span-2"><OfferAudienceFields petType={offerPetType} onPetTypeChange={(value) => { setOfferPetType(value); setOfferPetBreeds([]); if (value === "other") setOfferPetSizes([]); }} breeds={offerPetBreeds} onBreedsChange={setOfferPetBreeds} sizes={offerPetSizes} onSizesChange={setOfferPetSizes} lifeStages={offerPetLifeStages} onLifeStagesChange={setOfferPetLifeStages} /></div><label className="block text-xs font-semibold text-[#58715D]">Local area<input maxLength={120} value={offerRegion} onChange={(event) => setOfferRegion(event.target.value)} className="mt-1 block w-full rounded-lg border border-[#D8E8D9] px-3 py-2.5 text-sm font-normal" /></label><label className="block text-xs font-semibold text-[#58715D]">Paw Points to redeem<input type="number" min="0" step="1" value={offerPointsCost} onChange={(event) => setOfferPointsCost(event.target.value)} className="mt-1 block w-full rounded-lg border border-[#D8E8D9] px-3 py-2.5 text-sm font-normal" /><span className="mt-1 block font-normal leading-5 text-[#718174]">Set 0 for a free coupon; a positive number is deducted from the customer's Paw Points when claimed.</span></label></div><label className="block text-xs font-semibold text-[#58715D]">Claim limit (optional)<input type="number" min="1" max="1000000" value={offerClaimLimit} onChange={(event) => setOfferClaimLimit(event.target.value)} placeholder="Unlimited" className="mt-1 block w-full rounded-lg border border-[#D8E8D9] px-3 py-2.5 text-sm font-normal" /></label><label className="block text-xs font-semibold text-[#58715D]">Minimum spend<input type="number" min="0" step="0.01" value={offerMinimumSpend} onChange={(event) => setOfferMinimumSpend(event.target.value)} className="mt-1 block w-full rounded-lg border border-[#D8E8D9] px-3 py-2.5 text-sm font-normal" /></label><label className="block text-xs font-semibold text-[#58715D]">Offer details<textarea rows={3} maxLength={4000} value={offerDescription} onChange={(event) => setOfferDescription(event.target.value)} className="mt-1 block w-full rounded-lg border border-[#D8E8D9] px-3 py-2.5 text-sm font-normal" /></label><div className="grid gap-3 sm:grid-cols-2"><label className="block text-xs font-semibold text-[#58715D]">Starts<input type="datetime-local" value={startsAt} onChange={(event) => setStartsAt(event.target.value)} className="mt-1 block w-full rounded-lg border border-[#D8E8D9] px-3 py-2.5 text-sm font-normal" /></label><label className="block text-xs font-semibold text-[#58715D]">Ends<input type="datetime-local" value={endsAt} onChange={(event) => setEndsAt(event.target.value)} className="mt-1 block w-full rounded-lg border border-[#D8E8D9] px-3 py-2.5 text-sm font-normal" /></label></div><label className="flex items-start gap-2 rounded-lg bg-[#F7FBF7] p-3 text-xs leading-5 text-[#526B57]"><input type="checkbox" checked={promoted} onChange={(event) => setPromoted(event.target.checked)} className="mt-0.5" />Promote this offer using Boost Credits ({boost?.balance ?? 0} available)</label><button type="submit" disabled={saving} className="inline-flex items-center gap-2 rounded-lg bg-[#3F7652] px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60"><Plus className="size-4" />{saving ? "Saving…" : editingOfferId ? "Save changes" : "Publish offer"}</button>{editingOfferId && <button type="button" onClick={cancelOfferEdit} className="ml-2 rounded-lg border border-[#D8E8D9] px-4 py-2.5 text-sm font-bold text-[#58715D]">Cancel edit</button>}</form><div className="order-first space-y-3 lg:order-last"><PartnerCouponCheckout key={profile.id} {...couponTools} onRedeemed={refreshRedemptionMetrics} /><PromotionSummary offers={offers} />{offers.length ? offers.map((offer) => <article key={offer.id} className="rounded-xl border border-[#D8E8D9] bg-white p-4">{offer.image_url && <img src={offer.image_url} alt="" className="mb-3 aspect-[16/7] w-full rounded-lg object-cover" />}<div className="flex flex-wrap items-start justify-between gap-3"><div><div className="flex flex-wrap items-center gap-2"><h3 className="font-comfortaa text-sm font-bold text-[#315B42]">{offer.title}</h3><span className="rounded-full bg-[#F1F8F1] px-2 py-1 text-[10px] font-bold uppercase text-[#58715D]">{offer.status.replace("_", " ")}</span></div><p className="mt-1 text-xs font-semibold text-[#4E8060]">{offer.discount_label}{offer.points_cost ? ` · ${offer.points_cost} Paw Points` : " · Free to save"}</p><OfferResults metrics={offer.metrics} />{offer.claim_limit != null && <p className="mt-1 text-xs font-semibold text-[#58715D]">Claim limit: {offer.claim_limit} · {offer.remaining_claims ?? 0} left</p>}{offer.moderation_note && <p className="mt-1 max-w-md text-xs text-[#9B4E35]">Review note: {offer.moderation_note}</p>}</div><button type="button" onClick={() => editOffer(offer)} className="rounded-lg border border-[#CFE0D0] px-3 py-2 text-xs font-bold text-[#3F7652]">Edit</button><label className="inline-flex cursor-pointer items-center rounded-lg border border-[#CFE0D0] px-3 py-2 text-xs font-bold text-[#3F7652]">{offer.image_url ? "Replace image" : "Upload image"}<input type="file" accept="image/jpeg,image/png,image/webp" disabled={saving} onChange={(event) => void uploadOfferImage(offer.id, event.currentTarget.files?.[0])} className="sr-only" /></label><button type="button" onClick={() => void toggleOffer(offer)} disabled={saving || offer.status === "ended" || offer.status === "pending_review"} className="rounded-lg border border-[#CFE0D0] px-3 py-2 text-xs font-bold text-[#3F7652] disabled:opacity-50">{offer.status === "pending_review" ? "Under review" : offer.status === "rejected" ? "Resubmit" : offer.status === "paused" ? "Resume" : offer.status === "live" ? "Pause" : "Submit for review"}</button></div></article>) : <p className="rounded-xl border border-dashed border-[#D8E8D9] bg-white p-6 text-center text-sm text-[#718174]">Your published offers will appear here.</p>}{olderOffers}</div></section>}
+          {profile && tab === "offers" && toolsState === tab && <section className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]"><form onSubmit={(event) => void saveOffer(event)} className="space-y-3 rounded-2xl border border-[#D8E8D9] bg-white p-4 sm:p-5"><div><h2 className="font-comfortaa text-lg font-bold text-[#315B42]">{editingOfferId ? tx("Edit local offer") : tx("Publish a local offer")}</h2><p className="mt-1 text-xs leading-5 text-[#718174]">{tx("Choose the service, item or pet type this offer suits. Health history is not used for targeting.")}</p></div><label className="block text-xs font-semibold text-[#58715D]">{tx("Offer title")}<input required maxLength={120} value={offerTitle} onChange={(event) => setOfferTitle(event.target.value)} className="mt-1 block w-full rounded-lg border border-[#D8E8D9] px-3 py-2.5 text-sm font-normal" /></label><div className="grid gap-3 sm:grid-cols-2"><label className="block text-xs font-semibold text-[#58715D]">{tx("Discount or offer")}<input required maxLength={80} value={discount} onChange={(event) => setDiscount(event.target.value)} placeholder={tx("$5 off or 10% off")} className="mt-1 block w-full rounded-lg border border-[#D8E8D9] px-3 py-2.5 text-sm font-normal" /></label><label className="block text-xs font-semibold text-[#58715D]">{tx("Category")}<select value={offerCategory} onChange={(event) => setOfferCategory(event.target.value)} className="mt-1 block w-full rounded-lg border border-[#D8E8D9] px-3 py-2.5 text-sm font-normal"><option value="grooming">{tx("Grooming service")}</option><option value="medical">{tx("Veterinary & medical")}</option><option value="daycare_training">{tx("Daycare, boarding & training")}</option><option value="food">{tx("Food & treats")}</option><option value="supplies">{tx("Supplies")}</option><option value="activity">{tx("Event or activity")}</option><option value="service">{tx("Other service")}</option></select></label><div className="sm:col-span-2"><OfferAudienceFields petType={offerPetType} onPetTypeChange={(value) => { setOfferPetType(value); setOfferPetBreeds([]); if (value === "other") setOfferPetSizes([]); }} breeds={offerPetBreeds} onBreedsChange={setOfferPetBreeds} sizes={offerPetSizes} onSizesChange={setOfferPetSizes} lifeStages={offerPetLifeStages} onLifeStagesChange={setOfferPetLifeStages} /></div><label className="block text-xs font-semibold text-[#58715D]">{tx("Local area")}<input maxLength={120} value={offerRegion} onChange={(event) => setOfferRegion(event.target.value)} className="mt-1 block w-full rounded-lg border border-[#D8E8D9] px-3 py-2.5 text-sm font-normal" /></label><label className="block text-xs font-semibold text-[#58715D]">{tx("Paw Points to redeem")}<input type="number" min="0" step="1" value={offerPointsCost} onChange={(event) => setOfferPointsCost(event.target.value)} className="mt-1 block w-full rounded-lg border border-[#D8E8D9] px-3 py-2.5 text-sm font-normal" /><span className="mt-1 block font-normal leading-5 text-[#718174]">{tx("Set 0 for a free coupon; a positive number is deducted from the customer's Paw Points when claimed.")}</span></label></div><label className="block text-xs font-semibold text-[#58715D]">{tx("Claim limit (optional)")}<input type="number" min="1" max="1000000" value={offerClaimLimit} onChange={(event) => setOfferClaimLimit(event.target.value)} placeholder={tx("Unlimited")} className="mt-1 block w-full rounded-lg border border-[#D8E8D9] px-3 py-2.5 text-sm font-normal" /></label><label className="block text-xs font-semibold text-[#58715D]">{tx("Minimum spend")}<input type="number" min="0" step="0.01" value={offerMinimumSpend} onChange={(event) => setOfferMinimumSpend(event.target.value)} className="mt-1 block w-full rounded-lg border border-[#D8E8D9] px-3 py-2.5 text-sm font-normal" /></label><label className="block text-xs font-semibold text-[#58715D]">{tx("Offer details")}<textarea rows={3} maxLength={4000} value={offerDescription} onChange={(event) => setOfferDescription(event.target.value)} className="mt-1 block w-full rounded-lg border border-[#D8E8D9] px-3 py-2.5 text-sm font-normal" /></label><div className="grid gap-3 sm:grid-cols-2"><label className="block text-xs font-semibold text-[#58715D]">{tx("Starts")}<input type="datetime-local" value={startsAt} onChange={(event) => setStartsAt(event.target.value)} className="mt-1 block w-full rounded-lg border border-[#D8E8D9] px-3 py-2.5 text-sm font-normal" /></label><label className="block text-xs font-semibold text-[#58715D]">{tx("Ends")}<input type="datetime-local" value={endsAt} onChange={(event) => setEndsAt(event.target.value)} className="mt-1 block w-full rounded-lg border border-[#D8E8D9] px-3 py-2.5 text-sm font-normal" /></label></div><label className="flex items-start gap-2 rounded-lg bg-[#F7FBF7] p-3 text-xs leading-5 text-[#526B57]"><input type="checkbox" checked={promoted} onChange={(event) => setPromoted(event.target.checked)} className="mt-0.5" />{tx("Promote this offer using Boost Credits (")}{boost?.balance ?? 0}{" " + tx("available)")}</label><button type="submit" disabled={saving} className="inline-flex items-center gap-2 rounded-lg bg-[#3F7652] px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60"><Plus className="size-4" />{saving ? tx("Saving…") : editingOfferId ? tx("Save changes") : tx("Publish offer")}</button>{editingOfferId && <button type="button" onClick={cancelOfferEdit} className="ml-2 rounded-lg border border-[#D8E8D9] px-4 py-2.5 text-sm font-bold text-[#58715D]">{tx("Cancel edit")}</button>}</form><div className="order-first space-y-3 lg:order-last"><PartnerCouponCheckout key={profile.id} {...couponTools} onRedeemed={refreshRedemptionMetrics} /><PromotionSummary offers={offers} />{offers.length ? offers.map((offer) => <article key={offer.id} className="rounded-xl border border-[#D8E8D9] bg-white p-4">{offer.image_url && <img src={offer.image_url} alt="" className="mb-3 aspect-[16/7] w-full rounded-lg object-cover" />}<div className="flex flex-wrap items-start justify-between gap-3"><div><div className="flex flex-wrap items-center gap-2"><h3 className="font-comfortaa text-sm font-bold text-[#315B42]">{offer.title}</h3><span className="rounded-full bg-[#F1F8F1] px-2 py-1 text-[10px] font-bold uppercase text-[#58715D]">{offer.status.replace("_", " ")}</span></div><p className="mt-1 text-xs font-semibold text-[#4E8060]">{offer.discount_label}{offer.points_cost ? (" " + tx("· {0} Paw Points", offer.points_cost)) : (" " + tx("· Free to save"))}</p><OfferResults metrics={offer.metrics} />{offer.claim_limit != null && <p className="mt-1 text-xs font-semibold text-[#58715D]">{tx("Claim limit:") + " "}{offer.claim_limit} · {offer.remaining_claims ?? 0}{" " + tx("left")}</p>}{offer.moderation_note && <p className="mt-1 max-w-md text-xs text-[#9B4E35]">{tx("Review note:") + " "}{offer.moderation_note}</p>}</div><button type="button" onClick={() => editOffer(offer)} className="rounded-lg border border-[#CFE0D0] px-3 py-2 text-xs font-bold text-[#3F7652]">{tx("Edit")}</button><label className="inline-flex cursor-pointer items-center rounded-lg border border-[#CFE0D0] px-3 py-2 text-xs font-bold text-[#3F7652]">{offer.image_url ? tx("Replace image") : tx("Upload image")}<input type="file" accept="image/jpeg,image/png,image/webp" disabled={saving} onChange={(event) => void uploadOfferImage(offer.id, event.currentTarget.files?.[0])} className="sr-only" /></label><button type="button" onClick={() => void toggleOffer(offer)} disabled={saving || offer.status === "ended" || offer.status === "pending_review"} className="rounded-lg border border-[#CFE0D0] px-3 py-2 text-xs font-bold text-[#3F7652] disabled:opacity-50">{offer.status === "pending_review" ? tx("Under review") : offer.status === "rejected" ? tx("Resubmit") : offer.status === "paused" ? tx("Resume") : offer.status === "live" ? tx("Pause") : tx("Submit for review")}</button></div></article>) : <p className="rounded-xl border border-dashed border-[#D8E8D9] bg-white p-6 text-center text-sm text-[#718174]">{tx("Your published offers will appear here.")}</p>}{olderOffers}</div></section>}
 
-          {profile && tab === "credits" && toolsState === tab && <section className="grid gap-4 lg:grid-cols-2"><article className="space-y-4 rounded-2xl border border-[#D8E8D9] bg-white p-5"><div><p className="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-[#4E8060]"><Gift className="size-4" /> Partner Boost Credits</p><p className="mt-3 font-comfortaa text-3xl font-bold text-[#315B42]">{boost?.balance ?? 0}</p><p className="mt-2 text-sm leading-6 text-[#66796A]">1 credit = one qualified, unique pet-parent account seeing a promoted offer. The same person and offer count once per 30 days.</p><div className="mt-4 rounded-xl bg-[#F7FBF7] p-3 text-xs leading-5 text-[#66796A]">{isSalonPartner ? "Grooming partners earn credits from verified service reports; all partner types can earn from referrals." : "Earn 50 credits after a customer redeems your first offer, then 5 credits for each later verified redemption (up to 20 per month)."}</div><div className="mt-4 flex flex-wrap gap-2"><button type="button" onClick={() => void copyInvite("pet-parent")} className="inline-flex items-center gap-2 rounded-lg border border-[#CFE0D0] px-3 py-2 text-xs font-bold text-[#3F7652]"><Copy className="size-4" />Invite a pet parent</button><button type="button" onClick={() => void copyInvite("partner")} className="inline-flex items-center gap-2 rounded-lg border border-[#CFE0D0] px-3 py-2 text-xs font-bold text-[#3F7652]"><Copy className="size-4" />Invite a partner</button></div></div><PartnerBoostPurchasePanel balance={boost} onPaid={async () => setBoost(await getPartnerBoostBalance())} /><PartnerReferralProgress theme="green" /></article>{boost && profile && <BoostHistory first={boost} partnerId={profile.id} />}</section>}
+          {profile && tab === "credits" && toolsState === tab && <section className="grid gap-4 lg:grid-cols-2"><article className="space-y-4 rounded-2xl border border-[#D8E8D9] bg-white p-5"><div><p className="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-[#4E8060]"><Gift className="size-4" />{" " + tx("Partner Boost Credits")}</p><p className="mt-3 font-comfortaa text-3xl font-bold text-[#315B42]">{boost?.balance ?? 0}</p><p className="mt-2 text-sm leading-6 text-[#66796A]">{tx("1 credit = one qualified, unique pet-parent account seeing a promoted offer. The same person and offer count once per 30 days.")}</p><div className="mt-4 rounded-xl bg-[#F7FBF7] p-3 text-xs leading-5 text-[#66796A]">{isSalonPartner ? tx("Grooming partners earn credits from verified service reports; all partner types can earn from referrals.") : tx("Earn 50 credits after a customer redeems your first offer, then 5 credits for each later verified redemption (up to 20 per month).")}</div><div className="mt-4 flex flex-wrap gap-2"><button type="button" onClick={() => void copyInvite("pet-parent")} className="inline-flex items-center gap-2 rounded-lg border border-[#CFE0D0] px-3 py-2 text-xs font-bold text-[#3F7652]"><Copy className="size-4" />{tx("Invite a pet parent")}</button><button type="button" onClick={() => void copyInvite("partner")} className="inline-flex items-center gap-2 rounded-lg border border-[#CFE0D0] px-3 py-2 text-xs font-bold text-[#3F7652]"><Copy className="size-4" />{tx("Invite a partner")}</button></div></div><PartnerBoostPurchasePanel balance={boost} onPaid={async () => setBoost(await getPartnerBoostBalance())} /><PartnerReferralProgress theme="green" /></article>{boost && profile && <BoostHistory first={boost} partnerId={profile.id} />}</section>}
         </>}
       </AccountContentContainer>
     </div>

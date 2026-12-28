@@ -1,3 +1,4 @@
+import { useSiteText, uiText } from "@/i18n/language";
 import { useEffect, useRef, useState } from "react";
 import { ArrowUpRight, CreditCard, Gift } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
@@ -18,6 +19,7 @@ export default function PartnerBoostPurchasePanel(props: Props) {
 }
 
 function Checkout({ account, balance, onPaid }: Props & { account: string }) {
+  const tx = useSiteText();
   const [searchParams, setSearchParams] = useSearchParams();
   const [packId, setPackId] = useState<number | null>(null);
   const [starting, setStarting] = useState(false);
@@ -45,13 +47,13 @@ function Checkout({ account, balance, onPaid }: Props & { account: string }) {
     try {
       await onPaidRef.current();
     } catch {
-      if (current()) setError("Payment confirmed. Refresh the page to update your balance.");
+      if (current()) setError(tx("Payment confirmed. Refresh the page to update your balance."));
     }
   };
 
   useEffect(() => {
     if (wasCancelled && !purchaseId) {
-      setNotice("You left checkout. Choose the same package to resume it.");
+      setNotice(uiText("You left checkout. Choose the same package to resume it."));
       const next = new URLSearchParams(searchParams);
       next.delete("boost_cancelled");
       setSearchParams(next, { replace: true });
@@ -70,7 +72,7 @@ function Checkout({ account, balance, onPaid }: Props & { account: string }) {
     };
     setError("");
     setChecking(true);
-    setNotice("Checking your Stripe payment…");
+    setNotice(uiText("Checking your Stripe payment…"));
     const checkPurchase = async (attempt: number) => {
       if (!active || !current()) return;
       try {
@@ -82,19 +84,19 @@ function Checkout({ account, balance, onPaid }: Props & { account: string }) {
           setChecking(false);
           clearReturnParameter();
           if (purchase.status === "paid") {
-            setNotice(`${purchase.credits.toLocaleString()} Boost Credits were added to your balance.`);
+            setNotice(uiText("{0} Boost Credits were added to your balance.", purchase.credits.toLocaleString()));
             await refreshBalance();
           } else {
             setNotice("");
-            setError("This checkout closed. Check your payment activity before starting a new purchase.");
+            setError(uiText("This checkout closed. Check your payment activity before starting a new purchase."));
           }
           return;
         }
         if (purchase.status === "review" || attempt >= 8) {
           setChecking(false);
           setNotice(purchase.status === "review"
-            ? "This payment needs review. Please contact support before paying again."
-            : "Your payment is still processing. Check again before starting another purchase.");
+            ? uiText("This payment needs review. Please contact support before paying again.")
+            : uiText("Your payment is still processing. Check again before starting another purchase."));
           return;
         }
         timer = window.setTimeout(() => void checkPurchase(attempt + 1), 1500);
@@ -105,10 +107,10 @@ function Checkout({ account, balance, onPaid }: Props & { account: string }) {
         if (failure instanceof HttpError && failure.status === 404) {
           // A return URL from a different account must not block this account's panel.
           clearReturnParameter();
-          setError("This checkout is unavailable for the current account.");
+          setError(uiText("This checkout is unavailable for the current account."));
           return;
         }
-        setError("Could not verify this payment. Check its status before trying again.");
+        setError(uiText("Could not verify this payment. Check its status before trying again."));
       }
     };
     void checkPurchase(1);
@@ -147,7 +149,7 @@ function Checkout({ account, balance, onPaid }: Props & { account: string }) {
       recordCheckout(account, selected, key, result.purchase_id);
       if (result.status === "paid") {
         finishCheckout(account, result.purchase_id);
-        setNotice("This purchase is already confirmed.");
+        setNotice(tx("This purchase is already confirmed."));
         await refreshBalance();
       } else if (result.status === "pending" && result.url) {
         window.location.assign(result.url);
@@ -155,7 +157,7 @@ function Checkout({ account, balance, onPaid }: Props & { account: string }) {
         trackPurchase(result.purchase_id);
       }
     } catch (purchaseError) {
-      if (current()) setError(purchaseError instanceof Error ? purchaseError.message : "Could not start Stripe checkout.");
+      if (current()) setError(purchaseError instanceof Error ? purchaseError.message : tx("Could not start Stripe checkout."));
     } finally {
       busy.current = false;
       if (current()) setStarting(false);
@@ -163,15 +165,15 @@ function Checkout({ account, balance, onPaid }: Props & { account: string }) {
   };
 
   return <section className="rounded-xl border border-[#D8E8D9] bg-[#FBFDFB] p-4" aria-labelledby="boost-purchase-title">
-    <h3 id="boost-purchase-title" className="flex items-center gap-2 font-comfortaa text-sm font-bold text-[#315B42]"><CreditCard className="size-4" aria-hidden="true" />Add Boost Credits</h3>
-    {notice && <p role="status" className="mt-3 rounded-lg bg-[#F1F8F1] px-3 py-2 text-xs leading-5 text-[#416B4A]">{notice}</p>}
-    {error && <p role="alert" className="mt-3 rounded-lg bg-[#FFF5F1] px-3 py-2 text-xs leading-5 text-[#9B4E35]">{error}</p>}
-    {purchaseId ? <button type="button" className="mt-3 text-sm font-semibold text-[#315B42] underline" disabled={checking} onClick={() => setRetry(value => value + 1)}>Check payment status</button> : balance?.checkout_enabled ? <>
-      <p className="mt-2 text-xs leading-5 text-[#718174]">Choose a package. Applicable tax is calculated by Stripe at checkout.</p>
+    <h3 id="boost-purchase-title" className="flex items-center gap-2 font-comfortaa text-sm font-bold text-[#315B42]"><CreditCard className="size-4" aria-hidden="true" />{tx("Add Boost Credits")}</h3>
+    {notice && <p role="status" className="mt-3 rounded-lg bg-[#F1F8F1] px-3 py-2 text-xs leading-5 text-[#416B4A]">{tx(notice)}</p>}
+    {error && <p role="alert" className="mt-3 rounded-lg bg-[#FFF5F1] px-3 py-2 text-xs leading-5 text-[#9B4E35]">{tx(error)}</p>}
+    {purchaseId ? <button type="button" className="mt-3 text-sm font-semibold text-[#315B42] underline" disabled={checking} onClick={() => setRetry(value => value + 1)}>{tx("Check payment status")}</button> : balance?.checkout_enabled ? <>
+      <p className="mt-2 text-xs leading-5 text-[#718174]">{tx("Choose a package. Applicable tax is calculated by Stripe at checkout.")}</p>
       {packs.length ? <>
-        <div className="mt-3 grid gap-2 sm:grid-cols-3">{packs.map((pack) => <button key={pack.id} type="button" disabled={starting} onClick={() => { setPackId(pack.id); setError(""); setNotice(""); }} aria-pressed={selected === pack.id} className={`rounded-lg border p-3 text-left transition-colors ${selected === pack.id ? "border-[#6E9A74] bg-[#F1F8F1]" : "border-[#E1EAE1] bg-white hover:border-[#A9C8AD]"}`}><span className="block text-xs font-bold text-[#315B42]">{pack.name}</span><span className="mt-1 block text-sm font-semibold text-[#526B57]">{pack.credits.toLocaleString()} credits</span><span className="mt-1 block text-xs text-[#718174]">C${Number(pack.price).toFixed(2)}</span></button>)}</div>
-        <button type="button" disabled={starting || !selected} onClick={() => void beginPurchase()} className="mt-3 inline-flex items-center gap-2 rounded-lg bg-[#3F7652] px-3 py-2.5 text-xs font-bold text-white disabled:cursor-wait disabled:opacity-60"><Gift className="size-4" aria-hidden="true" />{starting ? "Opening checkout…" : "Continue to secure checkout"}<ArrowUpRight className="size-3.5" aria-hidden="true" /></button>
-      </> : <p className="mt-3 text-xs text-[#718174]">No Boost packages are available right now.</p>}
-    </> : <p className="mt-2 text-xs leading-5 text-[#718174]">Paid top-ups are not available yet. Earn credits through verified partner activity and referrals.</p>}
+        <div className="mt-3 grid gap-2 sm:grid-cols-3">{packs.map((pack) => <button key={pack.id} type="button" disabled={starting} onClick={() => { setPackId(pack.id); setError(""); setNotice(""); }} aria-pressed={selected === pack.id} className={`rounded-lg border p-3 text-left transition-colors ${selected === pack.id ? "border-[#6E9A74] bg-[#F1F8F1]" : "border-[#E1EAE1] bg-white hover:border-[#A9C8AD]"}`}><span className="block text-xs font-bold text-[#315B42]">{pack.name}</span><span className="mt-1 block text-sm font-semibold text-[#526B57]">{pack.credits.toLocaleString()}{" " + tx("credits")}</span><span className="mt-1 block text-xs text-[#718174]">C${Number(pack.price).toFixed(2)}</span></button>)}</div>
+        <button type="button" disabled={starting || !selected} onClick={() => void beginPurchase()} className="mt-3 inline-flex items-center gap-2 rounded-lg bg-[#3F7652] px-3 py-2.5 text-xs font-bold text-white disabled:cursor-wait disabled:opacity-60"><Gift className="size-4" aria-hidden="true" />{starting ? tx("Opening checkout…") : tx("Continue to secure checkout")}<ArrowUpRight className="size-3.5" aria-hidden="true" /></button>
+      </> : <p className="mt-3 text-xs text-[#718174]">{tx("No Boost packages are available right now.")}</p>}
+    </> : <p className="mt-2 text-xs leading-5 text-[#718174]">{tx("Paid top-ups are not available yet. Earn credits through verified partner activity and referrals.")}</p>}
   </section>;
 }

@@ -1,3 +1,4 @@
+import { useSiteText } from "@/i18n/language";
 import { useMemo, useState } from "react";
 import { ReceiptServices } from "@/components/booking/ReceiptServices";
 import { Icon } from "@/components/common/Icon";
@@ -227,6 +228,7 @@ export function HistoryDetailsModal({
   onClose,
   open,
 }: HistoryDetailsModalProps) {
+  const tx = useSiteText();
   const isMobile = useIsMobile();
   const [localReply, setLocalReply] = useState<{ reviewId: number; reply: string } | null>(null);
 
@@ -277,23 +279,23 @@ export function HistoryDetailsModal({
             : "left-1/2! top-1/2! flex! max-h-[88vh]! w-[393px]! max-w-[calc(100vw-32px)]! -translate-x-1/2! -translate-y-1/2! flex-col! gap-0! rounded-[24px] shadow-[0px_25px_50px_-12px_rgba(0,0,0,0.25)]",
         )}
       >
-        <DialogTitle className="sr-only">History details</DialogTitle>
-        <DialogDescription className="sr-only">View history details of the completed appointment.</DialogDescription>
+        <DialogTitle className="sr-only">{tx("History details")}</DialogTitle>
+        <DialogDescription className="sr-only">{tx("View history details of the completed appointment.")}</DialogDescription>
 
         <div className="flex min-h-0 flex-1 flex-col">
           <div className="sticky top-0 z-10 shrink-0 bg-[#FFF9ED] px-[calc(20*var(--px393))] pb-[calc(16*var(--px393))] pt-[calc(20*var(--px393))] sm:px-5 sm:pb-4 sm:pt-5">
             <div className="flex items-start justify-between gap-4">
               <div className="min-w-0">
-                <p className="font-comfortaa text-[12px] font-bold leading-[18px] text-[#8B6357]">History details</p>
+                <p className="font-comfortaa text-[12px] font-bold leading-[18px] text-[#8B6357]">{tx("History details")}</p>
                 <h3 className="mt-[4px] truncate font-comfortaa text-[20px] font-bold leading-[30px] text-[#4A2C55]">
-                  {appointment ? `${appointment.petName} (${appointment.breed})` : "History details"}
+                  {appointment ? `${appointment.petName} (${appointment.breed})` : tx("History details")}
                 </h3>
               </div>
               <button
                 type="button"
                 onClick={onClose}
                 className="flex size-5 shrink-0 items-center justify-center text-[#8B6357] transition-colors hover:text-[#6E4F46]"
-                aria-label="Close history details dialog"
+                aria-label={tx("Close history details dialog")}
               >
                 <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
                   <path d="M4.5 4.5L13.5 13.5M13.5 4.5L4.5 13.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
@@ -307,7 +309,7 @@ export function HistoryDetailsModal({
               {isLoading ? (
                 <div className="flex min-h-[96px] flex-col items-center justify-center gap-3 rounded-[12px] bg-white px-4 py-4">
                   <Spinner size={32} color="#DE6A07" showTrack trackOpacity={0.22} />
-                  <p className="font-comfortaa text-[13px] font-medium leading-5 text-[#8B6357]">Loading details...</p>
+                  <p className="font-comfortaa text-[13px] font-medium leading-5 text-[#8B6357]">{tx("Loading details...")}</p>
                 </div>
               ) : (
                 <>
@@ -318,7 +320,7 @@ export function HistoryDetailsModal({
                       ) : null}
                       {details.timeline.map((item) => (
                         <p key={item.label} className="text-[16px] leading-[27px] text-[#4A3C2A]">
-                          {item.label}: <span className="text-[#6B7280]">{item.value}</span>
+                          {tx(item.label)}: <span className="text-[#6B7280]">{item.value}</span>
                         </p>
                       ))}
                     </div>
@@ -326,9 +328,9 @@ export function HistoryDetailsModal({
                   {details.termination ? (
                     <section className="border-t border-[#2F2A26] pt-2 font-comfortaa">
                       <div className="space-y-[4px] text-[16px] leading-[23px] text-[#4A3C2A]">
-                        <p>Reason of termination: <span className="text-[#6B7280]">{details.termination.reason}</span></p>
-                        <p>Description: <span className="text-[#6B7280]">{details.termination.description}</span></p>
-                        <p>Refund service fee: <span className="text-[#DE6A07]">{details.termination.refundedAmount}</span></p>
+                        <p>{tx("Reason of termination:") + " "}<span className="text-[#6B7280]">{details.termination.reason}</span></p>
+                        <p>{tx("Description:") + " "}<span className="text-[#6B7280]">{details.termination.description}</span></p>
+                        <p>{tx("Refund service fee:") + " "}<span className="text-[#DE6A07]">{details.termination.refundedAmount}</span></p>
                       </div>
                       {details.termination.resolutionLabel && details.termination.resolutionLabel !== "-" ? (
                         <div className="mt-2 inline-flex h-6 items-center rounded-full bg-[#DCFCE7] px-2 text-[#27AE60]">
@@ -341,9 +343,9 @@ export function HistoryDetailsModal({
                   {details.cancellation ? (
                     <section className="border-t border-[#2F2A26] pt-2 font-comfortaa">
                       <div className="space-y-[4px] text-[16px] leading-[23px] text-[#4A3C2A]">
-                        <p>Reason of cancellation: <span className="text-[#6B7280]">{details.cancellation.reason}</span></p>
-                        <p>Cancellation time: <span className="text-[#6B7280]">{details.cancellation.canceledAt}</span></p>
-                        <p>Refund amount: <span className="text-[#DE6A07]">{details.cancellation.refundedAmount}</span></p>
+                        <p>{tx("Reason of cancellation:") + " "}<span className="text-[#6B7280]">{details.cancellation.reason}</span></p>
+                        <p>{tx("Cancellation time:") + " "}<span className="text-[#6B7280]">{details.cancellation.canceledAt}</span></p>
+                        <p>{tx("Refund amount:") + " "}<span className="text-[#DE6A07]">{details.cancellation.refundedAmount}</span></p>
                       </div>
                     </section>
                   ) : null}
@@ -351,21 +353,21 @@ export function HistoryDetailsModal({
                     <ReceiptServices receipt={details.receiptServices} />
                   ) : (
                     <section className="rounded-[12px] bg-white px-6 py-6 shadow-[0px_8px_12px_-5px_rgba(0,0,0,0.10)] font-comfortaa text-[#4A3C2A]">
-                      <h4 className="text-[16px] font-semibold leading-7">Services provided</h4>
+                      <h4 className="text-[16px] font-semibold leading-7">{tx("Services provided")}</h4>
                       {details.transactions.length === 0 ? (
-                        <p className="mt-3 text-[13px] text-[#6B7280]">Payment details unavailable</p>
+                        <p className="mt-3 text-[13px] text-[#6B7280]">{tx("Payment details unavailable")}</p>
                       ) : details.transactions.map((transaction, index) => {
                         if (transaction.kind === "service") serviceNumber += 1;
                         return <div key={index} className="mt-4">
                           {transaction.items.length > 0 ? transaction.items.map((item, itemIndex) => (
                             <div key={itemIndex} className="flex justify-between gap-4 border-b border-[#2F2A26] py-2 text-[13px]">
-                              <span>{item.label}</span><span className="shrink-0">{item.amount}</span>
+                              <span>{tx(item.label)}</span><span className="shrink-0">{item.amount}</span>
                             </div>
-                          )) : transaction.kind === "service" ? <p className="text-[12px] text-[#6B7280]">Details unavailable</p> : null}
-                          {transaction.subtotal && <div className="flex justify-between gap-4 border-t border-[#2F2A26] pt-2 text-[13px]"><span>Subtotal</span><span>{transaction.subtotal}</span></div>}
-                          {transaction.gst && <div className="flex justify-between gap-4 py-1 text-[13px]"><span>GST (5%)</span><span>{transaction.kind === "refund" ? `-${transaction.gst}` : transaction.gst}</span></div>}
+                          )) : transaction.kind === "service" ? <p className="text-[12px] text-[#6B7280]">{tx("Details unavailable")}</p> : null}
+                          {transaction.subtotal && <div className="flex justify-between gap-4 border-t border-[#2F2A26] pt-2 text-[13px]"><span>{tx("Subtotal")}</span><span>{transaction.subtotal}</span></div>}
+                          {transaction.gst && <div className="flex justify-between gap-4 py-1 text-[13px]"><span>{tx("GST (5%)")}</span><span>{transaction.kind === "refund" ? `-${transaction.gst}` : transaction.gst}</span></div>}
                           <div className="flex justify-between gap-4 border-t border-[#2F2A26] pt-2 text-[16px] font-semibold">
-                            <span>{transaction.kind === "tip" ? "Tips" : transaction.kind === "refund" ? "Refund total" : `Service paid ${serviceNumber}`}</span>
+                            <span>{transaction.kind === "tip" ? tx("Tips") : transaction.kind === "refund" ? tx("Refund total") : tx("Service paid {0}", serviceNumber)}</span>
                             <span>{transaction.kind === "refund" ? `-${transaction.amount}` : transaction.amount}</span>
                           </div>
                         </div>;

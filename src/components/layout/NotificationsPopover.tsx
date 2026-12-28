@@ -1,3 +1,4 @@
+import { useSiteText } from "@/i18n/language";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Icon } from "@/components/common/Icon";
@@ -21,6 +22,7 @@ export default function NotificationsPopover({
   triggerClassName,
   iconClassName,
 }: NotificationsPopoverProps) {
+  const tx = useSiteText();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<MessageOut[]>([]);
@@ -92,7 +94,7 @@ export default function NotificationsPopover({
             "relative shrink-0 size-[20px] cursor-pointer hover:opacity-80 transition-opacity",
             triggerClassName
           )}
-          aria-label="Notifications"
+          aria-label={tx("Notifications")}
           data-name="notifications"
           onClick={handleTriggerClick}
         >
@@ -106,7 +108,7 @@ export default function NotificationsPopover({
             <div className="relative size-[20px]" data-name="icon">
               <Icon
                 name="notify"
-                aria-label="Notifications"
+                aria-label={tx("Notifications")}
                 className={cn("block max-w-none size-full text-[#8b6357]", iconClassName)}
               />
             </div>
@@ -123,22 +125,22 @@ export default function NotificationsPopover({
               <button
                 type="button"
                 className="opacity-70 hover:opacity-100 transition-opacity cursor-pointer z-10"
-                aria-label="Close notifications panel"
+                aria-label={tx("Close notifications panel")}
                 onClick={() => setOpen(false)}
               >
                 <Icon name="close-arrow" size={16} className="text-[#717182]" />
               </button>
               <h2 className="absolute left-1/2 -translate-x-1/2 font-comfortaa font-semibold text-[#4A3C2A] text-lg">
-                Notifications
+                {tx("Notifications")}
               </h2>
             </div>
           </div>
           <div className="bg-[rgba(0,0,0,0.1)] h-px w-full shrink-0" />
           <div className="min-h-0 overflow-y-auto pt-[8px] w-full">
             {isLoading ? (
-              <div className="px-[16px] py-[12px] text-[#64748B] text-[12px]">Loading...</div>
+              <div className="px-[16px] py-[12px] text-[#64748B] text-[12px]">{tx("Loading...")}</div>
             ) : items.length === 0 ? (
-              <div className="px-[16px] py-[12px] text-[#64748B] text-[12px]">No notifications</div>
+              <div className="px-[16px] py-[12px] text-[#64748B] text-[12px]">{tx("No notifications")}</div>
             ) : (
               items.map((item) => (
                 <button

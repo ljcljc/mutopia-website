@@ -1,3 +1,4 @@
+import { useSiteText } from "@/i18n/language";
 type RadarMetric = {
   label: string;
   value: number;
@@ -9,6 +10,7 @@ type PerformanceRadarChartProps = {
 };
 
 export function PerformanceRadarChart({ metrics }: PerformanceRadarChartProps) {
+  const tx = useSiteText();
   const width = 338;
   const height = 274;
   const centerX = width / 2;
@@ -96,7 +98,7 @@ export function PerformanceRadarChart({ metrics }: PerformanceRadarChartProps) {
             fontFamily="Comfortaa, sans-serif"
             letterSpacing="0"
           >
-            {metric.label}
+            {tx(metric.label)}
           </text>
         );
       })}

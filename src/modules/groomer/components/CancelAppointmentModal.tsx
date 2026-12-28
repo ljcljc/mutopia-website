@@ -1,3 +1,4 @@
+import { useSiteText } from "@/i18n/language";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Checkbox, CustomInput, CustomTextarea, FileUpload, OrangeButton, type FileUploadItem } from "@/components/common";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
@@ -33,6 +34,7 @@ export function CancelAppointmentModal({
   submitLabel = "Submit",
   title = "Cancel appointment",
 }: CancelAppointmentModalProps) {
+  const tx = useSiteText();
   const isMobile = useIsMobile();
   const [reason, setReason] = useState("");
   const [details, setDetails] = useState("");
@@ -87,7 +89,7 @@ export function CancelAppointmentModal({
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (interventionRequired && !evidenceFile) {
-      setEvidenceError("Evidence is required when intervention is requested");
+      setEvidenceError(tx("Evidence is required when intervention is requested"));
       return;
     }
 
@@ -110,8 +112,8 @@ export function CancelAppointmentModal({
             : "left-1/2! top-1/2! z-[75]! grid! w-full! max-w-none! -translate-x-1/2! -translate-y-1/2! gap-0! rounded-[12px]! shadow-[0px_8px_6px_rgba(0,0,0,0.10)]",
         )}
       >
-        <DialogTitle className="sr-only">{title}</DialogTitle>
-        <DialogDescription className="sr-only">{description}</DialogDescription>
+        <DialogTitle className="sr-only">{tx(title)}</DialogTitle>
+        <DialogDescription className="sr-only">{tx(description)}</DialogDescription>
 
         <form
           onSubmit={handleSubmit}
@@ -122,9 +124,9 @@ export function CancelAppointmentModal({
         >
           <div className="flex items-start justify-between gap-4">
             <div>
-              <h3 className="font-comfortaa text-[16px] font-semibold leading-7 text-[#4A3C2A]">{title}</h3>
+              <h3 className="font-comfortaa text-[16px] font-semibold leading-7 text-[#4A3C2A]">{tx(title)}</h3>
               <p className="font-comfortaa text-[12.25px] leading-[17.5px] text-[#4A5565]">
-                {description}
+                {tx(description)}
               </p>
             </div>
             <button
@@ -132,7 +134,7 @@ export function CancelAppointmentModal({
               onClick={onClose}
               disabled={isSubmitting}
               className="flex size-5 shrink-0 items-center justify-center text-[#4A5565] transition-colors hover:text-[#4A3C2A] disabled:cursor-not-allowed disabled:opacity-60"
-              aria-label="Close cancel appointment dialog"
+              aria-label={tx("Close cancel appointment dialog")}
             >
               <XIcon className="size-4 stroke-[1.5]" aria-hidden="true" />
             </button>
@@ -140,19 +142,19 @@ export function CancelAppointmentModal({
 
           <div className="grid grid-cols-1 gap-4">
             <CustomInput
-              label="Reason for cancellation"
+              label={tx("Reason for cancellation")}
               value={reason}
               onChange={(event) => setReason(event.target.value)}
               disabled={isSubmitting}
-              placeholder="Enter your reason"
+              placeholder={tx("Enter your reason")}
             />
 
             <CustomTextarea
-              label="Description (optional)"
+              label={tx("Description (optional)")}
               value={details}
               onChange={(event) => setDetails(event.target.value)}
               disabled={isSubmitting}
-              placeholder="Enter more details"
+              placeholder={tx("Enter more details")}
               showResizeHandle={false}
             />
 
@@ -160,15 +162,15 @@ export function CancelAppointmentModal({
               checked={interventionRequired}
               onCheckedChange={setInterventionRequired}
               disabled={isSubmitting}
-              label="Related to an accident, intervention required"
+              label={tx("Related to an accident, intervention required")}
               containerClassName="items-center"
             />
 
             {interventionRequired ? (
               <div className="flex flex-col gap-2">
                 <div>
-                  <p className="font-comfortaa text-[14px] leading-[22.75px] text-[#4A3C2A]">Upload evidence</p>
-                  <p className="font-comfortaa text-[12.25px] leading-[17.5px] text-[#4A5565]">Proof of accident</p>
+                  <p className="font-comfortaa text-[14px] leading-[22.75px] text-[#4A3C2A]">{tx("Upload evidence")}</p>
+                  <p className="font-comfortaa text-[12.25px] leading-[17.5px] text-[#4A5565]">{tx("Proof of accident")}</p>
                 </div>
                 <FileUpload
                   accept="image/jpeg,image/jpg,image/png"
@@ -196,7 +198,7 @@ export function CancelAppointmentModal({
 
           {notice ? (
             <p className="rounded-[12px] border border-[#F5CBA7] bg-[#FFF8F1] px-4 py-3 font-comfortaa text-[13px] leading-5 text-[#8B6357]">
-              {notice}
+              {tx(notice)}
             </p>
           ) : null}
 
@@ -217,7 +219,7 @@ export function CancelAppointmentModal({
               fullWidth
               textSize={14}
             >
-              Cancel
+              {tx("Cancel")}
             </OrangeButton>
           </div>
         </form>

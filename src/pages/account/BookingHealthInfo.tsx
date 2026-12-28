@@ -1,3 +1,4 @@
+import { useSiteText, uiText } from "@/i18n/language";
 import { useEffect, useMemo, useState } from "react";
 import { ArrowLeft } from "lucide-react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
@@ -76,7 +77,7 @@ function restoreHealthForm(input: unknown): BookingHealthQuestionnaire {
       return { ...entry, date: "" };
     });
   if (hasInvalidDate) {
-    toast.error("Invalid vaccination dates will be cleared when you save. Add replacements in Prevention & Core needs.");
+    toast.error(uiText("Invalid vaccination dates will be cleared when you save. Add replacements in Prevention & Core needs."));
   }
   return draft;
 }
@@ -116,6 +117,7 @@ function getLifestyleStepIssues(
 }
 
 export default function BookingHealthInfo() {
+  const tx = useSiteText();
   const navigate = useNavigate();
   const location = useLocation();
   const { bookingId, petId } = useParams();
@@ -144,11 +146,11 @@ export default function BookingHealthInfo() {
           setQuestionnaire(restoreHealthForm(passport.questionnaire));
           setIsLoading(false);
         })
-        .catch(() => { toast.error("Failed to load care passport."); navigate(`/account/pets?pet=${passportPetId}`); });
+        .catch(() => { toast.error(uiText("Failed to load care passport.")); navigate(`/account/pets?pet=${passportPetId}`); });
       return () => { cancelled = true; };
     }
     if (!Number.isFinite(parsedBookingId)) {
-      toast.error("Invalid booking.");
+      toast.error(uiText("Invalid booking."));
       navigate("/");
       return;
     }
@@ -170,7 +172,7 @@ export default function BookingHealthInfo() {
       } catch (error) {
         console.error("Failed to load booking health info:", error);
         if (!cancelled) {
-          toast.error("Failed to load booking information.");
+          toast.error(uiText("Failed to load booking information."));
           navigate("/");
         }
       } finally {
@@ -212,7 +214,7 @@ export default function BookingHealthInfo() {
   ) => {
     if (!detail && !isPassport) return false;
     if (hasInvalidVaccinationDate(nextQuestionnaire)) {
-      toast.error("Enter a valid vaccination date (YYYY-MM-DD).");
+      toast.error(tx("Enter a valid vaccination date (YYYY-MM-DD)."));
       return false;
     }
     if (!canSubmit) {
@@ -221,7 +223,7 @@ export default function BookingHealthInfo() {
         bookingId: detail?.id,
       });
       toast.error(
-        "Health information can no longer be submitted for this appointment."
+        tx("Health information can no longer be submitted for this appointment.")
       );
       return false;
     }
@@ -232,7 +234,7 @@ export default function BookingHealthInfo() {
         const saved = await saveCarePassport(passportPetId, nextQuestionnaire as unknown as Record<string, unknown>, page);
         setSavedProgress(saved.progress);
         if (page === BOOKING_HEALTH_STEPS.length - 1) {
-          toast.success("Care passport updated.");
+          toast.success(tx("Care passport updated."));
           navigate(returnTo || `/account/pets?pet=${passportPetId}`);
         }
         return true;
@@ -241,12 +243,12 @@ export default function BookingHealthInfo() {
         questionnaire: nextQuestionnaire,
         ...buildLegacyHealthFields(nextQuestionnaire),
       });
-      toast.success("Health information updated.");
+      toast.success(tx("Health information updated."));
       navigate(`/account/bookings/${detail!.id}`);
       return true;
     } catch (error) {
       console.error("Failed to update booking health info:", error);
-      toast.error("Failed to update health information.");
+      toast.error(tx("Failed to update health information."));
       return false;
     } finally {
       setIsSaving(false);
@@ -302,12 +304,12 @@ export default function BookingHealthInfo() {
 
   const handleNext = async () => {
     if (!isPassport && currentStep === 1 && hasInvalidVaccinationDate(questionnaire)) {
-      toast.error("Enter a valid vaccination date (YYYY-MM-DD).");
+      toast.error(tx("Enter a valid vaccination date (YYYY-MM-DD)."));
       return;
     }
     if (currentStep === 0 && lifestyleStepIssues.length > 0) {
       if (isPassport && savedProgress > 0) await handleSubmit(questionnaire, 0);
-      toast.error(`Please complete: ${lifestyleStepIssues.join(", ")}`);
+      toast.error(tx("Please complete: {0}", lifestyleStepIssues.join(", ")));
       return;
     }
 
@@ -344,7 +346,7 @@ export default function BookingHealthInfo() {
                         type="button"
                         onClick={() => currentStep > 0 ? setCurrentStep((step) => step - 1) : navigate(returnTo || `/account/pets?pet=${passportPetId}`)}
                         className="inline-flex size-[31px] cursor-pointer items-center justify-center rounded-full text-[#25314c] hover:bg-[rgba(37,49,76,0.10)]"
-                        aria-label="Go back"
+                        aria-label={tx("Go back")}
                       >
                         <ArrowLeft className="size-[17px]" strokeWidth={1.8} />
                       </button>
@@ -372,16 +374,14 @@ export default function BookingHealthInfo() {
               <div className="px-4 py-7 sm:px-[21px] sm:py-[28px]">
                 {!canSubmit ? (
                   <div className="mx-auto mb-5 w-full max-w-[588px] rounded-[18px] border border-[#ef4444] bg-[#fef2f2] px-4 py-3 font-comfortaa text-[13px] text-[#b91c1c]">
-                    This health form is no longer available for submission. You
-                    can still review the information entered here.
+                    {tx("This health form is no longer available for submission. You can still review the information entered here.")}
                   </div>
                 ) : null}
 
                 {isPrefilled && canSubmit ? (
                   <div className="mx-auto mb-5 flex w-full max-w-[588px] items-center justify-between gap-4 rounded-[18px] border border-[#e4c98d] bg-[#fff9ed] px-4 py-3 font-comfortaa text-[12px] leading-5 text-[#6f5a42]">
                     <span>
-                      Prefilled from your last health form. Please review and
-                      update it before submitting.
+                      {tx("Prefilled from your last health form. Please review and update it before submitting.")}
                     </span>
                     <button
                       type="button"
@@ -391,7 +391,7 @@ export default function BookingHealthInfo() {
                         setDidClearPrefill(true);
                       }}
                     >
-                      Clear
+                      {tx("Clear")}
                     </button>
                   </div>
                 ) : null}
@@ -411,7 +411,7 @@ export default function BookingHealthInfo() {
                         size="standard"
                         className="w-full px-5 py-3 text-[13px] font-bold sm:w-auto"
                       >
-                        Back
+                        {tx("Back")}
                       </BrownOutlineButton>
                     ) : null}
                     <OrangeButton
@@ -422,7 +422,7 @@ export default function BookingHealthInfo() {
                       className="min-h-[52px] w-full rounded-[16777200px] bg-[#8B6357] px-6 py-4 text-[15px] font-semibold text-white shadow-[0_4px_6px_-1px_rgba(0,0,0,0.10),0_2px_4px_-2px_rgba(0,0,0,0.10)] hover:bg-[#8B6357CC] active:bg-[#6F4B41] focus-visible:bg-[#8B6357CC] disabled:hover:bg-[#8B6357] disabled:active:bg-[#8B6357] disabled:focus-visible:bg-[#8B6357] sm:w-auto sm:min-w-[330px]"
                     >
                       <span className="inline-flex items-center gap-2 whitespace-nowrap">
-                        <span>{stepMeta.cta}</span>
+                        <span>{tx(stepMeta.cta)}</span>
                         {!isSaving ? (
                           <IconButtonArrow
                             className="size-[14px] shrink-0"

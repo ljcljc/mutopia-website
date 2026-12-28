@@ -1,3 +1,4 @@
+import { useSiteText } from "@/i18n/language";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
@@ -5,6 +6,7 @@ export function OriginalPdfDownload({ load, fileName }: {
   load: (signal: AbortSignal) => Promise<Blob>;
   fileName: string;
 }) {
+  const tx = useSiteText();
   const [busy, setBusy] = useState(false);
   const request = useRef<AbortController | null>(null);
 
@@ -24,7 +26,7 @@ export function OriginalPdfDownload({ load, fileName }: {
       link.click();
       window.setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
     } catch {
-      if (!controller.signal.aborted) toast.error("Could not download the original PDF. Please try again.");
+      if (!controller.signal.aborted) toast.error(tx("Could not download the original PDF. Please try again."));
     } finally {
       request.current = null;
       if (!controller.signal.aborted) setBusy(false);
@@ -34,7 +36,7 @@ export function OriginalPdfDownload({ load, fileName }: {
   return (
     <button type="button" disabled={busy} onClick={download}
       className="cursor-pointer rounded-full bg-white px-4 py-2 text-[#633479] disabled:opacity-60">
-      {busy ? "Downloading…" : "Download"}
+      {busy ? tx("Downloading…") : tx("Download")}
     </button>
   );
 }

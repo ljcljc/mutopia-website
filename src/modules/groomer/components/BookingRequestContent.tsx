@@ -1,3 +1,4 @@
+import { useSiteText } from "@/i18n/language";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Icon } from "@/components/common/Icon";
 import { AccordionChevron } from "@/components/common";
@@ -142,6 +143,7 @@ export function BookingRequestContent({
   onProposeNewTime,
   onDecline,
 }: BookingRequestContentProps) {
+  const tx = useSiteText();
   const [selectedProposalSlot, setSelectedProposalSlot] = useState(proposalSlots[0] ?? "");
   const [availableTimeBySlot, setAvailableTimeBySlot] = useState<Record<string, string>>({});
   const [isProposeModalOpen, setIsProposeModalOpen] = useState(false);
@@ -235,7 +237,7 @@ export function BookingRequestContent({
       availableTimeBySlot[selectedProposalSlot] ?? "",
     );
     if (!confirmedTime) {
-      toast.error("Please choose one valid time within the selected requested slot");
+      toast.error(tx("Please choose one valid time within the selected requested slot"));
       return;
     }
 
@@ -277,7 +279,7 @@ export function BookingRequestContent({
       {showHeader ? (
         <>
           <p className="font-comfortaa text-[12px] leading-[18px] tracking-[0.5px] text-[#8B6357]">{eyebrow}</p>
-          <h3 className="mt-1 font-comfortaa text-[20px] font-bold leading-[30px] text-[#4A2C55]">{title}</h3>
+          <h3 className="mt-1 font-comfortaa text-[20px] font-bold leading-[30px] text-[#4A2C55]">{tx(title)}</h3>
         </>
       ) : null}
 
@@ -293,7 +295,7 @@ export function BookingRequestContent({
                 </p>
                 <div className="mt-0.5 flex items-center gap-1">
                   <span className="size-[6px] rounded-full bg-[#00A63E]" aria-hidden="true" />
-                  <p className="font-comfortaa text-[11px] leading-[16.5px] text-[#00A63E]">Owner: {request.owner}</p>
+                  <p className="font-comfortaa text-[11px] leading-[16.5px] text-[#00A63E]">{tx("Owner:") + " "}{request.owner}</p>
                 </div>
                 {request.expiresInLabel ? (
                   <div
@@ -324,7 +326,7 @@ export function BookingRequestContent({
               <div className="flex items-start gap-3">
                 <Icon name="location" className="size-[18px] text-[#00A63E]" aria-hidden="true" />
                 <div>
-                  <p className="font-comfortaa text-[11px] leading-[16.5px] text-[#8B6357]">ADDRESS</p>
+                  <p className="font-comfortaa text-[11px] leading-[16.5px] text-[#8B6357]">{tx("ADDRESS")}</p>
                   <p className="mt-1 font-comfortaa text-[14px] font-medium leading-[21px] text-[#00A63E]">{request.address}</p>
                 </div>
               </div>
@@ -332,7 +334,7 @@ export function BookingRequestContent({
               <div className="flex items-start gap-3">
                 <Icon name="calendar" className="mt-[2px] size-[18px] text-[#00A63E]" aria-hidden="true" />
                 <div>
-                  <p className="font-comfortaa text-[11px] leading-[16.5px] text-[#8B6357]">SERVICE</p>
+                  <p className="font-comfortaa text-[11px] leading-[16.5px] text-[#8B6357]">{tx("SERVICE")}</p>
                   <p className="mt-0.5 font-comfortaa text-[14px] font-medium leading-[21px] text-[#4A2C55]">{request.service}</p>
                 </div>
               </div>
@@ -340,7 +342,7 @@ export function BookingRequestContent({
 
             <div className="mt-4 rounded-[12px] border border-[#BBF7D0] bg-[#F0FDF4] p-3">
               <p className="font-comfortaa text-[11px] font-medium leading-[16.5px] text-[#166534]">
-                {hasProposedTime ? "Waiting for pet owner confirmation" : "Specify your available time from one date"}
+                {hasProposedTime ? tx("Waiting for pet owner confirmation") : tx("Specify your available time from one date")}
               </p>
 
               {hasProposedTime ? (
@@ -366,7 +368,7 @@ export function BookingRequestContent({
                             "flex size-4 items-center justify-center rounded-full border cursor-pointer",
                             selectedProposalSlot === slot ? "border-[#8B6357]" : "border-[#A8A29E]",
                           )}
-                          aria-label={`Select ${slot}`}
+                          aria-label={tx("Select {0}", slot)}
                         >
                           <span
                             className={cn(
@@ -386,7 +388,7 @@ export function BookingRequestContent({
 
                       {selectedProposalSlot === slot ? (
                         <div className="mt-1">
-                          <p className="font-comfortaa text-[12px] font-bold leading-4 text-[#4A3C2A]">Available time</p>
+                          <p className="font-comfortaa text-[12px] font-bold leading-4 text-[#4A3C2A]">{tx("Available time")}</p>
                           <div className="mt-1 w-[167px]">
                             <AvailableTimeCombobox
                               value={availableTimeBySlot[slot] ?? ""}
@@ -425,7 +427,7 @@ export function BookingRequestContent({
                     className="inline-flex h-12 items-center justify-center gap-3 rounded-full bg-[#00A63E] px-4 font-comfortaa text-[16px] font-bold leading-6 text-white shadow-[0px_4px_12px_rgba(0,166,62,0.3)] transition-[transform,filter] duration-150 active:scale-[0.98] active:brightness-95 disabled:cursor-not-allowed disabled:opacity-70 cursor-pointer"
                   >
                     <Icon name="target" className="size-5 text-white" aria-hidden="true" />
-                    {isSubmittingAction === "confirm" ? "Confirming..." : canClaimFromWaitlist ? "Claim now" : "Confirm"}
+                    {isSubmittingAction === "confirm" ? tx("Confirming...") : canClaimFromWaitlist ? tx("Claim now") : tx("Confirm")}
                   </button>
                   {canProposeNewTime && (
                     <button
@@ -435,7 +437,7 @@ export function BookingRequestContent({
                       className="inline-flex h-12 items-center justify-center gap-[11px] rounded-full border-[1.5px] border-[#F59E0B] bg-white px-4 font-comfortaa text-[15px] font-bold leading-[22.5px] text-[#F59E0B] transition-[transform,background-color] duration-150 active:scale-[0.98] active:bg-[#FFF7ED] cursor-pointer"
                     >
                       <Icon name="calendar" className="size-5 text-[#F59E0B]" aria-hidden="true" />
-                      Propose new time
+                      {tx("Propose new time")}
                     </button>
                   )}
                 </>
@@ -446,7 +448,7 @@ export function BookingRequestContent({
                 disabled={isSubmittingAction !== null}
                 className="py-[7px] font-comfortaa text-[13px] leading-[19.5px] text-[#8B6357] underline underline-offset-2 cursor-pointer"
               >
-                Pass appointment
+                {tx("Pass appointment")}
               </button>
             </div>
           </div>
@@ -487,6 +489,7 @@ export function BookingRequestInteraction<TRequest extends BookingRequestContent
   onProposeNewTime,
   onDecline,
 }: BookingRequestInteractionProps<TRequest>) {
+  const tx = useSiteText();
   const [internalExpanded, setInternalExpanded] = useState(false);
   const isExpanded = expanded ?? internalExpanded;
   const handleToggleExpanded = onToggleExpanded ?? (() => setInternalExpanded((current) => !current));
@@ -506,7 +509,7 @@ export function BookingRequestInteraction<TRequest extends BookingRequestContent
           type="button"
           onClick={handleToggleExpanded}
           aria-expanded={isExpanded}
-          aria-label={isExpanded ? "Collapse booking request" : "Expand booking request"}
+          aria-label={isExpanded ? tx("Collapse booking request") : tx("Expand booking request")}
           className="flex size-6 shrink-0 items-center justify-center rounded-full self-start cursor-pointer"
         >
           <AccordionChevron

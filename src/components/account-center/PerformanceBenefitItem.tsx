@@ -1,3 +1,4 @@
+import { useSiteText } from "@/i18n/language";
 import { Icon } from "@/components/common/Icon";
 
 interface PerformanceBenefitItemProps {
@@ -13,6 +14,7 @@ export default function PerformanceBenefitItem({
   tone = "gold",
   className = "",
 }: PerformanceBenefitItemProps) {
+  const tx = useSiteText();
   const iconName = tone === "neutral" ? "dot" : "target";
   const iconWrapperClassName =
     tone === "neutral"
@@ -29,8 +31,8 @@ export default function PerformanceBenefitItem({
         />
       </div>
       <div>
-        <p className="font-comfortaa text-[14px] font-medium leading-[21px] text-[#4A2C55]">{title}</p>
-        <p className="font-comfortaa text-[12px] leading-[18px] text-[#6B7280]">{description}</p>
+        <p className="font-comfortaa text-[14px] font-medium leading-[21px] text-[#4A2C55]">{tx(title)}</p>
+        <p className="font-comfortaa text-[12px] leading-[18px] text-[#6B7280]">{tx(description)}</p>
       </div>
     </li>
   );

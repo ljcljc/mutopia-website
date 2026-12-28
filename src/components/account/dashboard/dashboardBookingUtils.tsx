@@ -1,3 +1,4 @@
+import { useSiteText } from "@/i18n/language";
 import type { BookingListOut } from "@/lib/api";
 import { Icon } from "@/components/common/Icon";
 import { CheckCircleIcon } from "lucide-react";
@@ -170,6 +171,7 @@ export function StatusBadge({
   adjustmentStatus?: string | null;
   monochrome?: boolean;
 }) {
+  const tx = useSiteText();
   const abnormal = isBookingAbnormal({ status, scheduled_time: scheduledTime });
   const { label, tone } = abnormal
     ? { label: "Service issue", tone: "outlined" as BookingStatusTone }
@@ -179,7 +181,7 @@ export function StatusBadge({
     return (
       <div className="inline-flex min-h-6 max-w-full items-center gap-1 rounded-xl bg-[#E8FAE9] px-3 py-1 text-[#427D3E]">
         <CheckCircleIcon className="size-3.5 shrink-0" aria-hidden="true" />
-        <span className="min-w-0 break-words font-comfortaa text-[10px] font-bold leading-[14px]">{label}</span>
+        <span className="min-w-0 break-words font-comfortaa text-[10px] font-bold leading-[14px]">{tx(label)}</span>
       </div>
     );
   }
@@ -188,7 +190,7 @@ export function StatusBadge({
     return (
       <div className="inline-flex min-h-6 max-w-full items-center gap-1 rounded-xl border border-[#4C4C4C] px-3 py-1 text-[#4C4C4C]">
         {tone === "on_the_way" && <CheckCircleIcon className="size-3.5 shrink-0" aria-hidden="true" />}
-        <span className="min-w-0 break-words font-comfortaa text-[10px] font-bold leading-[14px]">{label}</span>
+        <span className="min-w-0 break-words font-comfortaa text-[10px] font-bold leading-[14px]">{tx(label)}</span>
       </div>
     );
   }
@@ -198,7 +200,7 @@ export function StatusBadge({
       <div className="inline-flex h-6 w-fit items-center gap-1 rounded-xl bg-[#E8FAE9] px-3 py-1">
         <CheckCircleIcon className="size-3.5 text-[#427D3E]" aria-hidden="true" />
         <span className="font-comfortaa text-[10px] font-bold leading-[14px] text-[#427D3E]">
-          {label}
+          {tx(label)}
         </span>
       </div>
     );
@@ -209,7 +211,7 @@ export function StatusBadge({
       <div className="inline-flex w-fit items-center justify-center rounded-[12px] bg-[#DCFCE7] px-[12px] py-[5px]">
         <Icon name="check-green" size={12} className="mr-1 text-[#00A63E]" />
         <span className="font-['Comfortaa:Bold',sans-serif] font-bold text-[10px] leading-[14px] text-[#00A63E]">
-          {label}
+          {tx(label)}
         </span>
       </div>
     );
@@ -219,7 +221,7 @@ export function StatusBadge({
     return (
       <div className={`inline-flex min-h-6 max-w-full items-center rounded-[12px] px-[12px] py-[5px] ${tone === "brown" ? "bg-[#8B6357]" : "bg-[#633479]"}`}>
         <span className="min-w-0 break-words font-['Comfortaa:Bold',sans-serif] font-bold text-[10px] leading-[14px] text-white">
-          {label}
+          {tx(label)}
         </span>
       </div>
     );
@@ -229,7 +231,7 @@ export function StatusBadge({
     return (
       <div className="inline-flex min-h-6 max-w-full items-center rounded-[12px] border border-[#4C4C4C] bg-white px-[9px] py-[5px]">
         <span className="min-w-0 break-words font-['Comfortaa:Bold',sans-serif] font-bold text-[10px] leading-[14px] text-[#4C4C4C]">
-          {label}
+          {tx(label)}
         </span>
       </div>
     );
@@ -238,7 +240,7 @@ export function StatusBadge({
   return (
     <div className="inline-flex h-6 w-fit items-center rounded-[12px] bg-[#DE6A07] px-[12px] py-[5px]">
       <span className="font-['Comfortaa:Bold',sans-serif] font-bold text-[10px] leading-[14px] text-white">
-        {label}
+        {tx(label)}
       </span>
     </div>
   );

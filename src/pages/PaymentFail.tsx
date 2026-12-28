@@ -1,3 +1,4 @@
+import { useSiteText } from "@/i18n/language";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { Icon } from "@/components/common/Icon";
 import { OrangeButton, PurpleButton } from "@/components/common";
@@ -6,6 +7,7 @@ import { toast } from "sonner";
 import { useState } from "react";
 
 export default function PaymentFail() {
+  const tx = useSiteText();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const [isRetrying, setIsRetrying] = useState(false);
@@ -18,7 +20,7 @@ export default function PaymentFail() {
     const bookingId = Number(bookingIdFromQuery ?? persistedBookingId);
 
     if (!Number.isFinite(bookingId) || bookingId <= 0) {
-      toast.error("Booking not found. Please start payment again from booking detail.");
+      toast.error(tx("Booking not found. Please start payment again from booking detail."));
       navigate("/account/dashboard");
       return;
     }
@@ -28,7 +30,7 @@ export default function PaymentFail() {
       const paymentSession = await createDepositSession(bookingId);
       // Saved-card direct charge succeeded on retry
       if (paymentSession.status === "succeeded") {
-        toast.success("Payment received! Redirecting to your booking...");
+        toast.success(tx("Payment received! Redirecting to your booking..."));
         navigate(`/account/bookings/${bookingId}`);
         return;
       }
@@ -58,7 +60,7 @@ export default function PaymentFail() {
             <Icon name="alert-error" className="size-5 text-white md:size-12" />
           </div>
           <h1 className="font-comfortaa text-[16px] leading-[28px] font-semibold text-[#4C4C4C] md:text-2xl md:font-bold md:text-[#4a3c2a]">
-            Payment was unsuccessful.
+            {tx("Payment was unsuccessful.")}
           </h1>
         </div>
 
@@ -66,16 +68,16 @@ export default function PaymentFail() {
         <div className="w-full rounded-xl bg-white p-6 shadow-lg md:rounded-2xl md:shadow-lg">
           <div className="flex flex-col gap-4">
             <h2 className="font-comfortaa text-[16px] leading-[28px] font-semibold text-[#4a5565] md:text-xl md:font-bold md:text-[#4a3c2a]">
-              What happened?
+              {tx("What happened?")}
             </h2>
             <p className="font-comfortaa text-[12px] leading-[16px] font-bold text-[#4A3C2A] md:text-base md:leading-[24px] md:font-normal">
-              We were unable to process your payment. This could be due to:
+              {tx("We were unable to process your payment. This could be due to:")}
             </p>
             <ul className="font-comfortaa list-disc space-y-1 pl-4.5 text-[12px] leading-[16px] font-bold text-[#4A3C2A] md:space-y-2 md:pl-5 md:text-base md:leading-[24px] md:font-normal">
-              <li>Insufficient funds in your account</li>
-              <li>Card expiration or incorrect card details</li>
-              <li>Network connectivity issues</li>
-              <li>Bank security restrictions</li>
+              <li>{tx("Insufficient funds in your account")}</li>
+              <li>{tx("Card expiration or incorrect card details")}</li>
+              <li>{tx("Network connectivity issues")}</li>
+              <li>{tx("Bank security restrictions")}</li>
             </ul>
           </div>
         </div>
@@ -87,7 +89,7 @@ export default function PaymentFail() {
             onClick={handleGoToAccount}
             className="flex w-full items-center gap-2 md:h-12 md:w-auto md:px-7 md:py-3.5"
           >
-            <span>Go to My account</span>
+            <span>{tx("Go to My account")}</span>
           </OrangeButton>
 
           <PurpleButton
@@ -97,7 +99,7 @@ export default function PaymentFail() {
             loading={isRetrying}
             className="w-full md:h-12 md:w-auto md:px-7 md:py-3.5"
           >
-            Try again
+            {tx("Try again")}
           </PurpleButton>
         </div>
       </div>

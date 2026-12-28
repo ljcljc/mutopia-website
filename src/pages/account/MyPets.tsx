@@ -1,3 +1,4 @@
+import { useSiteText, uiText } from "@/i18n/language";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
@@ -64,6 +65,7 @@ function formatHealthReportUpdatedLabel(value?: string | null): string {
 }
 
 export default function MyPets() {
+  const tx = useSiteText();
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const { pets, isLoadingPets, fetchPets } = useAccountStore();
@@ -227,7 +229,7 @@ export default function MyPets() {
           if (reports.some((report) => report.id === requested)) {
             setSelectedReport({ petId: activePetId, reportId: requested });
             void openReportPdf((signal) => getPetHealthReportPdf(activePetId, requested, signal))
-              .catch(() => toast.error("Could not open the health report. Please try again."));
+              .catch(() => toast.error(uiText("Could not open the health report. Please try again.")));
           }
         }
       })
@@ -240,7 +242,7 @@ export default function MyPets() {
       setSelectedReport({ petId: activePetId, reportId: report.reportId });
       await openReportPdf((signal) => getPetHealthReportPdf(activePetId, report.reportId, signal));
     } catch {
-      toast.error("Could not open the health report. Please try again.");
+      toast.error(tx("Could not open the health report. Please try again."));
     }
   };
 
@@ -355,7 +357,7 @@ export default function MyPets() {
         await updatePet(petId, {}, payload);
       } catch (error) {
         console.error("Failed to save photos:", error);
-        toast.error("Failed to save photos. Please try again.");
+        toast.error(tx("Failed to save photos. Please try again."));
       }
     }).finally(() => {
       pendingPhotoSavesRef.current = Math.max(0, pendingPhotoSavesRef.current - 1);
@@ -412,7 +414,7 @@ export default function MyPets() {
           item.file === file ? { ...item, uploadStatus: "error", errorType: "upload" } : item
         )
       );
-      toast.error("Failed to upload pet photo. Please try again.");
+      toast.error(tx("Failed to upload pet photo. Please try again."));
     }
   };
 
@@ -459,7 +461,7 @@ export default function MyPets() {
           item.file === file ? { ...item, uploadStatus: "error", errorType: "upload" } : item
         )
       );
-      toast.error("Failed to upload reference photo. Please try again.");
+      toast.error(tx("Failed to upload reference photo. Please try again."));
     }
   };
 
@@ -548,10 +550,10 @@ export default function MyPets() {
     setIsSaving(true);
     try {
       await updatePet(activePet.id, { special_notes: notes || null });
-      toast.success("Saved successfully.");
+      toast.success(tx("Saved successfully."));
     } catch (error) {
       console.error("Failed to save notes:", error);
-      toast.error("Failed to save. Please try again.");
+      toast.error(tx("Failed to save. Please try again."));
     } finally {
       setIsSaving(false);
     }
@@ -566,7 +568,7 @@ export default function MyPets() {
     setIsDeleting(true);
     try {
       await deletePet(deletedPetId);
-      toast.success(`${deletedPetName} has been deleted successfully.`);
+      toast.success(tx("{0} has been deleted successfully.", deletedPetName));
       
       // 刷新宠物列表（useEffect 会自动处理激活宠物的切换）
       await fetchPets();
@@ -582,7 +584,7 @@ export default function MyPets() {
       }
     } catch (error) {
       console.error("Failed to delete pet:", error);
-      toast.error("Failed to delete pet. Please try again.");
+      toast.error(tx("Failed to delete pet. Please try again."));
     } finally {
       setIsDeleting(false);
     }
@@ -593,11 +595,11 @@ export default function MyPets() {
     setIsMemorializing(true);
     try {
       await memorializePet(activePet.id);
-      toast.success("Pet has been memorialized.");
+      toast.success(tx("Pet has been memorialized."));
       await fetchPets();
     } catch (error) {
       console.error("Failed to memorialize pet:", error);
-      toast.error("Failed to memorialize. Please try again.");
+      toast.error(tx("Failed to memorialize. Please try again."));
     } finally {
       setIsMemorializing(false);
     }
@@ -606,11 +608,11 @@ export default function MyPets() {
   const handleSavePet = async () => {
     if (!activePet) return;
     if (!petName.trim()) {
-      toast.error("Please enter your pet's name.");
+      toast.error(tx("Please enter your pet's name."));
       return;
     }
     if (!petType) {
-      toast.error("Please select a pet type.");
+      toast.error(tx("Please select a pet type."));
       return;
     }
 
@@ -640,12 +642,12 @@ export default function MyPets() {
           reference_photo_ids: referencePhotoIds.length > 0 ? referencePhotoIds : null,
         }
       );
-      toast.success("Pet updated successfully.");
+      toast.success(tx("Pet updated successfully."));
       await fetchPets();
       setIsEditing(false);
     } catch (error) {
       console.error("Failed to update pet:", error);
-      toast.error("Failed to update pet. Please try again.");
+      toast.error(tx("Failed to update pet. Please try again."));
     } finally {
       setIsUpdatingPet(false);
     }
@@ -657,7 +659,7 @@ export default function MyPets() {
         <div className="flex flex-col gap-[16px] mb-[-2px]">
           <div className="flex flex-col gap-[16px] sm:gap-4 sm:flex-row sm:items-start sm:justify-between">
             <h1 className="font-['Comfortaa:Bold',sans-serif] font-bold text-[20px] text-[#4A3C2A]">
-              My pets
+              {tx("My pets")}
             </h1>
             {isLoadingPets ? null : (
               isPetSelectDropdown ? (
@@ -684,7 +686,7 @@ export default function MyPets() {
                         size={24}
                       />
                       <span className="font-['Comfortaa:Bold',sans-serif] font-bold text-[14px] leading-[21px]">
-                        {activePet?.name ?? "Select pet"}
+                        {activePet?.name ?? tx("Select pet")}
                       </span>
                     </div>
                   </SelectTrigger>
@@ -710,7 +712,7 @@ export default function MyPets() {
                     >
                       <div className="flex items-center gap-[12px]">
                         <Icon name="add-2" size={20} className="text-[#DE6A07]" />
-                        <span>Add pet</span>
+                        <span>{tx("Add pet")}</span>
                       </div>
                     </SelectItem>
                   </SelectContent>
@@ -748,7 +750,7 @@ export default function MyPets() {
                   >
                     <Icon name="add-2" className="text-[#8B6357]" size={20} />
                     <span className="font-['Comfortaa:Bold',sans-serif] font-bold text-[14px] leading-[21px]">
-                      Add pet
+                      {tx("Add pet")}
                     </span>
                   </button>
                 </div>
@@ -805,7 +807,7 @@ export default function MyPets() {
               primaryActionLabel="Save"
               isPrimaryActionLoading={isUpdatingPet}
               onPrimaryAction={handleSavePet}
-              backLabel="Cancel"
+              backLabel={tx("Cancel")}
               petInfoCardClassName="border-2 border-[#DE6A07] shadow-[0px_8px_12px_0px_rgba(0,0,0,0.1)] p-[22px] sm:p-[24px]"
               mergeGroomingIntoInfoCard
               alignActionsRight
@@ -822,12 +824,12 @@ export default function MyPets() {
           ) : (
             <div className="bg-white rounded-[12px] rounded-tr-none border-2 border-[#DE6A07] shadow-[0px_8px_12px_0px_rgba(0,0,0,0.1)] p-[22px] sm:p-[20px]">
               {isLoadingPets ? (
-                <div className="text-[#4A3C2A] text-sm">Loading pets...</div>
+                <div className="text-[#4A3C2A] text-sm">{tx("Loading pets...")}</div>
               ) : requestedPetUnavailable ? (
                 <div className="rounded-[16px] bg-white p-6 text-center shadow-sm">
-                  <p className="font-comfortaa text-[16px] font-bold text-[#4A3C2A]">Report not found or unavailable</p>
+                  <p className="font-comfortaa text-[16px] font-bold text-[#4A3C2A]">{tx("Report not found or unavailable")}</p>
                   <button type="button" className="mt-4 text-sm font-semibold text-[#DE6A07] underline" onClick={() => navigate("/account/pets", { replace: true })}>
-                    Return to My pets
+                    {tx("Return to My pets")}
                   </button>
                 </div>
               ) : activePet ? (
@@ -855,25 +857,25 @@ export default function MyPets() {
                         </p>
                         <div className="grid grid-cols-2 gap-x-[40px] gap-y-[16px] text-[#4A3C2A] sm:grid-cols-4">
                           <div className="w-[80px]">
-                            <p className="font-['Comfortaa:Regular',sans-serif] text-[10px] leading-[12px]">Pet type</p>
+                            <p className="font-['Comfortaa:Regular',sans-serif] text-[10px] leading-[12px]">{tx("Pet type")}</p>
                             <p className="mt-1 font-['Comfortaa:Bold',sans-serif] text-[12px] leading-[16px] font-bold">
                               {formatLabel(activePet.pet_type)}
                             </p>
                           </div>
                           <div className="min-w-[80px] max-w-[180px]">
-                            <p className="font-['Comfortaa:Regular',sans-serif] text-[10px] leading-[12px]">Breed</p>
+                            <p className="font-['Comfortaa:Regular',sans-serif] text-[10px] leading-[12px]">{tx("Breed")}</p>
                             <p className="mt-1 whitespace-nowrap font-['Comfortaa:Bold',sans-serif] text-[12px] leading-[16px] font-bold">
                               {activePet.breed || "-"}
                             </p>
                           </div>
                           <div className="w-[80px]">
-                            <p className="font-['Comfortaa:Regular',sans-serif] text-[10px] leading-[12px]">Weight</p>
+                            <p className="font-['Comfortaa:Regular',sans-serif] text-[10px] leading-[12px]">{tx("Weight")}</p>
                             <p className="mt-1 font-['Comfortaa:Bold',sans-serif] text-[12px] leading-[16px] font-bold">
                               {formatWeight(activePet.weight_value, activePet.weight_unit)}
                             </p>
                           </div>
                           <div className="w-[80px]">
-                            <p className="font-['Comfortaa:Regular',sans-serif] text-[10px] leading-[12px]">Date of birth</p>
+                            <p className="font-['Comfortaa:Regular',sans-serif] text-[10px] leading-[12px]">{tx("Date of birth")}</p>
                             <p className="mt-1 font-['Comfortaa:Bold',sans-serif] text-[12px] leading-[16px] font-bold">
                               {formatBirthday(activePet.birthday)}
                             </p>
@@ -895,7 +897,7 @@ export default function MyPets() {
                     {/* 下方：移动端换行，PC 端同一行 */}
                     <div className="flex flex-col items-start sm:flex-row sm:items-center sm:justify-between">
                       <div className="w-[80px]">
-                        <p className="font-['Comfortaa:Regular',sans-serif] text-[10px] leading-[12px]">Frequency</p>
+                        <p className="font-['Comfortaa:Regular',sans-serif] text-[10px] leading-[12px]">{tx("Frequency")}</p>
                         <p className="mt-1 font-['Comfortaa:Bold',sans-serif] text-[12px] leading-[16px] font-bold">
                           {formatLabel(activePet.grooming_frequency)}
                         </p>
@@ -906,13 +908,13 @@ export default function MyPets() {
                         className="px-[28px] h-[28px] mt-[12px] sm:mt-0"
                         onClick={() => activePet && handleBookForPet(activePet)}
                       >
-                        <span className="text-white text-[12px] leading-[17.5px] font-bold">Book for {activePet.name}</span>
+                        <span className="text-white text-[12px] leading-[17.5px] font-bold">{tx("Book for") + " "}{activePet.name}</span>
                       </OrangeButton>
                     </div>
                   </div>
                 </div>
               ) : (
-                <div className="text-[#4A3C2A] text-sm">No pets yet.</div>
+                <div className="text-[#4A3C2A] text-sm">{tx("No pets yet.")}</div>
               )}
             </div>
           )}
@@ -922,16 +924,16 @@ export default function MyPets() {
               <div className="flex flex-col gap-[8px]">
                 <div className="flex items-center justify-between">
                   <p className="font-['Comfortaa:SemiBold',sans-serif] font-semibold text-[16px] leading-[28px] text-[#4A3C2A]">
-                    Photos
+                    {tx("Photos")}
                   </p>
                   {isSavingPhotos ? (
                     <span className="text-[12px] leading-[17.5px] text-[#8B6357]">
-                      Saving...
+                      {tx("Saving...")}
                     </span>
                   ) : null}
                 </div>
                 <p className="font-['Comfortaa:Bold',sans-serif] font-bold text-[12px] leading-[16px] text-[#4A3C2A]">
-                  Pet photos
+                  {tx("Pet photos")}
                 </p>
                 <FileUpload
                   accept="image/*"
@@ -940,7 +942,7 @@ export default function MyPets() {
                   uploadItems={petPhotoItems}
                   onChange={handlePetPhotoChange}
                   onRemove={handleRemovePetPhotoItem}
-                  buttonText="Click to upload"
+                  buttonText={tx("Click to upload")}
                   fileTypeHint="JPG, JPEG, PNG less than 10MB"
                   showDragHint
                 />
@@ -950,7 +952,7 @@ export default function MyPets() {
 
               <div className="flex flex-col gap-[8px]">
                 <p className="font-['Comfortaa:Regular',sans-serif] font-normal text-[12.25px] leading-[17.5px] text-[#4A3C2A]">
-                  Reference photos
+                  {tx("Reference photos")}
                 </p>
                 <FileUpload
                   accept="image/*"
@@ -959,7 +961,7 @@ export default function MyPets() {
                   uploadItems={referencePhotoItems}
                   onChange={handleReferencePhotoChange}
                   onRemove={handleRemoveReferencePhotoItem}
-                  buttonText="Click to upload"
+                  buttonText={tx("Click to upload")}
                   fileTypeHint="JPG, JPEG, PNG less than 10MB"
                   showDragHint
                 />
@@ -967,7 +969,7 @@ export default function MyPets() {
             </div>
           </div>
 
-          <CarePassportCard petId={activePetId} petName={activePet?.name ?? "Your pet"} />
+          <CarePassportCard petId={activePetId} petName={activePet?.name ?? tx("Your pet")} />
 
           <div ref={healthReportRef}>
             <HealthReportSection
@@ -983,7 +985,7 @@ export default function MyPets() {
           </div>
 
           {activePetId && activePet && (
-            <StoreVisitHistorySection key={activePetId} petId={activePetId} petName={activePet.name || "your pet"} />
+            <StoreVisitHistorySection key={activePetId} petId={activePetId} petName={activePet.name || tx("your pet")} />
           )}
 
           {activePetId && <VaccinationRecordSection key={`vaccinations-${activePetId}`} petId={activePetId} />}
@@ -991,11 +993,11 @@ export default function MyPets() {
           <div className="bg-white rounded-[12px] shadow-[0px_8px_12px_0px_rgba(0,0,0,0.1)] p-[12px] sm:p-[20px]">
             <div className="flex flex-col gap-[12px]">
               <p className="font-['Comfortaa:SemiBold',sans-serif] font-semibold text-[16px] leading-[28px] text-[#4A3C2A]">
-                Special instruments or notes
+                {tx("Special instruments or notes")}
               </p>
               <CustomTextarea
                 label=""
-                placeholder="Enter your message"
+                placeholder={tx("Enter your message")}
                 value={notes}
                 onChange={(event) => setNotes(event.target.value)}
               />
@@ -1005,7 +1007,7 @@ export default function MyPets() {
                 loading={isSaving}
                 className="w-[96px] self-end"
               >
-                Save
+                {tx("Save")}
               </OrangeButton>
             </div>
           </div>
@@ -1019,7 +1021,7 @@ export default function MyPets() {
               loading={isMemorializing}
               disabled={!activePet || isMemorialized}
             >
-              {isMemorialized ? <span className="text-[#9CA3AF]">Memorialized</span> : "Memorialize"}
+              {isMemorialized ? <span className="text-[#9CA3AF]">{tx("Memorialized")}</span> : tx("Memorialize")}
             </OrangeButton>
             <button
               type="button"
@@ -1028,7 +1030,7 @@ export default function MyPets() {
               className="flex items-center gap-[8px] text-[#8B6357] text-[12px] leading-[17.5px] font-['Comfortaa:Bold',sans-serif] hover:text-[#DE6A07] transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
             >
               <Icon name="trash" size={16} />
-              Delete pet
+              {tx("Delete pet")}
             </button>
           </div>
         </div>
@@ -1048,7 +1050,7 @@ export default function MyPets() {
                   </button>
                 </AlertDialogPrimitive.Cancel>
                 <AlertDialogTitle className="flex-1 text-center font-['Comfortaa:Regular',sans-serif] font-normal text-[14px] leading-[22.75px] text-[#4C4C4C]">
-                  Delete {activePet?.name || "pet"}
+                  {tx("Delete") + " "}{activePet?.name || tx("pet")}
                 </AlertDialogTitle>
                 <span className="w-[16px]" />
               </div>
@@ -1056,7 +1058,7 @@ export default function MyPets() {
             <div className="h-px bg-[rgba(0,0,0,0.1)]" />
             <div className="px-[24px]">
               <AlertDialogDescription className="font-['Comfortaa:Bold',sans-serif] font-bold text-[14px] leading-[22px] text-[#4A5565] m-0">
-                By deleting this pet’s profile, it will no longer appear in your app. Are you sure you want to continue?
+                {tx("By deleting this pet’s profile, it will no longer appear in your app. Are you sure you want to continue?")}
               </AlertDialogDescription>
             </div>
             <AlertDialogFooter className="px-[24px]">
@@ -1066,7 +1068,7 @@ export default function MyPets() {
                     variant="outline"
                     size="medium"
                   >
-                    No, Keep {activePet?.name || "pet"}
+                    {tx("No, Keep") + " "}{activePet?.name || tx("pet")}
                   </OrangeButton>
                 </AlertDialogPrimitive.Cancel>
                 <AlertDialogPrimitive.Action asChild>
@@ -1076,7 +1078,7 @@ export default function MyPets() {
                     onClick={handleDeletePet}
                     loading={isDeleting}
                   >
-                    Yes, Delete
+                    {tx("Yes, Delete")}
                   </OrangeButton>
                 </AlertDialogPrimitive.Action>
               </div>

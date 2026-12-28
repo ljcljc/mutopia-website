@@ -1,3 +1,4 @@
+import { useSiteText } from "@/i18n/language";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Icon } from "@/components/common/Icon";
@@ -25,6 +26,7 @@ function parseAddress(address?: string | null): { line1: string; line2: string }
 }
 
 export default function DashboardHeroCard() {
+  const tx = useSiteText();
   const navigate = useNavigate();
   const { upcomingBookings, historyBookings, fetchHistoryBookings } = useAccountStore();
   const hasFetchedHistoryRef = useRef(false);
@@ -107,7 +109,7 @@ export default function DashboardHeroCard() {
           </div>
           {checkUpAmount?.bookingId === currentBooking.id && currentBooking.status === "checkup_adjustment_pending" && (
             <p className="font-comfortaa text-[12.25px] text-[#4A3C2A]">
-              Check-in adjustment: {checkUpAmount.amount < 0 ? "Refund" : "To pay"} ${Math.abs(checkUpAmount.amount).toFixed(2)} plus tax = ${Math.abs(checkUpAmount.total).toFixed(2)}
+              {tx("Check-in adjustment:") + " "}{checkUpAmount.amount < 0 ? tx("Refund") : tx("To pay")} ${Math.abs(checkUpAmount.amount).toFixed(2)}{" " + tx("plus tax = $")}{Math.abs(checkUpAmount.total).toFixed(2)}
             </p>
           )}
         </div>

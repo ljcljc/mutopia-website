@@ -1,3 +1,4 @@
+import { useSiteText } from "@/i18n/language";
 import * as React from "react";
 import * as RadioGroupPrimitive from "@radix-ui/react-radio-group";
 import { Icon } from "./Icon";
@@ -88,6 +89,7 @@ export function CustomRadio({
   price,
   duration,
 }: CustomRadioProps) {
+  const tx = useSiteText();
   const handleChange = () => {
     if (onClick && !disabled) {
       onClick();
@@ -134,7 +136,7 @@ export function CustomRadio({
             <span className="absolute left-1/2 top-1/2 size-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#DE6A07]" />
           ) : null}
         </span>
-        <span className="font-comfortaa text-[12px] font-bold leading-[17.5px] text-[#4A3C2A]">{label}</span>
+        <span className="font-comfortaa text-[12px] font-bold leading-[17.5px] text-[#4A3C2A]">{tx(label)}</span>
       </button>
     );
   }
@@ -160,7 +162,7 @@ export function CustomRadio({
                     : "font-comfortaa font-medium"
                 )}
               >
-                {label}
+                {tx(label)}
               </p>
               {description && (
                 <p
@@ -171,7 +173,7 @@ export function CustomRadio({
                       : "font-comfortaa font-normal"
                   )}
                 >
-                  {description}
+                  {tx(description)}
                 </p>
               )}
             </div>
@@ -197,11 +199,11 @@ export function CustomRadio({
               "font-comfortaa font-medium leading-[21px] relative text-[14px]",
               textColor
             )}>
-              {label}
+              {tx(label)}
             </p>
             {description && (
               <p className="font-comfortaa font-normal leading-[17.5px] relative text-[#4a5565] text-[12.25px] whitespace-nowrap">
-                {description}
+                {tx(description)}
               </p>
             )}
           </div>
@@ -226,7 +228,7 @@ export function CustomRadio({
               "font-comfortaa font-bold leading-[21px] relative text-[14px] whitespace-nowrap",
               textColor
             )}>
-              {label}
+              {tx(label)}
             </p>
             {icon && (
               <div className="flex items-center justify-center relative h-[24px]">
@@ -270,6 +272,7 @@ export const CustomRadioItem = React.forwardRef<
   },
   ref
 ) {
+  const tx = useSiteText();
   const generatedId = React.useId();
   const inputId = `radio-${value}-${generatedId}`;
 
@@ -314,7 +317,7 @@ export const CustomRadioItem = React.forwardRef<
                     "peer-data-[state=checked]:font-comfortaa peer-data-[state=checked]:font-bold"
                   )}
                 >
-                  {label}
+                  {tx(label)}
                 </p>
                 {description && (
                   <p
@@ -323,7 +326,7 @@ export const CustomRadioItem = React.forwardRef<
                       "peer-data-[state=checked]:font-comfortaa peer-data-[state=checked]:font-bold"
                     )}
                   >
-                    {description}
+                    {tx(description)}
                   </p>
                 )}
               </div>
@@ -356,11 +359,11 @@ export const CustomRadioItem = React.forwardRef<
                   "peer-data-[state=checked]:text-[#de6a07]"
                 )}
               >
-                {label}
+                {tx(label)}
               </p>
               {description && (
                 <p className="font-comfortaa font-normal leading-[17.5px] text-[#4a5565] text-[12.25px] whitespace-nowrap">
-                  {description}
+                  {tx(description)}
                 </p>
               )}
             </div>
@@ -392,7 +395,7 @@ export const CustomRadioItem = React.forwardRef<
                   "peer-data-[state=checked]:text-[#de6a07]"
                 )}
               >
-                {label}
+                {tx(label)}
               </p>
               {icon && (
                 <div className="flex items-center justify-center relative h-[24px]">

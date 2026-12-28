@@ -1,3 +1,4 @@
+import { uiText } from "@/i18n/language";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useHistoryPage } from "@/hooks/useHistoryPage";
 import { getPartnerBoostBalance, getPartnerOffers, type PartnerBoostBalanceOut, type PartnerOffersOut } from "@/lib/api";
@@ -38,7 +39,7 @@ export function usePartnerOffers(
       replaceOffers(updatedOffers);
       setBoost(updatedBoost);
     } catch {
-      if (ticket === current.current) setError("The coupon was used. Refresh this page to update your totals.");
+      if (ticket === current.current) setError(uiText("The coupon was used. Refresh this page to update your totals."));
     }
   };
 

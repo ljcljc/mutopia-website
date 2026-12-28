@@ -1,3 +1,4 @@
+import { useSiteText } from "@/i18n/language";
 import { Icon } from "@/components/common/Icon";
 
 interface RecentTransactionItemProps {
@@ -15,6 +16,7 @@ export function RecentTransactionItem({
   detail,
   tone,
 }: RecentTransactionItemProps) {
+  const tx = useSiteText();
   const isPayout = tone === "payout";
 
   return (
@@ -32,8 +34,8 @@ export function RecentTransactionItem({
         ) : null}
 
         <div>
-          <p className="whitespace-pre-line font-comfortaa text-[14px] font-medium leading-[21px] text-[#4A2C55]">{title}</p>
-          <p className="mt-0.5 font-comfortaa text-[12px] leading-[18px] text-[#8B6357]">{subtitle}</p>
+          <p className="whitespace-pre-line font-comfortaa text-[14px] font-medium leading-[21px] text-[#4A2C55]">{tx(title)}</p>
+          <p className="mt-0.5 font-comfortaa text-[12px] leading-[18px] text-[#8B6357]">{tx(subtitle)}</p>
         </div>
       </div>
 

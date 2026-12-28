@@ -1,3 +1,4 @@
+import { useSiteText } from "@/i18n/language";
 import { Icon, type IconName } from "@/components/common";
 import type { PhotoHealthAreaResult } from "@/lib/api";
 
@@ -12,6 +13,7 @@ export function WellnessSummaryCard({
   iconName: IconName;
   onViewPhotos: () => void;
 }) {
+  const tx = useSiteText();
   const attention = result.status === "attention_needed";
   const statusStyles = attention
     ? {
@@ -42,13 +44,13 @@ export function WellnessSummaryCard({
           />
         </span>
         <h3 className="font-comfortaa text-[14px] font-medium leading-[21px] text-[#364153]">
-          {label}
+          {tx(label)}
         </h3>
         <span
           className={`ml-auto inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-1 font-comfortaa text-[11px] font-medium leading-[16.5px] ${statusStyles.pill}`}
         >
           <span className={`size-1.5 rounded-full ${statusStyles.dot}`} />
-          {attention ? "Attention Needed" : "Normal"}
+          {attention ? tx("Attention Needed") : tx("Normal")}
         </span>
       </div>
       {result.description ? (
@@ -61,7 +63,7 @@ export function WellnessSummaryCard({
         onClick={onViewPhotos}
         className="mt-3 flex h-9 w-full cursor-pointer items-center justify-center rounded-full border-2 border-[#8B6357] px-4 font-comfortaa text-[12px] font-bold leading-[17.5px] text-[#8B6357] transition-colors hover:bg-[rgba(139,99,87,0.16)] active:border-[#2374FF] active:bg-[rgba(139,99,87,0.16)] focus-visible:border-[#2374FF] focus-visible:bg-[rgba(139,99,87,0.16)] focus-visible:outline-none"
       >
-        View {label.toLowerCase()} photo
+        {tx("View") + " "}{label.toLowerCase()}{" " + tx("photo")}
       </button>
     </article>
   );

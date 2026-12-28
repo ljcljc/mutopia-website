@@ -1,8 +1,10 @@
+import { useSiteText } from "@/i18n/language";
 import { Link } from "react-router-dom";
 import { useAuthStore } from "@/components/auth/authStore";
 import { Icon } from "@/components/common/Icon";
 
 export default function Footer({ compactMobile = false }: { compactMobile?: boolean }) {
+  const tx = useSiteText();
   const user = useAuthStore((state) => state.user);
   const userInfo = useAuthStore((state) => state.userInfo);
   const isResolvingUserInfo = useAuthStore((state) => state.isResolvingUserInfo);
@@ -41,13 +43,13 @@ export default function Footer({ compactMobile = false }: { compactMobile?: bool
             {/* Main Content */}
             <div className="content-center flex flex-wrap gap-[24px] items-center md:items-start w-full">
               {/* Brand Column */}
-              <div className="basis-0 flex flex-col gap-[14px] grow items-start min-w-[272px] w-full md:w-auto">
+              <div className="basis-0 flex flex-col gap-[14px] grow items-start min-w-0 md:min-w-[272px] w-full md:w-auto">
                 {/* Logo and Name */}
                 <div className="flex gap-[10.5px] items-center w-full">
                   <div className="h-[35px] relative shrink-0 w-[31px]">
                     <Icon
                       name="footer-logo"
-                      aria-label="Logo"
+                      aria-label={tx("Logo")}
                       className="block size-full text-white"
                     />
                   </div>
@@ -58,8 +60,7 @@ export default function Footer({ compactMobile = false }: { compactMobile?: bool
 
                 {/* Description */}
                 <p className="font-comfortaa font-normal leading-[22.75px] text-[14px] text-white w-[224px] whitespace-pre-wrap">
-                  Premium pet grooming services bringing professional care
-                  directly to your door. Your pet's comfort is our priority.
+                  {tx("Premium pet grooming services bringing professional care directly to your door. Your pet's comfort is our priority.")}
                 </p>
 
                 {/* Email */}
@@ -67,7 +68,7 @@ export default function Footer({ compactMobile = false }: { compactMobile?: bool
                   <div className="relative shrink-0 size-[16px]">
                     <Icon
                       name="email"
-                      aria-label="Email"
+                      aria-label={tx("Email")}
                       className="block size-full text-white"
                     />
                   </div>
@@ -81,12 +82,12 @@ export default function Footer({ compactMobile = false }: { compactMobile?: bool
                   <div className="relative shrink-0 size-[16px]">
                     <Icon
                       name="location"
-                      aria-label="Location"
+                      aria-label={tx("Location")}
                       className="block size-full text-white"
                     />
                   </div>
                   <p className="font-comfortaa font-normal leading-[21px] text-[14px] text-white">
-                    Serving Greater Vancouver Area
+                    {tx("Serving Greater Vancouver Area")}
                   </p>
                 </div>
               </div>
@@ -94,7 +95,7 @@ export default function Footer({ compactMobile = false }: { compactMobile?: bool
               {/* Quick Links Column - Desktop only */}
               <div className="hidden lg:flex basis-0 flex-col gap-[21px] grow items-start min-h-px min-w-px">
                 <h4 className="font-comfortaa font-medium leading-[21px] text-[14px] text-white">
-                  Quick Links
+                  {tx("Quick Links")}
                 </h4>
                 <div className="flex flex-col gap-[10.5px] items-start w-full">
                   {quickLinks.map((link, index) => {
@@ -105,7 +106,7 @@ export default function Footer({ compactMobile = false }: { compactMobile?: bool
                         href={link.href}
                         className={linkClassName}
                       >
-                        {link.label}
+                        {tx(link.label)}
                       </a>
                     ) : (
                       <Link
@@ -114,7 +115,7 @@ export default function Footer({ compactMobile = false }: { compactMobile?: bool
                         onClick={handleRouteLinkClick}
                         className={linkClassName}
                       >
-                        {link.label}
+                        {tx(link.label)}
                       </Link>
                     );
                   })}
@@ -124,7 +125,7 @@ export default function Footer({ compactMobile = false }: { compactMobile?: bool
               {/* Support Column - Desktop only */}
               <div className="hidden lg:flex basis-0 flex-col gap-[21px] grow items-start min-h-px min-w-px">
                 <h4 className="font-comfortaa font-medium leading-[21px] text-[14px] text-white">
-                  Support
+                  {tx("Support")}
                 </h4>
                 <div className="flex flex-col gap-[10.5px] items-start w-full">
                   {supportLinks.map((link, index) => (
@@ -133,7 +134,7 @@ export default function Footer({ compactMobile = false }: { compactMobile?: bool
                       href={link.href}
                       className="font-comfortaa font-normal leading-[21px] text-[14px] text-white hover:text-[#de6a07] transition-colors duration-200 cursor-pointer"
                     >
-                      {link.label}
+                      {tx(link.label)}
                     </a>
                   ))}
                 </div>
@@ -143,7 +144,7 @@ export default function Footer({ compactMobile = false }: { compactMobile?: bool
               <div className="flex flex-col gap-[21px] items-start shrink-0 w-full md:w-auto">
                 <div className="flex flex-col gap-[14px] items-start w-[133px]">
                   <h4 className="font-comfortaa font-medium leading-[21px] text-[14px] text-white">
-                    Follow Us
+                    {tx("Follow Us")}
                   </h4>
                   <div className="flex gap-[14px] items-start w-full">
                     {/* Facebook */}
@@ -201,27 +202,27 @@ export default function Footer({ compactMobile = false }: { compactMobile?: bool
             {/* Bottom Footer: Copyright + Policy Links */}
             <div className="content-center flex flex-col md:flex-row flex-wrap gap-[24px] items-center md:items-start justify-center md:justify-between w-full">
               <p className="flex-[1_0_0] font-comfortaa font-normal min-h-px min-w-px leading-[17.5px] text-[12.25px] text-center md:text-left text-white whitespace-pre-wrap order-1 md:order-1">
-                © 2026 Mutopia. All rights reserved.
+                {tx("© 2026 Mutopia. All rights reserved.")}
               </p>
-              <div className={compactMobile ? "relative order-2 w-full md:w-auto" : "h-[17.5px] relative shrink-0 order-2 md:order-2"}>
-                <div className={`flex font-comfortaa font-normal gap-[24px] items-start leading-[17.5px] text-[12.25px] text-white ${compactMobile ? "flex-wrap justify-center gap-y-3" : "h-[17.5px]"}`}>
+              <div className="relative order-2 w-full md:w-auto">
+                <div className={`flex font-comfortaa font-normal flex-wrap justify-center gap-y-3 items-start leading-[17.5px] text-[12.25px] text-white ${compactMobile ? "gap-x-4" : "gap-x-6"}`}>
                   <a
                     href="#"
                     className="relative shrink-0 hover:text-[#de6a07] transition-colors duration-200 cursor-pointer"
                   >
-                    Privacy Policy
+                    {tx("Privacy Policy")}
                   </a>
                   <a
                     href="#"
                     className="relative shrink-0 hover:text-[#de6a07] transition-colors duration-200 cursor-pointer"
                   >
-                    Terms of Service
+                    {tx("Terms of Service")}
                   </a>
                   <a
                     href="#"
                     className="relative shrink-0 hover:text-[#de6a07] transition-colors duration-200 cursor-pointer"
                   >
-                    Cookie Policy
+                    {tx("Cookie Policy")}
                   </a>
                 </div>
               </div>

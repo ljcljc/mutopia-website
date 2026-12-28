@@ -1,3 +1,4 @@
+import { useSiteText } from "@/i18n/language";
 import React from "react";
 import { Checkbox, CustomInput, DatePicker } from "@/components/common";
 import {
@@ -18,17 +19,18 @@ export function VisibleIcon({
   onClick: () => void;
   showPassword: boolean;
 }) {
+  const tx = useSiteText();
   return (
     <button
       type="button"
       onClick={onClick}
       className="relative shrink-0 size-[24px] cursor-pointer flex items-center justify-center"
       data-name="Visible"
-      aria-label={showPassword ? "Hide password" : "Show password"}
+      aria-label={showPassword ? tx("Hide password") : tx("Show password")}
     >
       <Icon
         name={showPassword ? "eye-visible" : "eye-invisible"}
-        aria-label={showPassword ? "Hide" : "Show"}
+        aria-label={showPassword ? tx("Hide") : tx("Show")}
         className="block size-full text-[#4C4C4C]"
       />
     </button>
@@ -65,6 +67,7 @@ export function PasswordInput({
   placeholder?: string;
   autoComplete?: string;
 }) {
+  const tx = useSiteText();
   const [isFocused, setIsFocused] = React.useState(false);
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -100,7 +103,7 @@ export function PasswordInput({
               hasError ? "text-[#de1507]" : "text-[#4a3c2a]"
             }`}
           >
-            {label || "Password"}
+            {label || tx("Password")}
           </p>
         </div>
       )}
@@ -119,7 +122,7 @@ export function PasswordInput({
                   onKeyDown={handleKeyDown}
                   onBlur={handleBlur}
                   onFocus={handleFocus}
-                  placeholder={placeholder || "Enter your password"}
+                  placeholder={placeholder || tx("Enter your password")}
                   autoComplete={autoComplete}
                   className="basis-0 font-comfortaa font-normal grow leading-[normal] min-h-px min-w-px relative shrink-0 text-[#717182] text-[12.25px] placeholder:text-[#717182] bg-transparent border-none outline-none w-full"
                 />
@@ -183,6 +186,7 @@ export function PasswordContainer({
   isLoading?: boolean;
   isSignUp?: boolean;
 }) {
+  const tx = useSiteText();
   const hasError = !!error;
 
   return (
@@ -211,9 +215,9 @@ export function PasswordContainer({
                     setConfirmPassword && (
                       <div className="flex flex-col gap-[4px] items-start w-full">
                         <CustomInput
-                          label="Confirm password"
+                          label={tx("Confirm password")}
                           type="password"
-                          placeholder="Re-enter your password"
+                          placeholder={tx("Re-enter your password")}
                           value={confirmPassword}
                           onChange={(event) =>
                             setConfirmPassword(event.target.value)
@@ -233,7 +237,7 @@ export function PasswordContainer({
                           <Checkbox
                             checked={rememberMe}
                             onCheckedChange={setRememberMe}
-                            label="Remember me"
+                            label={tx("Remember me")}
                             containerClassName="flex gap-[8px] h-[20px] items-center relative shrink-0 w-full cursor-pointer"
                           />
                         </div>
@@ -245,7 +249,7 @@ export function PasswordContainer({
                         data-name="Button tertiary"
                       >
                         <p className="font-comfortaa font-medium leading-[17.5px] relative shrink-0 text-[#de6a07] text-[12px] text-nowrap whitespace-pre">
-                          Forgot password
+                          {tx("Forgot password")}
                         </p>
                       </button>
                     </div>
@@ -255,7 +259,7 @@ export function PasswordContainer({
                   onClick={onLogin}
                   disabled={isLoading}
                   isLoading={isLoading}
-                  text={isSignUp ? "Sign up" : "Log in"}
+                  text={isSignUp ? tx("Sign up") : tx("Log in")}
                 />
               </div>
             </div>
@@ -346,6 +350,7 @@ export function SignUpContainer({
   onAddressBlur?: () => void;
   onInviteCodeBlur?: () => void;
 }) {
+  const tx = useSiteText();
   return (
     <div
       className="flex flex-col gap-[28px] items-start px-[24px] py-0 relative shrink-0 w-full"
@@ -357,8 +362,8 @@ export function SignUpContainer({
             {/* First name */}
             <div className="flex flex-col gap-[4px] items-start w-full">
               <CustomInput
-                label="First name"
-                placeholder="First name"
+                label={tx("First name")}
+                placeholder={tx("First name")}
                 value={firstName}
                 onChange={(event) => setFirstName(event.target.value)}
                 onBlur={onFirstNameBlur}
@@ -371,8 +376,8 @@ export function SignUpContainer({
             {/* Last name */}
             <div className="flex flex-col gap-[4px] items-start w-full">
               <CustomInput
-                label="Last name"
-                placeholder="Last name"
+                label={tx("Last name")}
+                placeholder={tx("Last name")}
                 value={lastName}
                 onChange={(event) => setLastName(event.target.value)}
                 onBlur={onLastNameBlur}
@@ -385,8 +390,8 @@ export function SignUpContainer({
             {/* Phone */}
             <div className="flex flex-col gap-[4px] items-start w-full">
               <CustomInput
-                label="Phone"
-                placeholder="Enter your phone"
+                label={tx("Phone")}
+                placeholder={tx("Enter your phone")}
                 value={phone}
                 onChange={(event) => setPhone(event.target.value)}
                 onBlur={onPhoneBlur}
@@ -398,8 +403,8 @@ export function SignUpContainer({
 
             {/* Date of birth */}
             <DatePicker
-              label="Date of birth"
-              placeholder="yyyy-mm-dd"
+              label={tx("Date of birth")}
+              placeholder={tx("yyyy-mm-dd")}
               value={birthday}
               onChange={setBirthday}
               onBlur={onBirthdayBlur}
@@ -407,7 +412,7 @@ export function SignUpContainer({
               helperText={
                 birthdayError
                   ? undefined
-                  : "At least 18 years old. Your birthday won't be shared."
+                  : tx("At least 18 years old. Your birthday won't be shared.")
               }
               minDate="1900-01-01"
               maxDate={(() => {
@@ -425,8 +430,8 @@ export function SignUpContainer({
             {/* Address */}
             <div className="flex flex-col gap-[4px] items-start w-full">
               <CustomInput
-                label="Address"
-                placeholder="Enter your address"
+                label={tx("Address")}
+                placeholder={tx("Enter your address")}
                 value={address}
                 onChange={(event) => setAddress(event.target.value)}
                 onBlur={onAddressBlur}
@@ -460,7 +465,7 @@ export function SignUpContainer({
                 onTogglePassword={toggleShowPassword}
                 hasError={!!confirmPasswordError}
                 showValidation={false}
-                label="Confirm password"
+                label={tx("Confirm password")}
               />
               {confirmPasswordError ? <ErrorMessage message={confirmPasswordError} /> : null}
             </div>
@@ -468,8 +473,8 @@ export function SignUpContainer({
             {/* Promo code (optional) */}
             <div className="flex flex-col gap-[4px] items-start w-full">
               <CustomInput
-                label="Promo code (optional)"
-                placeholder="Enter your code"
+                label={tx("Promo code (optional)")}
+                placeholder={tx("Enter your code")}
                 value={inviteCode}
                 onChange={(event) => setInviteCode(event.target.value.toUpperCase())}
                 onBlur={onInviteCodeBlur}
@@ -485,18 +490,18 @@ export function SignUpContainer({
               data-name="Label"
             >
               <p className="font-comfortaa font-medium leading-[17.5px] text-[#4a3c2a] text-[12px] whitespace-normal">
-                <span>By selecting Agree and continue, I agree to </span>
+                <span>{tx("By selecting Agree and continue, I agree to") + " "}</span>
                 <span className="[text-underline-position:from-font] decoration-solid text-[#de6a07] underline">
-                  Terms of Service
+                  {tx("Terms of Service")}
                 </span>
                 <span className="text-[#de6a07]">{`, `}</span>
                 <span className="[text-underline-position:from-font] decoration-solid text-[#de6a07] underline">
-                  Payments Terms of Service
+                  {tx("Payments Terms of Service")}
                 </span>
                 <span className="text-[#de6a07]">{`, `}</span>
-                <span>and </span>
+                <span>{tx("and") + " "}</span>
                 <span className="[text-underline-position:from-font] decoration-solid text-[#de6a07] underline">
-                  Privacy Policy
+                  {tx("Privacy Policy")}
                 </span>
                 <span className="text-[#de6a07]">.</span>
               </p>
@@ -507,7 +512,7 @@ export function SignUpContainer({
               onClick={onSignUp}
               disabled={isLoading}
               isLoading={isLoading}
-              text="Agree and continue"
+              text={tx("Agree and continue")}
             />
 
             {/* Divider */}
@@ -528,10 +533,7 @@ export function SignUpContainer({
                 data-name="Label"
               >
                 <p className="font-comfortaa font-medium leading-[17.5px] text-[#4a3c2a] text-[12px] whitespace-normal">
-                  Mutopia will send you members-only deals, inspiration,
-                  marketing emails, and push notifications. You can opt out of
-                  receiving these at any time in your account settings or
-                  directly from the marketing notification.
+                  {tx("Mutopia will send you members-only deals, inspiration, marketing emails, and push notifications. You can opt out of receiving these at any time in your account settings or directly from the marketing notification.")}
                 </p>
               </div>
               <div
@@ -541,7 +543,7 @@ export function SignUpContainer({
                 <Checkbox
                   checked={optOutMarketing}
                   onCheckedChange={setOptOutMarketing}
-                  label="I don't want to receive marketing messages."
+                  label={tx("I don't want to receive marketing messages.")}
                   containerClassName="w-full"
                 />
               </div>

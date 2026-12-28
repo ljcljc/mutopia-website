@@ -1,3 +1,4 @@
+import { useSiteText } from "@/i18n/language";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CalendarDays, X } from "lucide-react";
 import { Calendar } from "@/components/common/Calendar";
@@ -61,6 +62,7 @@ export function PreventionCoreNeedsStep({
   onChange,
   petName,
 }: BookingHealthStepProps & { petName: string }) {
+  const tx = useSiteText();
   const prevention = value.prevention;
   const showMicrochipNumber = prevention.spayedNeutered === true;
   const today = formatDateValue(new Date());
@@ -233,11 +235,11 @@ export function PreventionCoreNeedsStep({
 
   return (
     <QuestionStepShell
-      title="Prevention & Core needs"
-      subtitle={`Help us understand ${petName}'s daily diet and digestive health to create the best care plan.`}
+      title={tx("Prevention & Core needs")}
+      subtitle={tx("Help us understand {0}'s daily diet and digestive health to create the best care plan.", petName)}
     >
           <ChoiceRow
-            label="Spayed / Neutered?"
+            label={tx("Spayed / Neutered?")}
             value={prevention.spayedNeutered}
             onChange={(next) =>
               onChange((current) => ({
@@ -253,7 +255,7 @@ export function PreventionCoreNeedsStep({
 
           {showMicrochipNumber ? (
             <UnderlinedFieldRow
-              label="Microchip number (optional)"
+              label={tx("Microchip number (optional)")}
               value={prevention.microchipNumber}
               onChange={(next) => onChange((current) => ({ ...current, prevention: { ...current.prevention, microchipNumber: next } }))}
               fieldWrapClassName="sm:w-[291px]"
@@ -261,7 +263,7 @@ export function PreventionCoreNeedsStep({
           ) : null}
 
           <UploadSection
-            label="Vaccination history"
+            label={tx("Vaccination history")}
             helper="Take a picture and upload your vaccination booklet or add manually"
             entries={prevention.vaccinationHistory}
             uploadButtonText="Upload vaccination image"
@@ -308,10 +310,10 @@ export function PreventionCoreNeedsStep({
 
           <div className="h-px w-full bg-[#e5e7eb]" />
 
-          <QuestionGroup label="Parasite prevention">
+          <QuestionGroup label={tx("Parasite prevention")}>
             <div className="space-y-5 pt-[14px]">
               <InlineStepperRow
-                label="Internal (Deworming): Every"
+                label={tx("Internal (Deworming): Every")}
                 value={prevention.internalParasiteIntervalDays}
                 suffix="days"
                 onChange={(next) =>
@@ -319,7 +321,7 @@ export function PreventionCoreNeedsStep({
                 }
               />
               <InlineStepperRow
-                label="External (Flea/Tick): Every"
+                label={tx("External (Flea/Tick): Every")}
                 value={prevention.externalParasiteIntervalDays}
                 suffix="days"
                 onChange={(next) =>
@@ -330,7 +332,7 @@ export function PreventionCoreNeedsStep({
           </QuestionGroup>
 
           <UploadSection
-            label="Recent treatments"
+            label={tx("Recent treatments")}
             helper="Take a picture and upload recent treatment records or add manually"
             entries={prevention.recentTreatments}
             uploadButtonText="Upload treatment image"
@@ -389,11 +391,11 @@ export function PreventionCoreNeedsStep({
 
           <div className="space-y-3">
             <CustomTextarea
-              label="Important restrictions (optional)"
-              aria-label="Important restrictions"
+              label={tx("Important restrictions (optional)")}
+              aria-label={tx("Important restrictions")}
               value={prevention.restrictions}
               onChange={(event) => onChange((current) => ({ ...current, prevention: { ...current.prevention, restrictions: event.target.value } }))}
-              placeholder="(e.g., Sensitive skin, cannot tolerate high heat drying, easily stressed)"
+              placeholder={tx("(e.g., Sensitive skin, cannot tolerate high heat drying, easily stressed)")}
               className="font-comfortaa text-[14px] font-normal leading-[22.75px] text-[#314158] placeholder:text-[#717182]"
               labelClassName="font-comfortaa text-[15px] font-medium leading-[23px] text-[#0f172b] sm:text-[15.75px] sm:leading-[24.5px]"
               showResizeHandle={false}
@@ -412,9 +414,10 @@ function ChoiceRow({
   value: boolean | null;
   onChange: (value: boolean) => void;
 }) {
+  const tx = useSiteText();
   return (
     <div className="space-y-[14px]">
-      <FieldTitle>{label}</FieldTitle>
+      <FieldTitle>{tx(label)}</FieldTitle>
       <div className="grid gap-[10px] sm:grid-cols-2 sm:gap-[10.5px]">
         {[{ label: "Yes", value: true }, { label: "No", value: false }].map((item) => {
           const selected = value === item.value;
@@ -428,7 +431,7 @@ function ChoiceRow({
                 selected ? "border-[#00d492] bg-[#ecfdf5] text-[#007a55]" : "border-[#e5e7eb] bg-white text-[#314158] hover:border-[#00d492]",
               ].join(" ")}
             >
-              {item.label}
+              {tx(item.label)}
             </button>
           );
         })}
@@ -464,9 +467,10 @@ function UploadSection({
   onAdd: () => void;
   onRemove: (id: string) => void;
 }) {
+  const tx = useSiteText();
   return (
     <div role="group" aria-label={label} className="space-y-[14px]">
-      <FieldTitle>{label}</FieldTitle>
+      <FieldTitle>{tx(label)}</FieldTitle>
       <div className="space-y-3">
         <p className="font-comfortaa text-[14px] font-normal leading-[22.75px] text-black">{helper}</p>
         <FileUpload
@@ -517,18 +521,19 @@ function TimelineEntryFields({
   onChange: (id: string, field: "date" | "type", value: string) => void;
   onRemove: (id: string) => void;
 }) {
+  const tx = useSiteText();
   return (
     <div className="space-y-3">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end">
         <UnderlinedMiniField
-          label={index === 0 ? "Date:" : `Date ${index + 1}:`}
+          label={index === 0 ? tx("Date:") : tx("Date {0}:", index + 1)}
           value={entry.date}
           onChange={(value) => onChange(entry.id, "date", value)}
           calendar
           maxDate={maxDate}
         />
         <UnderlinedMiniField
-          label={index === 0 ? "Type:" : `Type ${index + 1}:`}
+          label={index === 0 ? tx("Type:") : tx("Type {0}:", index + 1)}
           value={entry.type}
           onChange={(value) => onChange(entry.id, "type", value)}
         />
@@ -537,7 +542,7 @@ function TimelineEntryFields({
             type="button"
             onClick={() => onRemove(entry.id)}
             className="shrink-0 cursor-pointer text-[#b42318] hover:opacity-70 sm:mb-1"
-            aria-label={`Remove ${index === 0 ? "entry" : `entry ${index + 1}`}`}
+            aria-label={tx("Remove {0}", index === 0 ? "entry" : `entry ${index + 1}`)}
           >
             <X className="size-4" />
           </button>
@@ -560,6 +565,7 @@ function UnderlinedMiniField({
   calendar?: boolean;
   maxDate?: string;
 }) {
+  const tx = useSiteText();
   const [open, setOpen] = useState(false);
   const selectedDate = useMemo(() => (calendar ? parseDateValue(value) : null), [calendar, value]);
   const currentDate = selectedDate ?? new Date();
@@ -567,7 +573,7 @@ function UnderlinedMiniField({
   if (calendar) {
     return (
       <div className="flex flex-col gap-2 sm:flex-1 sm:flex-row sm:items-end">
-        <label className="shrink-0 font-comfortaa text-[14px] font-medium leading-[22px] text-[#0f172b] sm:text-[15.75px] sm:leading-[24.5px]">{label}</label>
+        <label className="shrink-0 font-comfortaa text-[14px] font-medium leading-[22px] text-[#0f172b] sm:text-[15.75px] sm:leading-[24.5px]">{tx(label)}</label>
         <Popover open={open} onOpenChange={setOpen}>
           <PopoverAnchor asChild>
             <div className="flex w-full items-end gap-2 border-b border-[#9ca3af] pb-1">
@@ -580,7 +586,7 @@ function UnderlinedMiniField({
               />
               <button
                 type="button"
-                aria-label={`${label} calendar`}
+                aria-label={tx("{0} calendar", label)}
                 onClick={() => setOpen((current) => !current)}
                 className="cursor-pointer text-[#6b7280]"
               >
@@ -608,7 +614,7 @@ function UnderlinedMiniField({
 
   return (
     <div className="flex flex-col gap-2 sm:flex-1 sm:flex-row sm:items-end">
-      <label className="shrink-0 font-comfortaa text-[14px] font-medium leading-[22px] text-[#0f172b] sm:text-[15.75px] sm:leading-[24.5px]">{label}</label>
+      <label className="shrink-0 font-comfortaa text-[14px] font-medium leading-[22px] text-[#0f172b] sm:text-[15.75px] sm:leading-[24.5px]">{tx(label)}</label>
       <div className="flex w-full items-end gap-2 border-b border-[#9ca3af] pb-1">
         <input
           aria-label={label}
@@ -628,9 +634,10 @@ function GoalGrid({
   values: string[];
   onToggle: (value: string) => void;
 }) {
+  const tx = useSiteText();
   return (
     <div className="space-y-[14px]">
-      <FieldTitle>Primary goal for this service</FieldTitle>
+      <FieldTitle>{tx("Primary goal for this service")}</FieldTitle>
       <OptionGrid options={PREVENTION_OPTIONS.primaryGoals} values={values} onToggle={onToggle} columns={2} />
     </div>
   );

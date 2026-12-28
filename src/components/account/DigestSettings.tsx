@@ -1,3 +1,4 @@
+import { useSiteText, uiText } from "@/i18n/language";
 import { useEffect, useRef, useState } from "react";
 import { BellRing, CalendarHeart, SlidersHorizontal, Tags } from "lucide-react";
 import { toast } from "sonner";
@@ -57,6 +58,7 @@ const channels = [
 ] as const;
 
 function DigestForm({ owner, close }: { owner: string; close: () => void }) {
+  const tx = useSiteText();
   const [options, setOptions] = useState<Options | null>(null);
   const [reload, setReload] = useState(0);
   const [error, setError] = useState("");
@@ -83,7 +85,7 @@ function DigestForm({ owner, close }: { owner: string; close: () => void }) {
       })
       .catch(() => {
         if (!ctrl.signal.aborted)
-          setError("We couldn’t load your settings. Try again.");
+          setError(uiText("We couldn’t load your settings. Try again."));
       });
     return () => {
       active.current = false;
@@ -107,14 +109,14 @@ function DigestForm({ owner, close }: { owner: string; close: () => void }) {
         saved.marketing_allowed !== options.marketing_allowed
       )
         throw new Error("Unconfirmed save");
-      toast.success("Notification settings saved.");
+      toast.success(tx("Notification settings saved."));
       close();
     } catch (reason) {
       if (!active.current) return;
       setError(
         reason instanceof HttpError && reason.status === 409
-          ? "These settings changed elsewhere. Reload them before making changes."
-          : "We couldn’t confirm your changes. Reload to check what was saved."
+          ? tx("These settings changed elsewhere. Reload them before making changes.")
+          : tx("We couldn’t confirm your changes. Reload to check what was saved.")
       );
     } finally {
       sending.current = false;
@@ -125,20 +127,20 @@ function DigestForm({ owner, close }: { owner: string; close: () => void }) {
   if (error)
     return (
       <div className="space-y-3 text-sm">
-        <p role="alert">{error}</p>
+        <p role="alert">{tx(error)}</p>
         <button
           type="button"
           className="min-h-11 font-bold text-[#316443] underline"
           onClick={() => setReload((n) => n + 1)}
         >
-          Reload settings
+          {tx("Reload settings")}
         </button>
       </div>
     );
   if (!options)
     return (
       <p role="status" className="py-4 text-sm">
-        Loading your preferences…
+        {tx("Loading your preferences…")}
       </p>
     );
   const enabled =
@@ -183,12 +185,12 @@ function DigestForm({ owner, close }: { owner: string; close: () => void }) {
               </div>
               <p className="mt-1 text-[13px] leading-5 text-[#506557]">
                 {blocked
-                  ? "Marketing messages are off for your account. You can still browse Local Offers."
+                  ? tx("Marketing messages are off for your account. You can still browse Local Offers.")
                   : detail}
               </p>
               {on && (
                 <select
-                  aria-label={name + " frequency"}
+                  aria-label={name + (" " + tx("frequency"))}
                   className={selectStyle}
                   value={options[key]}
                   onChange={(event) =>
@@ -198,8 +200,8 @@ function DigestForm({ owner, close }: { owner: string; close: () => void }) {
                     })
                   }
                 >
-                  <option value={2}>Every 2 weeks</option>
-                  <option value={4}>Every 4 weeks</option>
+                  <option value={2}>{tx("Every 2 weeks")}</option>
+                  <option value={4}>{tx("Every 4 weeks")}</option>
                 </select>
               )}
             </div>
@@ -207,7 +209,7 @@ function DigestForm({ owner, close }: { owner: string; close: () => void }) {
         })}
         {enabled && (
           <label className="block text-sm font-bold text-[#245237]">
-            Monday delivery · Vancouver time
+            {tx("Monday delivery · Vancouver time")}
             <select
               className={selectStyle + " font-normal"}
               value={options.start_hour}
@@ -218,30 +220,30 @@ function DigestForm({ owner, close }: { owner: string; close: () => void }) {
                 })
               }
             >
-              <option value={0}>Default schedule</option>
-              <option value={9}>Morning · after 9 am</option>
-              <option value={13}>Afternoon · after 1 pm</option>
-              <option value={18}>Evening · after 6 pm</option>
+              <option value={0}>{tx("Default schedule")}</option>
+              <option value={9}>{tx("Morning · after 9 am")}</option>
+              <option value={13}>{tx("Afternoon · after 1 pm")}</option>
+              <option value={18}>{tx("Evening · after 6 pm")}</option>
             </select>
           </label>
         )}
       </fieldset>
       <p className="text-xs leading-5 text-[#52695B]">
-        You can always open reports and offers. Booking updates and care
-        reminders won’t change.
+        {tx("You can always open reports and offers. Booking updates and care reminders won’t change.")}
       </p>
       <button
         type="submit"
         disabled={saving}
         className="min-h-12 w-full rounded-xl bg-[#2F6947] px-4 py-3 text-sm font-bold text-white hover:bg-[#245237] disabled:opacity-60"
       >
-        {saving ? "Saving…" : "Save preferences"}
+        {saving ? tx("Saving…") : tx("Save preferences")}
       </button>
     </form>
   );
 }
 
 function DigestDialog({ owner, compact }: { owner: string; compact: boolean }) {
+  const tx = useSiteText();
   const [open, setOpen] = useState(false);
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -260,10 +262,10 @@ function DigestDialog({ owner, compact }: { owner: string; compact: boolean }) {
             <BellRing size={20} aria-hidden="true" />
           )}
           <span className="flex-1 font-bold">
-            Notification settings
+            {tx("Notification settings")}
             {!compact && (
               <span className="mt-1 block text-xs font-normal text-[#52695B]">
-                Care Summary and For You recommendations
+                {tx("Care Summary and For You recommendations")}
               </span>
             )}
           </span>
@@ -272,11 +274,10 @@ function DigestDialog({ owner, compact }: { owner: string; compact: boolean }) {
       </DialogTrigger>
       <DialogContent className="max-h-[90dvh] overflow-y-auto rounded-3xl bg-white p-5 font-comfortaa text-[#224A33] sm:max-w-[440px] sm:p-6">
         <DialogTitle className="pr-6 text-xl font-bold">
-          Notification settings
+          {tx("Notification settings")}
         </DialogTitle>
         <DialogDescription className="text-sm leading-5 text-[#506557]">
-          Choose what appears in your Mutopia inbox. Care and offers arrive on
-          alternate Mondays.
+          {tx("Choose what appears in your Mutopia inbox. Care and offers arrive on alternate Mondays.")}
         </DialogDescription>
         <DigestForm owner={owner} close={() => setOpen(false)} />
       </DialogContent>

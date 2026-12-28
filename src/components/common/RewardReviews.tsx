@@ -1,3 +1,4 @@
+import { useSiteText } from "@/i18n/language";
 import { useRef, useState, type FormEvent } from "react";
 import { useAuthStore } from "@/components/auth/authStore";
 import { ChevronDown, MessageCircleQuestion } from "lucide-react";
@@ -26,6 +27,7 @@ function ReviewForm({ wallet, entries, onSent, onCancel }: {
   onSent: (item: RewardReview, created: boolean) => void;
   onCancel: () => void;
 }) {
+  const tx = useSiteText();
   const today = pacificDate.format(new Date());
   const [reason, setReason] = useState<Reason>("missing");
   const [day, setDay] = useState(today);
@@ -53,7 +55,7 @@ function ReviewForm({ wallet, entries, onSent, onCancel }: {
       const { item, created } = await submitRewardReview(wallet, payload);
       onSent(item, created);
     } catch {
-      setError("We couldn’t confirm your request. Your note is still here. Please try again.");
+      setError(tx("We couldn’t confirm your request. Your note is still here. Please try again."));
       setPending(false);
     }
   }
@@ -61,35 +63,35 @@ function ReviewForm({ wallet, entries, onSent, onCancel }: {
   return (
     <form className="mt-3" onSubmit={send} onChange={() => { lastAttempt.current = null; setError(""); }}>
       <fieldset disabled={pending} className="min-w-0 space-y-3">
-        <legend className="mb-2 font-semibold">Request a review</legend>
-        <label className="block">What happened?
+        <legend className="mb-2 font-semibold">{tx("Request a review")}</legend>
+        <label className="block">{tx("What happened?")}
           <select className={field} value={reason} onChange={e => setReason(e.target.value as Reason)}>
-            {Object.entries(issues).map(([key, title]) => <option key={key} value={key}>{title}</option>)}
+            {Object.entries(issues).map(([key, title]) => <option key={key} value={key}>{tx(title)}</option>)}
           </select>
         </label>
         {reason === "missing" ? (
-          <label className="block">When did you earn it? (Pacific time)
+          <label className="block">{tx("When did you earn it? (Pacific time)")}
             <input className={field} type="date" required max={today} value={day} onChange={e => setDay(e.target.value)} />
           </label>
         ) : entries.length ? (
-          <label className="block">Which recent transaction?
+          <label className="block">{tx("Which recent transaction?")}
             <select className={field} required value={selected} onChange={e => setSelected(e.target.value)}>
-              <option value="">Choose a transaction</option>
+              <option value="">{tx("Choose a transaction")}</option>
               {entries.map(item => <option key={item.id} value={item.id}>{entryLabel(item)}</option>)}
             </select>
           </label>
-        ) : <p>There’s no recent activity to select. If you expected a reward, choose “Missing reward”.</p>}
-        <label className="block">What should we check?
+        ) : <p>{tx("There’s no recent activity to select. If you expected a reward, choose “Missing reward”.")}</p>}
+        <label className="block">{tx("What should we check?")}
           <textarea className={field} value={details} required maxLength={500} rows={3}
-            placeholder={reason === "missing" ? "What did you do to earn the reward?" : "Tell us what you expected to see."}
+            placeholder={reason === "missing" ? tx("What did you do to earn the reward?") : tx("Tell us what you expected to see.")}
             onChange={e => setDetails(e.target.value)} />
         </label>
-        <p className="text-xs leading-5">Leave out medical, login and payment details. A review won’t automatically change your balance or issue a refund.</p>
-        {error && <p role="alert" className="text-[#8E3628]">{error}</p>}
+        <p className="text-xs leading-5">{tx("Leave out medical, login and payment details. A review won’t automatically change your balance or issue a refund.")}</p>
+        {error && <p role="alert" className="text-[#8E3628]">{tx(error)}</p>}
         <div className="flex flex-wrap items-center gap-4">
           <button className="rounded-lg bg-[#285B40] px-4 py-3 font-semibold text-white disabled:opacity-60"
-            type="submit" disabled={!canSend || pending}>{pending ? "Sending…" : "Send request"}</button>
-          <button className={link} type="button" onClick={onCancel}>Cancel</button>
+            type="submit" disabled={!canSend || pending}>{pending ? tx("Sending…") : tx("Send request")}</button>
+          <button className={link} type="button" onClick={onCancel}>{tx("Cancel")}</button>
         </div>
       </fieldset>
     </form>
@@ -97,6 +99,7 @@ function ReviewForm({ wallet, entries, onSent, onCancel }: {
 }
 
 function AdjustmentNote({ item, wallet }: { item: RewardReview; wallet: RewardWallet }) {
+  const tx = useSiteText();
   const unit = wallet === "points" ? "Paw Points" : "Boost Credits";
   const closed = item.status === "resolved" || item.status === "declined";
   let message: string;
@@ -111,7 +114,7 @@ function AdjustmentNote({ item, wallet }: { item: RewardReview; wallet: RewardWa
   } else {
     return null;
   }
-  return <p className="mt-2 rounded-lg bg-[#F1F8F1] px-3 py-2 text-[#315B42]">{message}</p>;
+  return <p className="mt-2 rounded-lg bg-[#F1F8F1] px-3 py-2 text-[#315B42]">{tx(message)}</p>;
 }
 
 type ReviewProps = { wallet: RewardWallet; entries: Entry[] };
@@ -122,6 +125,7 @@ export default function RewardReviews(props: ReviewProps) {
 }
 
 function WalletReviews({ wallet, entries }: ReviewProps) {
+  const tx = useSiteText();
   const [expanded, setExpanded] = useState(false);
   const [writing, setWriting] = useState(false);
   const [items, setItems] = useState<RewardReview[]>([]);
@@ -152,41 +156,41 @@ function WalletReviews({ wallet, entries }: ReviewProps) {
       <button type="button" className="flex w-full items-center gap-2 py-3 text-left font-semibold"
         aria-expanded={expanded} onClick={() => { if (!expanded) void load(); setExpanded(!expanded); }}>
         <MessageCircleQuestion size={17} aria-hidden />
-        Need help with {wallet === "points" ? "Paw Points" : "Boost Credits"}?
+        {tx("Need help with") + " "}{wallet === "points" ? tx("Paw Points") : tx("Boost Credits")}?
         <ChevronDown size={16} aria-hidden className={`ml-auto ${expanded ? "rotate-180" : ""}`} />
       </button>
       <div hidden={!expanded} className="pb-3">
-        {notice && <p role="status">{notice}</p>}
+        {notice && <p role="status">{tx(notice)}</p>}
         {writing ? <ReviewForm wallet={wallet} entries={entries} onCancel={() => setWriting(false)}
           onSent={(item, created) => {
             setWriting(false);
-            setNotice(created ? `Request #${item.id} sent. Check back here for our reply.` :
-              `Request #${item.id} is already on file. No duplicate was created.`);
+            setNotice(created ? tx("Request #{0} sent. Check back here for our reply.", item.id) :
+              tx("Request #{0} is already on file. No duplicate was created.", item.id));
             void load();
           }} /> : (
-          <button className={link} type="button" onClick={() => { setWriting(true); setNotice(""); }}>Request a review</button>
+          <button className={link} type="button" onClick={() => { setWriting(true); setNotice(""); }}>{tx("Request a review")}</button>
         )}
         <div className="mt-3 flex items-center justify-between gap-2 border-t border-[#D8E8D9]">
-          <h3 className="font-semibold">Your requests</h3>
-          <button className={link} type="button" disabled={loading} onClick={() => void load()}>Refresh</button>
+          <h3 className="font-semibold">{tx("Your requests")}</h3>
+          <button className={link} type="button" disabled={loading} onClick={() => void load()}>{tx("Refresh")}</button>
         </div>
-        {failed && <p role="alert">We couldn’t load your requests. Try refreshing.</p>}
-        {!loading && !failed && !items.length && <p>No requests yet.</p>}
+        {failed && <p role="alert">{tx("We couldn’t load your requests. Try refreshing.")}</p>}
+        {!loading && !failed && !items.length && <p>{tx("No requests yet.")}</p>}
         <ul className="space-y-2">
           {items.map(item => (
             <li key={item.id} className="rounded-lg bg-white p-3 text-xs leading-5 [overflow-wrap:anywhere]">
               <div className="flex flex-wrap justify-between gap-1 font-semibold">
                 <span>#{item.id} · {issues[item.reason]}</span><span>{statuses[item.status]}</span>
               </div>
-              <p>{item.activity_date}{item.entry_id && ` · Transaction #${item.entry_id}`}</p>
+              <p>{item.activity_date}{item.entry_id && (" " + tx("· Transaction #{0}", item.entry_id))}</p>
               <p className="mt-1 whitespace-pre-wrap">{item.details}</p>
-              {item.reply && <p className="mt-2 whitespace-pre-wrap border-t pt-2"><strong>Mutopia reply</strong><br />{item.reply}</p>}
+              {item.reply && <p className="mt-2 whitespace-pre-wrap border-t pt-2"><strong>{tx("Mutopia reply")}</strong><br />{item.reply}</p>}
               <AdjustmentNote item={item} wallet={wallet} />
             </li>
           ))}
         </ul>
-        {loading && <p role="status">Loading requests…</p>}
-        {hasMore && !loading && <button type="button" className={link} onClick={() => void load(items[items.length - 1]?.id)}>Older requests</button>}
+        {loading && <p role="status">{tx("Loading requests…")}</p>}
+        {hasMore && !loading && <button type="button" className={link} onClick={() => void load(items[items.length - 1]?.id)}>{tx("Older requests")}</button>}
       </div>
     </section>
   );

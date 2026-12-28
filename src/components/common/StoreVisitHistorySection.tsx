@@ -1,3 +1,4 @@
+import { useSiteText } from "@/i18n/language";
 import { SalonVisitNotes } from "@/components/common/SalonVisitNotes";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuthStore } from "@/components/auth/authStore";
@@ -15,6 +16,7 @@ export function StoreVisitHistorySection({ petId, petName }: { petId: number; pe
 }
 
 function PetGroomingHistory({ petId, petName }: { petId: number; petName: string }) {
+  const tx = useSiteText();
   const { hash, key } = useLocation();
   const requested = /^#grooming-visit-([1-9]\d*)$/.exec(hash)?.[1];
   const section = useRef<HTMLElement>(null);
@@ -96,34 +98,34 @@ function PetGroomingHistory({ petId, petName }: { petId: number; petName: string
   return (
     <section ref={section} tabIndex={-1} className="scroll-mt-24 break-words rounded-[12px] border border-[#E5E7EB] bg-white p-4 shadow-[0px_8px_12px_0px_rgba(0,0,0,0.06)] sm:p-5">
       <div className="mb-4">
-        <h2 className="font-['Comfortaa:SemiBold',sans-serif] text-[16px] font-semibold text-[#4A3C2A]">In-Store Grooming History</h2>
-        <p className="mt-1 text-[13px] text-[#64748B]">Reports and photos recorded by salons for {petName}.</p>
+        <h2 className="font-['Comfortaa:SemiBold',sans-serif] text-[16px] font-semibold text-[#4A3C2A]">{tx("In-Store Grooming History")}</h2>
+        <p className="mt-1 text-[13px] text-[#64748B]">{tx("Reports and photos recorded by salons for") + " "}{petName}.</p>
         {!loading && !loadError && (
           <button type="button" disabled={refreshing} onClick={() => void load()} className="mr-3 min-h-11 text-sm font-semibold text-[#315B42] underline disabled:opacity-60">
-            {refreshing ? "Refreshing…" : "Refresh reports"}
+            {refreshing ? tx("Refreshing…") : tx("Refresh reports")}
           </button>
         )}
         {!loading && !loadError && requested && !target && (
-          <p role="status" className="text-sm text-[#84512F]">We couldn’t find this visit for {petName}. Check the selected pet or refresh reports.</p>
+          <p role="status" className="text-sm text-[#84512F]">{tx("We couldn’t find this visit for") + " "}{petName}{tx(". Check the selected pet or refresh reports.")}</p>
         )}
         {visits.length > 0 && (
           <Link className="mt-2 inline-flex min-h-11 items-center rounded-xl bg-[#ECF6EC] px-3 text-sm font-bold text-[#315B42]"
             to={`/account/reports?pet_id=${petId}&reminders=1&grooming=1`}>
-            Plan next grooming for {petName} →
+            {tx("Plan next grooming for") + " "}{petName} →
           </Link>
         )}
       </div>
 
       {loadError && (
         <p role="alert" className="mb-3 text-sm text-[#84512F]">
-          We couldn’t refresh these reports.{" "}
-          <button type="button" className="font-semibold underline" disabled={refreshing} onClick={() => void load()}>Try again</button>
+          {tx("We couldn’t refresh these reports.")}{" "}
+          <button type="button" className="font-semibold underline" disabled={refreshing} onClick={() => void load()}>{tx("Try again")}</button>
         </p>
       )}
       {loading ? (
-        <p className="text-[13px] text-[#64748B]">Loading reports…</p>
+        <p className="text-[13px] text-[#64748B]">{tx("Loading reports…")}</p>
       ) : loadError && !visits.length ? null : visits.length === 0 ? (
-        <p className="rounded-[10px] bg-[#F7FAF6] px-4 py-3 text-[13px] text-[#64748B]">No in-store grooming reports yet.</p>
+        <p className="rounded-[10px] bg-[#F7FAF6] px-4 py-3 text-[13px] text-[#64748B]">{tx("No in-store grooming reports yet.")}</p>
       ) : (
         <div className="flex flex-col gap-3">
           {visits.map((visit) => (
@@ -134,37 +136,37 @@ function PetGroomingHistory({ petId, petName }: { petId: number; petName: string
                   {visit.store_address && <span className="mt-0.5 block text-[12px] text-[#64748B]">{visit.store_address}</span>}
                 </span>
                 <span className="flex flex-wrap items-center gap-3 text-[12px] text-[#64748B]">
-                  {["pending", "running"].includes(visit.analysis_status) && <span>Preparing AI summary</span>}
-                  {visit.analysis_status === "succeeded" && visit.analysis_summary && <span className="text-[#315B42]">AI summary ready</span>}
-                  {visit.analysis_status === "failed" && <span className="text-[#84512F]">Summary unavailable</span>}
-                  {visit.submitted_at ? new Date(visit.submitted_at).toLocaleDateString("en-CA", { timeZone: "America/Vancouver" }) : "Submitted"}
+                  {["pending", "running"].includes(visit.analysis_status) && <span>{tx("Preparing AI summary")}</span>}
+                  {visit.analysis_status === "succeeded" && visit.analysis_summary && <span className="text-[#315B42]">{tx("AI summary ready")}</span>}
+                  {visit.analysis_status === "failed" && <span className="text-[#84512F]">{tx("Summary unavailable")}</span>}
+                  {visit.submitted_at ? new Date(visit.submitted_at).toLocaleDateString("en-CA", { timeZone: "America/Vancouver" }) : tx("Submitted")}
                   <span className="text-[16px] text-[#6A9B6D] group-open:rotate-180">⌄</span>
                 </span>
               </summary>
               <div className="border-t border-[#E8ECE6] px-4 py-4">
                 <SalonVisitNotes visit={visit} />
-                {visit.analysis_status === "succeeded" && visit.analysis_summary && <div className="mb-4 rounded-[8px] bg-[#F2F7F0] p-3"><p className="text-[12px] font-semibold text-[#4A3C2A]">AI-assisted grooming summary</p><p className="mt-1 whitespace-pre-wrap text-[13px] leading-5 text-[#64748B]">{visit.analysis_summary}</p></div>}
-                {visit.analysis_status === "succeeded" && completedSalonChecks(visit.analysis_results).length > 0 && <div className="mb-4 grid gap-2 sm:grid-cols-2">{completedSalonChecks(visit.analysis_results).map(([area, result]) => <article key={area} className="rounded-[8px] border border-[#E8ECE6] bg-white p-3"><p className="text-[11px] font-bold uppercase tracking-wide text-[#548454]">{AREA_LABELS[area] || area} · {result.status === "attention_needed" ? "Follow up" : "No concern flagged"}</p><p className="mt-1 text-[12px] leading-5 text-[#64748B]">{result.description}</p></article>)}</div>}
+                {visit.analysis_status === "succeeded" && visit.analysis_summary && <div className="mb-4 rounded-[8px] bg-[#F2F7F0] p-3"><p className="text-[12px] font-semibold text-[#4A3C2A]">{tx("AI-assisted grooming summary")}</p><p className="mt-1 whitespace-pre-wrap text-[13px] leading-5 text-[#64748B]">{visit.analysis_summary}</p></div>}
+                {visit.analysis_status === "succeeded" && completedSalonChecks(visit.analysis_results).length > 0 && <div className="mb-4 grid gap-2 sm:grid-cols-2">{completedSalonChecks(visit.analysis_results).map(([area, result]) => <article key={area} className="rounded-[8px] border border-[#E8ECE6] bg-white p-3"><p className="text-[11px] font-bold uppercase tracking-wide text-[#548454]">{AREA_LABELS[area] || area} · {result.status === "attention_needed" ? tx("Follow up") : tx("No concern flagged")}</p><p className="mt-1 text-[12px] leading-5 text-[#64748B]">{result.description}</p></article>)}</div>}
                 {(visit.analysis_status === "pending" || visit.analysis_status === "running") && (
                   <p role="status" className="mb-4 rounded-lg bg-[#F7FAF6] px-3 py-2 text-sm text-[#526B57]">
-                    {visit.analysis_retry_at ? "Your salon report is saved. We’ll retry the AI summary automatically." : "We’re preparing the AI summary. You can come back later."}
+                    {visit.analysis_retry_at ? tx("Your salon report is saved. We’ll retry the AI summary automatically.") : tx("We’re preparing the AI summary. You can come back later.")}
                   </p>
                 )}
                 {visit.analysis_status === "failed" && (
                   <div className="mb-4 rounded-lg bg-[#F7FAF6] px-3 py-3 text-sm text-[#315B42]">
-                    <p>The salon’s notes and photos are saved. The AI summary couldn’t be generated.</p>
+                    <p>{tx("The salon’s notes and photos are saved. The AI summary couldn’t be generated.")}</p>
                     {!visit.can_retry_analysis || ["provider_not_configured", "provider_auth_failed"].includes(visit.analysis_error_code ?? "") ? (
-                      <p className="mt-1">Please contact Mutopia support for help.</p>
+                      <p className="mt-1">{tx("Please contact Mutopia support for help.")}</p>
                     ) : (
                       <>
-                        <p className="mt-1 text-xs leading-5">Retrying uses this report’s details and any photos selected for AI review.</p>
+                        <p className="mt-1 text-xs leading-5">{tx("Retrying uses this report’s details and any photos selected for AI review.")}</p>
                         <button type="button" disabled={retrying !== null} onClick={() => void retry(visit.id)}
                           className="mt-2 min-h-11 rounded-lg bg-[#3F7652] px-4 font-semibold text-white disabled:opacity-60">
-                          {retrying === visit.id ? "Retrying…" : "Retry AI summary"}
+                          {retrying === visit.id ? tx("Retrying…") : tx("Retry AI summary")}
                         </button>
                       </>
                     )}
-                    {retryError === visit.id && <p className="mt-2 text-[#84512F]" role="alert">We couldn’t confirm the retry. Refresh reports before trying again or contact support.</p>}
+                    {retryError === visit.id && <p className="mt-2 text-[#84512F]" role="alert">{tx("We couldn’t confirm the retry. Refresh reports before trying again or contact support.")}</p>}
                   </div>
                 )}
                 <GroomingPhotos compact pet={petName} onRefresh={() => void load()}

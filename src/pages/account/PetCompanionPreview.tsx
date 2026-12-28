@@ -1,3 +1,6 @@
+import { useSiteText } from "@/i18n/language";
+import { LanguagePicker } from "@/i18n/LanguagePicker";
+import { siteLocale } from "@/i18n/language";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
@@ -174,6 +177,7 @@ function getSpeechRecognitionCtor(): (new () => SpeechRecognitionLike) | null {
 }
 
 export default function PetCompanionPreview() {
+  const tx = useSiteText();
   const navigate = useNavigate();
 
   const [petKey, setPetKey] = useState<PetKey>("mochi");
@@ -660,7 +664,7 @@ export default function PetCompanionPreview() {
     if (SpeechCtor) {
       try {
         const rec = new SpeechCtor();
-        rec.lang = "en-CA";
+        rec.lang = siteLocale();
         rec.interimResults = false;
         rec.maxAlternatives = 1;
         rec.onresult = (event) => {
@@ -750,7 +754,7 @@ export default function PetCompanionPreview() {
                 type="button"
                 onClick={() => setPendingFile(null)}
                 className="ml-1 text-[#8B6357] hover:text-[#352D2A] cursor-pointer"
-                aria-label="Remove attachment"
+                aria-label={tx("Remove attachment")}
               >
                 <X className="w-3.5 h-3.5" aria-hidden="true" />
               </button>
@@ -771,10 +775,10 @@ export default function PetCompanionPreview() {
           }}
           placeholder={
             started
-              ? `Reply or ask anything about ${petName}…`
-              : `Ask anything about ${petName}, or tell me how today is going…`
+              ? tx("Reply or ask anything about {0}…", petName)
+              : tx("Ask anything about {0}, or tell me how today is going…", petName)
           }
-          aria-label={`Message Pet Companion about ${petName}`}
+          aria-label={tx("Message Pet Companion about {0}", petName)}
           className="w-full max-h-32 resize-none border-0 bg-transparent px-2.5 pt-1 pb-2 text-sm text-[#352D2A] placeholder:text-[#9D8B83] focus:outline-none leading-relaxed"
         />
 
@@ -788,8 +792,8 @@ export default function PetCompanionPreview() {
                 setAttachMenuOpen((prev) => !prev);
               }}
               className="w-9 h-9 rounded-full hover:bg-[#FAF7F4] border border-transparent hover:border-[#DECFC7] text-[#8B6357] flex items-center justify-center transition-colors cursor-pointer"
-              title="Add photo, receipt, or file"
-              aria-label="Add photo, receipt, or file"
+              title={tx("Add photo, receipt, or file")}
+              aria-label={tx("Add photo, receipt, or file")}
               aria-expanded={attachMenuOpen}
             >
               <Plus className="w-5 h-5" aria-hidden="true" />
@@ -820,8 +824,8 @@ export default function PetCompanionPreview() {
                 >
                   <Camera className="w-4 h-4 text-[#8B6357] shrink-0" aria-hidden="true" />
                   <div>
-                    <div className="font-semibold">Photo or receipt</div>
-                    <div className="text-[11px] text-[#8B6357]">Secondary entry · extracts total</div>
+                    <div className="font-semibold">{tx("Photo or receipt")}</div>
+                    <div className="text-[11px] text-[#8B6357]">{tx("Secondary entry · extracts total")}</div>
                   </div>
                 </button>
                 <button
@@ -836,8 +840,8 @@ export default function PetCompanionPreview() {
                 >
                   <Sparkles className="w-4 h-4 text-[#587538] shrink-0" aria-hidden="true" />
                   <div>
-                    <div className="font-semibold">Try sample receipt photo</div>
-                    <div className="text-[11px] text-[#6B854E]">Preview expense extraction</div>
+                    <div className="font-semibold">{tx("Try sample receipt photo")}</div>
+                    <div className="text-[11px] text-[#6B854E]">{tx("Preview expense extraction")}</div>
                   </div>
                 </button>
               </div>
@@ -855,7 +859,7 @@ export default function PetCompanionPreview() {
               }`}
             >
               {listening ? <MicOff className="w-4 h-4" aria-hidden="true" /> : <Mic className="w-4 h-4" aria-hidden="true" />}
-              <span>{listening ? "Listening…" : "Voice"}</span>
+              <span>{listening ? tx("Listening…") : tx("Voice")}</span>
             </button>
           </div>
 
@@ -863,7 +867,7 @@ export default function PetCompanionPreview() {
             type="button"
             onClick={submitComposer}
             disabled={!inputText.trim() && !pendingFile}
-            aria-label="Send message"
+            aria-label={tx("Send message")}
             className="w-9 h-9 rounded-full bg-[#587538] hover:bg-[#47602C] disabled:opacity-40 text-white flex items-center justify-center shadow-xs transition-all cursor-pointer disabled:cursor-not-allowed"
           >
             <ArrowUp className="w-4 h-4" aria-hidden="true" />
@@ -879,17 +883,18 @@ export default function PetCompanionPreview() {
       <header className="sticky top-0 z-30 bg-[#FAF7F4]/95 backdrop-blur-md border-b border-[#DECFC7]/75 px-3.5 sm:px-6 h-14 sm:h-[60px] flex items-center justify-between gap-2 sm:gap-3 shrink-0">
         {/* Left: Compact logo icon on mobile; full brand + preview badge on sm+/md+ */}
         <div className="flex items-center gap-2.5 min-w-0">
-          <Link to="/" aria-label="Mutopia pet home" className="flex items-center gap-2 shrink-0 p-1 -ml-1 rounded-full">
+          <Link to="/" aria-label={tx("Mutopia pet home")} className="flex items-center gap-2 shrink-0 p-1 -ml-1 rounded-full">
             <img src="/images/logo-2.png" alt="Mutopia" className="w-7 h-7 object-contain" />
             <span className="hidden sm:inline pcp-brand-font font-bold text-lg tracking-tight text-[#8B6357]">
               Mutopia pet
             </span>
           </Link>
           <span className="hidden md:inline-flex items-center px-2 py-0.5 rounded-full bg-[#F5EFEA] border border-[#DECFC7] text-[11px] font-medium text-[#8B6357]">
-            Preview · Sample data
+            {tx("Preview · Sample data")}
           </span>
         </div>
 
+        <LanguagePicker />
         {/* Center: Active Pet + Live Today Status Pill */}
         <div className="relative">
           <button
@@ -928,10 +933,10 @@ export default function PetCompanionPreview() {
               />
               <span>
                 {todaySaved
-                  ? "Logged today ✓"
+                  ? tx("Logged today ✓")
                   : dailyCount > 0
-                    ? `${dailyCount} captured · unsaved`
-                    : "Not logged today"}
+                    ? tx("{0} captured · unsaved", dailyCount)
+                    : tx("Not logged today")}
               </span>
             </span>
             <ChevronDown className="w-3.5 h-3.5 text-[#8B6357]" aria-hidden="true" />
@@ -943,7 +948,7 @@ export default function PetCompanionPreview() {
               className="absolute left-1/2 -translate-x-1/2 mt-2 w-56 rounded-2xl bg-white border border-[#DECFC7] shadow-lg p-1.5 z-40"
             >
               <div className="px-2.5 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#8B6357]">
-                Switch pet
+                {tx("Switch pet")}
               </div>
               {(Object.values(PETS) as PetProfile[]).map((pet) => {
                 const selected = pet.key === petKey;
@@ -988,21 +993,21 @@ export default function PetCompanionPreview() {
             <button
               type="button"
               onClick={() => resetSession()}
-              title="Start fresh preview"
+              title={tx("Start fresh preview")}
               className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-white border border-[#DECFC7] hover:border-[#8B6357] text-xs font-medium text-[#8B6357] hover:text-[#352D2A] transition-colors cursor-pointer"
             >
               <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Reset</span>
+              <span>{tx("Reset")}</span>
             </button>
           )}
           <button
             type="button"
             onClick={() => setDrawerOpen((prev) => !prev)}
-            aria-label="Open pet record and history"
+            aria-label={tx("Open pet record and history")}
             className="inline-flex items-center justify-center gap-1.5 h-9 min-w-9 px-2.5 sm:px-3 rounded-full bg-white border border-[#DECFC7] hover:border-[#587538] text-xs font-semibold text-[#352D2A] transition-all cursor-pointer"
           >
             <ClipboardList className="w-4 h-4 text-[#587538]" aria-hidden="true" />
-            <span className="hidden sm:inline">Record</span>
+            <span className="hidden sm:inline">{tx("Record")}</span>
             {totalCapturedCount > 0 && (
               <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-[#587538] text-white text-[11px] font-bold inline-flex items-center justify-center">
                 {totalCapturedCount}
@@ -1031,16 +1036,15 @@ export default function PetCompanionPreview() {
                   <div className="sm:hidden mb-2">
                     <span className="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-0.5 rounded-full bg-[#F5EFEA] text-[#8B6357]">
                       <span className={`w-1.5 h-1.5 rounded-full ${todaySaved ? "bg-[#587538]" : "bg-[#C49A8A]"}`} />
-                      <span>{todaySaved ? "Logged today ✓" : "Today’s record not logged yet"}</span>
+                      <span>{todaySaved ? tx("Logged today ✓") : tx("Today’s record not logged yet")}</span>
                     </span>
                   </div>
 
                   <h1 className="pcp-brand-font text-2xl sm:text-[32px] font-bold text-[#352D2A] leading-tight">
-                    How is {petName} doing today?
+                    {tx("How is {0} doing today?", petName)}
                   </h1>
                   <p className="mt-2.5 text-xs sm:text-sm text-[#7B665D] max-w-[520px] mx-auto leading-relaxed">
-                    Ask anything about <span className="font-semibold text-[#352D2A]">{petName}</span>, or tell me how
-                    today is going — I’ll ask one thing at a time and organize key details into your record.
+                    {tx("Ask anything about {0}, or tell me how today is going — I’ll ask one thing at a time and organize key details into your record.", petName)}
                   </p>
                 </div>
 
@@ -1057,15 +1061,15 @@ export default function PetCompanionPreview() {
                     <Sparkles className="w-4 h-4 text-[#D4E2C3]" aria-hidden="true" />
                     <span>
                       {todaySaved
-                        ? "Add another note for today"
+                        ? tx("Add another note for today")
                         : dailyCount > 0
-                          ? "Continue today’s check-in"
-                          : "Start today’s check-in"}
+                          ? tx("Continue today’s check-in")
+                          : tx("Start today’s check-in")}
                     </span>
                   </button>
 
                   <div className="w-full pt-1">
-                    <p className="text-center text-xs text-[#8B6357] mb-2.5">Or start with a question or quick note:</p>
+                    <p className="text-center text-xs text-[#8B6357] mb-2.5">{tx("Or start with a question or quick note:")}</p>
                     <div className="flex flex-wrap justify-center gap-2">
                       <button
                         type="button"
@@ -1075,7 +1079,7 @@ export default function PetCompanionPreview() {
                         className="pcp-chip-starter px-3.5 py-2 rounded-full text-xs flex items-center gap-1.5 cursor-pointer"
                       >
                         <span>💬</span>
-                        <span>“{petName} skipped breakfast &amp; seems tired”</span>
+                        <span>{tx("“{0} skipped breakfast & seems tired”", petName)}</span>
                       </button>
                       <button
                         type="button"
@@ -1083,7 +1087,7 @@ export default function PetCompanionPreview() {
                         className="pcp-chip-starter px-3.5 py-2 rounded-full text-xs flex items-center gap-1.5 cursor-pointer"
                       >
                         <span>🧾</span>
-                        <span>“Bought $58 salmon kibble today”</span>
+                        <span>{tx("“Bought $58 salmon kibble today”")}</span>
                       </button>
                       <button
                         type="button"
@@ -1091,7 +1095,7 @@ export default function PetCompanionPreview() {
                         className="pcp-chip-starter px-3.5 py-2 rounded-full text-xs flex items-center gap-1.5 cursor-pointer"
                       >
                         <span>✂️</span>
-                        <span>“When is {petName}’s next grooming?”</span>
+                        <span>{tx("“When is {0}’s next grooming?”", petName)}</span>
                       </button>
                       <button
                         type="button"
@@ -1103,20 +1107,20 @@ export default function PetCompanionPreview() {
                         className="pcp-chip-starter px-3.5 py-2 rounded-full text-xs flex items-center gap-1.5 cursor-pointer"
                       >
                         <span>🩺</span>
-                        <span>“Just got back from the vet”</span>
+                        <span>{tx("“Just got back from the vet”")}</span>
                       </button>
                     </div>
                   </div>
                 </div>
 
                 <p className="mt-8 text-center text-[11px] text-[#9D8B83]">
-                  Sample preview ·{" "}
+                  {tx("Sample preview ·")}{" "}
                   <Link to="/preview/care-history" className="underline hover:text-[#587538]">
-                    Care History
+                    {tx("Care History")}
                   </Link>{" "}
                   ·{" "}
                   <Link to="/" className="underline hover:text-[#587538]">
-                    Back to home
+                    {tx("Back to home")}
                   </Link>
                 </p>
               </div>
@@ -1139,7 +1143,7 @@ export default function PetCompanionPreview() {
                           </div>
                           {m.capturedTags && m.capturedTags.length > 0 && (
                             <div className="flex flex-wrap items-center gap-1.5 pl-1">
-                              <span className="text-[11px] font-semibold text-[#587538]">✓ Captured:</span>
+                              <span className="text-[11px] font-semibold text-[#587538]">{tx("✓ Captured:")}</span>
                               {m.capturedTags.map((tag) => (
                                 <span
                                   key={tag}
@@ -1153,7 +1157,7 @@ export default function PetCompanionPreview() {
                           {m.medicalBadge && (
                             <div className="inline-flex items-center gap-1.5 pl-1 text-[11px] text-[#9A630F]">
                               <span className="px-2 py-0.5 rounded-full bg-[#FFFBEB] border border-[#F3D78B] font-semibold">
-                                Draft only · Medical saving coming soon
+                                {tx("Draft only · Medical saving coming soon")}
                               </span>
                             </div>
                           )}
@@ -1164,7 +1168,7 @@ export default function PetCompanionPreview() {
                                 onClick={() => navigate("/booking")}
                                 className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#DE6A07] hover:bg-[#C75D05] text-white text-xs font-semibold cursor-pointer"
                               >
-                                <span>Book At-Your-Door Grooming</span>
+                                <span>{tx("Book At-Your-Door Grooming")}</span>
                                 <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                               </button>
                             </div>
@@ -1195,10 +1199,10 @@ export default function PetCompanionPreview() {
                       <div className="flex-1 min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
                           <h3 className="pcp-brand-font text-sm font-bold text-[#352D2A]">
-                            Saved to {petName}’s record
+                            {tx("Saved to") + " "}{petName}{tx("’s record")}
                           </h3>
                           <span className="text-xs px-2 py-0.5 rounded-full bg-white text-[#587538] font-semibold border border-[#D4E2C3]">
-                            Today
+                            {tx("Today")}
                           </span>
                         </div>
                         <p className="text-xs text-[#546741] mt-1 leading-relaxed">{savedBannerSummary}</p>
@@ -1211,7 +1215,7 @@ export default function PetCompanionPreview() {
                             }}
                             className="px-4 py-2 rounded-full bg-[#587538] hover:bg-[#47602C] text-white text-xs font-semibold transition-colors cursor-pointer"
                           >
-                            + Add another note
+                            {tx("+ Add another note")}
                           </button>
                           <button
                             type="button"
@@ -1221,7 +1225,7 @@ export default function PetCompanionPreview() {
                             }}
                             className="px-4 py-2 rounded-full bg-white hover:bg-[#FAF7F4] text-[#587538] border border-[#94B46E] text-xs font-semibold transition-colors cursor-pointer"
                           >
-                            View record →
+                            {tx("View record →")}
                           </button>
                         </div>
                       </div>
@@ -1246,7 +1250,7 @@ export default function PetCompanionPreview() {
                         onClick={qr.onSelect}
                         className="pcp-chip-reply px-3.5 py-1.5 rounded-full text-xs font-semibold cursor-pointer"
                       >
-                        {qr.label}
+                        {tx(qr.label)}
                       </button>
                     ))}
                   </div>
@@ -1263,7 +1267,7 @@ export default function PetCompanionPreview() {
                       <div className="flex items-center gap-2 min-w-0">
                         <span className="w-2 h-2 rounded-full bg-[#587538] shrink-0" />
                         <span className="text-xs font-semibold text-[#352D2A] truncate">
-                          Captured for {petName}: {capturedParts.join(" · ")}
+                          {tx("Captured for") + " "}{petName}: {capturedParts.join(" · ")}
                         </span>
                         <span
                           className={`text-xs px-2 py-0.5 rounded-full shrink-0 font-semibold ${
@@ -1275,14 +1279,14 @@ export default function PetCompanionPreview() {
                           }`}
                         >
                           {allSavableDone && !medicalDraft
-                            ? "Saved ✓"
+                            ? tx("Saved ✓")
                             : allSavableDone && medicalDraft
-                              ? "Draft only"
-                              : "Unsaved"}
+                              ? tx("Draft only")
+                              : tx("Unsaved")}
                         </span>
                       </div>
                       <div className="flex items-center gap-1.5 text-xs font-semibold text-[#587538] shrink-0">
-                        <span>{trayExpanded ? "Hide" : hasSavable ? "Review & save" : "View"}</span>
+                        <span>{trayExpanded ? tx("Hide") : hasSavable ? tx("Review & save") : tx("View")}</span>
                         <ChevronDown
                           className={`w-4 h-4 transition-transform ${trayExpanded ? "rotate-180" : ""}`}
                           aria-hidden="true"
@@ -1306,7 +1310,7 @@ export default function PetCompanionPreview() {
                                     row.isAlert ? "text-[#9A630F]" : "text-[#587538]"
                                   }`}
                                 >
-                                  {row.label}
+                                  {tx(row.label)}
                                 </span>
                                 <div className="text-xs text-[#352D2A] mt-0.5">{row.text}</div>
                               </div>
@@ -1315,7 +1319,7 @@ export default function PetCompanionPreview() {
                                   type="button"
                                   onClick={() => removeCapturedField(row.key)}
                                   className="text-[#9D8B83] hover:text-[#352D2A] text-xs px-1 cursor-pointer"
-                                  aria-label={`Remove ${row.label}`}
+                                  aria-label={tx("Remove {0}", row.label)}
                                 >
                                   <X className="w-3.5 h-3.5" aria-hidden="true" />
                                 </button>
@@ -1327,7 +1331,7 @@ export default function PetCompanionPreview() {
                             <div className="flex items-start justify-between gap-2 p-2 rounded-xl bg-[#FFF7EE] border border-[#F0D4B8]">
                               <div className="min-w-0">
                                 <span className="text-[11px] font-bold uppercase tracking-wider text-[#DE6A07]">
-                                  Spending · {spendingDraft.category}
+                                  {tx("Spending ·") + " "}{spendingDraft.category}
                                 </span>
                                 <div className="text-xs text-[#352D2A] mt-0.5">
                                   {spendingDraft.item} — <strong>${spendingDraft.amount} CAD</strong>
@@ -1338,7 +1342,7 @@ export default function PetCompanionPreview() {
                                   type="button"
                                   onClick={() => removeCapturedField("spending")}
                                   className="text-[#9D8B83] hover:text-[#352D2A] text-xs px-1 cursor-pointer"
-                                  aria-label="Remove expense"
+                                  aria-label={tx("Remove expense")}
                                 >
                                   <X className="w-3.5 h-3.5" aria-hidden="true" />
                                 </button>
@@ -1350,7 +1354,7 @@ export default function PetCompanionPreview() {
                             <div className="flex items-start justify-between gap-2 p-2 rounded-xl bg-[#FFFBEB] border border-[#F3D78B]">
                               <div className="min-w-0">
                                 <span className="text-[11px] font-bold uppercase tracking-wider text-[#9A630F]">
-                                  Medical Note · Draft Only
+                                  {tx("Medical Note · Draft Only")}
                                 </span>
                                 <div className="text-xs text-[#352D2A] mt-0.5">{medicalDraft}</div>
                               </div>
@@ -1358,7 +1362,7 @@ export default function PetCompanionPreview() {
                                 type="button"
                                 onClick={() => removeCapturedField("medical")}
                                 className="text-[#9D8B83] hover:text-[#352D2A] text-xs px-1 cursor-pointer"
-                                aria-label="Remove medical draft"
+                                aria-label={tx("Remove medical draft")}
                               >
                                 <X className="w-3.5 h-3.5" aria-hidden="true" />
                               </button>
@@ -1368,9 +1372,7 @@ export default function PetCompanionPreview() {
 
                         {medicalDraft && (
                           <div className="rounded-xl bg-[#FFFBEB] border border-[#F3D78B] p-2.5 text-xs text-[#8A5A12] leading-relaxed">
-                            <strong>Medical note · Draft only:</strong> Backend medical record saving is not available
-                            yet. You can copy this summary for your vet, while daily care &amp; spending records save
-                            normally.
+                            <strong>{tx("Medical note · Draft only:")}</strong>{" " + tx("Backend medical record saving is not available yet. You can copy this summary for your vet, while daily care & spending records save normally.")}
                           </div>
                         )}
 
@@ -1380,7 +1382,7 @@ export default function PetCompanionPreview() {
                             onClick={() => setDrawerOpen(true)}
                             className="text-xs font-medium text-[#8B6357] hover:text-[#352D2A] cursor-pointer"
                           >
-                            Open full record &amp; history →
+                            {tx("Open full record & history →")}
                           </button>
                           {hasSavable && (
                             <button
@@ -1389,8 +1391,8 @@ export default function PetCompanionPreview() {
                               className="px-4 py-1.5 rounded-full bg-[#587538] hover:bg-[#47602C] text-white text-xs font-semibold transition-colors cursor-pointer"
                             >
                               {spendingDraft && !spendingSaved && dailyCount === 0
-                                ? "Save expense"
-                                : `Save to ${petName}’s record`}
+                                ? tx("Save expense")
+                                : tx("Save to {0}’s record", petName)}
                             </button>
                           )}
                         </div>
@@ -1402,13 +1404,13 @@ export default function PetCompanionPreview() {
                 {composerElement}
 
                 <p className="text-center text-[11px] text-[#9D8B83] pt-0.5">
-                  Sample preview ·{" "}
+                  {tx("Sample preview ·")}{" "}
                   <button
                     type="button"
                     onClick={() => resetSession()}
                     className="underline hover:text-[#587538] cursor-pointer"
                   >
-                    Reset chat
+                    {tx("Reset chat")}
                   </button>
                 </p>
               </div>
@@ -1421,8 +1423,8 @@ export default function PetCompanionPreview() {
           <aside className="fixed inset-0 h-[100dvh] w-full lg:static lg:inset-auto lg:h-auto lg:w-[360px] bg-white lg:border-l border-[#DECFC7] z-50 lg:z-40 flex flex-col shrink-0">
             <div className="px-4 sm:px-5 py-3.5 sm:py-4 border-b border-[#EFE5DF] flex items-center justify-between gap-2 shrink-0 bg-[#FAF7F4]/90 lg:bg-white">
               <div>
-                <h2 className="pcp-brand-font text-sm font-bold text-[#352D2A]">{petName}’s Record</h2>
-                <p className="text-xs text-[#8B6357] mt-0.5">Extracted from chat · History folded below</p>
+                <h2 className="pcp-brand-font text-sm font-bold text-[#352D2A]">{petName}{tx("’s Record")}</h2>
+                <p className="text-xs text-[#8B6357] mt-0.5">{tx("Extracted from chat · History folded below")}</p>
               </div>
               <div className="flex items-center gap-1.5">
                 {started && (
@@ -1432,17 +1434,17 @@ export default function PetCompanionPreview() {
                     className="sm:hidden inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white border border-[#DECFC7] text-xs font-medium text-[#8B6357] cursor-pointer"
                   >
                     <RotateCcw className="w-3 h-3" aria-hidden="true" />
-                    <span>Reset</span>
+                    <span>{tx("Reset")}</span>
                   </button>
                 )}
                 <button
                   type="button"
                   onClick={() => setDrawerOpen(false)}
                   className="inline-flex items-center gap-1 px-2.5 lg:px-0 lg:w-8 h-8 rounded-full bg-white lg:bg-transparent border border-[#DECFC7] lg:border-0 hover:bg-[#FAF7F4] text-[#8B6357] justify-center text-xs font-semibold cursor-pointer"
-                  aria-label="Close record drawer"
+                  aria-label={tx("Close record drawer")}
                 >
                   <X className="w-4 h-4" aria-hidden="true" />
-                  <span className="lg:hidden">Close</span>
+                  <span className="lg:hidden">{tx("Close")}</span>
                 </button>
               </div>
             </div>
@@ -1451,7 +1453,7 @@ export default function PetCompanionPreview() {
                 {/* 1. Today's Captured Check-in */}
                 <section className="rounded-2xl bg-[#FAF7F4] border border-[#E5D9D2] p-3.5 space-y-3">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-bold text-[#352D2A]">Daily Check-in</span>
+                    <span className="text-xs font-bold text-[#352D2A]">{tx("Daily Check-in")}</span>
                     <span
                       className={`text-xs px-2 py-0.5 rounded-full font-medium ${
                         todaySaved
@@ -1461,13 +1463,13 @@ export default function PetCompanionPreview() {
                             : "bg-white border border-[#DECFC7] text-[#8B6357]"
                       }`}
                     >
-                      {todaySaved ? "Saved ✓" : dailyCount > 0 ? "Unsaved draft" : "Not logged"}
+                      {todaySaved ? tx("Saved ✓") : dailyCount > 0 ? tx("Unsaved draft") : tx("Not logged")}
                     </span>
                   </div>
 
                   <div className="flex items-center justify-between gap-2 text-xs text-[#7B665D]">
                     <label htmlFor="pcp-record-date" className="font-medium">
-                      Date
+                      {tx("Date")}
                     </label>
                     <input
                       id="pcp-record-date"
@@ -1484,8 +1486,7 @@ export default function PetCompanionPreview() {
 
                   {dailyFieldRows.length === 0 ? (
                     <p className="text-xs text-[#7B665D] leading-relaxed">
-                      Nothing captured yet. Chat freely or tap <strong>Start today’s check-in</strong> — key details
-                      appear here automatically.
+                      {tx("Nothing captured yet. Chat freely or tap") + " "}<strong>{tx("Start today’s check-in")}</strong>{" " + tx("— key details appear here automatically.")}
                     </p>
                   ) : (
                     <div className="space-y-2">
@@ -1502,7 +1503,7 @@ export default function PetCompanionPreview() {
                                 row.isAlert ? "text-[#9A630F]" : "text-[#587538]"
                               }`}
                             >
-                              {row.label}
+                              {tx(row.label)}
                             </span>
                             <div className="text-xs text-[#352D2A] mt-0.5">{row.text}</div>
                           </div>
@@ -1511,7 +1512,7 @@ export default function PetCompanionPreview() {
                               type="button"
                               onClick={() => removeCapturedField(row.key)}
                               className="text-[#9D8B83] hover:text-[#352D2A] text-xs px-1 cursor-pointer"
-                              aria-label={`Remove ${row.label}`}
+                              aria-label={tx("Remove {0}", row.label)}
                             >
                               <X className="w-3.5 h-3.5" aria-hidden="true" />
                             </button>
@@ -1527,7 +1528,7 @@ export default function PetCompanionPreview() {
                       onClick={() => saveCapturedRecords()}
                       className="w-full py-2 rounded-full bg-[#587538] hover:bg-[#47602C] text-white text-xs font-semibold transition-colors cursor-pointer"
                     >
-                      Save to {petName}’s record
+                      {tx("Save to") + " "}{petName}{tx("’s record")}
                     </button>
                   )}
                 </section>
@@ -1536,17 +1537,17 @@ export default function PetCompanionPreview() {
                 {spendingDraft && (
                   <section className="rounded-2xl bg-[#FFF7EE] border border-[#F0D4B8] p-3.5 space-y-2.5">
                     <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-[#352D2A]">Captured Expense</span>
+                      <span className="text-xs font-bold text-[#352D2A]">{tx("Captured Expense")}</span>
                       <span className="text-xs px-2 py-0.5 rounded-full bg-white text-[#DE6A07] border border-[#F0D4B8] font-medium">
-                        {spendingSaved ? "Saved ✓" : "Ready to save"}
+                        {spendingSaved ? tx("Saved ✓") : tx("Ready to save")}
                       </span>
                     </div>
                     <div className="text-xs text-[#6B5445] space-y-1">
                       <div>
-                        <strong>Item:</strong> {spendingDraft.item}
+                        <strong>{tx("Item:")}</strong> {spendingDraft.item}
                       </div>
                       <div>
-                        <strong>Total:</strong> ${spendingDraft.amount} CAD · {spendingDraft.category}
+                        <strong>{tx("Total:")}</strong> ${spendingDraft.amount}{" " + tx("CAD ·") + " "}{spendingDraft.category}
                       </div>
                     </div>
                     {!spendingSaved && (
@@ -1555,7 +1556,7 @@ export default function PetCompanionPreview() {
                         onClick={() => saveCapturedRecords()}
                         className="w-full py-2 rounded-full bg-[#587538] hover:bg-[#47602C] text-white text-xs font-semibold transition-colors cursor-pointer"
                       >
-                        Save expense
+                        {tx("Save expense")}
                       </button>
                     )}
                   </section>
@@ -1565,14 +1566,14 @@ export default function PetCompanionPreview() {
                 {medicalDraft && (
                   <section className="rounded-2xl bg-[#FFFBEB] border border-[#F3D78B] p-3.5 space-y-2">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-bold text-[#6E470B]">Medical Visit Note</span>
+                      <span className="text-xs font-bold text-[#6E470B]">{tx("Medical Visit Note")}</span>
                       <span className="text-xs px-2 py-0.5 rounded-full bg-white border border-[#F3D78B] text-[#9A630F] font-semibold">
-                        Not saved yet
+                        {tx("Not saved yet")}
                       </span>
                     </div>
                     <p className="text-xs text-[#7C5A21] leading-relaxed">{medicalDraft}</p>
                     <p className="text-xs text-[#9A630F] bg-white/80 rounded-xl p-2 border border-[#F3D78B]/70">
-                      Medical record storage is coming soon. This draft stays only in your current chat for reference.
+                      {tx("Medical record storage is coming soon. This draft stays only in your current chat for reference.")}
                     </p>
                   </section>
                 )}
@@ -1580,7 +1581,7 @@ export default function PetCompanionPreview() {
                 {/* 4. Folded Accordions (History, Spending, Grooming, Care Focus) */}
                 <div className="space-y-2 pt-1">
                   <p className="text-xs font-semibold uppercase tracking-wider text-[#8B6357] px-1">
-                    More for {petName} (on demand)
+                    {tx("More for") + " "}{petName}{" " + tx("(on demand)")}
                   </p>
 
                   <details
@@ -1591,7 +1592,7 @@ export default function PetCompanionPreview() {
                     <summary className="px-3.5 py-2.5 text-xs font-semibold text-[#352D2A] flex items-center justify-between cursor-pointer list-none hover:bg-[#FAF7F4]">
                       <span className="flex items-center gap-2">
                         <span>🗓️</span>
-                        <span>Care History</span>
+                        <span>{tx("Care History")}</span>
                       </span>
                       <ChevronDown className="w-4 h-4 text-[#8B6357] group-open:rotate-180 transition-transform" />
                     </summary>
@@ -1616,7 +1617,7 @@ export default function PetCompanionPreview() {
                         to="/preview/care-history"
                         className="inline-flex items-center gap-1 pt-1 text-xs font-semibold text-[#587538] hover:underline"
                       >
-                        <span>Open Care History preview</span>
+                        <span>{tx("Open Care History preview")}</span>
                         <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                       </Link>
                     </div>
@@ -1626,7 +1627,7 @@ export default function PetCompanionPreview() {
                     <summary className="px-3.5 py-2.5 text-xs font-semibold text-[#352D2A] flex items-center justify-between cursor-pointer list-none hover:bg-[#FAF7F4]">
                       <span className="flex items-center gap-2">
                         <span>🧾</span>
-                        <span>Spending &amp; Receipts</span>
+                        <span>{tx("Spending & Receipts")}</span>
                       </span>
                       <ChevronDown className="w-4 h-4 text-[#8B6357] group-open:rotate-180 transition-transform" />
                     </summary>
@@ -1638,7 +1639,7 @@ export default function PetCompanionPreview() {
                             item.highlight ? "text-[#587538] font-medium" : "text-[#5D4D46]"
                           }`}
                         >
-                          <span>{item.label}</span>
+                          <span>{tx(item.label)}</span>
                           <span className="font-semibold text-[#352D2A]">{item.amount}</span>
                         </div>
                       ))}
@@ -1650,7 +1651,7 @@ export default function PetCompanionPreview() {
                         }}
                         className="w-full mt-1 py-1.5 rounded-full border border-[#DECFC7] hover:border-[#587538] text-xs font-semibold text-[#587538] cursor-pointer"
                       >
-                        + Log expense in chat
+                        {tx("+ Log expense in chat")}
                       </button>
                     </div>
                   </details>
@@ -1659,28 +1660,28 @@ export default function PetCompanionPreview() {
                     <summary className="px-3.5 py-2.5 text-xs font-semibold text-[#352D2A] flex items-center justify-between cursor-pointer list-none hover:bg-[#FAF7F4]">
                       <span className="flex items-center gap-2">
                         <span>✂️</span>
-                        <span>Grooming &amp; Coat Care</span>
+                        <span>{tx("Grooming & Coat Care")}</span>
                       </span>
                       <ChevronDown className="w-4 h-4 text-[#8B6357] group-open:rotate-180 transition-transform" />
                     </summary>
                     <div className="px-3.5 pb-3 pt-2 border-t border-[#F3EAE4] space-y-2 text-xs text-[#6B5B53]">
                       <p>
-                        Last session: <strong>5 days ago</strong> · Next suggested de-shedding tidy in ~3 weeks.
+                        {tx("Last session:") + " "}<strong>{tx("5 days ago")}</strong>{" " + tx("· Next suggested de-shedding tidy in ~3 weeks.")}
                       </p>
                       <button
                         type="button"
                         onClick={() => navigate("/booking")}
                         className="inline-flex items-center justify-center gap-1.5 w-full py-2 rounded-full bg-[#DE6A07] hover:bg-[#C75D05] text-white font-semibold text-xs cursor-pointer"
                       >
-                        <span>Book At-Your-Door Grooming</span>
+                        <span>{tx("Book At-Your-Door Grooming")}</span>
                         <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                       </button>
                       <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px]">
                         <Link to="/grooming/store-qr" className="font-semibold text-[#8B6357] hover:text-[#352D2A]">
-                          I’m at a salon now →
+                          {tx("I’m at a salon now →")}
                         </Link>
                         <Link to="/preview/care-history" className="font-semibold text-[#587538] hover:underline">
-                          Past summaries →
+                          {tx("Past summaries →")}
                         </Link>
                       </div>
                     </div>
@@ -1690,26 +1691,26 @@ export default function PetCompanionPreview() {
                     <summary className="px-3.5 py-2.5 text-xs font-semibold text-[#352D2A] flex items-center justify-between cursor-pointer list-none hover:bg-[#FAF7F4]">
                       <span className="flex items-center gap-2">
                         <span>🔔</span>
-                        <span>Updates &amp; Reminders</span>
+                        <span>{tx("Updates & Reminders")}</span>
                       </span>
                       <ChevronDown className="w-4 h-4 text-[#8B6357] group-open:rotate-180 transition-transform" />
                     </summary>
                     <div className="px-3.5 pb-3 pt-2 border-t border-[#F3EAE4] space-y-2 text-xs">
                       <div className="p-2.5 rounded-xl bg-[#FAF7F4] space-y-1">
-                        <div className="text-[10px] font-bold uppercase tracking-wider text-[#587538]">Care Summary</div>
-                        <div className="font-semibold text-[#352D2A]">Two-week Care Summary ready</div>
+                        <div className="text-[10px] font-bold uppercase tracking-wider text-[#587538]">{tx("Care Summary")}</div>
+                        <div className="font-semibold text-[#352D2A]">{tx("Two-week Care Summary ready")}</div>
                         <Link
                           to="/preview/care-history?tab=summary"
                           className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#587538] hover:underline"
                         >
-                          <span>Read summary</span>
+                          <span>{tx("Read summary")}</span>
                           <ArrowRight className="w-3 h-3" aria-hidden="true" />
                         </Link>
                       </div>
                       <div className="p-2.5 rounded-xl bg-[#FAF7F4] space-y-1">
-                        <div className="text-[10px] font-bold uppercase tracking-wider text-[#DE6A07]">Sample Booking</div>
-                        <div className="font-semibold text-[#352D2A]">Your groomer is on the way</div>
-                        <p className="text-[11px] text-[#7B665D]">{petName} · At-Your-Door Grooming (sample status)</p>
+                        <div className="text-[10px] font-bold uppercase tracking-wider text-[#DE6A07]">{tx("Sample Booking")}</div>
+                        <div className="font-semibold text-[#352D2A]">{tx("Your groomer is on the way")}</div>
+                        <p className="text-[11px] text-[#7B665D]">{petName}{" " + tx("· At-Your-Door Grooming (sample status)")}</p>
                       </div>
                     </div>
                   </details>
@@ -1718,12 +1719,12 @@ export default function PetCompanionPreview() {
                     <summary className="px-3.5 py-2.5 text-xs font-semibold text-[#352D2A] flex items-center justify-between cursor-pointer list-none hover:bg-[#FAF7F4]">
                       <span className="flex items-center gap-2">
                         <span>⚙️</span>
-                        <span>Care Focus Settings</span>
+                        <span>{tx("Care Focus Settings")}</span>
                       </span>
                       <ChevronDown className="w-4 h-4 text-[#8B6357] group-open:rotate-180 transition-transform" />
                     </summary>
                     <div className="px-3.5 pb-3 pt-2 border-t border-[#F3EAE4] space-y-2 text-xs">
-                      <p className="text-[#7B665D]">Optional topics Companion keeps an eye on for {petName}:</p>
+                      <p className="text-[#7B665D]">{tx("Optional topics Companion keeps an eye on for") + " "}{petName}:</p>
                       <div className="flex flex-wrap gap-1.5">
                         {focusGoals.map((goal) => (
                           <button
@@ -1741,7 +1742,7 @@ export default function PetCompanionPreview() {
                             }`}
                           >
                             {goal.selected ? "✓ " : "+ "}
-                            {goal.label}
+                            {tx(goal.label)}
                           </button>
                         ))}
                       </div>
@@ -1750,7 +1751,7 @@ export default function PetCompanionPreview() {
                 </div>
 
                 <p className="text-[11px] text-center text-[#9D8B83] pt-2">
-                  Design preview · sample pet data only · nothing is sent or saved to a server
+                  {tx("Design preview · sample pet data only · nothing is sent or saved to a server")}
                 </p>
               </div>
             </aside>

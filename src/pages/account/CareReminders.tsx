@@ -1,3 +1,4 @@
+import { useSiteText, uiText } from "@/i18n/language";
 import { useEffect, useState } from "react";
 import { GroomingFollowUp } from "./GroomingFollowUp";
 import { recordCareLabel } from "./preventiveCalendar";
@@ -32,6 +33,7 @@ export function CareReminderLink({
   pet: PetOut;
   data?: PetReminders;
 }) {
+  const tx = useSiteText();
   const due =
     data?.upcoming.filter((item) => item.remind_on <= data.today) ?? [];
   const link = "/account/reports?reminders=1&pet_id=" + pet.id;
@@ -46,8 +48,8 @@ export function CareReminderLink({
         ? item.label +
           " · " +
           pretty(item.due) +
-          (due.length > 1 ? " and " + (due.length - 1) + " more" : "")
-        : "Set care reminders for " + pet.name}
+          (due.length > 1 ? (" " + tx("and") + " ") + (due.length - 1) + (" " + tx("more")) : "")
+        : (tx("Set care reminders for") + " ") + pet.name}
       <span aria-hidden>→</span>
     </Link>
   );
@@ -62,6 +64,7 @@ export function CareReminders({
   focus?: boolean;
   startGrooming?: boolean;
 }) {
+  const tx = useSiteText();
   const [data, setData] = useState<PetReminders>();
   const [draft, setDraft] = useState<ReminderPlan>();
   const [grooming, setGrooming] = useState(startGrooming);
@@ -87,7 +90,7 @@ export function CareReminders({
         setDraft(value.plan);
       })
       .catch(() => {
-        if (active) setError("Couldn’t load reminders.");
+        if (active) setError(uiText("Couldn’t load reminders."));
       });
     return () => {
       active = false;
@@ -103,9 +106,9 @@ export function CareReminders({
   if (!data || !draft || data.pet_id !== pet.id)
     return error ? (
       <p role="alert" className="my-4 text-sm">
-        {error}{" "}
+        {tx(error)}{" "}
         <button className={action} onClick={() => setRetry(retry + 1)}>
-          Retry
+          {tx("Retry")}
         </button>
       </p>
     ) : null;
@@ -138,14 +141,14 @@ export function CareReminders({
       setVetEditor(undefined);
       setRemoveIndex(undefined);
       const due = value.upcoming.find(item => item.kind === "grooming_due");
-      setNotice(!groomingOnly ? "Reminders saved for " + pet.name + "." : due
-        ? `Grooming reminder saved for ${pet.name}. Next grooming · ${pretty(due.due)}.`
-        : `Grooming reminders are off for ${pet.name}.`);
+      setNotice(!groomingOnly ? (tx("Reminders saved for") + " ") + pet.name + "." : due
+        ? tx("Grooming reminder saved for {0}. Next grooming · {1}.", pet.name, pretty(due.due))
+        : tx("Grooming reminders are off for {0}.", pet.name));
     } catch (e) {
       setError(
         e instanceof Error
           ? e.message
-          : "Couldn’t save your reminders. Check the dates and try again."
+          : tx("Couldn’t save your reminders. Check the dates and try again.")
       );
     } finally {
       setBusy(false);
@@ -158,7 +161,7 @@ export function CareReminders({
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-comfortaa text-lg font-bold">
-          Upcoming care for {pet.name}
+          {tx("Upcoming care for") + " "}{pet.name}
         </h2>
         {!editing && !vetEditor && !grooming && (
           <button
@@ -169,12 +172,12 @@ export function CareReminders({
               setNotice("");
             }}
           >
-            Bath & grooming settings
+            {tx("Bath & grooming settings")}
           </button>
         )}
       </div>
       <p className="mt-2 text-xs text-[#58715D]">
-        These dates stay with your account. We’ll remind you in your inbox.
+        {tx("These dates stay with your account. We’ll remind you in your inbox.")}
       </p>
       {grooming && (
         <GroomingFollowUp key={data.plan.revision} data={data} petName={pet.name} busy={busy}
@@ -227,14 +230,14 @@ export function CareReminders({
           {data.upcoming.map((item, index) => (
             <div key={index} className="rounded-xl bg-[#F7FBF7] p-3">
               <div className="flex flex-wrap justify-between gap-1 font-semibold">
-                <span>{item.label}</span>
+                <span>{tx(item.label)}</span>
                 <span>
-                  {item.due < today ? "Review · " : ""}
+                  {item.due < today ? (tx("Review ·") + " ") : ""}
                   {pretty(item.due)}
                 </span>
               </div>
               {item.remind_on > today && (
-                <p className="mt-1 text-xs">Inbox reminder · {pretty(item.remind_on)}</p>
+                <p className="mt-1 text-xs">{tx("Inbox reminder ·") + " "}{pretty(item.remind_on)}</p>
               )}
               <p className="mt-1 text-xs leading-5">{item.note}</p>
               {item.vet_index != null &&
@@ -249,7 +252,7 @@ export function CareReminders({
                       )}
                       {entry.last && (
                         <p className="mt-1 text-xs">
-                          Last recorded · {pretty(entry.last)}{" "}
+                          {tx("Last recorded ·") + " "}{pretty(entry.last)}{" "}
                           {entry.cycle && " · " + intervals[entry.cycle]}
                         </p>
                       )}
@@ -260,7 +263,7 @@ export function CareReminders({
                           className={action}
                           onClick={() => openVet(entry, i, true)}
                         >
-                          {recordCareLabel[entry.kind]}
+                          {tx(recordCareLabel[entry.kind])}
                         </button>
                         <button
                           type="button"
@@ -268,7 +271,7 @@ export function CareReminders({
                           className={action}
                           onClick={() => openVet(entry, i)}
                         >
-                          Edit
+                          {tx("Edit")}
                         </button>
                         <button
                           type="button"
@@ -276,12 +279,12 @@ export function CareReminders({
                           className="ml-auto text-xs underline"
                           onClick={() => setRemoveIndex(i)}
                         >
-                          Remove
+                          {tx("Remove")}
                         </button>
                       </div>
                       {removeIndex === i && (
                         <div className="mt-2 flex flex-wrap items-center gap-3 text-xs">
-                          Remove this reminder?
+                          {tx("Remove this reminder?")}
                           <button
                             type="button"
                             className={action}
@@ -295,13 +298,13 @@ export function CareReminders({
                               })
                             }
                           >
-                            Yes, remove
+                            {tx("Yes, remove")}
                           </button>
                           <button
                             type="button"
                             onClick={() => setRemoveIndex(undefined)}
                           >
-                            Keep it
+                            {tx("Keep it")}
                           </button>
                         </div>
                       )}
@@ -310,7 +313,7 @@ export function CareReminders({
                 })()}
               {item.kind === "grooming_due" && !salon && (
                 <Link className={action + " mt-2"} to="/booking">
-                  Start At Your Door Grooming
+                  {tx("Start At Your Door Grooming")}
                 </Link>
               )}
               {item.kind === "bath" && (
@@ -319,7 +322,7 @@ export function CareReminders({
                   disabled={busy}
                   onClick={() => void save({ ...draft, last_bath: today })}
                 >
-                  Record a bath today
+                  {tx("Record a bath today")}
                 </button>
               )}
             </div>
@@ -327,7 +330,7 @@ export function CareReminders({
           {data.vet_history?.length > 0 && (
             <details className="rounded-xl border border-[#D8E8D9] p-3 text-xs">
               <summary className="cursor-pointer font-bold">
-                Past checkups & prevention ({data.vet_history.length})
+                {tx("Past checkups & prevention (")}{data.vet_history.length})
               </summary>
               {data.vet_history.map((visit, i) => (
                 <p className="mt-3" key={i}>
@@ -338,18 +341,18 @@ export function CareReminders({
             </details>
           )}
           {!data.upcoming.length && (
-            <p>Add dates for bathing, grooming or a visit to the vet.</p>
+            <p>{tx("Add dates for bathing, grooming or a visit to the vet.")}</p>
           )}
           {(recent || data.plan.last_grooming) && (
             <button type="button" className={action + " min-h-11"} disabled={busy}
               onClick={() => { setGrooming(true); setError(""); setNotice(""); }}>
-              Plan next grooming
+              {tx("Plan next grooming")}
             </button>
           )}
           {recent?.name && (!data.plan.last_grooming || recent.date >= data.plan.last_grooming)
             && (recent.name !== provider || recent.kind !== data.plan.favourite_kind) && (
             <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
-              Happy with {recent.name} on {pretty(recent.date)}?
+              {tx("Happy with") + " "}{recent.name}{" " + tx("on") + " "}{pretty(recent.date)}?
               <button
                 disabled={busy}
                 className={action}
@@ -361,13 +364,13 @@ export function CareReminders({
                   })
                 }
               >
-                Remember {recent.name}
+                {tx("Remember") + " "}{recent.name}
               </button>
             </div>
           )}
           {provider && (
             <p className="text-xs">
-              Favourite {salon ? "salon" : "groomer"} · {provider}
+              {tx("Favourite") + " "}{salon ? tx("salon") : tx("groomer")} · {provider}
             </p>
           )}
           {(!draft.bath_days ||
@@ -376,7 +379,7 @@ export function CareReminders({
               className="mt-1 text-xs font-bold underline"
               onClick={() => setEditing(true)}
             >
-              How often does {pet.name} need a bath or grooming?
+              {tx("How often does") + " "}{pet.name}{" " + tx("need a bath or grooming?")}
             </button>
           )}
         </div>
@@ -392,15 +395,15 @@ export function CareReminders({
           <fieldset disabled={busy} className="space-y-4">
             <p className="text-xs">
               {pet.birthday
-                ? "Birthday from My Pets · " + pretty(pet.birthday)
-                : "Add a birthday in My Pets for a yearly reminder."}{" "}
+                ? (tx("Birthday from My Pets ·") + " ") + pretty(pet.birthday)
+                : tx("Add a birthday in My Pets for a yearly reminder.")}{" "}
               <Link to="/account/pets" className="underline">
-                My Pets
+                {tx("My Pets")}
               </Link>
             </p>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <label>
-                Last bath
+                {tx("Last bath")}
                 <input
                   className={input}
                   type="date"
@@ -411,13 +414,13 @@ export function CareReminders({
                 />
               </label>
               <label>
-                Bath interval in days
+                {tx("Bath interval in days")}
                 <input
                   className={input}
                   type="number"
                   min="1"
                   max="365"
-                  placeholder="Off"
+                  placeholder={tx("Off")}
                   value={draft.bath_days || ""}
                   onChange={(e) =>
                     patch({ bath_days: Number(e.target.value) || null })
@@ -425,7 +428,7 @@ export function CareReminders({
                 />
               </label>
               <label>
-                Last grooming outside Mutopia
+                {tx("Last grooming outside Mutopia")}
                 <input
                   className={input}
                   type="date"
@@ -438,7 +441,7 @@ export function CareReminders({
                 />
               </label>
               <label>
-                Grooming interval in days
+                {tx("Grooming interval in days")}
                 <input
                   className={input}
                   type="number"
@@ -446,8 +449,8 @@ export function CareReminders({
                   max="365"
                   placeholder={
                     data.default_grooming_days
-                      ? "Profile · " + data.default_grooming_days
-                      : "Off"
+                      ? (tx("Profile ·") + " ") + data.default_grooming_days
+                      : tx("Off")
                   }
                   value={draft.grooming_days ?? ""}
                   onChange={(e) =>
@@ -460,23 +463,22 @@ export function CareReminders({
               </label>
             </div>
             <p className="text-xs leading-5">
-              {recent && "Latest Mutopia visit · " + pretty(recent.date) + ". "}
-              We use the most recent grooming date. Leave the interval blank to
-              use My Pets, or enter 0 to switch it off.
+              {recent && (tx("Latest Mutopia visit ·") + " ") + pretty(recent.date) + ". "}
+              {tx("We use the most recent grooming date. Leave the interval blank to use My Pets, or enter 0 to switch it off.")}
             </p>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <label>
-                Favourite provider
+                {tx("Favourite provider")}
                 <input
                   className={input}
                   value={draft.favourite_name}
                   maxLength={160}
-                  placeholder="Optional"
+                  placeholder={tx("Optional")}
                   onChange={(e) => patch({ favourite_name: e.target.value })}
                 />
               </label>
               <label>
-                Service
+                {tx("Service")}
                 <select
                   className={input}
                   required={!!draft.favourite_name.trim()}
@@ -488,9 +490,9 @@ export function CareReminders({
                     })
                   }
                 >
-                  <option value="">Choose a service</option>
-                  <option value="salon">Salon · contact directly</option>
-                  <option value="at_home">At Your Door Grooming</option>
+                  <option value="">{tx("Choose a service")}</option>
+                  <option value="salon">{tx("Salon · contact directly")}</option>
+                  <option value="at_home">{tx("At Your Door Grooming")}</option>
                 </select>
               </label>
             </div>
@@ -498,7 +500,7 @@ export function CareReminders({
               type="submit"
               className="rounded-lg bg-[#3F7652] px-4 py-2 font-semibold text-white"
             >
-              {busy ? "Saving…" : "Save reminders"}
+              {busy ? tx("Saving…") : tx("Save reminders")}
             </button>
             <button
               type="button"
@@ -509,14 +511,14 @@ export function CareReminders({
                 setError("");
               }}
             >
-              Cancel
+              {tx("Cancel")}
             </button>
           </fieldset>
         </form>
       )}
       {error && (
         <p role="alert" className="mt-2 text-sm text-red-800">
-          {error}{" "}
+          {tx(error)}{" "}
           <button
             type="button"
             className="underline"
@@ -528,13 +530,13 @@ export function CareReminders({
               setRetry((n) => n + 1);
             }}
           >
-            Reload saved reminders
+            {tx("Reload saved reminders")}
           </button>
         </p>
       )}
       {notice && (
         <p role="status" className="mt-2 text-xs">
-          {notice}
+          {tx(notice)}
         </p>
       )}
     </section>

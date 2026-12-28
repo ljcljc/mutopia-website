@@ -1,3 +1,4 @@
+import { useSiteText } from "@/i18n/language";
 import { usePetRoute } from "./account/usePetRoute";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { HttpError } from "@/lib/http";
@@ -38,20 +39,21 @@ async function generateQRDataURI(text: string): Promise<string> {
 }
 
 export default function StoreQR() {
+  const tx = useSiteText();
   const ownerId = useAuthStore(state => state.isResolvingUserInfo ? null : state.userInfo?.id);
   if (ownerId === null) {
-    return <p role="status" className="p-6 text-sm text-[#526B57]">Checking your sign-in…</p>;
+    return <p role="status" className="p-6 text-sm text-[#526B57]">{tx("Checking your sign-in…")}</p>;
   }
   if (!ownerId) {
     return (
       <div className="flex min-h-[60vh] flex-col items-center justify-center gap-6 px-4">
-        <h2 className="font-comfortaa text-[22px] font-bold text-[#4a3c2a]">In-Store Grooming Report</h2>
+        <h2 className="font-comfortaa text-[22px] font-bold text-[#4a3c2a]">{tx("In-Store Grooming Report")}</h2>
         <p className="max-w-[360px] text-center text-[14px] text-[#64748B]">
-          Sign in as the pet owner to create a QR code linked to one of your pets.
+          {tx("Sign in as the pet owner to create a QR code linked to one of your pets.")}
         </p>
         <LoginModal>
           <button type="button" className="min-h-11 rounded-xl bg-[#3F7652] px-6 py-3 text-sm font-bold text-white">
-            Log In / Sign Up
+            {tx("Log In / Sign Up")}
           </button>
         </LoginModal>
       </div>
@@ -62,6 +64,7 @@ export default function StoreQR() {
 }
 
 function OwnerStoreQR({ ownerId }: { ownerId: string }) {
+  const tx = useSiteText();
   const { pets: loadedPets, isLoadingPets, fetchPets, petsOwnerId, petsLoadFailed } = useAccountStore();
   const accountPets = petsOwnerId === ownerId ? loadedPets : [];
   // The router may commit the new pet after the form closes. Until then
@@ -172,7 +175,7 @@ function OwnerStoreQR({ ownerId }: { ownerId: string }) {
     try {
       await fetchPets({ force: true });
     } catch {
-      toast.error("Could not refresh My Pets. Check your connection and refresh the list.");
+      toast.error(tx("Could not refresh My Pets. Check your connection and refresh the list."));
     }
   }
 
@@ -180,11 +183,11 @@ function OwnerStoreQR({ ownerId }: { ownerId: string }) {
     event.preventDefault();
     if (savingPet.current || saveUncertain) return;
     if (!newPetName.trim() || (newPetType !== "other" && !newPetBreed.trim()) || (newPetType === "other" && !newPetPreciseType.trim())) {
-      toast.error(newPetType === "other" ? "Enter your pet’s name and pet type to continue." : "Enter your pet’s name and choose a breed to continue.");
+      toast.error(newPetType === "other" ? tx("Enter your pet’s name and pet type to continue.") : tx("Enter your pet’s name and choose a breed to continue."));
       return;
     }
     if (newPetType !== "other" && (isLoadingBreeds || breedLoadError || !breedOptions.includes(newPetBreed))) {
-      toast.error("Choose a breed from the list before saving.");
+      toast.error(tx("Choose a breed from the list before saving."));
       return;
     }
     const request = Symbol();
@@ -208,12 +211,12 @@ function OwnerStoreQR({ ownerId }: { ownerId: string }) {
       choosePet(pet.id);
       resetQuickPet();
       setVisit(null);
-      toast.success("Pet profile saved. You can add more details later in My Pets.");
+      toast.success(tx("Pet profile saved. You can add more details later in My Pets."));
       await refreshPetList();
     } catch (cause) {
       if (savingPet.current !== request) return;
       if (cause instanceof HttpError && [400, 422].includes(cause.status)) {
-        toast.error("Check the pet details and try again.");
+        toast.error(tx("Check the pet details and try again."));
       } else {
         setSaveUncertain(true);
       }
@@ -228,42 +231,42 @@ function OwnerStoreQR({ ownerId }: { ownerId: string }) {
   return (
     <div className="flex min-h-[60vh] flex-col items-center gap-6 px-4 py-10">
       <div className="flex max-w-[460px] flex-col items-center gap-2 text-center">
-        <h2 className="font-comfortaa text-[22px] font-bold text-[#4a3c2a]">In-Store Grooming Report</h2>
+        <h2 className="font-comfortaa text-[22px] font-bold text-[#4a3c2a]">{tx("In-Store Grooming Report")}</h2>
         <p className="text-[14px] text-[#64748B]">
-          Choose the pet. The salon can scan this one-visit code and complete the grooming report without creating an account.
+          {tx("Choose the pet. The salon can scan this one-visit code and complete the grooming report without creating an account.")}
         </p>
       </div>
 
       {replacingLocation === locationKey || petsOwnerId !== ownerId || (isLoadingPets && !awaitingList) ? (
-        <p role="status" className="text-[14px] text-[#64748B]">Loading your pets…</p>
+        <p role="status" className="text-[14px] text-[#64748B]">{tx("Loading your pets…")}</p>
       ) : petsLoadFailed && !awaitingList && !saveUncertain ? (
         <div role="alert" className="max-w-[420px] rounded-xl bg-[#F2F7F0] p-4 text-sm leading-6 text-[#315B42]">
-          <p>We couldn’t load My Pets. Check your connection and try again before adding a pet.</p>
+          <p>{tx("We couldn’t load My Pets. Check your connection and try again before adding a pet.")}</p>
           <button type="button" className="mt-1 min-h-11 font-semibold underline" onClick={() => void refreshPetList()}>
-            Retry loading pets
+            {tx("Retry loading pets")}
           </button>
         </div>
       ) : (
         <div className="flex w-full max-w-[420px] flex-col gap-4">
           {saveUncertain && (
             <div role="alert" className="space-y-3 rounded-xl border border-[#D8E8D9] bg-white p-4 text-sm leading-6 text-[#315B42]">
-              <p>We couldn’t confirm the save. Check My Pets before adding this pet again.</p>
+              <p>{tx("We couldn’t confirm the save. Check My Pets before adding this pet again.")}</p>
               <div className="flex flex-wrap gap-3">
-                <Link to="/account/pets" className="py-2 font-semibold underline">Check My Pets</Link>
-                <button type="button" className="py-2 font-semibold underline" onClick={() => setSaveUncertain(false)}>Back to details</button>
+                <Link to="/account/pets" className="py-2 font-semibold underline">{tx("Check My Pets")}</Link>
+                <button type="button" className="py-2 font-semibold underline" onClick={() => setSaveUncertain(false)}>{tx("Back to details")}</button>
               </div>
             </div>
           )}
           {awaitingList && selectedPetId === recentPet.id && !showAddPet && !visit && (
             <div role="status" className="text-sm leading-6 text-[#315B42]">
-              {recentPet.name} is saved. You can continue while My Pets updates.{" "}
-              <button type="button" className="font-semibold underline" disabled={isLoadingPets} onClick={() => void refreshPetList()}>Refresh My Pets</button>
+              {recentPet.name}{" " + tx("is saved. You can continue while My Pets updates.")}{" "}
+              <button type="button" className="font-semibold underline" disabled={isLoadingPets} onClick={() => void refreshPetList()}>{tx("Refresh My Pets")}</button>
             </div>
           )}
           {pets.length > 0 && !showAddPet && !saveUncertain && (
             <>
               <label className="flex flex-col gap-2 text-[13px] font-medium text-[#4a3c2a]">
-                Pet
+                {tx("Pet")}
                 <select
                   value={selectedPetId}
                   onChange={(event) => {
@@ -272,77 +275,77 @@ function OwnerStoreQR({ ownerId }: { ownerId: string }) {
                   }}
                   className="w-full rounded-[10px] border border-[rgba(0,0,0,0.15)] bg-white px-4 py-3 text-[15px] outline-none focus:border-[#82AA7B]"
                 >
-                  {unavailable && <option value="" disabled>Choose another pet</option>}
+                  {unavailable && <option value="" disabled>{tx("Choose another pet")}</option>}
                   {pets.map((pet) => (
                     <option key={pet.id} value={pet.id}>{pet.name}</option>
                   ))}
                 </select>
               </label>
-              {unavailable && <p role="alert" className="text-sm text-[#9B4E35]">This pet profile is unavailable. Choose another pet or add a new one.</p>}
+              {unavailable && <p role="alert" className="text-sm text-[#9B4E35]">{tx("This pet profile is unavailable. Choose another pet or add a new one.")}</p>}
               <button type="button" disabled={isSavingPet} onClick={() => setShowAddPet(true)} className="self-start text-sm font-semibold text-[#3F7652] hover:underline">
-                + Add a new pet
+                {tx("+ Add a new pet")}
               </button>
             </>
           )}
 
           {!saveUncertain && (pets.length === 0 || showAddPet) && (
             <form onSubmit={(event) => void saveQuickPet(event)} className="rounded-[16px] border border-[#D8E8D9] bg-white p-5 shadow-sm">
-              <h3 className="font-comfortaa text-base font-bold text-[#315B42]">{pets.length === 0 ? "Create a quick pet profile" : "Add another pet"}</h3>
-              <p className="mt-1 text-xs leading-5 text-[#718174]">This saves to the same My Pets list. You can fill in the rest of the profile later.</p>
+              <h3 className="font-comfortaa text-base font-bold text-[#315B42]">{pets.length === 0 ? tx("Create a quick pet profile") : tx("Add another pet")}</h3>
+              <p className="mt-1 text-xs leading-5 text-[#718174]">{tx("This saves to the same My Pets list. You can fill in the rest of the profile later.")}</p>
               {pets.length === 0 && (
                 <button type="button" disabled={isSavingPet} className="mt-2 text-sm font-semibold text-[#315B42] underline" onClick={() => void refreshPetList()}>
-                  Already have a profile? Refresh My Pets
+                  {tx("Already have a profile? Refresh My Pets")}
                 </button>
               )}
               <fieldset disabled={isSavingPet} className="mt-4 grid min-w-0 gap-3">
-                <label className="text-xs font-semibold text-[#45634D]">Pet name *
-                  <input required maxLength={120} value={newPetName} onChange={(event) => setNewPetName(event.target.value)} className="mt-1.5 w-full rounded-lg border border-[#D8E8D9] px-3 py-2.5 text-sm font-normal" placeholder="e.g. Coco" />
+                <label className="text-xs font-semibold text-[#45634D]">{tx("Pet name *")}
+                  <input required maxLength={120} value={newPetName} onChange={(event) => setNewPetName(event.target.value)} className="mt-1.5 w-full rounded-lg border border-[#D8E8D9] px-3 py-2.5 text-sm font-normal" placeholder={tx("e.g. Coco")} />
                 </label>
-                <label className="text-xs font-semibold text-[#45634D]">Pet type *
+                <label className="text-xs font-semibold text-[#45634D]">{tx("Pet type *")}
                   <select value={newPetType} onChange={(event) => { setNewPetType(event.target.value as PetType); setNewPetBreed(""); }} className="mt-1.5 w-full rounded-lg border border-[#D8E8D9] bg-white px-3 py-2.5 text-sm font-normal">
-                    <option value="dog">Dog</option><option value="cat">Cat</option><option value="other">Other</option>
+                    <option value="dog">{tx("Dog")}</option><option value="cat">{tx("Cat")}</option><option value="other">{tx("Other")}</option>
                   </select>
                 </label>
                 {newPetType === "other" ? (
-                  <label className="text-xs font-semibold text-[#45634D]">Pet type details *
-                    <input required maxLength={100} value={newPetPreciseType} onChange={(event) => setNewPetPreciseType(event.target.value)} className="mt-1.5 w-full rounded-lg border border-[#D8E8D9] px-3 py-2.5 text-sm font-normal" placeholder="e.g. Rabbit" />
+                  <label className="text-xs font-semibold text-[#45634D]">{tx("Pet type details *")}
+                    <input required maxLength={100} value={newPetPreciseType} onChange={(event) => setNewPetPreciseType(event.target.value)} className="mt-1.5 w-full rounded-lg border border-[#D8E8D9] px-3 py-2.5 text-sm font-normal" placeholder={tx("e.g. Rabbit")} />
                   </label>
                 ) : (
                   <>
-                    <label className="text-xs font-semibold text-[#45634D]">{newPetIsMixedBreed ? "Primary breed *" : "Breed *"}
+                    <label className="text-xs font-semibold text-[#45634D]">{newPetIsMixedBreed ? tx("Primary breed *") : tx("Breed *")}
                       <select required value={newPetBreed} onChange={(event) => setNewPetBreed(event.target.value)} disabled={isLoadingBreeds || breedLoadError || breedOptions.length === 0} className="mt-1.5 w-full rounded-lg border border-[#D8E8D9] bg-white px-3 py-2.5 text-sm font-normal disabled:cursor-not-allowed disabled:bg-[#F4F7F4]">
-                        <option value="">{isLoadingBreeds ? "Loading breeds…" : breedLoadError ? "Breed list unavailable" : "Select a breed"}</option>
+                        <option value="">{isLoadingBreeds ? tx("Loading breeds…") : breedLoadError ? tx("Breed list unavailable") : tx("Select a breed")}</option>
                         {breedOptions.map((breed) => <option key={breed} value={breed}>{breed}</option>)}
                       </select>
                     </label>
                     <label className="flex items-center gap-2 text-xs font-medium text-[#45634D]">
                       <input type="checkbox" checked={newPetIsMixedBreed} onChange={(event) => setNewPetIsMixedBreed(event.target.checked)} className="size-4 accent-[#3F7652]" />
-                      Mixed breed
+                      {tx("Mixed breed")}
                     </label>
                     {!isLoadingBreeds && (breedLoadError || breedOptions.length === 0) && (
                       <div role="alert" className="text-xs leading-5 text-[#7C4330]">
-                        <p>{breedLoadError ? "We couldn’t load the breed list. Your details are still here." : "No breeds are listed for this pet type yet."}</p>
+                        <p>{breedLoadError ? tx("We couldn’t load the breed list. Your details are still here.") : tx("No breeds are listed for this pet type yet.")}</p>
                         <button type="button" className="min-h-11 font-semibold text-[#315B42] underline" onClick={() => setBreedAttempt(value => value + 1)}>
-                          Retry breed list
+                          {tx("Retry breed list")}
                         </button>
                       </div>
                     )}
                   </>
                 )}
                 <div className="grid grid-cols-2 gap-3">
-                  <label className="text-xs font-semibold text-[#45634D]">Sex
+                  <label className="text-xs font-semibold text-[#45634D]">{tx("Sex")}
                     <select value={newPetGender} onChange={(event) => setNewPetGender(event.target.value as Gender)} className="mt-1.5 w-full rounded-lg border border-[#D8E8D9] bg-white px-3 py-2.5 text-sm font-normal">
-                      <option value="unknown">Unknown</option><option value="female">Female</option><option value="male">Male</option>
+                      <option value="unknown">{tx("Unknown")}</option><option value="female">{tx("Female")}</option><option value="male">{tx("Male")}</option>
                     </select>
                   </label>
-                  <label className="text-xs font-semibold text-[#45634D]">Birthday <span className="font-normal text-[#829184]">(optional)</span>
+                  <label className="text-xs font-semibold text-[#45634D]">{tx("Birthday") + " "}<span className="font-normal text-[#829184]">{tx("(optional)")}</span>
                     <input type="date" max={new Date().toISOString().slice(0, 10)} value={newPetBirthday} onChange={(event) => setNewPetBirthday(event.target.value)} className="mt-1.5 w-full rounded-lg border border-[#D8E8D9] bg-white px-3 py-2.5 text-sm font-normal" />
                   </label>
                 </div>
               </fieldset>
               <div className="mt-4 flex flex-wrap gap-3">
-                <button type="submit" disabled={isSavingPet || (newPetType !== "other" && (isLoadingBreeds || breedLoadError || breedOptions.length === 0))} className="rounded-lg bg-[#3F7652] px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60">{isSavingPet ? "Saving…" : "Save pet and continue"}</button>
-                {pets.length > 0 && <button type="button" disabled={isSavingPet} onClick={resetQuickPet} className="rounded-lg border border-[#D8E8D9] px-4 py-2.5 text-sm font-semibold text-[#58715D]">Cancel</button>}
+                <button type="submit" disabled={isSavingPet || (newPetType !== "other" && (isLoadingBreeds || breedLoadError || breedOptions.length === 0))} className="rounded-lg bg-[#3F7652] px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60">{isSavingPet ? tx("Saving…") : tx("Save pet and continue")}</button>
+                {pets.length > 0 && <button type="button" disabled={isSavingPet} onClick={resetQuickPet} className="rounded-lg border border-[#D8E8D9] px-4 py-2.5 text-sm font-semibold text-[#58715D]">{tx("Cancel")}</button>}
               </div>
             </form>
           )}
@@ -350,13 +353,13 @@ function OwnerStoreQR({ ownerId }: { ownerId: string }) {
           {createFailed && activePet && !showAddPet && (
             <p role="alert" className="text-sm leading-5 text-[#9B4E35]">
               {visit
-                ? "We couldn’t confirm a new code. The previous visit is shown below. Check with the salon before trying again."
-                : "We couldn’t create a code. Check your connection and try again."}
+                ? tx("We couldn’t confirm a new code. The previous visit is shown below. Check with the salon before trying again.")
+                : tx("We couldn’t create a code. Check your connection and try again.")}
             </p>
           )}
           {activePet && !showAddPet && !saveUncertain && !visit ? (
             <OrangeButton onClick={() => void createVisitCode()} loading={isCreating}>
-              Create Store QR Code
+              {tx("Create Store QR Code")}
             </OrangeButton>
           ) : pets.length > 0 && !showAddPet && !saveUncertain && visit ? (
             <OwnerVisitCode key={visit.id} visit={visit} replacing={isCreating} createNew={() => void createVisitCode()} />
@@ -372,6 +375,7 @@ function OwnerVisitCode({ visit, replacing, createNew }: {
   replacing: boolean;
   createNew: () => void;
 }) {
+  const tx = useSiteText();
   const navigate = useNavigate();
   const [image, setImage] = useState("");
   const [qrError, setQrError] = useState(false);
@@ -452,42 +456,42 @@ function OwnerVisitCode({ visit, replacing, createNew }: {
     try {
       await navigator.clipboard.writeText(visitURL);
       setCopied(true);
-    } catch { toast.error("Could not copy the link."); }
+    } catch { toast.error(tx("Could not copy the link.")); }
   };
 
   // Keep the report check and expiry clock mounted, but do not let the
   // groomer scan a code the owner is in the process of replacing.
-  if (replacing) return <p role="status" className="py-4 text-center text-sm text-[#45634D]">Creating a new code…</p>;
+  if (replacing) return <p role="status" className="py-4 text-center text-sm text-[#45634D]">{tx("Creating a new code…")}</p>;
 
   return <>
     <section className="flex max-w-full flex-col items-center gap-3 break-words rounded-2xl border border-[#D8E8D9] bg-white p-4 text-center text-sm leading-6 text-[#45634D] shadow-sm">
       {state === "submitted" ? <>
-        <h3 role="status" className="font-comfortaa text-lg font-bold text-[#315B42]">Report received for {visit.pet_name}</h3>
-        <p>The salon’s notes and photos are in Care History. You can view them while the AI summary is being prepared.</p>
-        <Link to={`${history}#grooming-visit-${visit.id}`} className="rounded-lg bg-[#3F7652] px-4 py-3 font-semibold text-white">View grooming report</Link>
+        <h3 role="status" className="font-comfortaa text-lg font-bold text-[#315B42]">{tx("Report received for") + " "}{visit.pet_name}</h3>
+        <p>{tx("The salon’s notes and photos are in Care History. You can view them while the AI summary is being prepared.")}</p>
+        <Link to={`${history}#grooming-visit-${visit.id}`} className="rounded-lg bg-[#3F7652] px-4 py-3 font-semibold text-white">{tx("View grooming report")}</Link>
       </> : state === "inactive" ? <>
-        <p role="alert">This code is no longer active. Check Care History before creating a new one.</p>
-        <Link className="font-semibold underline" to={`${history}#grooming-history`}>Care History</Link>
+        <p role="alert">{tx("This code is no longer active. Check Care History before creating a new one.")}</p>
+        <Link className="font-semibold underline" to={`${history}#grooming-history`}>{tx("Care History")}</Link>
       </> : <>
-        {image ? <img src={image} alt={`Store visit QR code for ${visit.pet_name}`} className="aspect-square h-auto w-full max-w-[280px]" />
-          : qrError ? <p role="alert">The QR image couldn’t load. Copy the link to share this visit with your salon.</p>
+        {image ? <img src={image} alt={tx("Store visit QR code for {0}", visit.pet_name)} className="aspect-square h-auto w-full max-w-[280px]" />
+          : qrError ? <p role="alert">{tx("The QR image couldn’t load. Copy the link to share this visit with your salon.")}</p>
           : <div className="aspect-square w-full max-w-[280px] animate-pulse rounded-lg bg-[#F4F2EC]" />}
-        <p>Show this code to {visit.pet_name}’s groomer. It expires 24 hours after creation.</p>
+        <p>{tx("Show this code to") + " "}{visit.pet_name}{tx("’s groomer. It expires 24 hours after creation.")}</p>
         <p role="status" className="text-xs">
-          {state === "offline" ? "We couldn’t check for a report. Keep this code and check again when connected."
-            : state === "draft" ? "The salon hasn’t submitted this report yet."
-            : watching ? "We’ll check for the report while this page is open for the next 10 minutes."
-            : "Check here when the salon finishes the report."}
+          {state === "offline" ? tx("We couldn’t check for a report. Keep this code and check again when connected.")
+            : state === "draft" ? tx("The salon hasn’t submitted this report yet.")
+            : watching ? tx("We’ll check for the report while this page is open for the next 10 minutes.")
+            : tx("Check here when the salon finishes the report.")}
         </p>
         <button type="button" className="min-h-11 font-bold underline disabled:opacity-60" disabled={checking} onClick={() => void check()}>
-          {checking ? "Checking…" : "Check for report"}
+          {checking ? tx("Checking…") : tx("Check for report")}
         </button>
       </>}
     </section>
     <div className="flex flex-wrap justify-center gap-3">
-      {active && <BrownOutlineButton onClick={() => void copyLink()}>{copied ? "Copied!" : "Copy Link"}</BrownOutlineButton>}
-      <BrownOutlineButton onClick={createNew}>Create New Code</BrownOutlineButton>
-      <OrangeButton onClick={() => navigate("/account/dashboard")}>Back to Dashboard</OrangeButton>
+      {active && <BrownOutlineButton onClick={() => void copyLink()}>{copied ? tx("Copied!") : tx("Copy Link")}</BrownOutlineButton>}
+      <BrownOutlineButton onClick={createNew}>{tx("Create New Code")}</BrownOutlineButton>
+      <OrangeButton onClick={() => navigate("/account/dashboard")}>{tx("Back to Dashboard")}</OrangeButton>
     </div>
   </>;
 }

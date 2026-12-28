@@ -1,3 +1,4 @@
+import { useSiteText } from "@/i18n/language";
 import { Icon } from "@/components/common/Icon";
 import { OrangeButton } from "@/components/common/OrangeButton";
 import { CLINICAL_OPTIONS } from "../questionnaire";
@@ -23,6 +24,7 @@ function setSingleArray(list: string[], value: string): string[] {
 }
 
 export function ClinicalHistoryStep({ value, onChange, onSkipSubmit, isSubmitting = false }: ClinicalHistoryStepProps) {
+  const tx = useSiteText();
   const medical = value.medical;
   const clinical = value.clinical;
   const selectedMedicalManagement = medical.recentMedicalManagement;
@@ -33,10 +35,10 @@ export function ClinicalHistoryStep({ value, onChange, onSkipSubmit, isSubmittin
 
   return (
     <QuestionStepShell
-      title="Clinical History & Behaviors"
-      subtitle="Finish with longer-term medical patterns and behavioral cues your groomer should know before service day."
+      title={tx("Clinical History & Behaviors")}
+      subtitle={tx("Finish with longer-term medical patterns and behavioral cues your groomer should know before service day.")}
     >
-      <QuestionGroup label="Recent medical management">
+      <QuestionGroup label={tx("Recent medical management")}>
         <OptionGrid
           options={RECENT_MEDICAL_MANAGEMENT_OPTIONS}
           values={selectedMedicalManagement}
@@ -65,14 +67,14 @@ export function ClinicalHistoryStep({ value, onChange, onSkipSubmit, isSubmittin
         <>
           <Divider />
           <InlineStepperRow
-            label="Vet visit frequency:"
+            label={tx("Vet visit frequency:")}
             value={medical.vetVisitFrequencyPerYear}
             suffix="times per year"
             onChange={(next) => onChange((current) => ({ ...current, medical: { ...current.medical, vetVisitFrequencyPerYear: next } }))}
           />
           <UnderlinedFieldRow
-            label="Recent vet visits:"
-            ariaLabel="Recent vet visit"
+            label={tx("Recent vet visits:")}
+            ariaLabel={tx("Recent vet visit")}
             value={medical.recentVetVisitDate}
             onChange={(next) => onChange((current) => ({ ...current, medical: { ...current.medical, recentVetVisitDate: next } }))}
             calendar
@@ -82,8 +84,8 @@ export function ClinicalHistoryStep({ value, onChange, onSkipSubmit, isSubmittin
             inputClassName="leading-[21px]"
           />
           <UnderlinedFieldRow
-            label="Reason:"
-            ariaLabel="Reason"
+            label={tx("Reason:")}
+            ariaLabel={tx("Reason")}
             value={medical.recentVetVisitReason}
             onChange={(next) => onChange((current) => ({ ...current, medical: { ...current.medical, recentVetVisitReason: next } }))}
           />
@@ -93,8 +95,8 @@ export function ClinicalHistoryStep({ value, onChange, onSkipSubmit, isSubmittin
         <>
           {showTopical && !showAllergies ? (
             <UnderlinedFieldRow
-              label="Topical medications:"
-              ariaLabel="Topical medications"
+              label={tx("Topical medications:")}
+              ariaLabel={tx("Topical medications")}
               value={medical.topicalMedications}
               onChange={(next) => onChange((current) => ({ ...current, medical: { ...current.medical, topicalMedications: next } }))}
               className="flex-row flex-nowrap items-end gap-3"
@@ -105,8 +107,8 @@ export function ClinicalHistoryStep({ value, onChange, onSkipSubmit, isSubmittin
 
           {showOral && !showAllergies ? (
             <UnderlinedFieldRow
-              label="Oral medications:"
-              ariaLabel="Oral medications"
+              label={tx("Oral medications:")}
+              ariaLabel={tx("Oral medications")}
               value={medical.oralMedications}
               onChange={(next) => onChange((current) => ({ ...current, medical: { ...current.medical, oralMedications: next } }))}
               className="flex-row flex-nowrap items-end gap-3"
@@ -117,7 +119,7 @@ export function ClinicalHistoryStep({ value, onChange, onSkipSubmit, isSubmittin
 
           {showAllergies ? (
             <div className="rounded-[14px] border border-[#E2E8F0] bg-[#F8FAFC] p-4 sm:p-[22px]">
-              <QuestionGroup label="Known food allergies?" compact>
+              <QuestionGroup label={tx("Known food allergies?")} compact>
                 <OptionGrid
                   options={KNOWN_FOOD_ALLERGY_OPTIONS}
                   values={medical.knownFoodAllergies}
@@ -137,8 +139,8 @@ export function ClinicalHistoryStep({ value, onChange, onSkipSubmit, isSubmittin
               </QuestionGroup>
               <div className="pt-[22px]">
                 <UnderlinedFieldRow
-                  label="Other allergies:"
-                  ariaLabel="Other allergies"
+                  label={tx("Other allergies:")}
+                  ariaLabel={tx("Other allergies")}
                   value={medical.otherAllergies}
                   onChange={(next) => onChange((current) => ({ ...current, medical: { ...current.medical, otherAllergies: next } }))}
                   className="flex-row flex-nowrap items-end gap-3"
@@ -159,11 +161,11 @@ export function ClinicalHistoryStep({ value, onChange, onSkipSubmit, isSubmittin
       >
         <span className="inline-flex items-center gap-2 whitespace-nowrap">
           <Icon name="target" className="size-4 shrink-0 text-white" aria-hidden="true" />
-          <span>No known medical conditions, skip all and submit</span>
+          <span>{tx("No known medical conditions, skip all and submit")}</span>
         </span>
       </OrangeButton>
 
-      <QuestionGroup label="Eating habits & Behaviors">
+      <QuestionGroup label={tx("Eating habits & Behaviors")}>
         <OptionGrid
           options={CLINICAL_OPTIONS.eatingHabitsAndBehaviors}
           values={clinical.eatingHabitsAndBehaviors}
@@ -183,7 +185,7 @@ export function ClinicalHistoryStep({ value, onChange, onSkipSubmit, isSubmittin
 
       <Divider />
 
-      <QuestionGroup label="Metabolic & General Health">
+      <QuestionGroup label={tx("Metabolic & General Health")}>
         <OptionGrid
           options={CLINICAL_OPTIONS.metabolicAndGeneralHealth}
           values={clinical.metabolicAndGeneralHealth}
@@ -204,7 +206,7 @@ export function ClinicalHistoryStep({ value, onChange, onSkipSubmit, isSubmittin
 
       <Divider />
 
-      <QuestionGroup label="Pre-existing health conditions">
+      <QuestionGroup label={tx("Pre-existing health conditions")}>
         <OptionGrid
           options={CLINICAL_OPTIONS.preExistingHealthConditions}
           values={clinical.preExistingHealthConditions}
@@ -224,7 +226,7 @@ export function ClinicalHistoryStep({ value, onChange, onSkipSubmit, isSubmittin
 
       <Divider />
 
-      <QuestionGroup label="Chronic conditions">
+      <QuestionGroup label={tx("Chronic conditions")}>
         <OptionGrid
           options={CLINICAL_OPTIONS.chronicConditions}
           values={clinical.chronicConditions}
@@ -244,7 +246,7 @@ export function ClinicalHistoryStep({ value, onChange, onSkipSubmit, isSubmittin
 
       <Divider />
 
-      <QuestionGroup label="Surgery history">
+      <QuestionGroup label={tx("Surgery history")}>
         <OptionGrid
           options={CLINICAL_OPTIONS.surgeryHistory}
           values={clinical.surgeryHistory}

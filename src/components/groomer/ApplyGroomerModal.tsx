@@ -1,3 +1,4 @@
+import { useSiteText } from "@/i18n/language";
 import { useEffect, useRef, useState } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Icon } from "@/components/common/Icon";
@@ -54,6 +55,7 @@ function SearchableSelectField({
   onValueChange: (value: string) => void;
   options: string[];
 }) {
+  const tx = useSiteText();
   const [isOpen, setIsOpen] = useState(false);
   const [query, setQuery] = useState(value);
   const dropdownRef = useRef<HTMLDivElement | null>(null);
@@ -88,7 +90,7 @@ function SearchableSelectField({
   return (
     <div className="flex w-full max-w-[348px] flex-col gap-[8px]">
       <span className="font-comfortaa text-[14px] leading-[22.75px] text-[#4a3c2a]">
-        {label}
+        {tx(label)}
       </span>
       <div className="relative w-full" ref={dropdownRef}>
         <div className="h-[36px] w-full rounded-[12px] border border-[#e5e7eb] bg-white transition-colors hover:border-[#633479]">
@@ -96,7 +98,7 @@ function SearchableSelectField({
             <div className="relative shrink-0 size-[16px]">
               <Icon
                 name="search"
-                aria-label="Search"
+                aria-label={tx("Search")}
                 className="block size-full text-[#717182]"
               />
             </div>
@@ -118,7 +120,7 @@ function SearchableSelectField({
                 setQuery(value);
                 setIsOpen((current) => !current);
               }}
-              aria-label="Toggle options"
+              aria-label={tx("Toggle options")}
             >
               <AccordionChevron
                 open={isOpen}
@@ -154,7 +156,7 @@ function SearchableSelectField({
               ))
             ) : (
               <div className="px-[12px] py-[10px] text-[12.25px] text-[#717182]">
-                No results found
+                {tx("No results found")}
               </div>
             )}
           </div>
@@ -183,16 +185,17 @@ function IdentificationAuthenticatedForm({
   hearAboutUs,
   onHearAboutUsChange,
 }: IdentificationCommonProps) {
+  const tx = useSiteText();
   return (
     <div className="flex flex-col gap-[16px]">
       <div className="flex gap-[20px]">
         <label className="flex flex-1 flex-col gap-[8px]">
           <span className="font-comfortaa text-[14px] leading-[22.75px] text-[#4a3c2a]">
-            First Name
+            {tx("First Name")}
           </span>
           <input
             type="text"
-            placeholder="Enter your first name"
+            placeholder={tx("Enter your first name")}
             value={firstName}
             onChange={(event) => onFirstNameChange(event.target.value)}
             className="h-[36px] w-full rounded-[12px] border border-[#e5e7eb] px-[16px] text-[12.25px] text-[#4a3c2a] placeholder:text-[#717182]"
@@ -200,11 +203,11 @@ function IdentificationAuthenticatedForm({
         </label>
         <label className="flex flex-1 flex-col gap-[8px]">
           <span className="font-comfortaa text-[14px] leading-[22.75px] text-[#4a3c2a]">
-            Last Name
+            {tx("Last Name")}
           </span>
           <input
             type="text"
-            placeholder="Enter your last name"
+            placeholder={tx("Enter your last name")}
             value={lastName}
             onChange={(event) => onLastNameChange(event.target.value)}
             className="h-[36px] w-full rounded-[12px] border border-[#e5e7eb] px-[16px] text-[12.25px] text-[#4a3c2a] placeholder:text-[#717182]"
@@ -212,11 +215,11 @@ function IdentificationAuthenticatedForm({
         </label>
       </div>
       <p className="font-comfortaa text-[12px] leading-[17.5px] text-black">
-        Your name should be identical to your ID.
+        {tx("Your name should be identical to your ID.")}
       </p>
       <div className="flex flex-col gap-[8px]">
         <p className="font-comfortaa text-[14px] leading-[22.75px] text-black">
-          Do you have a valid work permit or social insurance number (SIN) ?
+          {tx("Do you have a valid work permit or social insurance number (SIN) ?")}
         </p>
         <div className="flex gap-[20px]">
           <label className="flex items-center gap-[8px] text-[12px] font-comfortaa text-[#4a3c2a] cursor-pointer">
@@ -227,7 +230,7 @@ function IdentificationAuthenticatedForm({
               checked={sinAnswer === "yes"}
               onChange={() => onSinChange("yes")}
             />
-            Yes
+            {tx("Yes")}
           </label>
           <label className="flex items-center gap-[8px] text-[12px] font-comfortaa text-[#4a3c2a] cursor-pointer">
             <input
@@ -237,7 +240,7 @@ function IdentificationAuthenticatedForm({
               checked={sinAnswer === "no"}
               onChange={() => onSinChange("no")}
             />
-            No
+            {tx("No")}
           </label>
         </div>
         {sinAlert && (
@@ -254,11 +257,11 @@ function IdentificationAuthenticatedForm({
         <>
           <div className="max-w-[348px]">
             <DatePicker
-              label="Date of birth"
-              placeholder="yyyy-mm-dd"
+              label={tx("Date of birth")}
+              placeholder={tx("yyyy-mm-dd")}
               value={birthDate}
               onChange={onBirthDateChange}
-              helperText="At least 18 years old. Your birthday won't be shared."
+              helperText={tx("At least 18 years old. Your birthday won't be shared.")}
               minDate="1900-01-01"
               maxDate={maxBirthDate}
             />
@@ -267,11 +270,11 @@ function IdentificationAuthenticatedForm({
           <div className="flex gap-[20px]">
             <label className="flex flex-1 flex-col gap-[8px]">
               <span className="font-comfortaa text-[14px] leading-[22.75px] text-[#4a3c2a]">
-                Address (Starting point of work)
+                {tx("Address (Starting point of work)")}
               </span>
               <input
                 type="text"
-                placeholder="Enter address"
+                placeholder={tx("Enter address")}
                 value={address}
                 onChange={(event) => onAddressChange(event.target.value)}
                 className="h-[36px] w-full rounded-[12px] border border-[#e5e7eb] px-[16px] text-[12.25px] text-[#4a3c2a] placeholder:text-[#717182]"
@@ -279,11 +282,11 @@ function IdentificationAuthenticatedForm({
             </label>
             <label className="flex flex-1 flex-col gap-[8px]">
               <span className="font-comfortaa text-[14px] leading-[22.75px] text-[#4a3c2a]">
-                Phone Number
+                {tx("Phone Number")}
               </span>
               <input
                 type="text"
-                placeholder="Enter phone number"
+                placeholder={tx("Enter phone number")}
                 value={phone}
                 onChange={(event) => onPhoneChange(event.target.value)}
                 aria-invalid={phoneError ? "true" : "false"}
@@ -300,8 +303,8 @@ function IdentificationAuthenticatedForm({
           </div>
 
           <SearchableSelectField
-            label="How did you hear about us?"
-            placeholder="Invited by a friend"
+            label={tx("How did you hear about us?")}
+            placeholder={tx("Invited by a friend")}
             value={hearAboutUs}
             onValueChange={onHearAboutUsChange}
             options={HEAR_ABOUT_US_OPTIONS}
@@ -313,6 +316,7 @@ function IdentificationAuthenticatedForm({
 }
 
 export default function ApplyGroomerModal({ open, onOpenChange }: ApplyGroomerModalProps) {
+  const tx = useSiteText();
   const [sinAnswer, setSinAnswer] = useState<"yes" | "no" | null>(null);
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
@@ -533,7 +537,7 @@ export default function ApplyGroomerModal({ open, onOpenChange }: ApplyGroomerMo
       if (error && typeof error === "object" && "message" in error) {
         setSubmitError(String((error as { message?: unknown }).message || "Failed to submit application"));
       } else {
-        setSubmitError("Failed to submit application");
+        setSubmitError(tx("Failed to submit application"));
       }
     } finally {
       setIsSubmitting(false);
@@ -658,11 +662,11 @@ export default function ApplyGroomerModal({ open, onOpenChange }: ApplyGroomerMo
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         className="bg-white border border-[rgba(0,0,0,0.2)] rounded-[20px] p-0 shadow-[0px_4px_4px_0px_rgba(0,0,0,0.25)] w-[calc(100%-32px)] sm:w-[700px] sm:max-w-[700px] max-h-[90vh] overflow-hidden flex flex-col [&>button]:hidden"
-        aria-label="Apply as groomer"
+        aria-label={tx("Apply as groomer")}
       >
-        <DialogTitle className="sr-only">Apply as groomer</DialogTitle>
+        <DialogTitle className="sr-only">{tx("Apply as groomer")}</DialogTitle>
         <DialogDescription className="sr-only">
-          Apply to join the Mutopia pet grooming team.
+          {tx("Apply to join the Mutopia pet grooming team.")}
         </DialogDescription>
         <div className="flex flex-col max-h-[90vh]">
           <div className="flex flex-col gap-[16px] pt-[12px] mb-[16px]">
@@ -671,32 +675,32 @@ export default function ApplyGroomerModal({ open, onOpenChange }: ApplyGroomerMo
               <button
                 type="button"
                 className="size-[16px] opacity-70 cursor-pointer flex items-center justify-center leading-none"
-                aria-label="Close"
+                aria-label={tx("Close")}
                 onClick={() => onOpenChange(false)}
               >
                 <Icon name="close-arrow" size={16} className="text-[#4a3c2a] block" />
               </button>
               <p className="flex-1 text-center font-comfortaa font-normal text-[14px] leading-[22.75px] text-[#4c4c4c]">
-                Apply as groomer
+                {tx("Apply as groomer")}
               </p>
               <div className="size-[16px]" />
             </div>
             <div className="h-px w-full bg-[rgba(0,0,0,0.1)]" />
             <div className="px-[24px]">
               <p className="font-comfortaa font-semibold text-[16px] leading-[28px] text-[#633479]">
-                {`Hi ${greetingName || "there"}, welcome to join our grooming team`}
+                {tx("Hi {0}, welcome to join our grooming team", greetingName || "there")}
               </p>
             </div>
             <div className="px-[24px] flex items-center justify-between text-[10px] leading-[12px]">
               <p className="font-comfortaa font-normal text-[#4c4c4c]">
                 {step === "portfolio"
-                  ? "Complete the application in about 3 minute"
+                  ? tx("Complete the application in about 3 minute")
                   : step === "experience"
-                    ? "Complete the application in about 5 minutes"
-                    : "Fill out the application in about 5 minutes"}
+                    ? tx("Complete the application in about 5 minutes")
+                    : tx("Fill out the application in about 5 minutes")}
               </p>
               <p className="font-comfortaa font-bold text-[#4a3c2a]">
-                {step === "portfolio" ? "Upload pictures or paste the link." : "All fields are required."}
+                {step === "portfolio" ? tx("Upload pictures or paste the link.") : tx("All fields are required.")}
               </p>
             </div>
           </div>
@@ -712,7 +716,7 @@ export default function ApplyGroomerModal({ open, onOpenChange }: ApplyGroomerMo
                           <Icon name="account" size={16} className="text-[#de6a07]" />
                         </div>
                         <span className="font-comfortaa text-[12px] leading-[17.5px] text-[#de6a07]">
-                          Account
+                          {tx("Account")}
                         </span>
                       </div>
                       <div className="flex flex-col items-center gap-[7px]">
@@ -720,7 +724,7 @@ export default function ApplyGroomerModal({ open, onOpenChange }: ApplyGroomerMo
                           <Icon name="identification" size={16} className="text-[#de6a07]" />
                         </div>
                         <span className="font-comfortaa text-[12px] leading-[17.5px] text-[#de6a07]">
-                          Identification
+                          {tx("Identification")}
                         </span>
                       </div>
                       <div className="flex flex-col items-center gap-[7px]">
@@ -742,7 +746,7 @@ export default function ApplyGroomerModal({ open, onOpenChange }: ApplyGroomerMo
                             isExperienceStep ? "text-[#de6a07]" : "text-[#717182]"
                           }`}
                         >
-                          Experience
+                          {tx("Experience")}
                         </span>
                       </div>
                     </>
@@ -788,7 +792,7 @@ export default function ApplyGroomerModal({ open, onOpenChange }: ApplyGroomerMo
                     <div className="flex items-start gap-[8px]">
                       <Icon name="check-green" size={16} className="mt-[1px] shrink-0 text-[#6da326]" />
                       <p className="font-comfortaa text-[12px] leading-[17.5px] text-[#669a29]">
-                        We have received your application for the Groomer position. We are reviewing your application and will be in touch soon regarding next steps.
+                        {tx("We have received your application for the Groomer position. We are reviewing your application and will be in touch soon regarding next steps.")}
                       </p>
                     </div>
                   </div>
@@ -799,11 +803,11 @@ export default function ApplyGroomerModal({ open, onOpenChange }: ApplyGroomerMo
                 <div className="flex flex-col gap-[20px]">
                   <div className="flex flex-col gap-[8px]">
                     <p className="font-comfortaa text-[14px] leading-[22.75px] text-black">
-                      Years of Grooming Experience
+                      {tx("Years of Grooming Experience")}
                     </p>
                     <div className="w-[348px]">
                       <CustomSelect
-                        placeholder="Select"
+                        placeholder={tx("Select")}
                         value={yearsGroomingExperience}
                         displayValue={
                           yearsGroomingExperience
@@ -820,7 +824,7 @@ export default function ApplyGroomerModal({ open, onOpenChange }: ApplyGroomerMo
                           const label = year === 10 ? "10+ years" : `${year} year${year > 1 ? "s" : ""}`;
                           return (
                             <CustomSelectItem key={year} value={String(year)}>
-                              {label}
+                              {tx(label)}
                             </CustomSelectItem>
                           );
                         })}
@@ -830,7 +834,7 @@ export default function ApplyGroomerModal({ open, onOpenChange }: ApplyGroomerMo
 
                   <div className="flex flex-col gap-[8px]">
                     <p className="font-comfortaa text-[14px] leading-[22.75px] text-black">
-                      What pets do you service?
+                      {tx("What pets do you service?")}
                     </p>
                     <div className="flex gap-[16px]">
                       {["Dogs", "Cats", "Others"].map((pet) => (
@@ -848,11 +852,11 @@ export default function ApplyGroomerModal({ open, onOpenChange }: ApplyGroomerMo
                     {servicePets.includes("Others") && (
                       <label className="flex flex-col gap-[8px] w-full max-w-[348px]">
                         <span className="font-comfortaa text-[14px] leading-[22.75px] text-[#4a3c2a]">
-                          Pet type
+                          {tx("Pet type")}
                         </span>
                         <input
                           type="text"
-                          placeholder="Enter pet type"
+                          placeholder={tx("Enter pet type")}
                           value={petType}
                           onChange={(event) => setPetType(event.target.value)}
                           className="h-[36px] w-full rounded-[12px] border border-[#e5e7eb] px-[16px] text-[12.25px] text-[#4a3c2a] placeholder:text-[#717182]"
@@ -863,7 +867,7 @@ export default function ApplyGroomerModal({ open, onOpenChange }: ApplyGroomerMo
 
                   <div className="flex flex-col gap-[8px]">
                     <p className="font-comfortaa text-[14px] leading-[22.75px] text-black">
-                      What service do you provide?
+                      {tx("What service do you provide?")}
                     </p>
                     <div className="flex gap-[16px]">
                       {["Pet groomer", "Pet bather"].map((service) => (
@@ -882,7 +886,7 @@ export default function ApplyGroomerModal({ open, onOpenChange }: ApplyGroomerMo
 
                   <div className="flex flex-col gap-[8px]">
                     <p className="font-comfortaa text-[14px] leading-[22.75px] text-black">
-                      Current work place
+                      {tx("Current work place")}
                     </p>
                     <div className="flex gap-[16px]">
                       {["In salon", "Mobile", "In-Home"].map((place) => (
@@ -901,7 +905,7 @@ export default function ApplyGroomerModal({ open, onOpenChange }: ApplyGroomerMo
 
                   <div className="flex flex-col gap-[8px]">
                     <p className="font-comfortaa text-[14px] leading-[22.75px] text-black">
-                      Do you have a valid Canada driver's license?
+                      {tx("Do you have a valid Canada driver's license?")}
                     </p>
                     <div className="flex gap-[20px]">
                       <label className="flex items-center gap-[8px] text-[12px] font-comfortaa text-[#4a3c2a] cursor-pointer">
@@ -912,7 +916,7 @@ export default function ApplyGroomerModal({ open, onOpenChange }: ApplyGroomerMo
                           checked={hasDriverLicense === true}
                           onChange={() => setHasDriverLicense(true)}
                         />
-                        Yes
+                        {tx("Yes")}
                       </label>
                       <label className="flex items-center gap-[8px] text-[12px] font-comfortaa text-[#4a3c2a] cursor-pointer">
                         <input
@@ -922,14 +926,14 @@ export default function ApplyGroomerModal({ open, onOpenChange }: ApplyGroomerMo
                           checked={hasDriverLicense === false}
                           onChange={() => setHasDriverLicense(false)}
                         />
-                        No
+                        {tx("No")}
                       </label>
                     </div>
                   </div>
 
                   <div className="flex flex-col gap-[8px]">
                     <p className="font-comfortaa text-[14px] leading-[22.75px] text-black">
-                      Do you have a van for grooming?
+                      {tx("Do you have a van for grooming?")}
                     </p>
                     <div className="flex gap-[20px]">
                       <label className="flex items-center gap-[8px] text-[12px] font-comfortaa text-[#4a3c2a] cursor-pointer">
@@ -940,7 +944,7 @@ export default function ApplyGroomerModal({ open, onOpenChange }: ApplyGroomerMo
                           checked={hasGroomingVan === true}
                           onChange={() => setHasGroomingVan(true)}
                         />
-                        Yes
+                        {tx("Yes")}
                       </label>
                       <label className="flex items-center gap-[8px] text-[12px] font-comfortaa text-[#4a3c2a] cursor-pointer">
                         <input
@@ -950,14 +954,14 @@ export default function ApplyGroomerModal({ open, onOpenChange }: ApplyGroomerMo
                           checked={hasGroomingVan === false}
                           onChange={() => setHasGroomingVan(false)}
                         />
-                        No
+                        {tx("No")}
                       </label>
                     </div>
                   </div>
 
                   <div className="flex flex-col gap-[8px]">
                     <p className="font-comfortaa text-[14px] leading-[22.75px] text-black">
-                      Do you have any references?
+                      {tx("Do you have any references?")}
                     </p>
                     <div className="flex gap-[20px]">
                       <label className="flex items-center gap-[8px] text-[12px] font-comfortaa text-[#4a3c2a] cursor-pointer">
@@ -973,7 +977,7 @@ export default function ApplyGroomerModal({ open, onOpenChange }: ApplyGroomerMo
                             }
                           }}
                         />
-                        Yes
+                        {tx("Yes")}
                       </label>
                       <label className="flex items-center gap-[8px] text-[12px] font-comfortaa text-[#4a3c2a] cursor-pointer">
                         <input
@@ -983,7 +987,7 @@ export default function ApplyGroomerModal({ open, onOpenChange }: ApplyGroomerMo
                           checked={hasReferences === false}
                           onChange={() => setHasReferences(false)}
                         />
-                        No
+                        {tx("No")}
                       </label>
                     </div>
                   </div>
@@ -994,11 +998,11 @@ export default function ApplyGroomerModal({ open, onOpenChange }: ApplyGroomerMo
                         <div key={index} className="flex gap-[20px] items-end">
                           <label className="flex flex-1 flex-col gap-[8px]">
                             <span className="font-comfortaa text-[14px] leading-[22.75px] text-[#4a3c2a]">
-                              Name
+                              {tx("Name")}
                             </span>
                             <input
                               type="text"
-                              placeholder="Enter name"
+                              placeholder={tx("Enter name")}
                               value={ref.name}
                               onChange={(event) => updateReference(index, "name", event.target.value)}
                               className="h-[36px] w-full rounded-[12px] border border-[#e5e7eb] px-[16px] text-[12.25px] text-[#4a3c2a] placeholder:text-[#717182]"
@@ -1006,11 +1010,11 @@ export default function ApplyGroomerModal({ open, onOpenChange }: ApplyGroomerMo
                           </label>
                           <label className="flex flex-1 flex-col gap-[8px]">
                             <span className="font-comfortaa text-[14px] leading-[22.75px] text-[#4a3c2a]">
-                              Email
+                              {tx("Email")}
                             </span>
                             <input
                               type="email"
-                              placeholder="Enter email"
+                              placeholder={tx("Enter email")}
                               value={ref.email}
                               onChange={(event) => updateReference(index, "email", event.target.value)}
                               className="h-[36px] w-full rounded-[12px] border border-[#e5e7eb] px-[16px] text-[12.25px] text-[#4a3c2a] placeholder:text-[#717182]"
@@ -1021,7 +1025,7 @@ export default function ApplyGroomerModal({ open, onOpenChange }: ApplyGroomerMo
                             className="h-[36px] rounded-[12px] border border-[#8b6357] px-[12px] text-[12px] font-comfortaa text-[#8b6357] shrink-0"
                             onClick={() => removeReference(index)}
                           >
-                            Delete
+                            {tx("Delete")}
                           </button>
                         </div>
                       ))}
@@ -1031,7 +1035,7 @@ export default function ApplyGroomerModal({ open, onOpenChange }: ApplyGroomerMo
                           className="h-[28px] rounded-[12px] border border-[#8b6357] px-[12px] text-[12px] font-comfortaa text-[#8b6357] w-fit"
                           onClick={addReference}
                         >
-                          + Add a reference
+                          {tx("+ Add a reference")}
                         </button>
                       )}
                     </div>
@@ -1043,19 +1047,19 @@ export default function ApplyGroomerModal({ open, onOpenChange }: ApplyGroomerMo
                 <div className="flex flex-col gap-[28px]">
                   <div className="flex flex-col gap-[8px]">
                     <p className="font-comfortaa text-[14px] leading-[22.75px] text-[#4a3c2a]">
-                      Where did you learn grooming? Do you hold any certifications?
+                      {tx("Where did you learn grooming? Do you hold any certifications?")}
                     </p>
                     <textarea
                       value={portfolioMessage}
                       onChange={(event) => setPortfolioMessage(event.target.value)}
-                      placeholder="Enter your answer"
+                      placeholder={tx("Enter your answer")}
                       className="min-h-[120px] w-full rounded-[12px] border border-[#e5e7eb] px-[16px] py-[12px] text-[12.25px] text-[#4a3c2a] placeholder:text-[#717182] resize-none"
                     />
                   </div>
 
                   <div className="flex flex-col gap-[8px]">
                     <p className="font-comfortaa text-[14px] leading-[22.75px] text-black">
-                      Upload your grooming table and environment (required)
+                      {tx("Upload your grooming table and environment (required)")}
                     </p>
                     <FileUpload
                       accept="image/*"
@@ -1074,7 +1078,7 @@ export default function ApplyGroomerModal({ open, onOpenChange }: ApplyGroomerMo
                         });
                       }}
                       uploadItems={tableUploadItems}
-                      buttonText="Click to upload"
+                      buttonText={tx("Click to upload")}
                       fileTypeHint="JPG, JPEG, PNG less than 10MB"
                       showDragHint={true}
                       className="w-full"
@@ -1085,7 +1089,7 @@ export default function ApplyGroomerModal({ open, onOpenChange }: ApplyGroomerMo
 
                   <div className="flex flex-col gap-[8px]">
                     <p className="font-comfortaa text-[14px] leading-[22.75px] text-black">
-                      Upload pictures of your work or certifications
+                      {tx("Upload pictures of your work or certifications")}
                     </p>
                     <FileUpload
                       accept="image/*"
@@ -1104,7 +1108,7 @@ export default function ApplyGroomerModal({ open, onOpenChange }: ApplyGroomerMo
                         });
                       }}
                       uploadItems={workUploadItems}
-                      buttonText="Click to upload"
+                      buttonText={tx("Click to upload")}
                       fileTypeHint="JPG, JPEG, PNG less than 10MB"
                       showDragHint={true}
                       className="w-full"
@@ -1115,10 +1119,10 @@ export default function ApplyGroomerModal({ open, onOpenChange }: ApplyGroomerMo
 
                   <div className="flex flex-col gap-[8px] max-w-[348px]">
                     <p className="font-comfortaa text-[14px] leading-[22.75px] text-black">
-                      Showcase your working profile on
+                      {tx("Showcase your working profile on")}
                     </p>
                     <CustomSelect
-                      placeholder="Select your work place"
+                      placeholder={tx("Select your work place")}
                       value={portfolioPlatform}
                       displayValue={portfolioPlatform}
                       onValueChange={setPortfolioPlatform}
@@ -1134,13 +1138,13 @@ export default function ApplyGroomerModal({ open, onOpenChange }: ApplyGroomerMo
 
                   <div className="flex flex-col gap-[8px]">
                     <p className="font-comfortaa text-[14px] leading-[22.75px] text-[#4a3c2a]">
-                      Link
+                      {tx("Link")}
                     </p>
                     <input
                       type="text"
                       value={portfolioLink}
                       onChange={(event) => setPortfolioLink(event.target.value)}
-                      placeholder="Enter your link"
+                      placeholder={tx("Enter your link")}
                       className="h-[36px] w-full rounded-[12px] border border-[#e5e7eb] px-[16px] text-[12.25px] text-[#4a3c2a] placeholder:text-[#717182]"
                     />
                   </div>
@@ -1165,7 +1169,7 @@ export default function ApplyGroomerModal({ open, onOpenChange }: ApplyGroomerMo
                         }
                       }}
                     >
-                      Back
+                      {tx("Back")}
                     </OrangeButton>
                     <OrangeButton
                       size="medium"
@@ -1192,7 +1196,7 @@ export default function ApplyGroomerModal({ open, onOpenChange }: ApplyGroomerMo
                       }}
                     >
                       <div className="flex items-center gap-[4px]">
-                        <span className="text-[14px]">{step === "portfolio" ? "Submit" : "Next"}</span>
+                        <span className="text-[14px]">{step === "portfolio" ? tx("Submit") : tx("Next")}</span>
                         <Icon name="button-arrow" size={16} className="text-white" />
                       </div>
                     </OrangeButton>

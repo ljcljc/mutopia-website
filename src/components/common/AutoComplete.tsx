@@ -1,3 +1,4 @@
+import { useSiteText } from "@/i18n/language";
 import { ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "@/components/ui/utils";
 import { AccordionChevron } from "./Accordion";
@@ -29,6 +30,7 @@ export function AutoComplete({
   className,
   noLeftRadius = false,
 }: AutoCompleteProps) {
+  const tx = useSiteText();
   const [isOpen, setIsOpen] = useState(false);
   const [highlightedIndex, setHighlightedIndex] = useState(-1);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -105,7 +107,7 @@ export function AutoComplete({
               error ? "text-[#de1507]" : "text-[#4a3c2a]"
             )}
           >
-            {label}
+            {tx(label)}
           </p>
         </div>
       )}
@@ -174,7 +176,7 @@ export function AutoComplete({
               inputRef.current?.focus();
             }}
             className="ml-2 flex items-center justify-center"
-            aria-label={isOpen ? "Close options" : "Open options"}
+            aria-label={isOpen ? tx("Close options") : tx("Open options")}
             disabled={disabled}
           >
             <AccordionChevron
@@ -228,7 +230,7 @@ export function AutoComplete({
           </div>
         )}
       </div>
-      {error ? <p role="alert" className="font-comfortaa text-xs text-[#de1507]">{error}</p> : null}
+      {error ? <p role="alert" className="font-comfortaa text-xs text-[#de1507]">{tx(error)}</p> : null}
     </div>
   );
 }

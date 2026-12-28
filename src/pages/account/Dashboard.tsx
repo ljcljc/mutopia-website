@@ -1,3 +1,4 @@
+import { useSiteText } from "@/i18n/language";
 import { useEffect, useRef } from "react";
 import { ArrowRight, Gift } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
@@ -16,6 +17,7 @@ import DashboardCareHighlights from "./DashboardCareHighlights";
 import DashboardCompanionCard from "./DashboardCompanionCard";
 
 export default function Dashboard() {
+  const tx = useSiteText();
   const { fetchMembershipPlans } = useAccountStore();
   const { userInfo, setUserInfo } = useAuthStore();
   const hasFetchedRef = useRef(false);
@@ -64,7 +66,7 @@ export default function Dashboard() {
         <div className="flex flex-col gap-[calc(16*var(--px493))] sm:gap-[20px]">
           <div className="flex h-auto items-center gap-4 sm:h-[27px]">
             <h1 className="font-['Comfortaa:Bold',sans-serif] font-bold text-[20px] text-[#4A3C2A]">
-              Dashboard
+              {tx("Dashboard")}
             </h1>
             <IdentitySwitchAction
               mode="customer"
@@ -86,14 +88,14 @@ export default function Dashboard() {
               <Gift className="size-5" aria-hidden="true" />
             </span>
             <span className="min-w-0 flex-1">
-              <span className="block font-comfortaa text-sm font-bold text-[#315B42]">Mutopia Rewards</span>
-              <span className="mt-1 block text-xs leading-5 text-[#66796A]">See points earned from useful care and community actions.</span>
+              <span className="block font-comfortaa text-sm font-bold text-[#315B42]">{tx("Mutopia Rewards")}</span>
+              <span className="mt-1 block text-xs leading-5 text-[#66796A]">{tx("See points earned from useful care and community actions.")}</span>
             </span>
             <ArrowRight className="size-4 shrink-0 text-[#8AA18E] transition-transform group-hover:translate-x-0.5 group-hover:text-[#3F7652]" aria-hidden="true" />
           </Link>
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E5ECE5] bg-white px-4 py-3 text-xs text-[#6A7E6E]">
-            <span>Run a pet-care business?</span>
-            <Link to="/partner/join" className="font-bold text-[#3F7652] hover:text-[#315F42]">Choose your partner type <ArrowRight className="inline size-3.5" aria-hidden="true" /></Link>
+            <span>{tx("Run a pet-care business?")}</span>
+            <Link to="/partner/join" className="font-bold text-[#3F7652] hover:text-[#315F42]">{tx("Choose your partner type") + " "}<ArrowRight className="inline size-3.5" aria-hidden="true" /></Link>
           </div>
           <DashboardBookingCard />
           <DashboardMyPetsCard />

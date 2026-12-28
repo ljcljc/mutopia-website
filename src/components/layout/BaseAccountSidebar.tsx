@@ -1,3 +1,4 @@
+import { useSiteText } from "@/i18n/language";
 import type { CSSProperties } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
@@ -47,6 +48,7 @@ export default function BaseAccountSidebar({
   footerGapClassName,
   accent = "service",
 }: BaseAccountSidebarProps) {
+  const tx = useSiteText();
   const location = useLocation();
   const navigate = useNavigate();
   const careAccent = accent === "care";
@@ -95,7 +97,7 @@ export default function BaseAccountSidebar({
                   >
                     <Link
                       to={item.path}
-                      aria-label={item.label}
+                      aria-label={tx(item.label)}
                       aria-current={active ? "page" : undefined}
                       className="flex items-center gap-3 w-full group"
                     >
@@ -110,7 +112,7 @@ export default function BaseAccountSidebar({
                         style={{ width: "20px", height: "20px" }}
                         aria-hidden="true"
                       />
-                      <span className="flex-1">{item.label}</span>
+                      <span className="flex-1">{tx(item.label)}</span>
                       {item.badge !== undefined &&
                         (typeof item.badge === "number" ? item.badge > 0 : item.badge !== "") && (
                           <SidebarMenuBadge>{item.badge}</SidebarMenuBadge>
@@ -130,8 +132,8 @@ export default function BaseAccountSidebar({
             className="mt-8"
           >
             <div className="flex gap-2 items-center justify-center">
-              <span className="font-comfortaa font-medium text-[14px] text-white">{bookingLabel}</span>
-              <Icon name="button-arrow" aria-label="Arrow" className="size-[14px] text-white" />
+              <span className="font-comfortaa font-medium text-[14px] text-white">{tx(bookingLabel)}</span>
+              <Icon name="button-arrow" aria-label={tx("Arrow")} className="size-[14px] text-white" />
             </div>
           </OrangeButton>
         </div>
@@ -176,7 +178,7 @@ export default function BaseAccountSidebar({
                     <SidebarMenuButton isActive={active} onClick={() => handleNavClick(item)} className={baseClassName}>
                       <div className="flex items-center gap-3 w-full group">
                         <Icon name={item.iconName} className={iconClassName} style={{ width: "20px", height: "20px" }} aria-hidden="true" />
-                        <span className={textClassName}>{item.label}</span>
+                        <span className={textClassName}>{tx(item.label)}</span>
                       </div>
                     </SidebarMenuButton>
                   </SidebarMenuItem>
@@ -188,12 +190,12 @@ export default function BaseAccountSidebar({
                   <SidebarMenuButton asChild isActive={active} className={baseClassName}>
                     <Link
                       to={item.path}
-                      aria-label={item.label}
+                      aria-label={tx(item.label)}
                       aria-current={active ? "page" : undefined}
                       className="flex items-center gap-3 w-full group"
                     >
                       <Icon name={item.iconName} className={iconClassName} style={{ width: "20px", height: "20px" }} aria-hidden="true" />
-                      <span className={textClassName}>{item.label}</span>
+                      <span className={textClassName}>{tx(item.label)}</span>
                     </Link>
                   </SidebarMenuButton>
                 </SidebarMenuItem>
@@ -211,7 +213,7 @@ export default function BaseAccountSidebar({
       >
         <div className={cn("flex flex-col gap-3")}>
           <h3 className="font-comfortaa font-normal text-[12px] text-[#8B7A6B] uppercase tracking-wide">
-            DOWNLOAD THE APP
+            {tx("DOWNLOAD THE APP")}
           </h3>
           <div
             className={cn(
@@ -225,9 +227,9 @@ export default function BaseAccountSidebar({
                 style={{ width: "20px", height: "20px" }}
                 aria-hidden="true"
               />
-              <span className="font-comfortaa font-normal text-[14px] text-[#4A3C2A]">Get the App</span>
+              <span className="font-comfortaa font-normal text-[14px] text-[#4A3C2A]">{tx("Get the App")}</span>
             </div>
-            <span className="font-comfortaa font-normal text-[12px] text-[#DE6A07]">Coming soon</span>
+            <span className="font-comfortaa font-normal text-[12px] text-[#DE6A07]">{tx("Coming soon")}</span>
           </div>
         </div>
       </SidebarFooter>

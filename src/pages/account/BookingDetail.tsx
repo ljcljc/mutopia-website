@@ -1,3 +1,4 @@
+import { useSiteText, uiText } from "@/i18n/language";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import AccountContentContainer from "@/components/layout/AccountContentContainer";
@@ -208,12 +209,13 @@ type DetailCardConfig = {
 };
 
 function StatusBadge({ label, tone }: { label: string; tone: DetailBadgeTone }) {
+  const tx = useSiteText();
   if (tone === "on_the_way") {
     return (
       <div className="inline-flex h-6 w-fit items-center gap-1 rounded-xl bg-[#E8FAE9] px-3 py-1">
         <CheckCircleIcon className="size-3.5 text-[#427D3E]" aria-hidden="true" />
         <span className="font-comfortaa text-[10px] font-bold leading-[14px] text-[#427D3E]">
-          {label}
+          {tx(label)}
         </span>
       </div>
     );
@@ -224,7 +226,7 @@ function StatusBadge({ label, tone }: { label: string; tone: DetailBadgeTone }) 
       <div className="inline-flex h-6 w-fit items-center gap-1 rounded-xl bg-[#DCFCE7] px-4 py-1">
         <Icon name="check-green" size={12} className="text-[#00A63E]" />
         <span className="font-comfortaa text-[10px] font-bold leading-[14px] text-[#00A63E]">
-          {label}
+          {tx(label)}
         </span>
       </div>
     );
@@ -234,7 +236,7 @@ function StatusBadge({ label, tone }: { label: string; tone: DetailBadgeTone }) 
     return (
       <div className="inline-flex h-6 w-fit items-center rounded-xl bg-[#633479] px-4 py-1">
         <span className="font-comfortaa text-[10px] font-bold leading-[14px] text-white">
-          {label}
+          {tx(label)}
         </span>
       </div>
     );
@@ -244,7 +246,7 @@ function StatusBadge({ label, tone }: { label: string; tone: DetailBadgeTone }) 
     return (
       <div className="inline-flex h-6 w-fit items-center rounded-xl bg-[#8B6357] px-4 py-1">
         <span className="font-comfortaa text-[10px] font-bold leading-[14px] text-white">
-          {label}
+          {tx(label)}
         </span>
       </div>
     );
@@ -254,7 +256,7 @@ function StatusBadge({ label, tone }: { label: string; tone: DetailBadgeTone }) 
     return (
       <div className="inline-flex h-6 w-fit items-center rounded-xl border border-[#8B8B8B] bg-white px-3 py-1">
         <span className="font-comfortaa text-[10px] font-bold leading-[14px] text-[#4C4C4C]">
-          {label}
+          {tx(label)}
         </span>
       </div>
     );
@@ -263,7 +265,7 @@ function StatusBadge({ label, tone }: { label: string; tone: DetailBadgeTone }) 
   return (
     <div className="inline-flex h-6 w-fit items-center rounded-xl bg-[#DE6A07] px-3 py-1">
       <span className="font-comfortaa text-[10px] font-bold leading-[14px] text-white">
-        {label}
+        {tx(label)}
       </span>
     </div>
   );
@@ -278,9 +280,10 @@ function RatingControl({
   value: number;
   onChange: (value: number) => void;
 }) {
+  const tx = useSiteText();
   return (
     <div className="flex flex-col gap-2">
-      <p className="font-comfortaa text-[12px] font-bold leading-4 text-[#4A3C2A]">{label}</p>
+      <p className="font-comfortaa text-[12px] font-bold leading-4 text-[#4A3C2A]">{tx(label)}</p>
       <div className="flex items-center gap-1">
         {[1, 2, 3, 4, 5].map((rating) => (
           <button
@@ -288,7 +291,7 @@ function RatingControl({
             type="button"
             onClick={() => onChange(rating)}
             className="flex size-8 items-center justify-center rounded-full transition-colors hover:bg-[#FFF3E9] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2374ff]"
-            aria-label={`${label} ${rating} star${rating === 1 ? "" : "s"}`}
+            aria-label={tx("{0} {1} star{2}", label, rating, rating === 1 ? "" : "s")}
           >
             <StarIcon
               className={`size-5 ${rating <= value ? "fill-[#DE6A07] text-[#DE6A07]" : "fill-none text-[#CFC7BF]"}`}
@@ -306,6 +309,7 @@ function BookingHealthReportAction({ petId, reportId, bookingCode }: {
   reportId: number;
   bookingCode: string;
 }) {
+  const tx = useSiteText();
   const preview = usePdfPreview(true);
 
   const openReport = async () => {
@@ -313,15 +317,15 @@ function BookingHealthReportAction({ petId, reportId, bookingCode }: {
       await preview.openWithBlob((signal) => getPetHealthReportPdf(petId, reportId, signal));
     } catch (error) {
       toast.error(error instanceof HttpError && error.status === 404
-        ? "Health report is no longer available"
-        : "Could not open the health report. Please try again.");
+        ? tx("Health report is no longer available")
+        : tx("Could not open the health report. Please try again."));
     }
   };
 
   return (
     <>
       <OrangeButton type="button" variant="secondary" size="compact" onClick={openReport}>
-        Health report
+        {tx("Health report")}
       </OrangeButton>
       <PdfPreviewDialog
         blobUrl={preview.blobUrl}
@@ -342,6 +346,7 @@ export default function BookingDetail() {
 }
 
 function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) {
+  const tx = useSiteText();
   const isMobile = useIsMobile();
   const navigate = useNavigate();
   const [detail, setDetail] = useState<BookingDetailOut | null>(null);
@@ -395,7 +400,7 @@ function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) 
   useEffect(() => {
     const id = Number(bookingId);
     if (!id || Number.isNaN(id)) {
-      setError("Invalid booking ID");
+      setError(uiText("Invalid booking ID"));
       return;
     }
 
@@ -409,8 +414,8 @@ function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) 
       .catch((error) => {
         if (!active) return;
         console.error("Failed to load booking detail:", error);
-        setError("Failed to load booking detail. Please try again.");
-        toast.error("Failed to load booking detail");
+        setError(uiText("Failed to load booking detail. Please try again."));
+        toast.error(uiText("Failed to load booking detail"));
       })
       .finally(() => {
         setIsLoading(false);
@@ -862,7 +867,7 @@ function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) 
     let active = true;
     getBookingDetail(detail.id).then((latest) => {
       if (active) setDetail(latest);
-    }).catch(() => toast.error("Could not refresh receipt."));
+    }).catch(() => toast.error(uiText("Could not refresh receipt.")));
     return () => { active = false; };
   }, [isReceiptOpen, detail?.id]);
 
@@ -880,7 +885,7 @@ function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) 
       link.remove();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch {
-      toast.error("Could not download receipt. Please try again.");
+      toast.error(tx("Could not download receipt. Please try again."));
     } finally {
       setIsDownloadingReceipt(false);
     }
@@ -966,7 +971,7 @@ function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) 
 
     const selectedTime = proposedTimeOptions.find((option) => option.key === selectedProposedTimeKey);
     if (!selectedTime) {
-      toast.error("Please select a proposed time");
+      toast.error(tx("Please select a proposed time"));
       return;
     }
 
@@ -985,13 +990,13 @@ function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) 
       });
       const updatedDetail = await getBookingDetail(detail.id);
       setDetail(updatedDetail);
-      toast.success("Booking confirmed");
+      toast.success(tx("Booking confirmed"));
     } catch (actionError) {
       console.error("Failed to confirm booking time:", actionError);
       if (isForbiddenError(actionError)) {
-        toast.error("You are not allowed to confirm this booking time");
+        toast.error(tx("You are not allowed to confirm this booking time"));
       } else {
-        toast.error("Failed to confirm booking time");
+        toast.error(tx("Failed to confirm booking time"));
       }
     } finally {
       setIsConfirmingProposedTime(false);
@@ -1006,13 +1011,13 @@ function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) 
       await clientConfirmBookingTime(detail.id, { invitation_id: detail.invitation_id, accept: false });
       const updatedDetail = await getBookingDetail(detail.id);
       setDetail(updatedDetail);
-      toast.success("Proposed time declined");
+      toast.success(tx("Proposed time declined"));
     } catch (actionError) {
       console.error("Failed to decline booking time:", actionError);
       if (isForbiddenError(actionError)) {
-        toast.error("You are not allowed to decline this booking time");
+        toast.error(tx("You are not allowed to decline this booking time"));
       } else {
-        toast.error("Failed to decline booking time");
+        toast.error(tx("Failed to decline booking time"));
       }
     } finally {
       setIsRejectingProposedTime(false);
@@ -1029,7 +1034,7 @@ function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) 
       if (session.status === "succeeded") {
         const updated = await getBookingDetail(detail.id);
         setDetail(updated);
-        toast.success("Payment received! Your booking is being processed.");
+        toast.success(tx("Payment received! Your booking is being processed."));
         setIsCardActionLoading(false);
         return;
       }
@@ -1043,7 +1048,7 @@ function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) 
       if (isPaymentExpiredError(actionError)) {
         const updatedDetail = await getBookingDetail(detail.id);
         setDetail(updatedDetail);
-        toast.error("This booking has expired and was canceled.");
+        toast.error(tx("This booking has expired and was canceled."));
       } else {
         toast.error(getDepositMinimumErrorMessage(actionError) ?? "Failed to start payment");
       }
@@ -1063,15 +1068,15 @@ function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) 
       }
       setDetail(await getBookingDetail(detail.id));
       if (result.status === "payment_verification_required") {
-        toast.info("Checking the payment result. Please try again shortly.");
+        toast.info(tx("Checking the payment result. Please try again shortly."));
       } else if (result.status === "refund_pending") {
-        toast.info("Refund is processing. Grooming can start when it succeeds.");
+        toast.info(tx("Refund is processing. Grooming can start when it succeeds."));
       } else {
-        toast.success(isRefundAdjustment ? "Refund confirmed" : "Adjustment payment received");
+        toast.success(isRefundAdjustment ? tx("Refund confirmed") : tx("Adjustment payment received"));
       }
     } catch (actionError) {
       console.error("Failed to pay booking adjustment:", actionError);
-      toast.error("Failed to start adjustment payment");
+      toast.error(tx("Failed to start adjustment payment"));
     } finally {
       setIsPayingAdjustment(false);
     }
@@ -1087,7 +1092,7 @@ function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) 
 
     const amount = selectedTipAmount;
     if (amount < 0) {
-      toast.error("Tip amount cannot be negative");
+      toast.error(tx("Tip amount cannot be negative"));
       return;
     }
 
@@ -1099,19 +1104,19 @@ function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) 
       }
       if ("tip_decision" in session && session.tip_decision === "declined") {
         setDetail(await getBookingDetail(detail.id));
-        toast.success("No tip added");
+        toast.success(tx("No tip added"));
         setIsCreatingTipSession(false);
         return;
       }
       if ("status" in session && session.status === "succeeded") {
         setDetail(await getBookingDetail(detail.id));
-        toast.success("Tip payment received");
+        toast.success(tx("Tip payment received"));
         setIsCreatingTipSession(false);
         return;
       }
       if ("status" in session && session.status === "verification_required") {
         setDetail(await getBookingDetail(detail.id));
-        toast.info("Checking your tip payment. Please try again shortly.");
+        toast.info(tx("Checking your tip payment. Please try again shortly."));
         setIsCreatingTipSession(false);
         return;
       }
@@ -1130,14 +1135,14 @@ function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) 
         const updatedDetail = await getBookingDetail(detail.id);
         setDetail(updatedDetail);
         if (actionError.message.includes("manual verification")) {
-          toast.error("Please contact support to confirm the previous tip payment before trying again.");
+          toast.error(tx("Please contact support to confirm the previous tip payment before trying again."));
         } else if (actionError.message.includes("previous tip")) {
-          toast.error("We could not confirm the previous payment status. Please try again shortly.");
+          toast.error(tx("We could not confirm the previous payment status. Please try again shortly."));
         } else {
-          toast.error("Tip is not available for this booking");
+          toast.error(tx("Tip is not available for this booking"));
         }
       } else {
-        toast.error("Failed to start tip payment");
+        toast.error(tx("Failed to start tip payment"));
       }
       setIsCreatingTipSession(false);
     }
@@ -1175,16 +1180,16 @@ function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) 
       const updatedDetail = await getBookingDetail(detail.id);
       setDetail(updatedDetail);
       setIsReviewOpen(false);
-      toast.success(detail.review ? "Review updated" : "Review submitted");
+      toast.success(detail.review ? tx("Review updated") : tx("Review submitted"));
     } catch (actionError) {
       console.error("Failed to submit review:", actionError);
       if (actionError instanceof HttpError && actionError.status === 409) {
         const updatedDetail = await getBookingDetail(detail.id);
         setDetail(updatedDetail);
         setIsReviewOpen(false);
-        toast.error("Review has already been submitted");
+        toast.error(tx("Review has already been submitted"));
       } else {
-        toast.error("Failed to submit review");
+        toast.error(tx("Failed to submit review"));
       }
     } finally {
       setIsSubmittingReview(false);
@@ -1195,7 +1200,7 @@ function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) 
     if (!detail?.id || isSubmittingComplaint) return;
     const content = complaintContent.trim();
     if (!content) {
-      toast.error("Please share what happened");
+      toast.error(tx("Please share what happened"));
       return;
     }
     setIsSubmittingComplaint(true);
@@ -1205,15 +1210,15 @@ function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) 
       setDetail(updatedDetail);
       setIsComplaintOpen(false);
       setComplaintContent("");
-      toast.success("Complaint submitted");
+      toast.success(tx("Complaint submitted"));
     } catch (actionError) {
       if (actionError instanceof HttpError && actionError.status === 409) {
         const updatedDetail = await getBookingDetail(detail.id);
         setDetail(updatedDetail);
         setIsComplaintOpen(false);
-        toast.error("A complaint has already been submitted");
+        toast.error(tx("A complaint has already been submitted"));
       } else {
-        toast.error("Failed to submit complaint");
+        toast.error(tx("Failed to submit complaint"));
       }
     } finally {
       setIsSubmittingComplaint(false);
@@ -1235,7 +1240,7 @@ function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) 
     } catch (quoteError) {
       console.error("Failed to load cancel quote:", quoteError);
       setCancelQuote(null);
-      setCancelQuoteError("Unable to load cancellation fee.");
+      setCancelQuoteError(tx("Unable to load cancellation fee."));
     } finally {
       setIsLoadingCancelQuote(false);
     }
@@ -1257,7 +1262,7 @@ function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) 
     if (!detail?.id) return;
     const reason = cancelReason.trim();
     if (!reason) {
-      toast.error("Please share your reason for cancellation");
+      toast.error(tx("Please share your reason for cancellation"));
       return;
     }
 
@@ -1266,12 +1271,12 @@ function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) 
       await cancelBooking(detail.id, reason);
       setIsCancelDialogOpen(false);
       setCancelReason("");
-      toast.success("Booking canceled successfully");
+      toast.success(tx("Booking canceled successfully"));
       // 刷新数据或跳转回 dashboard
       navigate("/account/dashboard");
     } catch (error) {
       console.error("Failed to cancel booking:", error);
-      toast.error("Failed to cancel booking. Please try again.");
+      toast.error(tx("Failed to cancel booking. Please try again."));
     } finally {
       setIsCanceling(false);
     }
@@ -1283,14 +1288,14 @@ function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) 
         <div className="flex flex-col gap-5">
           <div className="flex h-[27px] items-center">
             <nav
-              aria-label="Breadcrumb"
+              aria-label={tx("Breadcrumb")}
               className="flex items-center gap-1.5 whitespace-nowrap font-comfortaa text-[14px] leading-[20px] font-bold text-[#4A3C2A]"
             >
               <Link to="/account/dashboard" className="hover:text-[#DE6A07] transition-colors">
-                Dashboard
+                {tx("Dashboard")}
               </Link>
               <span aria-hidden="true">{" > "}</span>
-              <span>{isInitialLoading ? "Upcoming booking" : `${breadcrumbBookingLabel} - ${petName}`}</span>
+              <span>{isInitialLoading ? tx("Upcoming booking") : `${breadcrumbBookingLabel} - ${petName}`}</span>
             </nav>
           </div>
 
@@ -1381,7 +1386,7 @@ function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) 
                     <div className="flex items-start">
                       <div className="flex min-w-0 flex-1 flex-col gap-1 text-[#4A3C2A]">
                         <p className="font-comfortaa text-[10px] font-normal leading-[12px]">
-                          Next step
+                          {tx("Next step")}
                         </p>
                         <p className="font-comfortaa text-[12px] font-bold leading-[16px]">
                           {detailCardConfig.nextStep}
@@ -1393,7 +1398,7 @@ function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) 
                   <div className="flex w-full flex-wrap items-center gap-2">
                     <div className="flex min-w-[220px] flex-1 flex-col gap-1">
                       <p className="font-comfortaa text-[10px] font-normal leading-[12px] text-[#4A3C2A]">
-                        Select new time proposed by groomer
+                        {tx("Select new time proposed by groomer")}
                       </p>
                       <div className="flex flex-col gap-2">
                         {proposedTimeOptions.map((option) => {
@@ -1419,7 +1424,7 @@ function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) 
                       disabled={isConfirmingProposedTime || isRejectingProposedTime}
                       onClick={handleRejectProposedTime}
                     >
-                      Cancel
+                      {tx("Cancel")}
                     </OrangeButton>
                     <OrangeButton
                       type="button"
@@ -1430,7 +1435,7 @@ function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) 
                       disabled={isConfirmingProposedTime || isRejectingProposedTime}
                       onClick={handleConfirmProposedTime}
                     >
-                      Confirm
+                      {tx("Confirm")}
                     </OrangeButton>
                   </div>
                 </>
@@ -1439,13 +1444,13 @@ function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) 
                   {detailCardConfig.actionKind === "pay" && compactPreferredTimeSlotLabels.length > 0 ? (
                     <div className="flex flex-col gap-1 text-[#4A3C2A]">
                       <p className="font-comfortaa text-[10px] font-normal leading-[12px]">
-                        Time selected
+                        {tx("Time selected")}
                       </p>
                       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                         <p className="font-comfortaa text-[12px] font-bold leading-[17.5px]">
                           {compactPreferredTimeSlotLabels.map((label, index) => (
                             <span key={label}>
-                              {label}
+                              {tx(label)}
                               {index < compactPreferredTimeSlotLabels.length - 1 ? " | " : ""}
                             </span>
                           ))}
@@ -1453,7 +1458,7 @@ function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) 
                         <button
                           type="button"
                           className="flex size-5 cursor-pointer items-center justify-center rounded-full text-[#8B6357] transition-colors hover:bg-[#F9F1E8]"
-                          aria-label="Edit booking"
+                          aria-label={tx("Edit booking")}
                           onClick={handleEditAwaitingPaymentBooking}
                         >
                           <Icon name="pencil" className="size-4 text-current" />
@@ -1464,14 +1469,14 @@ function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) 
 
                   {pendingAdjustment && normalizedStatus === "checkup_adjustment_pending" ? (
                     <div className="flex flex-col gap-1 text-[#4A3C2A]">
-                      <p className="font-comfortaa text-[10px] leading-3">Check-in adjustment</p>
+                      <p className="font-comfortaa text-[10px] leading-3">{tx("Check-in adjustment")}</p>
                       {adjustmentLines.map((line, index) => (
                         <p key={`${line.label}-${index}`} className="font-comfortaa text-[12px] leading-4">
-                          {line.label} {line.amount < 0 ? "-" : ""}{formatAmount(Math.abs(line.amount), "$0.00")}
+                          {tx(line.label)} {line.amount < 0 ? "-" : ""}{formatAmount(Math.abs(line.amount), "$0.00")}
                         </p>
                       ))}
                       <p className="border-t border-[#4A3C2A] pt-1 font-comfortaa text-[12px] font-bold leading-4">
-                        {isRefundAdjustment ? "Refund" : "To pay"}: {formatAmount(Math.abs(adjustmentBeforeTax), "$0.00")} plus tax = {formatAmount(Math.abs(parseAmount(pendingAdjustment?.amount)), "$0.00")}
+                        {isRefundAdjustment ? tx("Refund") : tx("To pay")}: {formatAmount(Math.abs(adjustmentBeforeTax), "$0.00")}{" " + tx("plus tax =") + " "}{formatAmount(Math.abs(parseAmount(pendingAdjustment?.amount)), "$0.00")}
                       </p>
                     </div>
                   ) : null}
@@ -1480,7 +1485,7 @@ function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) 
                   {detailCardConfig.showNextStep ? (
                     <div className="flex min-w-[220px] flex-1 flex-col gap-1 text-[#4A3C2A]">
                       <p className="font-comfortaa text-[10px] font-normal leading-[12px]">
-                        Next step
+                        {tx("Next step")}
                       </p>
                       <p className="font-comfortaa text-[12px] font-bold leading-[16px]">
                         {detailCardConfig.nextStep}
@@ -1491,7 +1496,7 @@ function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) 
                   {canceledReason ? (
                     <div className="flex min-w-[220px] flex-1 flex-col gap-1 text-[#4A3C2A]">
                       <p className="font-comfortaa text-[10px] font-normal leading-[12px]">
-                        Canceled reason
+                        {tx("Canceled reason")}
                       </p>
                       <p className="font-comfortaa text-[12px] font-bold leading-[16px] break-words">
                         {canceledReason}
@@ -1507,7 +1512,7 @@ function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) 
                       className="min-w-[100px]"
                       onClick={() => handleCancelDialogOpenChange(true)}
                     >
-                      Cancel
+                      {tx("Cancel")}
                     </OrangeButton>
                   ) : null}
 
@@ -1517,7 +1522,7 @@ function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) 
                         <div className="flex w-full flex-wrap items-center gap-2">
                           <div className="flex min-w-[220px] flex-1 flex-col gap-1 text-[#4A3C2A]">
                             <p className="font-comfortaa text-[10px] font-normal leading-[12px]">
-                              Our recommendation
+                              {tx("Our recommendation")}
                             </p>
                             <p className="font-comfortaa text-[12px] font-bold leading-[16px]">
                               {recommendationLabel}
@@ -1534,13 +1539,13 @@ function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) 
                                 className="min-w-[136px] bg-[#633479]! hover:bg-[#734886]! active:bg-[#734886]! focus-visible:bg-[#734886]!"
                                 onClick={handleOpenReview}
                               >
-                                Review
+                                {tx("Review")}
                               </OrangeButton>
                             ) : null}
                         </div>
                       ) : (
                         <div className="flex flex-col gap-2">
-                          <p className="font-comfortaa text-[12px] font-bold leading-4 text-[#4A3C2A]">Tip your groomer?</p>
+                          <p className="font-comfortaa text-[12px] font-bold leading-4 text-[#4A3C2A]">{tx("Tip your groomer?")}</p>
                           <>
                             <div className="grid grid-cols-2 gap-2">
                               {tipOptions.map((option) => {
@@ -1567,14 +1572,14 @@ function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) 
                             </div>
 
                             <CustomInput
-                              label="Others"
+                              label={tx("Others")}
                               type="number"
                               min="0"
                               step="0.01"
                               value={customTipAmount}
                               onChange={(event) => setCustomTipAmount(event.target.value)}
                               disabled={isTipPaymentProcessing || isCreatingTipSession}
-                              placeholder="Enter tip"
+                              placeholder={tx("Enter tip")}
                               leftElement={<span className="mr-1 font-comfortaa text-[12.25px] text-[#717182]">$</span>}
                               inputClassName="font-normal"
                             />
@@ -1583,9 +1588,9 @@ function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) 
                               <p className="font-comfortaa text-[11px] font-normal leading-4 text-[#8B6357]">
                                 {isTipPaymentProcessing
                                   ? tipVerificationTimedOut
-                                    ? "We could not confirm your tip payment yet. Check again or contact support before retrying."
-                                    : "Your tip payment needs confirmation. Check its status before changing the amount."
-                                  : "Your tip payment was not completed. Continue to checkout or change the tip amount."}
+                                    ? tx("We could not confirm your tip payment yet. Check again or contact support before retrying.")
+                                    : tx("Your tip payment needs confirmation. Check its status before changing the amount.")
+                                  : tx("Your tip payment was not completed. Continue to checkout or change the tip amount.")}
                               </p>
                             ) : null}
 
@@ -1598,7 +1603,7 @@ function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) 
                               loading={isCreatingTipSession}
                               onClick={handleCreateTipSession}
                             >
-                              {canCheckTipPayment ? "Check tip payment" : pendingTipPayment ? "Continue tip payment" : "Confirm & release Groomer"}
+                              {canCheckTipPayment ? tx("Check tip payment") : pendingTipPayment ? tx("Continue tip payment") : tx("Confirm & release Groomer")}
                             </OrangeButton>
                           </>
                         </div>
@@ -1615,7 +1620,7 @@ function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) 
                       disabled={Boolean(detail?.complaint) || isSubmittingComplaint}
                       onClick={() => setIsComplaintOpen(true)}
                     >
-                      {detail?.complaint ? "Complaint submitted" : "Submit a complaint"}
+                      {detail?.complaint ? tx("Complaint submitted") : tx("Submit a complaint")}
                     </OrangeButton>
                   ) : null}
 
@@ -1630,7 +1635,7 @@ function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) 
 
                   {(normalizedStatus === "completed" || detail?.payments?.some((payment) => payment.kind === "refund" && isPaidPaymentStatus(payment.status))) ? (
                     <OrangeButton type="button" variant="secondary" size="compact" onClick={() => setIsReceiptOpen(true)}>
-                      Receipt
+                      {tx("Receipt")}
                     </OrangeButton>
                   ) : null}
 
@@ -1644,7 +1649,7 @@ function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) 
                       loading={isCardActionLoading}
                       onClick={() => void handleGoPay()}
                     >
-                      Go pay
+                      {tx("Go pay")}
                     </OrangeButton>
                   ) : null}
                   {detailCardConfig.actionKind === "pay_adjustment" ? (
@@ -1657,7 +1662,7 @@ function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) 
                       loading={isPayingAdjustment}
                       onClick={handlePayAdjustment}
                     >
-                      Go pay for adjustment
+                      {tx("Go pay for adjustment")}
                     </OrangeButton>
                   ) : null}
                 </div>
@@ -1665,9 +1670,9 @@ function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) 
               )}
 
               {isLoading ? (
-                <p className="text-[10px] text-[#8B6357]">Loading booking detail...</p>
+                <p className="text-[10px] text-[#8B6357]">{tx("Loading booking detail...")}</p>
               ) : error ? (
-                <p className="text-[10px] text-red-600">{error}</p>
+                <p className="text-[10px] text-red-600">{tx(error)}</p>
               ) : null}
             </div>
           </div>
@@ -1676,7 +1681,7 @@ function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) 
             <div className="rounded-xl bg-white p-6 shadow-[0px_8px_6px_0px_rgba(0,0,0,0.1)]">
               <div className="flex flex-col gap-2">
                 <p className="font-comfortaa text-[16px] font-semibold leading-7 text-[#4A3C2A]">
-                  Review
+                  {tx("Review")}
                 </p>
                 <div className="flex items-start">
                   <div className="flex min-w-0 flex-1 flex-col gap-1 font-comfortaa text-[12px] leading-4">
@@ -1688,7 +1693,7 @@ function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) 
                 </div>
                 {groomerReply ? (
                   <div className="rounded-lg bg-[#FAF9F7] p-3 font-comfortaa text-[12px] leading-4 text-[#4A3C2A]">
-                    <p className="font-bold">Groomer reply</p>
+                    <p className="font-bold">{tx("Groomer reply")}</p>
                     <p className="mt-1 whitespace-pre-wrap break-words">{groomerReply}</p>
                   </div>
                 ) : null}
@@ -1701,7 +1706,7 @@ function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) 
                     className="h-7! w-[103px] px-[30px]!"
                     onClick={handleOpenReview}
                   >
-                    Modify
+                    {tx("Modify")}
                   </OrangeButton>
                 ) : null}
               </div>
@@ -1711,12 +1716,12 @@ function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) 
           <div className="rounded-xl bg-white p-6 shadow-[0px_8px_12px_0px_rgba(0,0,0,0.1)]">
             <div className="flex flex-col gap-2">
               <p className="font-comfortaa font-semibold text-[16px] leading-[28px] text-[#4A3C2A]">
-                Address and service type
+                {tx("Address and service type")}
               </p>
               <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
                 <div>
                   <p className="font-comfortaa font-normal text-[10px] leading-[12px] text-[#4A3C2A]">
-                    Address
+                    {tx("Address")}
                   </p>
                   <div className="font-comfortaa font-bold text-[12px] leading-[16px] text-[#4A3C2A]">
                     <p>{addressLine1}</p>
@@ -1725,7 +1730,7 @@ function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) 
                 </div>
                 <div>
                   <p className="font-comfortaa font-normal text-[10px] leading-[12px] text-[#4A3C2A]">
-                    Service type
+                    {tx("Service type")}
                   </p>
                   <p className="font-comfortaa font-bold text-[12px] leading-[16px] text-[#4A3C2A]">
                     {serviceType}
@@ -1739,7 +1744,7 @@ function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) 
                   className="w-[103px]"
                   onClick={() => setIsModifyOpen(true)}
                 >
-                  Modify
+                  {tx("Modify")}
                 </OrangeButton>
               ) : null}
             </div>
@@ -1749,15 +1754,15 @@ function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) 
             <div className="rounded-xl bg-white p-6 shadow-[0px_8px_12px_0px_rgba(0,0,0,0.1)]">
               <div className="flex flex-col gap-2">
                 <p className="font-comfortaa font-semibold text-[16px] leading-[28px] text-[#4A3C2A]">
-                  Date and time period
+                  {tx("Date and time period")}
                 </p>
                 <div className="flex flex-col gap-1 text-[#4A3C2A]">
                   <p className="font-comfortaa text-[10px] font-normal leading-[12px]">
-                    Date and time selected
+                    {tx("Date and time selected")}
                   </p>
                   <div className="font-comfortaa text-[12px] font-bold leading-[16px]">
                     {preferredTimeSlotLabels.map((label) => (
-                      <p key={label}>{label}</p>
+                      <p key={label}>{tx(label)}</p>
                     ))}
                   </div>
                 </div>
@@ -1816,11 +1821,11 @@ function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) 
               <div className="rounded-xl bg-white p-6 shadow-[0px_8px_12px_0px_rgba(0,0,0,0.1)]">
                 <div className="flex flex-col gap-3.5">
                   <p className="font-comfortaa font-semibold text-[16px] leading-[28px] text-[#4A3C2A]">
-                    Package and add-on
+                    {tx("Package and add-on")}
                   </p>
                   <div className="flex items-center justify-between">
                     <p className="font-comfortaa font-normal text-[12.25px] leading-[17.5px] text-[#4A5565]">
-                      Total estimation for the service
+                      {tx("Total estimation for the service")}
                     </p>
                     <div className="flex items-center gap-2">
                       <span className="font-comfortaa font-semibold text-[16px] leading-[28px] text-[#DE6A07]">
@@ -1831,7 +1836,7 @@ function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) 
                         onClick={() => setIsPackageExpanded((value) => !value)}
                         className="flex size-5 cursor-pointer items-center justify-center rounded-[8px] hover:border hover:border-[#8b6357] hover:border-solid transition-colors"
                         aria-expanded={isPackageExpanded}
-                        aria-label="Toggle package and add-on details"
+                        aria-label={tx("Toggle package and add-on details")}
                       >
                         <AccordionChevron
                           open={isPackageExpanded}
@@ -1845,13 +1850,13 @@ function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) 
                       {packageCardPackageItems.length > 0 && (
                         <div className="flex flex-col gap-1">
                           <p className="font-comfortaa font-normal text-[10px] leading-[12px] text-[#4A3C2A]">
-                            {serviceName} package
+                            {serviceName}{" " + tx("package")}
                           </p>
                           <div className="flex flex-col gap-1">
                             {packageCardPackageItems.map((item, index) => (
                               <div key={`package-${index}`} className="flex items-center justify-between">
                                 <p className="font-comfortaa font-bold text-[12px] leading-[16px] text-[#4A3C2A]">
-                                  {item.label}
+                                  {tx(item.label)}
                                 </p>
                                 <p className="font-comfortaa font-bold text-[12px] leading-[16px] text-[#4A3C2A]">
                                   {item.amount}
@@ -1862,7 +1867,7 @@ function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) 
                           <div className="my-1 border-t border-[#E5E7EB]" />
                           <div className="flex items-center justify-between">
                             <p className="font-comfortaa font-bold text-[12px] leading-[16px] text-[#4A3C2A]">
-                              Subtotal
+                              {tx("Subtotal")}
                             </p>
                             <p className="font-comfortaa font-bold text-[12px] leading-[16px] text-[#4A3C2A]">
                               {formatAmount(
@@ -1879,13 +1884,13 @@ function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) 
                       {packageCardAddOnItems.length > 0 && (
                         <div className="flex flex-col gap-1">
                           <p className="font-comfortaa font-normal text-[10px] leading-[12px] text-[#4A3C2A]">
-                            Add-on
+                            {tx("Add-on")}
                           </p>
                           <div className="flex flex-col gap-1">
                             {packageCardAddOnItems.map((item, index) => (
                               <div key={`addon-${index}`} className="flex items-center justify-between">
                                 <p className="font-comfortaa font-bold text-[12px] leading-[16px] text-[#4A3C2A]">
-                                  {item.label}
+                                  {tx(item.label)}
                                 </p>
                                 <p className="font-comfortaa font-bold text-[12px] leading-[16px] text-[#4A3C2A]">
                                   {item.amount}
@@ -1896,7 +1901,7 @@ function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) 
                           <div className="my-1 border-t border-[#E5E7EB]" />
                           <div className="flex items-center justify-between">
                             <p className="font-comfortaa font-bold text-[12px] leading-[16px] text-[#4A3C2A]">
-                              Subtotal
+                              {tx("Subtotal")}
                             </p>
                             <p className="font-comfortaa font-bold text-[12px] leading-[16px] text-[#4A3C2A]">
                               {formatAmount(packageCardAddOnItems.reduce((sum, item) => sum + parseAmount(item.amount), 0), "$0.00")}
@@ -1907,22 +1912,22 @@ function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) 
 
                       {packageCardManualAmount > 0 && (
                         <div className="flex items-center justify-between font-comfortaa text-[12px] font-bold leading-4 text-[#4A3C2A]">
-                          <span>Personalization</span>
+                          <span>{tx("Personalization")}</span>
                           <span>{formatAmount(packageCardManualAmount, "$0.00")}</span>
                         </div>
                       )}
 
                       {packageCardAdjustment && packageCardAdjustmentLines.length > 0 ? (
                         <div className="flex flex-col gap-1 border-t border-[#E5E7EB] pt-2 text-[#DE6A07]">
-                          <p className="font-comfortaa text-[10px] leading-3">Check-in adjustment</p>
+                          <p className="font-comfortaa text-[10px] leading-3">{tx("Check-in adjustment")}</p>
                           {packageCardAdjustmentLines.map((line, index) => (
                             <div key={`${line.label}-${index}`} className="flex justify-between gap-3 font-comfortaa text-[12px] font-bold leading-4">
-                              <span>{line.label}</span>
+                              <span>{tx(line.label)}</span>
                               <span>{line.amount < 0 ? "-" : ""}{formatAmount(Math.abs(line.amount), "$0.00")}</span>
                             </div>
                           ))}
                           <div className="flex justify-between gap-3 border-t border-[#4A3C2A] pt-1 font-comfortaa text-[12px] font-bold leading-4">
-                            <span>Subtotal</span>
+                            <span>{tx("Subtotal")}</span>
                             <span>{formatAmount(packageCardAdjustmentSubtotal, "$0.00")}</span>
                           </div>
                         </div>
@@ -1930,12 +1935,12 @@ function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) 
 
                       {parseAmount(detail?.membership_fee) > 0 && (
                         <div className="flex items-center justify-between text-[12px] text-[#4A3C2A]">
-                          <span>Membership fee</span><span>{membershipFee}</span>
+                          <span>{tx("Membership fee")}</span><span>{membershipFee}</span>
                         </div>
                       )}
                       {parseAmount(detail?.refunded_amount) > 0 && (
                         <div className="flex items-center justify-between">
-                          <span className="font-comfortaa text-[12px] text-[#4A3C2A]">Refunded</span>
+                          <span className="font-comfortaa text-[12px] text-[#4A3C2A]">{tx("Refunded")}</span>
                           <span className="font-comfortaa text-[12px] font-bold text-[#16A34A]">-{refundedAmount}</span>
                         </div>
                       )}
@@ -1948,12 +1953,12 @@ function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) 
                   {/* Title and subtitle */}
                   <div className="flex flex-col gap-1 text-[#4a5565]">
                     <p className="font-comfortaa font-semibold leading-[28px] text-[16px] text-[#4a3c2a]">
-                      Total estimation for the service
+                      {tx("Total estimation for the service")}
                     </p>
                     <p className="font-comfortaa font-normal leading-[17.5px] text-[12.25px]">
                       {hasCheckedIn
-                        ? "Final price includes check-in adjustment"
-                        : "Our groomer will evaluate the final price"}
+                        ? tx("Final price includes check-in adjustment")
+                        : tx("Our groomer will evaluate the final price")}
                     </p>
                   </div>
 
@@ -1975,7 +1980,7 @@ function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) 
                         onClick={() => setIsTotalExpanded((value) => !value)}
                         className="flex size-5 cursor-pointer items-center justify-center rounded-[8px] hover:border hover:border-[#8b6357] hover:border-solid transition-colors"
                         aria-expanded={isTotalExpanded}
-                        aria-label="Toggle total estimation details"
+                        aria-label={tx("Toggle total estimation details")}
                       >
                         <AccordionChevron
                           open={isTotalExpanded}
@@ -2011,8 +2016,8 @@ function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) 
                                 rows.push(
                                   <div key={`cat-${label}`} className="flex items-center justify-between">
                                     <p className="font-comfortaa font-bold text-[12px] leading-[17.5px] text-[#4a3c2a]">
-                                      {label}
-                                      {list.length > 1 && ` (${list.length} left)`}
+                                      {tx(label)}
+                                      {list.length > 1 && (" " + tx("({0} left)", list.length))}
                                     </p>
                                   </div>
                                 );
@@ -2036,7 +2041,7 @@ function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) 
                             (hasCoupon && couponAmount !== "$0.00" && (
                               <div className="flex items-center justify-between">
                                 <p className="font-comfortaa font-bold text-[12px] leading-[17.5px] text-[#4a3c2a]">
-                                  Coupon discount
+                                  {tx("Coupon discount")}
                                 </p>
                                 <p className="font-comfortaa font-bold text-[12px] text-[#4a3c2a]">
                                   -{couponAmount}
@@ -2058,7 +2063,7 @@ function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) 
                     className="flex cursor-pointer items-center justify-center gap-2 font-comfortaa text-[12px] leading-[17.5px] text-[#8B6357] transition-colors hover:text-[#DE6A07] disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     <Icon name="trash" size={16} className="text-current" />
-                    {isCanceling ? "Canceling..." : "Cancel booking"}
+                    {isCanceling ? tx("Canceling...") : tx("Cancel booking")}
                   </button>
                 </div>
               )}
@@ -2076,13 +2081,13 @@ function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) 
                   <button
                     type="button"
                     className="flex size-4 cursor-pointer items-center justify-center border-0 bg-transparent p-0 text-[#4A3C2A] opacity-70 hover:opacity-100"
-                    aria-label="Close cancel booking dialog"
+                    aria-label={tx("Close cancel booking dialog")}
                   >
                     <XIcon className="size-4 stroke-[1.5]" />
                   </button>
                 </AlertDialogPrimitive.Cancel>
                 <AlertDialogTitle className="flex-1 text-center font-comfortaa font-normal text-[14px] leading-[22.75px] text-[#4C4C4C]">
-                  Cancel booking
+                  {tx("Cancel booking")}
                 </AlertDialogTitle>
                 <span className="size-4" />
               </div>
@@ -2091,15 +2096,15 @@ function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) 
             <div className="flex flex-col gap-4 px-6">
               <AlertDialogDescription className="flex flex-col text-[#4A5565]">
                 <p className="font-comfortaa text-[14px] font-bold leading-[22px]">
-                  Are you sure you want to cancel booking?
+                  {tx("Are you sure you want to cancel booking?")}
                 </p>
                 <p className="font-comfortaa text-[12.25px] font-normal leading-[17.5px]">
-                  Share your reason for cancellation, maybe we can help
+                  {tx("Share your reason for cancellation, maybe we can help")}
                 </p>
               </AlertDialogDescription>
               <CustomTextarea
-                label="Reason for cancellation"
-                placeholder="Share your reason"
+                label={tx("Reason for cancellation")}
+                placeholder={tx("Share your reason")}
                 value={cancelReason}
                 onChange={(event) => setCancelReason(event.target.value)}
                 className="text-[#4A5565]"
@@ -2108,23 +2113,23 @@ function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) 
               {showGroomerOnTheWayCancelTag ? (
                 <div className="flex flex-wrap items-center gap-3">
                   <p className="font-comfortaa text-[14px] font-bold leading-[22px] text-[#4A5565]">
-                    Groomer’s status
+                    {tx("Groomer’s status")}
                   </p>
                   <div className="inline-flex h-6 items-center justify-center gap-1 rounded-xl bg-[#DCFCE7] px-3 py-1">
                     <CheckCircleIcon className="size-3.5 text-[#27AE60]" aria-hidden="true" />
                     <span className="font-comfortaa text-[10px] font-bold leading-[14px] text-[#27AE60]">
-                      Groomer is on the way
+                      {tx("Groomer is on the way")}
                     </span>
                   </div>
                 </div>
               ) : null}
               <div className="flex flex-col text-[#4A5565]">
                 <p className="font-comfortaa text-[14px] font-bold leading-[22px]">
-                  Rule for cancellation
+                  {tx("Rule for cancellation")}
                 </p>
                 {isLoadingCancelQuote ? (
                   <p className="font-comfortaa text-[12.25px] font-normal leading-[17.5px]">
-                    Loading cancellation fee...
+                    {tx("Loading cancellation fee...")}
                   </p>
                 ) : cancelQuoteError ? (
                   <p className="font-comfortaa text-[12.25px] font-normal leading-[17.5px] text-[#DE1507]">
@@ -2132,11 +2137,11 @@ function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) 
                   </p>
                 ) : cancelQuote?.can_cancel === false ? (
                   <p className="font-comfortaa text-[12.25px] font-normal leading-[17.5px]">
-                    This booking can no longer be canceled.
+                    {tx("This booking can no longer be canceled.")}
                   </p>
                 ) : (
                   <p className="font-comfortaa text-[12.25px] font-normal leading-[17.5px]">
-                    You will be charged {cancelFeeRateDisplay ?? "0"}% of the booking service total.
+                    {tx("You will be charged") + " "}{cancelFeeRateDisplay ?? "0"}{tx("% of the booking service total.")}
                   </p>
                 )}
               </div>
@@ -2150,7 +2155,7 @@ function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) 
                     textSize={14}
                     className="min-w-[136px]"
                   >
-                    No, Keep it
+                    {tx("No, Keep it")}
                   </OrangeButton>
                 </AlertDialogPrimitive.Cancel>
                 <OrangeButton
@@ -2162,7 +2167,7 @@ function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) 
                   loading={isCanceling}
                   disabled={!cancelReason.trim() || isLoadingCancelQuote || !cancelQuote || Boolean(cancelQuoteError) || cancelQuote.can_cancel === false}
                 >
-                  Yes, send request
+                  {tx("Yes, send request")}
                 </OrangeButton>
               </div>
             </AlertDialogFooter>
@@ -2181,7 +2186,7 @@ function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) 
           <DialogClose asChild>
             <button
               type="button"
-              aria-label="Close receipt dialog"
+              aria-label={tx("Close receipt dialog")}
               className="absolute right-3 top-3 flex size-10 cursor-pointer items-center justify-center rounded-full text-[#4A3C2A] opacity-70 hover:opacity-100 focus-visible:outline-2 focus-visible:outline-[#633479] md:right-4 md:top-8"
             >
               <XIcon className="size-5 stroke-[1.5]" />
@@ -2197,19 +2202,19 @@ function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) 
                 <span>Mutopia pet</span>
               </div>
             </div>
-            <DialogTitle className="font-comfortaa text-[22px] leading-snug text-[#4A5565] md:text-3xl">{receipt?.has_refund ? "Payment refunded" : "Payment received"}</DialogTitle>
+            <DialogTitle className="font-comfortaa text-[22px] leading-snug text-[#4A5565] md:text-3xl">{receipt?.has_refund ? tx("Payment refunded") : tx("Payment received")}</DialogTitle>
             <DialogDescription className="font-comfortaa text-sm text-[#6B7280]">
-              Thank you for choosing Mutopia!<br />Your payment has been successfully processed. Here&apos;s your receipt for {receiptPet} grooming service.
+              {tx("Thank you for choosing Mutopia!")}<br />{tx("Your payment has been successfully processed. Here's your receipt for") + " "}{receiptPet}{" " + tx("grooming service.")}
             </DialogDescription>
           </header>
           <div className="grid items-start gap-5 md:grid-cols-2 md:grid-rows-[auto_1fr]">
             <div className="rounded-[20px] bg-[#F3FCF3] p-5 font-comfortaa text-sm text-[#4A5565] [&>div>span:last-child]:text-right [&>div>span:last-child]:wrap-anywhere">
-              <div className="flex justify-between gap-3 border-b py-3"><span>Invoice</span><span>#{receiptNumber}</span></div>
-              <div className="flex justify-between gap-3 border-b py-3"><span>Pet</span><span>{receipt?.pet_name}</span></div>
-              <div className="flex justify-between gap-3 border-b py-3"><span>Time</span><span>{receipt?.scheduled}</span></div>
-              <div className="flex justify-between gap-3 border-b py-3"><span>Groomer</span><span>{receipt?.groomer_name || "—"}</span></div>
-              {receipt?.has_refund ? <div className="flex justify-between gap-3 border-b py-3"><span>Refund reason</span><span className="text-[#CF4B16]">{receipt.refund_reason}</span></div> : null}
-              <div className="flex justify-between gap-3 py-3"><span>Mutopia GST No.:</span><span>{receipt?.gst_number}</span></div>
+              <div className="flex justify-between gap-3 border-b py-3"><span>{tx("Invoice")}</span><span>#{receiptNumber}</span></div>
+              <div className="flex justify-between gap-3 border-b py-3"><span>{tx("Pet")}</span><span>{receipt?.pet_name}</span></div>
+              <div className="flex justify-between gap-3 border-b py-3"><span>{tx("Time")}</span><span>{receipt?.scheduled}</span></div>
+              <div className="flex justify-between gap-3 border-b py-3"><span>{tx("Groomer")}</span><span>{receipt?.groomer_name || "—"}</span></div>
+              {receipt?.has_refund ? <div className="flex justify-between gap-3 border-b py-3"><span>{tx("Refund reason")}</span><span className="text-[#CF4B16]">{receipt.refund_reason}</span></div> : null}
+              <div className="flex justify-between gap-3 py-3"><span>{tx("Mutopia GST No.:")}</span><span>{receipt?.gst_number}</span></div>
             </div>
             {receipt && <ReceiptServices receipt={receipt} className="md:col-start-2 md:row-span-2 md:row-start-1" />}
             {receipt?.methods.length ? (
@@ -2218,7 +2223,7 @@ function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) 
                   <div key={method.id} className="flex items-center gap-3 rounded-[20px] border-l-4 border-[#657BFF] bg-[#F0F3FF] p-5 font-comfortaa text-[#343C8C]">
                     <CreditCardIcon className="size-5 shrink-0 text-[#657BFF]" aria-hidden="true" />
                     <div className="min-w-0 wrap-anywhere">
-                      <div className="text-sm">Payment Method</div>
+                      <div className="text-sm">{tx("Payment Method")}</div>
                       <div>{method.brand}{method.last4 ? ` •••• ${method.last4}` : ""}</div>
                     </div>
                   </div>
@@ -2232,13 +2237,13 @@ function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) 
               variant="primary"
               size="medium"
               loading={isDownloadingReceipt}
-              aria-label="Download Receipt (PDF)"
+              aria-label={tx("Download Receipt (PDF)")}
               onClick={downloadReceipt}
               className="h-11 rounded-xl bg-[#553774] px-5 hover:bg-[#684889] active:bg-[#684889] focus-visible:bg-[#684889]"
             >
               <span className="flex items-center justify-center gap-2 text-sm font-semibold">
                 <DownloadIcon className="size-4" aria-hidden="true" />
-                Download Receipt (PDF)
+                {tx("Download Receipt (PDF)")}
               </span>
             </OrangeButton>
           </AlertDialogFooter>
@@ -2255,13 +2260,13 @@ function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) 
                     type="button"
                     disabled={isSubmittingReview}
                     className="flex size-4 items-center justify-center border-0 bg-transparent p-0 text-[#4A3C2A] opacity-70 hover:opacity-100 disabled:cursor-not-allowed disabled:opacity-40"
-                    aria-label="Close review dialog"
+                    aria-label={tx("Close review dialog")}
                   >
                     <XIcon className="size-4 stroke-[1.5]" />
                   </button>
                 </AlertDialogPrimitive.Cancel>
                 <AlertDialogTitle className="flex-1 text-center font-comfortaa font-normal text-[14px] leading-[22.75px] text-[#4C4C4C]">
-                  Rating and review
+                  {tx("Rating and review")}
                 </AlertDialogTitle>
                 <span className="size-4" />
               </div>
@@ -2269,17 +2274,17 @@ function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) 
             <div className="h-px bg-[rgba(0,0,0,0.1)]" />
             <div className="flex flex-col gap-4 px-6">
               <AlertDialogDescription className="font-comfortaa text-[12.25px] leading-[17.5px] text-[#4A5565]">
-                Share your experience with {petName}'s service.
+                {tx("Share your experience with") + " "}{petName}{tx("'s service.")}
               </AlertDialogDescription>
 
-              <RatingControl label="Overall rating" value={rating} onChange={setRating} />
-              <RatingControl label="Technical skill" value={technicalRating} onChange={setTechnicalRating} />
-              <RatingControl label="Attitude" value={attitudeRating} onChange={setAttitudeRating} />
-              <RatingControl label="Environment" value={environmentRating} onChange={setEnvironmentRating} />
+              <RatingControl label={tx("Overall rating")} value={rating} onChange={setRating} />
+              <RatingControl label={tx("Technical skill")} value={technicalRating} onChange={setTechnicalRating} />
+              <RatingControl label={tx("Attitude")} value={attitudeRating} onChange={setAttitudeRating} />
+              <RatingControl label={tx("Environment")} value={environmentRating} onChange={setEnvironmentRating} />
 
               <CustomTextarea
-                label="Comment"
-                placeholder="Share more details"
+                label={tx("Comment")}
+                placeholder={tx("Share more details")}
                 value={reviewComment}
                 onChange={(event) => setReviewComment(event.target.value)}
                 className="text-[#4A5565]"
@@ -2295,7 +2300,7 @@ function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) 
                     className="min-w-[120px]"
                     disabled={isSubmittingReview}
                   >
-                    Cancel
+                    {tx("Cancel")}
                   </OrangeButton>
                 </AlertDialogPrimitive.Cancel>
                 <OrangeButton
@@ -2306,7 +2311,7 @@ function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) 
                   loading={isSubmittingReview}
                   onClick={handleSubmitReview}
                 >
-                  Submit
+                  {tx("Submit")}
                 </OrangeButton>
               </div>
             </AlertDialogFooter>
@@ -2324,13 +2329,13 @@ function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) 
                     type="button"
                     disabled={isSubmittingComplaint}
                     className="flex size-4 items-center justify-center border-0 bg-transparent p-0 text-[#4A3C2A] opacity-70 hover:opacity-100 disabled:cursor-not-allowed disabled:opacity-40"
-                    aria-label="Close complaint dialog"
+                    aria-label={tx("Close complaint dialog")}
                   >
                     <XIcon className="size-4 stroke-[1.5]" />
                   </button>
                 </AlertDialogPrimitive.Cancel>
                 <AlertDialogTitle className="flex-1 text-center font-comfortaa text-[14px] font-normal leading-[22.75px] text-[#4C4C4C]">
-                  Submit a complaint
+                  {tx("Submit a complaint")}
                 </AlertDialogTitle>
                 <span className="size-4" />
               </div>
@@ -2338,14 +2343,14 @@ function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) 
             <div className="h-px bg-[rgba(0,0,0,0.1)]" />
             <div className="flex flex-col gap-4 px-6">
               <AlertDialogDescription className="font-comfortaa text-[12.25px] leading-[17.5px] text-[#4A5565]">
-                Tell us your experience
+                {tx("Tell us your experience")}
               </AlertDialogDescription>
               <p className="font-comfortaa text-[12.25px] leading-[17.5px] text-[#4A5565]">
-                What did you like or dislike?
+                {tx("What did you like or dislike?")}
               </p>
               <CustomTextarea
                 label=""
-                placeholder="Share your thoughts"
+                placeholder={tx("Share your thoughts")}
                 value={complaintContent}
                 onChange={(event) => setComplaintContent(event.target.value)}
                 className="text-[#4A5565]"
@@ -2356,11 +2361,11 @@ function BookingDetailContent({ bookingId }: { bookingId: string | undefined }) 
               <div className="flex w-full items-center justify-end gap-2.5">
                 <AlertDialogPrimitive.Cancel asChild>
                   <OrangeButton variant="outline" size="medium" textSize={14} className="min-w-[120px]" disabled={isSubmittingComplaint}>
-                    Cancel
+                    {tx("Cancel")}
                   </OrangeButton>
                 </AlertDialogPrimitive.Cancel>
                 <OrangeButton variant="primary" size="medium" textSize={14} className="min-w-[136px]" loading={isSubmittingComplaint} onClick={handleSubmitComplaint}>
-                  Submit
+                  {tx("Submit")}
                 </OrangeButton>
               </div>
             </AlertDialogFooter>

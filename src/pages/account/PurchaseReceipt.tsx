@@ -1,3 +1,4 @@
+import { useSiteText } from "@/i18n/language";
 import { useEffect, useRef, useState } from "react";
 import { Camera, Download, ImageIcon, Trash2 } from "lucide-react";
 import {
@@ -23,6 +24,7 @@ export function PurchaseReceipt({
   onRefresh,
   disabled,
 }: Props) {
+  const tx = useSiteText();
   const picker = useRef<HTMLInputElement>(null);
   const [preview, setPreview] = useState<Blob>();
   const [file, setFile] = useState<File>();
@@ -43,7 +45,7 @@ export function PurchaseReceipt({
       setError(
         e instanceof Error && e.message
           ? e.message
-          : "Couldn’t update this receipt. Refresh and try again."
+          : tx("Couldn’t update this receipt. Refresh and try again.")
       );
     } finally {
       setBusy(false);
@@ -61,7 +63,7 @@ export function PurchaseReceipt({
       onChange({ ...expense, ...result });
       setPreview(undefined);
       setFile(undefined);
-      setNotice(attached ? "Receipt replaced." : "Receipt added.");
+      setNotice(attached ? tx("Receipt replaced.") : tx("Receipt added."));
     });
   const remove = () =>
     perform(async () => {
@@ -69,14 +71,14 @@ export function PurchaseReceipt({
       onChange({ ...expense, receipt_url: null, revision: result.revision });
       setPreview(undefined);
       setConfirmDelete(false);
-      setNotice("Receipt removed. This purchase stays in your history.");
+      setNotice(tx("Receipt removed. This purchase stays in your history."));
     });
 
   return (
     <div className="mt-2">
       <fieldset disabled={busy || disabled} className="min-w-0">
         <legend className="sr-only">
-          Receipt for {expense.merchant || expense.spend_date}
+          {tx("Receipt for") + " "}{expense.merchant || expense.spend_date}
         </legend>
         <div className="flex flex-wrap items-center gap-2">
           {attached && (
@@ -93,7 +95,7 @@ export function PurchaseReceipt({
               }}
             >
               <ImageIcon aria-hidden className="size-4" />
-              {preview ? "Hide receipt" : "View receipt"}
+              {preview ? tx("Hide receipt") : tx("View receipt")}
             </button>
           )}
           {!file && !confirmDelete && (
@@ -103,7 +105,7 @@ export function PurchaseReceipt({
                 type="file"
                 className="hidden"
                 accept="image/jpeg,image/png,image/webp"
-                aria-label="Choose receipt image"
+                aria-label={tx("Choose receipt image")}
                 onChange={(event) => {
                   const next = event.target.files?.[0];
                   event.target.value = "";
@@ -116,7 +118,7 @@ export function PurchaseReceipt({
                       next.type
                     )
                   ) {
-                    setError("Choose a JPG, PNG or WebP up to 10 MB.");
+                    setError(tx("Choose a JPG, PNG or WebP up to 10 MB."));
                   } else setFile(next);
                 }}
               />
@@ -126,13 +128,13 @@ export function PurchaseReceipt({
                 onClick={() => picker.current?.click()}
               >
                 <Camera aria-hidden className="size-4" />
-                {attached ? "Replace receipt" : "Add receipt"}
+                {attached ? tx("Replace receipt") : tx("Add receipt")}
               </button>
               {attached && (
                 <button
                   type="button"
-                  aria-label="Remove receipt"
-                  title="Remove receipt"
+                  aria-label={tx("Remove receipt")}
+                  title={tx("Remove receipt")}
                   className="inline-flex size-10 items-center justify-center rounded-lg text-[#885048] hover:bg-[#FFF5F1]"
                   onClick={() => {
                     setConfirmDelete(true);
@@ -152,10 +154,10 @@ export function PurchaseReceipt({
             {file && <p className="break-all font-semibold">{file.name}</p>}
             <p className="my-2">
               {confirmDelete
-                ? "Remove this image and keep the purchase?"
+                ? tx("Remove this image and keep the purchase?")
                 : attached
-                  ? "Replace the current image? This won’t change the amount or points."
-                  : "Attach this image to the saved purchase. No AI reading or new expense."}
+                  ? tx("Replace the current image? This won’t change the amount or points.")
+                  : tx("Attach this image to the saved purchase. No AI reading or new expense.")}
             </p>
             <button
               type="button"
@@ -163,10 +165,10 @@ export function PurchaseReceipt({
               onClick={() => void (confirmDelete ? remove() : upload())}
             >
               {confirmDelete
-                ? "Remove image"
+                ? tx("Remove image")
                 : attached
-                  ? "Confirm replacement"
-                  : "Attach receipt"}
+                  ? tx("Confirm replacement")
+                  : tx("Attach receipt")}
             </button>
             <button
               type="button"
@@ -177,21 +179,21 @@ export function PurchaseReceipt({
                 setError("");
               }}
             >
-              Cancel
+              {tx("Cancel")}
             </button>
           </div>
         )}
       </fieldset>
       {(notice || busy) && (
         <p className="mt-2 text-xs text-[#315B42]" role="status">
-          {busy ? "Working on your receipt…" : notice}
+          {busy ? tx("Working on your receipt…") : tx(notice)}
         </p>
       )}
       {error && (
         <p className="mt-2 text-sm text-red-800" role="alert">
-          {error}{" "}
+          {tx(error)}{" "}
           <button className="underline" type="button" onClick={onRefresh}>
-            Refresh history
+            {tx("Refresh history")}
           </button>
         </p>
       )}
@@ -200,6 +202,7 @@ export function PurchaseReceipt({
 }
 
 function ReceiptPreview({ image }: { image: Blob }) {
+  const tx = useSiteText();
   const [url, setUrl] = useState("");
   useEffect(() => {
     const next = URL.createObjectURL(image);
@@ -212,7 +215,7 @@ function ReceiptPreview({ image }: { image: Blob }) {
       <img
         className="max-h-[55vh] w-full rounded-xl border border-[#D8E8D9] bg-white object-contain"
         src={url}
-        alt="Original receipt"
+        alt={tx("Original receipt")}
       />
       <a
         className="mt-1 inline-flex min-h-10 items-center gap-2 text-sm font-semibold text-[#315B42] underline"
@@ -223,7 +226,7 @@ function ReceiptPreview({ image }: { image: Blob }) {
         }
       >
         <Download aria-hidden className="size-4" />
-        Download receipt
+        {tx("Download receipt")}
       </a>
     </div>
   );

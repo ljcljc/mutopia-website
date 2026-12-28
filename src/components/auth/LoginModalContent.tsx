@@ -1,3 +1,4 @@
+import { useSiteText } from "@/i18n/language";
 import { toast } from "sonner";
 import { z } from "zod";
 import { useEffect, useRef, useState } from "react";
@@ -56,6 +57,7 @@ function normalizeEmailForComparison(value: string): string {
 }
 
 export function ModalContent({ onClose, onSuccess }: { onClose: () => void; onSuccess?: () => void }) {
+  const tx = useSiteText();
   const partnerInviteCode = new URLSearchParams(window.location.search).get("partner_invite_code")?.trim().toUpperCase();
   const queryInviteCode = new URLSearchParams(window.location.search).get("invite_code")?.trim().toUpperCase();
   const rememberedEmailRef = useRef<string | null>(null);
@@ -316,7 +318,7 @@ export function ModalContent({ onClose, onSuccess }: { onClose: () => void; onSu
     // If confirm password is already entered, re-validate it when password changes
     if (confirmPassword && step === "signup") {
       if (value !== confirmPassword) {
-        setConfirmPasswordError("Password doesn't match");
+        setConfirmPasswordError(tx("Password doesn't match"));
       } else {
         setConfirmPasswordError("");
       }
@@ -604,7 +606,7 @@ export function ModalContent({ onClose, onSuccess }: { onClose: () => void; onSu
       // Step 2: Send verification code for login
       try {
         await sendCode({ email, purpose: "login" });
-        toast.success("Verification code sent to your email. Please check your inbox.");
+        toast.success(tx("Verification code sent to your email. Please check your inbox."));
       } catch (sendCodeError) {
         // If code was already sent recently, that's okay, continue
         if (sendCodeError instanceof HttpError) {
@@ -699,7 +701,7 @@ export function ModalContent({ onClose, onSuccess }: { onClose: () => void; onSu
       // Send verification code
       try {
         await sendCode({ email, purpose: "register" });
-        toast.success("Verification code sent to your email. Please check your inbox.");
+        toast.success(tx("Verification code sent to your email. Please check your inbox."));
       } catch (sendCodeError) {
         // If code was already sent recently, that's okay, continue
         if (sendCodeError instanceof HttpError) {
@@ -774,7 +776,7 @@ export function ModalContent({ onClose, onSuccess }: { onClose: () => void; onSu
       // Update auth store
       login(user);
       useAuthStore.getState().setUserInfo(userInfo);
-      toast.success("Login successful!");
+      toast.success(tx("Login successful!"));
 
       // Close modal after a short delay
       setTimeout(() => {
@@ -828,17 +830,17 @@ export function ModalContent({ onClose, onSuccess }: { onClose: () => void; onSu
   const handleGoogleError = (error: GoogleErrorResponse) => {
     console.error("Google authentication error:", error);
     setIsGoogleLoading(false);
-    toast.error("Google login was cancelled or failed. Please try again.");
+    toast.error(tx("Google login was cancelled or failed. Please try again."));
   };
 
   const handleGoogleClick = () => {
     if (!featureFlags.socialLogin) {
-      toast.error("Social login is not enabled.");
+      toast.error(tx("Social login is not enabled."));
       return;
     }
 
     if (!thirdPartyConfig.googleClientId) {
-      toast.error("Google login is not configured.");
+      toast.error(tx("Google login is not configured."));
       return;
     }
 
@@ -870,7 +872,7 @@ export function ModalContent({ onClose, onSuccess }: { onClose: () => void; onSu
       const google = (window as GoogleWindow).google;
       if (!google || !google.accounts || !google.accounts.id) {
         setIsGoogleLoading(false);
-        toast.error("Google authentication is not available. Please refresh the page.");
+        toast.error(tx("Google authentication is not available. Please refresh the page."));
         return;
       }
 
@@ -930,25 +932,25 @@ export function ModalContent({ onClose, onSuccess }: { onClose: () => void; onSu
             tempDiv.parentNode.removeChild(tempDiv);
           }
           setIsGoogleLoading(false);
-          toast.error("Failed to start Google login. Please try again.");
+          toast.error(tx("Failed to start Google login. Please try again."));
         }
       }, 300);
     } catch (error) {
       console.error("Error triggering Google login:", error);
       setIsGoogleLoading(false);
-      toast.error("Failed to start Google login. Please try again.");
+      toast.error(tx("Failed to start Google login. Please try again."));
     }
   };
 
   // Handle Facebook login
   const handleFacebookClick = async () => {
     if (!featureFlags.socialLogin) {
-      toast.error("Social login is not enabled.");
+      toast.error(tx("Social login is not enabled."));
       return;
     }
 
     if (!thirdPartyConfig.facebookAppId) {
-      toast.error("Facebook login is not configured.");
+      toast.error(tx("Facebook login is not configured."));
       return;
     }
 
@@ -1016,7 +1018,7 @@ export function ModalContent({ onClose, onSuccess }: { onClose: () => void; onSu
         // Update auth store
         login(user);
         useAuthStore.getState().setUserInfo(backendUserInfo);
-        toast.success("Login successful!");
+        toast.success(tx("Login successful!"));
 
         // Close modal after a short delay
         setTimeout(() => {
@@ -1173,7 +1175,7 @@ export function ModalContent({ onClose, onSuccess }: { onClose: () => void; onSu
           // Don't show success toast, as we've reached the limit
           // The ForgotPasswordContainer will show the contact interface based on codeSendCount
         } else {
-          toast.success("Verification code sent to your email.");
+          toast.success(tx("Verification code sent to your email."));
         }
       } catch (err) {
         console.error("[handleForgotPassword] sendPasswordResetCode error", err);
@@ -1193,7 +1195,7 @@ export function ModalContent({ onClose, onSuccess }: { onClose: () => void; onSu
         if (err instanceof HttpError) {
           toast.error(err.message || "Failed to send verification code.");
         } else {
-          toast.error("Failed to send verification code. Please try again.");
+          toast.error(tx("Failed to send verification code. Please try again."));
         }
         console.error("Error sending password reset code:", err);
       }
@@ -1335,7 +1337,7 @@ export function ModalContent({ onClose, onSuccess }: { onClose: () => void; onSu
 
       login(user);
       useAuthStore.getState().setUserInfo(userInfo);
-      toast.success("Sign up successful!");
+      toast.success(tx("Sign up successful!"));
 
       setTimeout(() => {
         reset();
@@ -1384,7 +1386,7 @@ export function ModalContent({ onClose, onSuccess }: { onClose: () => void; onSu
 
       login(user);
       useAuthStore.getState().setUserInfo(userInfo);
-      toast.success("Login successful!");
+      toast.success(tx("Login successful!"));
 
       // Save password if rememberMe is checked
       if (rememberMe) {
@@ -1587,10 +1589,10 @@ export function ModalContent({ onClose, onSuccess }: { onClose: () => void; onSu
                     <div className="flex h-[36px] items-center overflow-clip px-[16px] py-[4px] relative rounded-[inherit]">
                       <div className="flex gap-[8px] items-center relative shrink-0">
                         <div className="relative shrink-0 size-[12px]">
-                          <Icon name="alert-success" aria-label="Success" className="block size-full" />
+                          <Icon name="alert-success" aria-label={tx("Success")} className="block size-full" />
                         </div>
                         <p className="font-comfortaa font-normal leading-[normal] relative shrink-0 text-[#467900] text-[10px]">
-                          Your password is reset. You can log in with this new password.
+                          {tx("Your password is reset. You can log in with this new password.")}
                         </p>
                       </div>
                     </div>

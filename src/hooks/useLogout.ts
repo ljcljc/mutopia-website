@@ -1,3 +1,4 @@
+import { uiText } from "@/i18n/language";
 import { useNavigate } from "react-router-dom";
 import { logout as apiLogout } from "@/lib/api";
 import { useAuthStore } from "@/components/auth/authStore";
@@ -30,7 +31,7 @@ export function useLogout(redirectTo: string = "/") {
       // 清理本地认证状态
       await logoutUser();
       // 显示成功消息
-      toast.success("Logged out successfully");
+      toast.success(uiText("Logged out successfully"));
       // 跳转到指定页面（默认首页）
       navigate(redirectTo);
     } catch (error) {
@@ -38,7 +39,7 @@ export function useLogout(redirectTo: string = "/") {
       // 即使 API 调用失败，也清理本地状态
       await logoutUser();
       // 显示成功消息
-      toast.success("Logged out successfully");
+      toast.success(uiText("Logged out successfully"));
       // 跳转到指定页面（默认首页）
       navigate(redirectTo);
     }

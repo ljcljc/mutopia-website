@@ -1,3 +1,4 @@
+import { useSiteText } from "@/i18n/language";
 import { CustomTextarea, FileUpload, type FileUploadItem } from "@/components/common";
 
 export interface CheckInObservationPhotoTabProps {
@@ -19,11 +20,12 @@ export function CheckInObservationPhotoTab({
   onRemove,
   onNoteChange,
 }: CheckInObservationPhotoTabProps) {
+  const tx = useSiteText();
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-3">
         <p className="font-comfortaa text-[14px] font-bold leading-5 text-[#DE6A07]">
-          Upload before service photos
+          {tx("Upload before service photos")}
         </p>
         <FileUpload
           inputAriaLabel="Upload before service photos"
@@ -37,12 +39,12 @@ export function CheckInObservationPhotoTab({
           fileTypeHint="JPG, JPEG, PNG, HEIC, or HEIF — up to 10MB each"
           className="[&_p]:whitespace-normal"
         />
-        {error ? <p className="font-comfortaa text-[12px] leading-[18px] text-[#DE1507]">{error}</p> : null}
+        {error ? <p className="font-comfortaa text-[12px] leading-[18px] text-[#DE1507]">{tx(error)}</p> : null}
       </div>
 
       <CustomTextarea
-        label="Arrival observation note (optional)"
-        placeholder="Describe your pet's condition on arrival"
+        label={tx("Arrival observation note (optional)")}
+        placeholder={tx("Describe your pet's condition on arrival")}
         value={note}
         disabled={disabled}
         onChange={(event) => onNoteChange(event.target.value)}

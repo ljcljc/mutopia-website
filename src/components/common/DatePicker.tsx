@@ -1,3 +1,4 @@
+import { useSiteText } from "@/i18n/language";
 import { useState, useRef, useEffect, useMemo } from "react";
 import { Icon } from "./Icon";
 import { Calendar } from "./Calendar";
@@ -30,6 +31,7 @@ export function DatePicker({
   onBlur,
   disabled = false,
 }: DatePickerProps) {
+  const tx = useSiteText();
   // Set default placeholder based on mode
   const defaultPlaceholder = mode === "month" ? "yyyy-mm" : "yyyy-mm-dd";
   const displayPlaceholder = placeholder || defaultPlaceholder;
@@ -417,7 +419,7 @@ export function DatePicker({
           <p
             className={`font-comfortaa font-normal leading-[22.75px] relative shrink-0 text-[14px] text-nowrap whitespace-pre ${error ? "text-[#de1507]" : "text-[#4a3c2a]"}`}
           >
-            {label}
+            {tx(label)}
           </p>
         </div>
       )}
@@ -456,7 +458,7 @@ export function DatePicker({
                 <div className="h-[25.171px] relative shrink-0 w-[24px] flex items-center justify-center">
                   <Icon
                     name="calendar"
-                    aria-label="Calendar"
+                    aria-label={tx("Calendar")}
                     className={`block size-full ${
                       disabled ? "text-[#717182] opacity-40" : "text-[#717182]"
                     }`}
@@ -675,7 +677,7 @@ export function DatePicker({
                     <div className="h-[calc(16*var(--px393))] sm:h-[16px] relative w-[calc(8.864*var(--px393))] sm:w-[8.864px]">
                       <Icon
                         name="nav-next"
-                        aria-label="Previous year"
+                        aria-label={tx("Previous year")}
                         className="block size-full text-[#de6a07]"
                       />
                     </div>
@@ -707,7 +709,7 @@ export function DatePicker({
                   >
                     <Icon
                       name="nav-next"
-                      aria-label="Next year"
+                      aria-label={tx("Next year")}
                       className="block size-full text-[#de6a07]"
                     />
                   </button>
@@ -735,7 +737,7 @@ export function DatePicker({
                     <div className="h-[calc(16*var(--px393))] sm:h-[16px] relative w-[calc(8.864*var(--px393))] sm:w-[8.864px]">
                       <Icon
                         name="nav-next"
-                        aria-label="Previous month"
+                        aria-label={tx("Previous month")}
                         className="block size-full text-[#de6a07]"
                       />
                     </div>
@@ -746,7 +748,7 @@ export function DatePicker({
                     ref={monthButtonRef}
                     className="font-poppins font-bold leading-[calc(24*var(--px393))] sm:leading-[24px] not-italic text-[calc(20*var(--px393))] sm:text-[20px] text-black tracking-[calc(0.38*var(--px393))] sm:tracking-[0.38px] w-[calc(120*var(--px393))] sm:w-[120px] text-center whitespace-nowrap shrink-0"
                   >
-                    {MONTHS[currentMonth]}
+                    {tx(MONTHS[currentMonth])}
                   </div>
 
                   {/* Next Month Arrow */}
@@ -769,7 +771,7 @@ export function DatePicker({
                     <div className="h-[calc(16*var(--px393))] sm:h-[16px] relative w-[calc(8.864*var(--px393))] sm:w-[8.864px]">
                       <Icon
                         name="nav-next"
-                        aria-label="Next month"
+                        aria-label={tx("Next month")}
                         className="block size-full text-[#de6a07]"
                       />
                     </div>
@@ -818,7 +820,7 @@ export function DatePicker({
                                   : "text-[#424242] group-hover:text-[#de6a07]"
                             }`}
                           >
-                            {MONTHS[monthIndex]}
+                            {tx(MONTHS[monthIndex])}
                           </p>
                         </div>
                       </button>
@@ -862,7 +864,7 @@ export function DatePicker({
                                   : "text-[#424242] group-hover:text-[#de6a07]"
                             }`}
                           >
-                            {MONTHS[monthIndex]}
+                            {tx(MONTHS[monthIndex])}
                           </p>
                         </div>
                       </button>
@@ -906,7 +908,7 @@ export function DatePicker({
                                   : "text-[#424242] group-hover:text-[#de6a07]"
                             }`}
                           >
-                            {MONTHS[monthIndex]}
+                            {tx(MONTHS[monthIndex])}
                           </p>
                         </div>
                       </button>
@@ -950,7 +952,7 @@ export function DatePicker({
                                   : "text-[#424242] group-hover:text-[#de6a07]"
                             }`}
                           >
-                            {MONTHS[monthIndex]}
+                            {tx(MONTHS[monthIndex])}
                           </p>
                         </div>
                       </button>
@@ -967,14 +969,14 @@ export function DatePicker({
       {(helperText || error) && (
         <div className="flex w-full gap-[4px] items-start relative mt-[4px]">
           {error && (
-            <Icon name="alert-error" aria-label="Error" className="size-[14px]" />
+            <Icon name="alert-error" aria-label={tx("Error")} className="size-[14px]" />
           )}
           <p
             className={`font-comfortaa font-medium leading-[17.5px] relative min-w-0 break-words text-[12px] ${
               error ? "text-[#de1507]" : "text-[#4c4c4c]"
             }`}
           >
-            {error || helperText}
+            {error || tx(helperText)}
           </p>
         </div>
       )}

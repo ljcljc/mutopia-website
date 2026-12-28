@@ -1,3 +1,4 @@
+import { uiText } from "@/i18n/language";
 /**
  * Custom Radio Component
  *
@@ -239,7 +240,7 @@ export const Radio = forwardRef<HTMLInputElement, RadioProps>(
           <p
             className={`font-comfortaa font-medium leading-[17.5px] relative shrink-0 text-[12px] text-nowrap whitespace-pre select-none transition-colors duration-200 ${getTextColor()}`}
           >
-            {label}
+            {uiText(label)}
           </p>
         )}
       </label>

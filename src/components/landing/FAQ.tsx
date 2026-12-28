@@ -1,6 +1,8 @@
+import { useSiteText } from "@/i18n/language";
 import { CustomAccordion } from "@/components/common";
 
 export default function FAQ() {
+  const tx = useSiteText();
   const faqs = [
     {
       question: "Do I need to provide parking for At-Your-Door service?",
@@ -62,10 +64,10 @@ export default function FAQ() {
             {/* Title Section */}
             <div className="flex flex-col gap-[16px] items-center text-center w-full">
               <p className="font-comfortaa leading-[40px] text-[#4a3c2a] text-[32px] text-center">
-                Frequently Asked Questions
+                {tx("Frequently Asked Questions")}
               </p>
               <p className="font-comfortaa font-normal leading-[28px] text-[16px] text-[rgba(74,60,42,0.7)] max-w-[580px] text-center">
-                Everything you need to know about our grooming services, from booking to payment.
+                {tx("Everything you need to know about our grooming services, from booking to payment.")}
               </p>
             </div>
 

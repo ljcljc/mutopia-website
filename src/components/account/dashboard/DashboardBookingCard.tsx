@@ -1,3 +1,4 @@
+import { useSiteText } from "@/i18n/language";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Icon } from "@/components/common/Icon";
@@ -122,6 +123,7 @@ function BookingItem({ booking }: { booking: BookingListOut }) {
 }
 
 export default function DashboardBookingCard() {
+  const tx = useSiteText();
   const { upcomingBookings, historyBookings, isLoadingBookings, fetchUpcomingBookings, fetchHistoryBookings } = useAccountStore();
   const hasFetchedUpcomingRef = useRef(false);
   const hasFetchedHistoryRef = useRef(false);
@@ -259,7 +261,7 @@ export default function DashboardBookingCard() {
                     : "font-normal text-[#4A3C2A]/70"
                 }`}
               >
-                Upcoming booking
+                {tx("Upcoming booking")}
               </span>
             </span>
           </button>
@@ -282,7 +284,7 @@ export default function DashboardBookingCard() {
                     : "font-normal text-[#4A3C2A]/70"
                 }`}
               >
-                History booking
+                {tx("History booking")}
               </span>
             </span>
           </button>
@@ -300,21 +302,21 @@ export default function DashboardBookingCard() {
               ref={upcomingMeasureRef}
               className="font-['Comfortaa',sans-serif] font-bold text-[16px] leading-[28px]"
             >
-              Upcoming booking
+              {tx("Upcoming booking")}
             </span>
             <span
               ref={historyMeasureRef}
               className="font-['Comfortaa',sans-serif] font-bold text-[16px] leading-[28px]"
             >
-              History booking
+              {tx("History booking")}
             </span>
           </div>
         </div>
         {isCurrentTabLoading ? (
-          <div className="text-[#4A3C2A] text-sm py-4">Loading bookings...</div>
+          <div className="text-[#4A3C2A] text-sm py-4">{tx("Loading bookings...")}</div>
         ) : filteredBookings.length === 0 ? (
           <div className="text-[#4A3C2A] text-sm py-4">
-            No {activeTab === "upcoming" ? "upcoming" : "history"} bookings.
+            {activeTab === "upcoming" ? tx("No upcoming bookings.") : tx("No history bookings.")}
           </div>
         ) : (
           <div className="flex flex-col gap-[24px]">

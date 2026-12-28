@@ -1,3 +1,4 @@
+import { useSiteText } from "@/i18n/language";
 import { useState } from "react";
 import { ArrowLeft, CalendarCheck, ExternalLink } from "lucide-react";
 import { Link } from "react-router-dom";
@@ -51,6 +52,7 @@ export function VetReminderEditor({
   onCancel,
   onSave,
 }: Props) {
+  const tx = useSiteText();
   const { guide, today } = data;
   const [row, setRow] = useState<VetDate>(() =>
     advance
@@ -116,7 +118,7 @@ export function VetReminderEditor({
   function reviewDate(cycle?: VetCycle) {
     const due = cycle && row.last ? nextCalendarDate(row.last, cycle) : row.due;
     if (row.review_only && due && due < today) {
-      setError("Choose today or a future date to contact your vet.");
+      setError(tx("Choose today or a future date to contact your vet."));
       return;
     }
     if (
@@ -134,7 +136,7 @@ export function VetReminderEditor({
   function next() {
     if (step === "product") {
       if (isPrevention && !(other || (product && pkg)))
-        return setError("Choose the exact package or select Other / unsure.");
+        return setError(tx("Choose the exact package or select Other / unsure."));
       move("last");
     } else if (step === "last") {
       if (
@@ -143,8 +145,8 @@ export function VetReminderEditor({
       ) {
         setError(
           advance
-            ? "Choose the new completed date after your previous record, up to today."
-            : "Enter a completed date, up to today."
+            ? tx("Choose the new completed date after your previous record, up to today.")
+            : tx("Enter a completed date, up to today.")
         );
         return;
       }
@@ -169,28 +171,27 @@ export function VetReminderEditor({
             onClick={back}
             className="inline-flex items-center gap-1 text-xs font-bold"
           >
-            <ArrowLeft size={15} /> Back
+            <ArrowLeft size={15} />{" " + tx("Back")}
           </button>
           <span className="text-xs font-semibold">
-            {pet.name} · {heading}
+            {pet.name} · {tx(heading)}
           </span>
           <button
             type="button"
             onClick={onCancel}
             className="text-xs underline"
           >
-            Cancel
+            {tx("Cancel")}
           </button>
         </div>
         <div aria-live="polite" className="space-y-4">
           {step === "product" && isPrevention && (
             <>
               <h3 className="text-base font-bold">
-                Which product did you use for {pet.name}?
+                {tx("Which product did you use for") + " "}{pet.name}?
               </h3>
               <p className="text-xs leading-5">
-                Choose the exact Canadian product on your package. If you’re
-                unsure, you can still set a reminder to ask your vet.
+                {tx("Choose the exact Canadian product on your package. If you’re unsure, you can still set a reminder to ask your vet.")}
               </p>
               <div className="grid gap-2">
                 {guide.products.map((p) => (
@@ -224,18 +225,18 @@ export function VetReminderEditor({
                     setOther(true);
                   }}
                 >
-                  Other / unsure
+                  {tx("Other / unsure")}
                 </button>
               </div>
               {product && (
                 <label className="block font-semibold">
-                  Which package do you have?
+                  {tx("Which package do you have?")}
                   <select
                     value={row.spec || ""}
                     className={field}
                     onChange={(e) => resetDate({ spec: e.target.value })}
                   >
-                    <option value="">Choose the label on the box</option>
+                    <option value="">{tx("Choose the label on the box")}</option>
                     {product.packages.map((p) => (
                       <option key={p.label} value={p.label}>
                         {p.label}
@@ -247,22 +248,22 @@ export function VetReminderEditor({
               {other && (
                 <div className="grid gap-3 sm:grid-cols-2">
                   <label>
-                    Brand and product
+                    {tx("Brand and product")}
                     <input
                       maxLength={80}
                       className={field}
                       value={row.name}
-                      placeholder="Optional"
+                      placeholder={tx("Optional")}
                       onChange={(e) => resetDate({ name: e.target.value })}
                     />
                   </label>
                   <label>
-                    Package strength or weight band
+                    {tx("Package strength or weight band")}
                     <input
                       maxLength={100}
                       className={field}
                       value={row.spec || ""}
-                      placeholder="As printed on the box"
+                      placeholder={tx("As printed on the box")}
                       onChange={(e) => resetDate({ spec: e.target.value })}
                     />
                   </label>
@@ -271,18 +272,18 @@ export function VetReminderEditor({
               {product && pkg && (
                 <p className="text-xs leading-5">
                   {pet.weight_value &&
-                    "Profile weight · " +
+                    (tx("Profile weight ·") + " ") +
                       pet.weight_value +
                       " " +
                       (pet.weight_unit || "kg") +
                       ". "}
                   {!guide.has_weight
-                    ? "We can’t check the package without a weight."
+                    ? tx("We can’t check the package without a weight.")
                     : !pkg.matches
-                      ? "The package and saved weight don’t match. Check with your vet."
-                      : "The saved weight falls within this package range. Confirm your pet’s current weight with your clinic."}{" "}
+                      ? tx("The package and saved weight don’t match. Check with your vet.")
+                      : tx("The saved weight falls within this package range. Confirm your pet’s current weight with your clinic.")}{" "}
                   <Link className="underline" to="/account/pets">
-                    My Pets
+                    {tx("My Pets")}
                   </Link>
                 </p>
               )}
@@ -290,12 +291,12 @@ export function VetReminderEditor({
           )}
           {step === "product" && row.kind === "vaccine" && (
             <label className="block font-semibold">
-              Which vaccination would you like to track?
+              {tx("Which vaccination would you like to track?")}
               <input
                 maxLength={80}
                 className={field}
                 value={row.name}
-                placeholder="Name (optional)"
+                placeholder={tx("Name (optional)")}
                 onChange={(e) => resetDate({ name: e.target.value })}
               />
             </label>
@@ -303,7 +304,7 @@ export function VetReminderEditor({
           {step === "last" && (
             <>
               <label className="block text-base font-bold">
-                When was {pet.name}’s {advance ? "new" : "last"} {dateType}?
+                {tx("When was") + " "}{pet.name}’s {advance ? tx("new") : tx("last")} {dateType}?
                 <input
                   className={field}
                   type="date"
@@ -319,7 +320,7 @@ export function VetReminderEditor({
                   className={choice}
                   onClick={() => resetDate({ last: today })}
                 >
-                  Today
+                  {tx("Today")}
                 </button>
                 {!advance && (
                   <button
@@ -330,32 +331,30 @@ export function VetReminderEditor({
                       move("timing");
                     }}
                   >
-                    I don’t know the date
+                    {tx("I don’t know the date")}
                   </button>
                 )}
               </div>
               {advance && initial.last && (
                 <p className="text-xs">
-                  Previous record · {pretty(initial.last)}. This stays in your
-                  care history.
+                  {tx("Previous record ·") + " "}{pretty(initial.last)}{tx(". This stays in your care history.")}
                 </p>
               )}
               {wellness && (
                 <p className="text-xs leading-5">
-                  Use a routine wellness exam here. A sick visit or a grooming
-                  check won’t reset this reminder.
+                  {tx("Use a routine wellness exam here. A sick visit or a grooming check won’t reset this reminder.")}
                 </p>
               )}
             </>
           )}
           {step === "timing" && (
             <>
-              <h3 className="text-base font-bold">When should I remind you?</h3>
+              <h3 className="text-base font-bold">{tx("When should I remind you?")}</h3>
               {wellness && (
                 <p className="text-xs leading-5">
                   {guide.wellness_options
-                    ? "Healthy adults often have an annual checkup. Senior pets often visit every six months. Ask your vet which stage fits your pet."
-                    : "Young pets and pets with special needs may need a different schedule. Use your clinic’s date."}
+                    ? tx("Healthy adults often have an annual checkup. Senior pets often visit every six months. Ask your vet which stage fits your pet.")
+                    : tx("Young pets and pets with special needs may need a different schedule. Use your clinic’s date.")}
                 </p>
               )}
               {isPrevention && product && (
@@ -363,9 +362,7 @@ export function VetReminderEditor({
                   {product.note}
                   {!canUseLabel && (
                     <p className="mt-2 font-semibold">
-                      Check the package, birthday, last treatment date and
-                      current weight with your vet before using an interval. You
-                      can enter a clinic date below.
+                      {tx("Check the package, birthday, last treatment date and current weight with your vet before using an interval. You can enter a clinic date below.")}
                     </p>
                   )}{" "}
                   <a
@@ -374,14 +371,14 @@ export function VetReminderEditor({
                     rel="noopener noreferrer"
                     className="font-semibold underline"
                   >
-                    Canadian label <ExternalLink className="inline" size={12} />
+                    {tx("Canadian label") + " "}<ExternalLink className="inline" size={12} />
                   </a>
                 </div>
               )}
               {cycles.length > 0 && row.last && (
                 <div className="space-y-2">
                   <p className="text-xs font-semibold">
-                    Choose only the timing that matches your clinic’s plan.
+                    {tx("Choose only the timing that matches your clinic’s plan.")}
                   </p>
                   {cycles.map((c) => (
                     <button
@@ -407,7 +404,7 @@ export function VetReminderEditor({
                     change({ review_only: false, cycle: undefined })
                   }
                 >
-                  Use my own date
+                  {tx("Use my own date")}
                 </button>
                 <button
                   type="button"
@@ -417,13 +414,13 @@ export function VetReminderEditor({
                     change({ review_only: true, cycle: undefined, due: "" })
                   }
                 >
-                  Remind me to ask my vet
+                  {tx("Remind me to ask my vet")}
                 </button>
               </div>
               <label className="block font-semibold">
                 {row.review_only
-                  ? "When would you like to contact your vet?"
-                  : "Next date from your clinic"}
+                  ? tx("When would you like to contact your vet?")
+                  : tx("Next date from your clinic")}
                 <input
                   type="date"
                   className={field}
@@ -439,45 +436,42 @@ export function VetReminderEditor({
           {step === "confirm" && (
             <>
               <h3 className="flex items-center gap-2 text-base font-bold">
-                <CalendarCheck size={20} /> Check your reminder
+                <CalendarCheck size={20} />{" " + tx("Check your reminder")}
               </h3>
               <div className="space-y-2 rounded-xl bg-white p-4">
                 <p className="font-semibold">
-                  {row.review_only ? "Ask your vet" : heading} ·{" "}
+                  {row.review_only ? tx("Ask your vet") : tx(heading)} ·{" "}
                   {pretty(row.due)}
                 </p>
                 {row.name && <p>{row.name}</p>}
                 {row.spec && <p>{row.spec}</p>}
                 {row.last && (
                   <p>
-                    Last {dateType} · {pretty(row.last)}
+                    {tx("Last") + " "}{dateType} · {pretty(row.last)}
                   </p>
                 )}
                 {row.cycle && <p>{intervals[row.cycle]}</p>}
                 <p className="text-xs leading-5">
                   {row.review_only
-                    ? "I’ll remind you on the day you selected."
-                    : "I’ll remind you up to " +
+                    ? tx("I’ll remind you on the day you selected.")
+                    : (tx("I’ll remind you up to") + " ") +
                       (wellness ? "14" : "7") +
-                      " days ahead."}
+                      (" " + tx("days ahead."))}
                 </p>
               </div>
               {!advance && initial.last && row.last !== initial.last && (
                 <p className="rounded-xl bg-white p-3 text-sm" role="status">
-                  This correction will replace the date {pretty(initial.last)}.
-                  To keep both dates, cancel and choose “{recordCareLabel[row.kind]}”.
+                  {tx("This correction will replace the date") + " "}{pretty(initial.last)}{tx(". To keep both dates, cancel and choose “")}{tx(recordCareLabel[row.kind])}”.
                 </p>
               )}
               {row.due < today && (
                 <p className="font-semibold">
-                  This date has passed. Check with your clinic before making
-                  changes.
+                  {tx("This date has passed. Check with your clinic before making changes.")}
                 </p>
               )}
               {isPrevention && (
                 <p className="text-xs leading-5">
-                  This saves a calendar reminder only. Follow your
-                  veterinarian’s instructions for timing and dosage.
+                  {tx("This saves a calendar reminder only. Follow your veterinarian’s instructions for timing and dosage.")}
                 </p>
               )}
             </>
@@ -485,17 +479,17 @@ export function VetReminderEditor({
         </div>
         {error && (
           <p role="alert" className="text-sm text-red-800">
-            {error}
+            {tx(error)}
           </p>
         )}
         <button className={primary} type="submit">
           {busy
-            ? "Saving…"
+            ? tx("Saving…")
             : step === "confirm"
-              ? "Confirm & save reminder"
+              ? tx("Confirm & save reminder")
               : step === "timing"
-                ? "Review date"
-                : "Continue"}
+                ? tx("Review date")
+                : tx("Continue")}
         </button>
       </fieldset>
     </form>

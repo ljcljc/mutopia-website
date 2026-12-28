@@ -1,3 +1,4 @@
+import { useSiteText } from "@/i18n/language";
 // Progress step components for the booking flow
 
 export function ProgressStepCompleted() {
@@ -86,10 +87,11 @@ export function ProgressStepCompleted() {
     title,
     subtitle
   }: ProgressStepsProps) {
+    const tx = useSiteText();
     return (
       <div className="relative flex w-full max-w-[781px] shrink-0 flex-col items-start gap-3">
         <p className="relative h-[19px] w-full shrink-0 whitespace-pre-wrap font-comfortaa text-[12px] leading-[17.5px] font-medium text-black">
-          Book your appointment
+          {tx("Book your appointment")}
         </p>
 
         {/* Progress bar */}
@@ -121,7 +123,7 @@ export function ProgressStepCompleted() {
         <div className="relative h-6 shrink-0 rounded-xl">
           <div className="relative flex h-6 items-center justify-center gap-1 overflow-clip rounded-[inherit] px-[17px] py-[5px]">
             <p className="font-comfortaa font-bold leading-[14px] relative shrink-0 text-[#4c4c4c] text-[10px] text-nowrap whitespace-pre">
-              Step {currentStep} of {totalSteps}
+              {tx("Step") + " "}{currentStep}{" " + tx("of") + " "}{totalSteps}
             </p>
           </div>
           <div aria-hidden="true" className="absolute inset-0 pointer-events-none rounded-xl border border-solid border-[#4c4c4c]" />
@@ -132,12 +134,12 @@ export function ProgressStepCompleted() {
           <div className="w-full">
             {title && (
               <p className="relative w-[min-content] min-w-full shrink-0 font-comfortaa text-[16px] leading-[28px] font-semibold text-[#4a3c2a]">
-                {title}
+                {tx(title)}
               </p>
             )}
             {subtitle && (
               <p className="font-comfortaa font-normal leading-[17.5px] relative shrink-0 text-[#4a5565] text-[12.25px]">
-                {subtitle}
+                {tx(subtitle)}
               </p>
             )}
           </div>

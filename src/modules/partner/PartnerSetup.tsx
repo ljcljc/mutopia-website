@@ -1,3 +1,4 @@
+import { useSiteText } from "@/i18n/language";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ArrowRight, Building2, Store } from "lucide-react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
@@ -98,6 +99,7 @@ function unchanged(before: Profile, now: Profile) {
 }
 
 function PartnerProfileEditor({ account, params }: { account: Account | null; params: URLSearchParams }) {
+  const tx = useSiteText();
   const navigate = useNavigate();
   const requestedType = params.get("partner_type") as SettablePartnerType | null;
   const partnerType = requestedType && partnerTypes.includes(requestedType) ? requestedType : "salon";
@@ -166,7 +168,7 @@ function PartnerProfileEditor({ account, params }: { account: Account | null; pa
       contact_email: contactEmail.trim(),
       address: address.trim(),
     };
-    if (!details.business_name) return setError("Enter your business name to continue.");
+    if (!details.business_name) return setError(tx("Enter your business name to continue."));
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(details.contact_email)) {
       return setError("Enter a valid contact email, for example salon@example.com.");
     }
@@ -205,10 +207,10 @@ function PartnerProfileEditor({ account, params }: { account: Account | null; pa
       }
       if (!currentAccount()) return;
       if (confirmed(result)) navigate("/partner/workspace", { replace: true });
-      else setError("We couldn’t confirm your changes. Check your workspace before trying again.");
+      else setError(tx("We couldn’t confirm your changes. Check your workspace before trying again."));
     } catch {
       if (currentAccount())
-        setError("We couldn’t check your latest profile. Your edits are still here. Try saving again.");
+        setError(tx("We couldn’t check your latest profile. Your edits are still here. Try saving again."));
     } finally {
       inFlight.current = false;
       if (currentAccount()) setSaving(false);
@@ -219,25 +221,23 @@ function PartnerProfileEditor({ account, params }: { account: Account | null; pa
       <AccountContentContainer className="mx-auto w-full max-w-4xl px-5 py-8 sm:px-6 sm:py-12">
         <header className="mb-6 max-w-2xl">
           <p className="mb-2 flex items-center gap-2 font-comfortaa text-xs font-bold uppercase tracking-[.13em] text-[#4E8060]">
-            <Building2 className="size-4" /> {partnerTypeLabels[partnerType]} partner setup
+            <Building2 className="size-4" /> {tx(partnerTypeLabels[partnerType])}{" " + tx("partner setup")}
           </p>
           <h1 className="font-comfortaa text-2xl font-bold text-[#315B42] sm:text-3xl">
-            {profile ? "Edit" : "Set up"} your {isSalon ? "salon" : "partner"} workspace
+            {profile ? tx("Edit") : tx("Set up")}{" " + tx("your") + " "}{isSalon ? tx("salon") : tx("partner")}{" " + tx("workspace")}
           </h1>
           <p className="mt-3 text-sm leading-6 text-[#66796A]">
-            Use your existing Mutopia login. Your pet-parent account stays available, and your partner
-            workspace adds local offers and Boost Credits.
+            {tx("Use your existing Mutopia login. Your pet-parent account stays available, and your partner workspace adds local offers and Boost Credits.")}
           </p>
         </header>
         <section className="space-y-4 break-words [overflow-wrap:anywhere] rounded-2xl border border-[#D8E8D9] bg-white p-5 text-sm leading-6 text-[#45634D] shadow-sm sm:p-6">
           {!userId ? (
             <>
               <p>
-                Sign in with the account that manages your business, or create one. You’ll review your details
-                before saving.
+                {tx("Sign in with the account that manages your business, or create one. You’ll review your details before saving.")}
               </p>
               <button type="button" className={action} onClick={() => setLoginOpen(true)}>
-                Register or sign in
+                {tx("Register or sign in")}
               </button>
               <LoginModal open={loginOpen} onOpenChange={setLoginOpen} onSuccess={() => setLoginOpen(false)}>
                 <span />
@@ -246,22 +246,21 @@ function PartnerProfileEditor({ account, params }: { account: Account | null; pa
           ) : lookupFailed ? (
             <>
               <p role="alert">
-                We couldn’t check your existing workspace. Check your connection and try again.
+                {tx("We couldn’t check your existing workspace. Check your connection and try again.")}
               </p>
               <button type="button" className={action} onClick={reload}>
-                Try again
+                {tx("Try again")}
               </button>
             </>
           ) : profile === undefined ? (
-            <p role="status">Checking your business profile…</p>
+            <p role="status">{tx("Checking your business profile…")}</p>
           ) : profile && profile.partner_type !== partnerType ? (
             <>
               <p role="alert">
-                This account already manages another service. Open that workspace or sign in with a different
-                account.
+                {tx("This account already manages another service. Open that workspace or sign in with a different account.")}
               </p>
               <Link className={action} to="/partner/workspace">
-                Open partner workspace
+                {tx("Open partner workspace")}
               </Link>
             </>
           ) : (
@@ -270,18 +269,18 @@ function PartnerProfileEditor({ account, params }: { account: Account | null; pa
                 <Store className="mt-1 size-5 shrink-0 text-[#4F8060]" />
                 <p>
                   {isSalon
-                    ? "Salon reports you have completed can be linked to this account. You can then keep grooming visit records and publish offers for nearby pet families."
-                    : "Publish local services, products, or activities for nearby pet families and earn Boost Credits when customers use your offers."}
+                    ? tx("Salon reports you have completed can be linked to this account. You can then keep grooming visit records and publish offers for nearby pet families.")
+                    : tx("Publish local services, products, or activities for nearby pet families and earn Boost Credits when customers use your offers.")}
                 </p>
               </div>
               {error && (
                 <p role="alert" className="rounded-lg bg-[#FFF5F1] px-3 py-2 text-sm text-[#9B4E35]">
-                  {error}
+                  {tx(error)}
                 </p>
               )}
               <fieldset className="min-w-0 space-y-4" disabled={saving || conflict}>
                 <label className="block text-sm font-semibold text-[#45634D]">
-                  Business name *
+                  {tx("Business name *")}
                   <input
                     required
                     maxLength={160}
@@ -291,7 +290,7 @@ function PartnerProfileEditor({ account, params }: { account: Account | null; pa
                   />
                 </label>
                 <label className="block text-sm font-semibold text-[#45634D]">
-                  Contact email *
+                  {tx("Contact email *")}
                   <input
                     required
                     type="email"
@@ -301,11 +300,11 @@ function PartnerProfileEditor({ account, params }: { account: Account | null; pa
                     className="mt-1.5 block min-w-0 w-full rounded-lg border border-[#D8E8D9] px-3 py-2.5 font-normal"
                   />
                   <span className="mt-1 block text-xs font-normal text-[#829184]">
-                    Use a valid email address for partner account notices.
+                    {tx("Use a valid email address for partner account notices.")}
                   </span>
                 </label>
                 <label className="block text-sm font-semibold text-[#45634D]">
-                  Address or service area
+                  {tx("Address or service area")}
                   <input
                     maxLength={255}
                     value={address}
@@ -315,42 +314,40 @@ function PartnerProfileEditor({ account, params }: { account: Account | null; pa
                 </label>
                 {partnerInviteCode && (
                   <p className="rounded-lg bg-[#F1F8F1] px-3 py-2 text-xs text-[#58715D]">
-                    Partner invitation code {partnerInviteCode} will be attached to this new partner account.
+                    {tx("Partner invitation code") + " "}{partnerInviteCode}{" " + tx("will be attached to this new partner account.")}
                   </p>
                 )}
                 {ownerInviteCode && (
                   <p className="rounded-lg bg-[#F1F8F1] px-3 py-2 text-xs text-[#58715D]">
-                    Pet-parent invitation code {ownerInviteCode} will be credited after a customer uses your
-                    first offer.
+                    {tx("Pet-parent invitation code") + " "}{ownerInviteCode}{" " + tx("will be credited after a customer uses your first offer.")}
                   </p>
                 )}
               </fieldset>
               {conflict ? (
                 <div role="alert" className="space-y-3 rounded-lg bg-[#FFF5F1] p-4 text-[#803D2A]">
                   <p>
-                    Your business profile changed since you opened this page. Your edits are still visible.
-                    Loading the latest profile will replace them.
+                    {tx("Your business profile changed since you opened this page. Your edits are still visible. Loading the latest profile will replace them.")}
                   </p>
                   <button type="button" className={action} onClick={reload}>
-                    Load latest profile
+                    {tx("Load latest profile")}
                   </button>
                 </div>
               ) : (
                 <button type="submit" className={action} disabled={saving}>
-                  {saving ? "Saving…" : "Save partner workspace"}
+                  {saving ? tx("Saving…") : tx("Save partner workspace")}
                   <ArrowRight className="size-4" aria-hidden />
                 </button>
               )}
               {error && (
                 <Link className="block font-bold underline" to="/partner/workspace">
-                  Open partner workspace
+                  {tx("Open partner workspace")}
                 </Link>
               )}
             </form>
           )}
         </section>
         <Link to="/partner/join" className="mt-4 inline-block text-sm font-semibold text-[#66796A]">
-          Back to partners
+          {tx("Back to partners")}
         </Link>
       </AccountContentContainer>
     </div>

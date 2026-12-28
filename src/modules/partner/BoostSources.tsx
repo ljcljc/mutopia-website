@@ -1,3 +1,4 @@
+import { useSiteText } from "@/i18n/language";
 import { useId, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { getBoostCreditSources, type BoostCreditSources } from "@/lib/api";
@@ -21,6 +22,7 @@ function breakdown(data: BoostCreditSources, balance: number) {
 }
 
 export default function BoostSources({ partnerId, balance, theme }: Props) {
+  const tx = useSiteText();
   const id = useId();
   const [state, setState] = useState<"closed" | "loading" | "error" | ReturnType<typeof breakdown>>("closed");
   async function load() {
@@ -36,32 +38,32 @@ export default function BoostSources({ partnerId, balance, theme }: Props) {
     <button type="button" aria-expanded={opened} aria-controls={id} disabled={state === "loading"}
       onClick={() => opened ? setState("closed") : void load()}
       className={`flex w-full items-center justify-between gap-3 p-4 text-left font-semibold ${theme === "purple" ? "text-[#633479]" : "text-[#376347]"}`}>
-      Where did my credits come from?
+      {tx("Where did my credits come from?")}
       <ChevronDown aria-hidden="true" className={`size-4 shrink-0 ${opened ? "rotate-180" : ""}`} />
     </button>
     <div id={id} hidden={!opened} aria-live="polite" className="px-4 pb-4 leading-5">
-      {state === "loading" && <p>Checking your balance…</p>}
-      {state === "changed" && <p>Your balance changed. Refresh this page to see the latest credits.</p>}
-      {state === "unavailable" && <p>We can’t separate earned and purchased credits for this balance. You can review individual entries in Credit activity below.</p>}
-      {state === "error" && <p>We couldn’t check your credit sources. <button type="button" className="font-semibold underline" onClick={load}>Try again</button></p>}
+      {state === "loading" && <p>{tx("Checking your balance…")}</p>}
+      {state === "changed" && <p>{tx("Your balance changed. Refresh this page to see the latest credits.")}</p>}
+      {state === "unavailable" && <p>{tx("We can’t separate earned and purchased credits for this balance. You can review individual entries in Credit activity below.")}</p>}
+      {state === "error" && <p>{tx("We couldn’t check your credit sources.") + " "}<button type="button" className="font-semibold underline" onClick={load}>{tx("Try again")}</button></p>}
       {typeof state === "object" && <>
-        <p className="mb-2 text-xs text-slate-600">Credits in your current balance</p>
+        <p className="mb-2 text-xs text-slate-600">{tx("Credits in your current balance")}</p>
         <dl className="divide-y divide-slate-100">
-          <div className="flex justify-between gap-3 py-2"><dt>Earned through activity</dt><dd className="font-semibold tabular-nums">{state.earned.toLocaleString("en-CA")}</dd></div>
-          <div className="flex justify-between gap-3 py-2"><dt>Purchased credits</dt><dd className="font-semibold tabular-nums">{state.purchased.toLocaleString("en-CA")}</dd></div>
+          <div className="flex justify-between gap-3 py-2"><dt>{tx("Earned through activity")}</dt><dd className="font-semibold tabular-nums">{state.earned.toLocaleString("en-CA")}</dd></div>
+          <div className="flex justify-between gap-3 py-2"><dt>{tx("Purchased credits")}</dt><dd className="font-semibold tabular-nums">{state.purchased.toLocaleString("en-CA")}</dd></div>
         </dl>
         {state.preview && (
           <div className="mt-2 border-t border-slate-200 pt-3">
-            <h4 className="text-sm font-semibold">Next eligible promoted view</h4>
+            <h4 className="text-sm font-semibold">{tx("Next eligible promoted view")}</h4>
             {state.preview === "insufficient_credits" ? (
-              <p className="mt-1 text-slate-600">No credits are available for another promoted view.</p>
+              <p className="mt-1 text-slate-600">{tx("No credits are available for another promoted view.")}</p>
             ) : (
               <>
                 <p className="mt-1">
-                  {state.preview === "reward" ? "This would use 1 earned credit." : "This would use 1 purchased credit."}
+                  {state.preview === "reward" ? tx("This would use 1 earned credit.") : tx("This would use 1 purchased credit.")}
                 </p>
                 <p className="mt-1 text-xs text-slate-600">
-                  Repeat views of the same offer by the same pet owner within 30 days cost no extra credits.
+                  {tx("Repeat views of the same offer by the same pet owner within 30 days cost no extra credits.")}
                 </p>
               </>
             )}

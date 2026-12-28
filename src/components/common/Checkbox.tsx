@@ -1,3 +1,4 @@
+import { uiText } from "@/i18n/language";
 /**
  * Custom Checkbox Component
  *
@@ -191,7 +192,7 @@ export const Checkbox = forwardRef<HTMLInputElement, CheckboxProps>(
           <p
             className={`font-comfortaa font-medium leading-[17.5px] relative shrink-0 text-[12px] whitespace-normal select-none transition-colors duration-200 ${getTextColor()}`}
           >
-            {label}
+            {uiText(label)}
           </p>
         )}
       </label>

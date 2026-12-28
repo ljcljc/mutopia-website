@@ -1,3 +1,4 @@
+import { useSiteText } from "@/i18n/language";
 import { CircleCheckBig } from "lucide-react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { Icon } from "@/components/common/Icon";
@@ -8,6 +9,7 @@ import { getBookingDetail, getMembershipInfo, type BookingDetailOut } from "@/li
 import { formatPreferredTimeSlotLocal } from "@/lib/localDateTime";
 
 export default function PaymentSuccess() {
+  const tx = useSiteText();
   const navigate = useNavigate();
   
   const [searchParams] = useSearchParams();
@@ -104,13 +106,13 @@ export default function PaymentSuccess() {
             <Icon name="check" className="size-5 text-white md:size-12" />
           </div>
           <h1 className="font-comfortaa text-[16px] leading-[28px] font-semibold text-[#4C4C4C] md:text-2xl md:font-bold md:text-[#4a3c2a]">
-            {bookingParam === null || adjustment ? "Checkout complete" : "Appointment confirmed"}
+            {bookingParam === null || adjustment ? tx("Checkout complete") : tx("Appointment confirmed")}
           </h1>
         </div>
 
         {bookingParam !== null && !detail && (
           <p role="status" className="w-full rounded-xl bg-white p-6">
-            {loading ? "Loading appointment details…" : "Appointment details are unavailable. Check My account for your booking."}
+            {loading ? tx("Loading appointment details…") : tx("Appointment details are unavailable. Check My account for your booking.")}
           </p>
         )}
         {detail && (
@@ -120,13 +122,13 @@ export default function PaymentSuccess() {
               {/* Title and Savings Badge */}
               <div className="mb-5 flex flex-col items-start gap-1 md:flex-row md:justify-between md:gap-4">
                 <h2 className="min-w-0 wrap-anywhere font-comfortaa text-[16px] leading-[28px] font-semibold text-[#4a5565] md:text-xl md:font-bold md:text-[#4a3c2a]">
-                  {adjustment ? "Check-in adjustment" : serviceName}
+                  {adjustment ? tx("Check-in adjustment") : serviceName}
                 </h2>
                 {Number.isFinite(savings) && savings > 0 && (
                   <div className="inline-flex h-6 shrink-0 items-center gap-1 rounded-xl bg-[#DCFCE7] px-4 py-1 md:bg-[#D5EDD8] md:px-3 md:py-1">
                     <CircleCheckBig aria-hidden="true" className="size-3.5 shrink-0 text-[#016630] md:text-[#388E3C]" />
                     <span className="whitespace-nowrap font-comfortaa text-[10px] leading-[14px] font-bold text-[#016630] md:text-sm md:leading-[20px] md:font-medium md:text-[#388E3C]">
-                      You saved ${savings.toFixed(2)}
+                      {tx("You saved $")}{savings.toFixed(2)}
                     </span>
                   </div>
                 )}
@@ -136,7 +138,7 @@ export default function PaymentSuccess() {
                 <ul className="space-y-2 font-comfortaa text-sm text-[#4A3C2A]">
                   {adjustment.display_items.map((item, index) => (
                     <li key={index} className="flex justify-between gap-4">
-                      <span>{item.label}</span>
+                      <span>{tx(item.label)}</span>
                       <span>{currency.format(Number(item.amount))}</span>
                     </li>
                   ))}
@@ -148,22 +150,22 @@ export default function PaymentSuccess() {
                     {/* Address Section */}
                     <div className="flex-1">
                       <p className="mb-1 font-comfortaa text-[10px] leading-[12px] font-normal text-[#4A3C2A] md:mb-2 md:text-sm md:leading-[20px] md:text-[#6B7280]">
-                        Address
+                        {tx("Address")}
                       </p>
                       <div className="font-comfortaa space-y-0.5 text-[12px] leading-[16px] font-bold text-[#4A3C2A] md:space-y-1 md:text-base md:leading-[24px] md:font-normal">
                         {street && <p>{street}</p>}
                         {locality && <p>{locality}</p>}
-                        {!street && !locality && <p>Address unavailable</p>}
+                        {!street && !locality && <p>{tx("Address unavailable")}</p>}
                       </div>
                     </div>
 
                     {/* Date and Time Section */}
                     <div className="flex-1">
                       <p className="mb-1 font-comfortaa text-[10px] leading-[12px] font-normal text-[#4A3C2A] md:mb-2 md:text-sm md:leading-[20px] md:text-[#6B7280]">
-                        Date and time selected
+                        {tx("Date and time selected")}
                       </p>
                       <div className="font-comfortaa space-y-0.5 text-[12px] leading-[16px] font-bold text-[#4A3C2A] md:space-y-1 md:text-base md:leading-[24px] md:font-normal">
-                        {formattedTimeSlots.length === 0 && <p>No preferred time available</p>}
+                        {formattedTimeSlots.length === 0 && <p>{tx("No preferred time available")}</p>}
                         {formattedTimeSlots.map((slot, index) => (
                           <p key={index}>{slot}</p>
                         ))}
@@ -174,11 +176,11 @@ export default function PaymentSuccess() {
                   {/* Next Step Instructions */}
                   <div>
                     <h3 className="mb-3 font-comfortaa text-[16px] leading-[28px] font-semibold text-[#4a5565] md:mb-4 md:text-xl md:font-bold md:text-[#4A3C2A]">
-                      Next step
+                      {tx("Next step")}
                     </h3>
                     <ol className="font-comfortaa list-decimal space-y-1 pl-4.5 text-[12px] leading-[16px] font-bold text-[#4A3C2A] md:space-y-2 md:pl-5 md:text-base md:leading-[24px] md:font-normal">
-                      <li>You will receive a confirmation with the date and time within 48 hours.</li>
-                      <li>The appointment can be confirmed using the link provided in the email.</li>
+                      <li>{tx("You will receive a confirmation with the date and time within 48 hours.")}</li>
+                      <li>{tx("The appointment can be confirmed using the link provided in the email.")}</li>
                     </ol>
                   </div>
                 </>
@@ -196,7 +198,7 @@ export default function PaymentSuccess() {
 
                   <div className="relative z-10">
                     <h2 className="mb-4 font-comfortaa text-[16px] leading-[28px] font-semibold text-white md:mb-6 md:text-xl md:font-bold">
-                      You can still save more*
+                      {tx("You can still save more*")}
                     </h2>
 
                   <div className="w-full rounded-2xl bg-[rgba(255,255,255,0.96)] px-6 py-8 shadow-lg md:mx-auto md:max-w-md md:bg-white md:p-8 md:shadow-lg">
@@ -205,15 +207,15 @@ export default function PaymentSuccess() {
                         <div className="flex flex-col items-center gap-1">
                           <div className="flex items-center gap-2">
                             <p className="font-comfortaa text-center text-[20px] leading-[normal] font-bold text-[#633479] md:text-2xl">
-                              Premium Plus
+                              {tx("Premium Plus")}
                             </p>
                             <p className="font-comfortaa font-bold text-[#633479] text-[24px] md:text-2xl">${membershipPrice}</p>
                             <p className="font-comfortaa font-normal text-[#4a5565] text-[14px] md:text-sm">/year</p>
                           </div>
                           <div className="flex flex-col items-center gap-1">
-                            <p className="font-comfortaa font-normal text-[#4a5565] text-[14px] md:text-sm line-through">was ${membershipOriginalPrice}/year</p>
+                            <p className="font-comfortaa font-normal text-[#4a5565] text-[14px] md:text-sm line-through">{tx("was $")}{membershipOriginalPrice}/year</p>
                             <div className="flex h-6 items-center rounded-full bg-[#DCFCE7] px-4 py-1">
-                              <p className="font-comfortaa font-bold text-[#016630] text-[10px] md:text-xs leading-[14px]">Save ${membershipSavings.toFixed(2)} more</p>
+                              <p className="font-comfortaa font-bold text-[#016630] text-[10px] md:text-xs leading-[14px]">{tx("Save $")}{membershipSavings.toFixed(2)}{" " + tx("more")}</p>
                             </div>
                           </div>
                         </div>
@@ -226,7 +228,7 @@ export default function PaymentSuccess() {
                               <p className={`font-comfortaa font-bold text-[12.25px] md:text-sm leading-[17.5px] ${
                                 feature.isHighlight ? "text-[#de6a07]" : "text-[#364153]"
                               }`}>
-                                {feature.text}
+                                {tx(feature.text)}
                               </p>
                             </div>
                           ))}
@@ -239,13 +241,13 @@ export default function PaymentSuccess() {
                           className="w-full md:h-12 md:px-7 md:py-3.5"
                           onClick={handleAddMembership}
                         >
-                          Add membership
+                          {tx("Add membership")}
                         </PurpleButton>
                       </div>
                     </div>
 
                     <p className="mt-4 text-center font-comfortaa text-[10px] leading-[12px] font-normal text-white md:text-sm md:leading-[20px]">
-                      * The payment will be based on your benefit for last appointment.
+                      {tx("* The payment will be based on your benefit for last appointment.")}
                     </p>
                   </div>
                 </div>
@@ -260,7 +262,7 @@ export default function PaymentSuccess() {
             onClick={handleGoToAccount}
             className="flex w-full items-center gap-2 md:h-12 md:w-auto md:px-7 md:py-3.5"
           >
-            Go to My account
+            {tx("Go to My account")}
           </OrangeButton>
 
           <PurpleButton
@@ -269,7 +271,7 @@ export default function PaymentSuccess() {
             onClick={handleBookAnother}
             className="w-full md:h-12 md:w-auto md:px-7 md:py-3.5"
           >
-            Book another Appointment
+            {tx("Book another Appointment")}
           </PurpleButton>
         </div>
       </div>

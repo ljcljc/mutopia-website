@@ -1,3 +1,4 @@
+import { useSiteText } from "@/i18n/language";
 import { PurpleButton } from "@/components/common";
 import { Icon } from "@/components/common/Icon";
 import { Badge } from "@/components/ui/badge";
@@ -45,6 +46,7 @@ export function MembershipCard({
   className,
   backgroundColor,
 }: MembershipCardProps) {
+  const tx = useSiteText();
   // 特性列表组件（共享）
   const featuresList = (
     <div className="flex flex-col gap-[12px] items-center relative shrink-0 w-full">
@@ -67,7 +69,7 @@ export function MembershipCard({
                         : "text-[#364153]"
                     }`}
                   >
-                    {feature.text}
+                    {tx(feature.text)}
                   </p>
                 </div>
               </div>
@@ -87,7 +89,7 @@ export function MembershipCard({
           <div className="absolute -top-[12px] left-1/2 -translate-x-1/2 z-20">
             <div className="bg-[#633479] h-[24px] px-[22px] py-[4.5px] rounded-full flex items-center justify-center">
               <p className="font-comfortaa font-medium leading-[14px] text-[10.5px] text-white whitespace-nowrap">
-                Most Popular
+                {tx("Most Popular")}
               </p>
             </div>
           </div>
@@ -101,7 +103,7 @@ export function MembershipCard({
                 {/* Title and Price */}
                 <div className="flex flex-col md:flex-row gap-[12px] items-center justify-center">
                   <p className="font-comfortaa leading-[normal] text-[#633479] text-[24px] text-center whitespace-nowrap">
-                    {title}
+                    {tx(title)}
                   </p>
                   {!hidePrice && (
                     <div className="flex gap-[4px] items-center">
@@ -110,7 +112,7 @@ export function MembershipCard({
                       </p>
                       {priceUnit && (
                         <p className="font-comfortaa font-normal leading-[22.75px] text-[#4a5565] text-[14px] text-center whitespace-nowrap">
-                          {priceUnit}
+                          {tx(priceUnit)}
                         </p>
                       )}
                     </div>
@@ -121,7 +123,7 @@ export function MembershipCard({
                   <div className="flex gap-[12px] items-center">
                     <Badge className="bg-green-100 text-[#016630] h-[24px] px-[16px] py-[4px] rounded-[12px] hover:bg-green-100">
                       <p className="font-comfortaa font-bold leading-[14px] text-[10px] whitespace-nowrap">
-                        {badgeText}
+                        {tx(badgeText)}
                       </p>
                     </Badge>
                   </div>
@@ -130,7 +132,7 @@ export function MembershipCard({
               {/* Description */}
               {description && (
                 <p className="font-comfortaa font-normal leading-[22.75px] text-[14px] text-[rgba(74,60,42,0.7)] text-center whitespace-pre-line max-w-[280px]">
-                  {description}
+                  {tx(description)}
                 </p>
               )}
             </div>
@@ -142,7 +144,7 @@ export function MembershipCard({
                 <PurpleButton size="medium" fullWidth onClick={onButtonClick}>
                   <div className="flex gap-[4px] items-center">
                     <p className="font-comfortaa font-medium leading-[17.5px] text-[14px] text-nowrap whitespace-pre">
-                      {buttonText}
+                      {tx(buttonText)}
                     </p>
                     <Icon name="button-arrow" size={14} className="text-white" />
                   </div>
@@ -173,14 +175,14 @@ export function MembershipCard({
               {headerTitle && (
                 <div className="flex h-[24.5px] items-center relative shrink-0 w-full">
                   <p className="font-comfortaa font-medium leading-[24.5px] relative shrink-0 text-[15.75px] text-white text-left w-full">
-                    {headerTitle}
+                    {tx(headerTitle)}
                   </p>
                 </div>
               )}
               {headerSubtitle && (
                 <div className="h-[17.5px] relative shrink-0 w-full">
                   <p className="absolute font-comfortaa font-normal leading-[17.5px] left-0 text-[12.25px] text-white top-[-0.5px] w-full text-left">
-                    {headerSubtitle}
+                    {tx(headerSubtitle)}
                   </p>
                 </div>
               )}
@@ -197,7 +199,7 @@ export function MembershipCard({
                         {/* Title and Price */}
                         <div className="flex gap-[12px] items-start justify-center relative shrink-0">
                           <p className="font-comfortaa font-bold leading-[normal] relative shrink-0 text-[#633479] text-[24px] text-center">
-                            {title}
+                            {tx(title)}
                           </p>
                           {!hidePrice && (
                             <div className="flex items-center relative shrink-0">
@@ -208,7 +210,7 @@ export function MembershipCard({
                                 {priceUnit && (
                                   <div className="flex items-center justify-center relative shrink-0">
                                     <p className="font-comfortaa font-normal leading-[22.75px] relative shrink-0 text-[#4a5565] text-[14px] text-center">
-                                      {priceUnit}
+                                      {tx(priceUnit)}
                                     </p>
                                   </div>
                                 )}
@@ -221,7 +223,7 @@ export function MembershipCard({
                           <div className="flex items-center relative shrink-0">
                             <div className="bg-green-100 flex h-[24px] items-center justify-center overflow-clip px-[16px] py-[4px] relative rounded-[12px] shrink-0">
                               <p className="font-comfortaa font-bold leading-[14px] relative shrink-0 text-[#016630] text-[10px]">
-                                {badgeText}
+                                {tx(badgeText)}
                               </p>
                             </div>
                           </div>
@@ -230,7 +232,7 @@ export function MembershipCard({
                       {/* Description */}
                       {description && (
                         <p className="font-comfortaa font-normal leading-[22.75px] relative shrink-0 text-[14px] text-[rgba(74,60,42,0.7)] text-center whitespace-pre-line max-w-[280px]">
-                          {description}
+                          {tx(description)}
                         </p>
                       )}
                     </div>
@@ -245,7 +247,7 @@ export function MembershipCard({
                   <PurpleButton size="medium" fullWidth onClick={onButtonClick}>
                     <div className="flex gap-[4px] items-center">
                       <p className="font-comfortaa font-medium leading-[17.5px] text-[14px] text-nowrap whitespace-pre">
-                        {buttonText}
+                        {tx(buttonText)}
                       </p>
                       <Icon name="button-arrow" size={14} className="text-white" />
                     </div>

@@ -1,3 +1,4 @@
+import { useSiteText } from "@/i18n/language";
 import { ChevronRight, CircleCheckBig } from "lucide-react";
 
 export type HealthReportStatus = "ready";
@@ -20,11 +21,12 @@ function statusLabel(status: HealthReportStatus): string {
 }
 
 export function HealthReportSection({ reports, onOpenPdf }: HealthReportSectionProps) {
+  const tx = useSiteText();
   if (reports.length === 0) return null;
 
   return (
     <section className="rounded-[12px] border border-[#E5E7EB] bg-white p-[12px] shadow-[0px_8px_6px_rgba(0,0,0,0.08)] sm:p-[20px]">
-      <p className="font-comfortaa text-[16px] font-semibold leading-[28px] text-[#4A3C2A]">Health report</p>
+      <p className="font-comfortaa text-[16px] font-semibold leading-[28px] text-[#4A3C2A]">{tx("Health report")}</p>
       <div className="mt-2 grid gap-3 lg:grid-cols-2">
         {reports.map((report) => (
           <button

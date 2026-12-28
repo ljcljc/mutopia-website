@@ -1,3 +1,4 @@
+import { useSiteText } from "@/i18n/language";
 import { useEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Expand, X, ZoomIn, ZoomOut } from "lucide-react";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
@@ -40,6 +41,7 @@ function PhotoButton(props: PhotoButtonProps) {
 }
 
 function SalonPhoto({ url, alt, label, className, imageClass, onOpen, children }: PhotoButtonProps) {
+  const tx = useSiteText();
   const placeholder = useRef<HTMLSpanElement>(null);
   const [attempt, setAttempt] = useState(0);
   const [src, setSrc] = useState<string | null>(null);
@@ -80,15 +82,15 @@ function SalonPhoto({ url, alt, label, className, imageClass, onOpen, children }
 
   if (failed) return (
     <button type="button" className={`${className} bg-[#F2F7F0] text-xs font-semibold text-[#315B42]`}
-      aria-label={`Retry ${label.replace(/^Open /, "")}`} onClick={() => {
+      aria-label={tx("Retry {0}", label.replace(/^Open /, ""))} onClick={() => {
         setSrc(null);
         setFailed(false);
         setAttempt(value => value + 1);
       }}>
-      Retry photo
+      {tx("Retry photo")}
     </button>
   );
-  if (!src) return <span ref={placeholder} className={className} aria-busy="true" aria-label="Loading photo" />;
+  if (!src) return <span ref={placeholder} className={className} aria-busy="true" aria-label={tx("Loading photo")} />;
   return (
     <button type="button" aria-label={label} onClick={onOpen} className={className}>
       <img alt={alt} src={src} className={imageClass} onError={() => setFailed(true)} />
@@ -98,18 +100,19 @@ function SalonPhoto({ url, alt, label, className, imageClass, onOpen, children }
 }
 
 function SignedPhoto({ url, alt, label, className, imageClass, refresh, onOpen, children }: PhotoButtonProps) {
+  const tx = useSiteText();
   const [source, setSource] = useState(url);
   const [failed, setFailed] = useState<string | null>(null);
   const [retrying, setRetrying] = useState(false);
   const current = retrying ? url : source;
   if (failed === current) return (
     <button type="button" className={`${className} border border-[#D8E8D9] bg-[#F2F7F0] text-xs font-semibold leading-4 text-[#315B42]`}
-      aria-label={`Retry ${label.replace(/^Open /, "")}`} onClick={() => {
+      aria-label={tx("Retry {0}", label.replace(/^Open /, ""))} onClick={() => {
         setFailed(null);
         setRetrying(true);
         refresh();
       }}>
-      Retry photo
+      {tx("Retry photo")}
     </button>
   );
   return (
@@ -126,6 +129,7 @@ function SignedPhoto({ url, alt, label, className, imageClass, refresh, onOpen, 
 }
 
 export function GroomingPhotos({ pet, photos, compact = false, onRefresh }: Props) {
+  const tx = useSiteText();
   const [selected, setSelected] = useState<string | null>(null);
   const [zoom, setZoom] = useState(false);
   const trigger = useRef<HTMLButtonElement | null>(null);
@@ -147,7 +151,7 @@ export function GroomingPhotos({ pet, photos, compact = false, onRefresh }: Prop
         {items.map(({ src, key, label, position, description }) => (
           <figure key={key} className={compact ? "flex min-w-0 gap-3 rounded-lg bg-[#FAFBF9] p-2.5" : "min-w-0"}>
             <PhotoButton url={src} alt={compact ? label : `${pet} · ${label}`}
-              label={`Open ${label} photo ${position}`} refresh={onRefresh}
+              label={tx("Open {0} photo {1}", label, position)} refresh={onRefresh}
               className={`${photoButton} ${compact ? "size-16" : "aspect-square w-full"}`}
               imageClass="size-full object-cover"
               onOpen={() => {
@@ -157,8 +161,8 @@ export function GroomingPhotos({ pet, photos, compact = false, onRefresh }: Prop
               <span className="absolute bottom-1 right-1 rounded bg-black/60 p-1 text-white"><Expand className="size-3" aria-hidden /></span>
             </PhotoButton>
             <figcaption className="mt-1 min-w-0 break-words text-xs leading-5 text-[#526B57]">
-              <strong className="block text-[#315B42]">{label}</strong>
-              <span className="whitespace-pre-wrap">{description}</span>
+              <strong className="block text-[#315B42]">{tx(label)}</strong>
+              <span className="whitespace-pre-wrap">{tx(description)}</span>
             </figcaption>
           </figure>
         ))}
@@ -175,11 +179,11 @@ export function GroomingPhotos({ pet, photos, compact = false, onRefresh }: Prop
           }}
           className="grid-cols-[minmax(0,1fr)] max-h-[92dvh] max-w-[calc(100%-1rem)] gap-3 overflow-y-auto rounded-2xl border-0 bg-white p-3 text-[#315B42] sm:max-w-3xl sm:p-5">
           <div className="flex min-w-0 items-center justify-between gap-2">
-            <DialogTitle className="min-w-0 break-words font-comfortaa text-base">{pet} · {current.label}</DialogTitle>
-            <DialogClose className="grid size-11 shrink-0 place-items-center rounded-full bg-[#F2F7F0]" aria-label="Close photo"><X className="size-5" /></DialogClose>
+            <DialogTitle className="min-w-0 break-words font-comfortaa text-base">{pet} · {tx(current.label)}</DialogTitle>
+            <DialogClose className="grid size-11 shrink-0 place-items-center rounded-full bg-[#F2F7F0]" aria-label={tx("Close photo")}><X className="size-5" /></DialogClose>
           </div>
           <div key={current.key} className="min-w-0 overflow-auto rounded-xl bg-[#142C22]">
-            <PhotoButton url={current.src} alt={`${pet} · ${current.label}`} label={zoom ? "Fit photo" : "Zoom in"}
+            <PhotoButton url={current.src} alt={`${pet} · ${current.label}`} label={zoom ? tx("Fit photo") : tx("Zoom in")}
               refresh={onRefresh} onOpen={() => setZoom(!zoom)}
               className={zoom ? "relative block h-[102dvh] w-[200%] cursor-zoom-out" : "relative block h-[51dvh] w-full cursor-zoom-in"}
               imageClass="size-full object-contain">
@@ -189,14 +193,14 @@ export function GroomingPhotos({ pet, photos, compact = false, onRefresh }: Prop
             </PhotoButton>
           </div>
           <div className="flex items-center justify-between gap-2 text-sm">
-            <button type="button" aria-label="Previous photo" disabled={current.position === 1}
+            <button type="button" aria-label={tx("Previous photo")} disabled={current.position === 1}
               onClick={() => show(current.position - 2)} className="grid size-11 place-items-center rounded-full bg-[#EAF4EA] disabled:opacity-40"><ChevronLeft /></button>
-            <span aria-live="polite">{current.position} of {items.length}</span>
-            <button type="button" aria-label="Next photo" disabled={current.position === items.length}
+            <span aria-live="polite">{current.position}{" " + tx("of") + " "}{items.length}</span>
+            <button type="button" aria-label={tx("Next photo")} disabled={current.position === items.length}
               onClick={() => show(current.position)} className="grid size-11 place-items-center rounded-full bg-[#EAF4EA] disabled:opacity-40"><ChevronRight /></button>
           </div>
           <DialogDescription className="whitespace-pre-wrap break-words text-sm text-[#526B57]">
-            {current.description || "No additional observation recorded."}
+            {current.description || tx("No additional observation recorded.")}
           </DialogDescription>
         </DialogContent>
       )}

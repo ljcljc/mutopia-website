@@ -1,3 +1,4 @@
+import { useSiteText, uiText } from "@/i18n/language";
 import { useBookingRequestClock } from "../useBookingRequestClock";
 import { bookingRequestExpiry } from "@/modules/groomer/bookingRequestExpiry";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -448,6 +449,7 @@ function getInvitationErrorMessage(error: unknown, fallback: string): string {
 }
 
 function SegmentControl({ activeTab, onChange }: { activeTab: WorkTab; onChange: (tab: WorkTab) => void }) {
+  const tx = useSiteText();
   return (
     <div className="rounded-full border border-[rgba(255,255,255,0.16)] bg-[rgba(255,255,255,0.04)] p-[2px]">
       <div className="grid grid-cols-2 gap-1">
@@ -464,7 +466,7 @@ function SegmentControl({ activeTab, onChange }: { activeTab: WorkTab; onChange:
               activeTab === tab.key ? "bg-white text-[#4A2C55]" : "text-[#F3EAF7]",
             )}
           >
-            {tab.label}
+            {tx(tab.label)}
           </button>
         ))}
       </div>
@@ -473,22 +475,24 @@ function SegmentControl({ activeTab, onChange }: { activeTab: WorkTab; onChange:
 }
 
 function DateSectionHeader({ label }: { label: string }) {
+  const tx = useSiteText();
   return (
     <div className="flex items-center gap-3">
-      <p className="shrink-0 font-comfortaa text-[12px] font-bold uppercase leading-[18px] tracking-[0.6px] text-[rgba(255,255,255,0.7)]">{label}</p>
+      <p className="shrink-0 font-comfortaa text-[12px] font-bold uppercase leading-[18px] tracking-[0.6px] text-[rgba(255,255,255,0.7)]">{tx(label)}</p>
       <div className="h-px flex-1 bg-[rgba(255,255,255,0.5)]" />
     </div>
   );
 }
 
 function HistorySearchField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  const tx = useSiteText();
   return (
     <label className="flex h-[42px] w-full items-center gap-2 rounded-full border border-[rgba(255,255,255,0.2)] bg-[rgba(255,255,255,0.1)] px-[12px]">
       <Icon name="search" className="size-5 shrink-0 text-white" aria-hidden="true" />
       <input
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        placeholder="Search past work by pet name..."
+        placeholder={tx("Search past work by pet name...")}
         className="w-full bg-transparent font-comfortaa text-[14px] leading-[21px] text-white outline-none placeholder:text-white"
       />
     </label>
@@ -525,6 +529,7 @@ function CalendarOverviewCard({
   onDateClick: (day: CalendarDay) => void;
   selectedDateKey: string;
 }) {
+  const tx = useSiteText();
   const selectedMonthDay = monthDays.find((day) => day?.dateKey === selectedDateKey);
   const selectedMonthWeekdayIndex = selectedMonthDay ? getMondayFirstWeekIndex(parseDate(selectedMonthDay.dateKey) ?? new Date()) : -1;
 
@@ -538,7 +543,7 @@ function CalendarOverviewCard({
           type="button"
           disabled={isDisabled}
           onClick={() => onDateClick(day)}
-          aria-label={`${day.dateKey}, completed ${day.green ? "yes" : "no"}, upcoming ${day.yellow ? "yes" : "no"}`}
+          aria-label={tx("{0}, completed {1}, upcoming {2}", day.dateKey, day.green ? "yes" : "no", day.yellow ? "yes" : "no")}
           className={cn(
             "flex size-10 items-center justify-center rounded-full font-comfortaa text-[14px] font-bold leading-[21px] transition-transform active:scale-[0.96]",
             isSelected ? "bg-[#DE6A07] text-white shadow-[0px_4px_5px_rgba(222,106,7,0.3)] cursor-pointer" : "text-[#8B6357]",
@@ -559,7 +564,7 @@ function CalendarOverviewCard({
           <Icon name="calendar" size={15} aria-hidden="true" />
           <p className="font-comfortaa text-[16px] font-bold leading-6 text-[#8B6357]">{monthLabel}</p>
         </div>
-        <button type="button" onClick={onCollapse} className="flex size-6 items-center justify-center cursor-pointer" aria-label="Collapse calendar">
+        <button type="button" onClick={onCollapse} className="flex size-6 items-center justify-center cursor-pointer" aria-label={tx("Collapse calendar")}>
           <Icon name="chevron-down" size={16} className="text-[#F08A12]" aria-hidden="true" />
         </button>
       </div>
@@ -575,7 +580,7 @@ function CalendarOverviewCard({
                     day.dateKey === selectedDateKey ? "text-[#DE6A07]" : "text-[rgba(139,99,87,0.5)]",
                   )}
                 >
-                  {WEEKDAY_SHORT_LABELS[index]}
+                  {tx(WEEKDAY_SHORT_LABELS[index])}
                 </span>
                 <div className="mt-[7px] flex flex-col items-center">{renderDayButton(day)}</div>
               </div>
@@ -587,7 +592,7 @@ function CalendarOverviewCard({
             onClick={onExpandMonth}
             className="mx-auto mt-[2px] block font-comfortaa text-[13px] leading-[19.5px] text-[#7F5B7A] underline underline-offset-[2px] sm:mx-0 sm:ml-auto sm:mt-3 cursor-pointer"
           >
-            See all dates
+            {tx("See all dates")}
           </button>
         </>
       ) : (
@@ -604,7 +609,7 @@ function CalendarOverviewCard({
                         isSelectedWeekday ? "text-[#DE6A07]" : "text-[rgba(139,99,87,0.5)]",
                       )}
                     >
-                      {label}
+                      {tx(label)}
                     </span>
                   </div>
                 );
@@ -629,7 +634,7 @@ function CalendarOverviewCard({
             onClick={onShowWeek}
             className="mx-auto mt-[10px] block font-comfortaa text-[13px] leading-[19.5px] text-[#7F5B7A] underline underline-offset-[2px] sm:mx-0 sm:ml-auto cursor-pointer"
           >
-            Show week dates
+            {tx("Show week dates")}
           </button>
         </>
       )}
@@ -638,6 +643,7 @@ function CalendarOverviewCard({
 }
 
 function HistoryBadgeView({ badge }: { badge: HistoryBadge }) {
+  const tx = useSiteText();
   const toneClasses: Record<HistoryBadgeTone, string> = {
     service: "border border-[#4C4C4C] bg-white text-[#4C4C4C]",
     success: "bg-[#DCFCE7] text-[#27AE60]",
@@ -649,7 +655,7 @@ function HistoryBadgeView({ badge }: { badge: HistoryBadge }) {
     <div className={cn("inline-flex h-6 items-center gap-1 rounded-full px-2", toneClasses[badge.tone])}>
       {badge.tone === "success" ? <Icon name="check-green" className="size-[14px]" aria-hidden="true" /> : null}
       {badge.tone === "warning" ? <Icon name="clock" className="size-[14px] text-[#F59E0B]" aria-hidden="true" /> : null}
-      <span className="font-comfortaa text-[10px] font-bold leading-[14px]">{badge.label}</span>
+      <span className="font-comfortaa text-[10px] font-bold leading-[14px]">{tx(badge.label)}</span>
     </div>
   );
 }
@@ -705,6 +711,7 @@ function BookingRequestCard({
   onProposeNewTime: (request: PendingJobCard, timeOptions: BookingRequestDecisionTimeOption[]) => Promise<void>;
   onDecline: (request: PendingJobCard) => Promise<void>;
 }) {
+  const tx = useSiteText();
   const [isExpanded, setIsExpanded] = useState(false);
   const cardRef = useRef<HTMLDivElement | null>(null);
 
@@ -727,19 +734,19 @@ function BookingRequestCard({
 
       <div className="flex items-start justify-between gap-3">
         <div className="font-comfortaa font-bold">
-          <p className="text-[12px] leading-[14px] text-white/70">Received at</p>
+          <p className="text-[12px] leading-[14px] text-white/70">{tx("Received at")}</p>
           <p className="text-[16px] leading-[20px] text-white">{request.receivedAtLabel}</p>
         </div>
         <div className="inline-flex items-center gap-1 rounded-full bg-white px-[12px] py-[6px] shadow-[0px_4px_8px_rgba(255,255,255,0.12)]">
           <Icon name="clock" size={12} className="text-[#F08A12]" aria-hidden="true" />
-          <span className="font-comfortaa text-[11px] font-bold leading-[16.5px] text-[#DE6A07]">Pending</span>
+          <span className="font-comfortaa text-[11px] font-bold leading-[16.5px] text-[#DE6A07]">{tx("Pending")}</span>
         </div>
       </div>
 
       {isExpanded ? (
         <div className="mt-3 rounded-[16px] bg-white px-5 py-5 shadow-[0px_4px_16px_rgba(139,99,87,0.06)]">
-          <p className="font-comfortaa text-[12px] leading-[18px] tracking-[0.5px] text-[#8B6357]">BOOKING REQUEST</p>
-          <h3 className="mt-1 font-comfortaa text-[20px] font-bold leading-[30px] text-[#4A2C55]">Confirm appointment</h3>
+          <p className="font-comfortaa text-[12px] leading-[18px] tracking-[0.5px] text-[#8B6357]">{tx("BOOKING REQUEST")}</p>
+          <h3 className="mt-1 font-comfortaa text-[20px] font-bold leading-[30px] text-[#4A2C55]">{tx("Confirm appointment")}</h3>
           <div className="mt-4">
             <BookingRequestInteraction
               request={request}
@@ -758,7 +765,7 @@ function BookingRequestCard({
           type="button"
           onClick={() => setIsExpanded((current) => !current)}
           aria-expanded={isExpanded}
-          aria-label="Expand booking request"
+          aria-label={tx("Expand booking request")}
           className="mt-3 w-full rounded-[10px] bg-[#F8F7F3] px-3 py-[11px] text-left cursor-pointer"
         >
           <div className="flex items-center gap-3">
@@ -769,7 +776,7 @@ function BookingRequestCard({
               </p>
               <p className="mt-0.5 font-comfortaa text-[11px] leading-[16.5px] text-[#15A34A]">
                 <span aria-hidden="true">• </span>
-                Owner: {request.owner}
+                {tx("Owner:") + " "}{request.owner}
               </p>
               {request.expiresInLabel ? (
                 <div className="mt-[7px] inline-flex rounded-full border border-[#DE1507] px-[10px] py-[4px]">
@@ -802,6 +809,7 @@ function UpNextAppointmentItem({
   onCancelAppointment: (appointment: UpNextCard) => void;
   onStartTravel: (appointment: UpNextCard) => void;
 }) {
+  const tx = useSiteText();
   const showStartTravel = shouldShowStartTravel(appointment.scheduledTime, now, appointment.status);
   const showCancelAppointment = shouldShowCancelAppointment(appointment.scheduledTime, now, appointment.status);
   const waitingForCustomer = isAwaitingClientConfirmation(appointment.status);
@@ -810,7 +818,7 @@ function UpNextAppointmentItem({
     <GroomerUpNextCard
       appointment={appointment}
       eyebrow={waitingForCustomer ? "BOOKING REQUEST" : undefined}
-      title={waitingForCustomer ? "Waiting for customer confirmation" : undefined}
+      title={waitingForCustomer ? tx("Waiting for customer confirmation") : undefined}
       showDuration
       onPetNameClick={() => onViewHealthDetails(appointment)}
       footer={
@@ -822,7 +830,7 @@ function UpNextAppointmentItem({
               disabled={isStartingTravel}
               className="flex h-[38px] w-full items-center justify-center rounded-full bg-[linear-gradient(180deg,#F7A01B_0%,#F08A12_100%)] font-comfortaa text-[14px] font-bold leading-[21px] text-white shadow-[0px_10px_18px_rgba(240,138,18,0.28)] transition-transform active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-70"
             >
-              {isStartingTravel ? <Spinner size="small" color="white" /> : "Start Travel"}
+              {isStartingTravel ? <Spinner size="small" color="white" /> : tx("Start Travel")}
             </button>
           ) : null}
           {showCancelAppointment ? (
@@ -832,7 +840,7 @@ function UpNextAppointmentItem({
               disabled={isCancelingAppointment || isStartingTravel}
               className="mt-4 flex w-full items-center justify-center font-comfortaa text-[13px] leading-[19.5px] text-[#8B6357] underline underline-offset-[3px] disabled:cursor-not-allowed disabled:opacity-60"
             >
-              Cancel appointment
+              {tx("Cancel appointment")}
             </button>
           ) : null}
         </>
@@ -842,15 +850,17 @@ function UpNextAppointmentItem({
 }
 
 function StatusCard({ title, description }: { title: string; description: string }) {
+  const tx = useSiteText();
   return (
     <div className="rounded-[16px] bg-[rgba(255,255,255,0.12)] px-4 py-4 text-white">
-      <p className="font-comfortaa text-[16px] font-bold leading-6">{title}</p>
-      <p className="mt-2 font-comfortaa text-[13px] leading-5 text-[rgba(255,255,255,0.8)]">{description}</p>
+      <p className="font-comfortaa text-[16px] font-bold leading-6">{tx(title)}</p>
+      <p className="mt-2 font-comfortaa text-[13px] leading-5 text-[rgba(255,255,255,0.8)]">{tx(description)}</p>
     </div>
   );
 }
 
 export default function GroomerMyWorkPage() {
+  const tx = useSiteText();
   const isMobile = useIsMobile();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -896,7 +906,7 @@ export default function GroomerMyWorkPage() {
   useEffect(() => {
     fetchMyWork().catch((error) => {
       console.error("Failed to load groomer my work:", error);
-      setScheduleError("Failed to load schedule.");
+      setScheduleError(uiText("Failed to load schedule."));
     });
   }, [fetchMyWork]);
 
@@ -916,7 +926,7 @@ export default function GroomerMyWorkPage() {
       page_size: HISTORY_PAGE_SIZE,
     }).catch((error) => {
       console.error("Failed to load groomer history:", error);
-      setHistoryError("Failed to load history.");
+      setHistoryError(uiText("Failed to load history."));
     });
   }, [activeTab, debouncedHistorySearch, fetchHistory, todayDateKey]);
 
@@ -957,7 +967,7 @@ export default function GroomerMyWorkPage() {
       setHistoryPage(nextPage);
     } catch (error) {
       console.error("Failed to load more groomer history:", error);
-      setHistoryError("Failed to load more history.");
+      setHistoryError(tx("Failed to load more history."));
     }
   };
 
@@ -978,7 +988,7 @@ export default function GroomerMyWorkPage() {
 
   const handleConfirmOriginalTime = async (request: PendingJobCard, confirmedTime: BookingRequestDecisionTimeOption) => {
     if (!request.invitationId) {
-      toast.error("Missing booking invitation");
+      toast.error(tx("Missing booking invitation"));
       return;
     }
     try {
@@ -987,7 +997,7 @@ export default function GroomerMyWorkPage() {
         confirmed_time: confirmedTime,
         note: "",
       });
-      toast.success(result.waitlisted ? "You’re on the waiting list." : "Appointment confirmed");
+      toast.success(result.waitlisted ? tx("You’re on the waiting list.") : tx("Appointment confirmed"));
       await refreshMyWorkAfterAction();
     } catch (error) {
       console.error("Failed to confirm booking invitation:", error);
@@ -998,7 +1008,7 @@ export default function GroomerMyWorkPage() {
 
   const handleProposeNewTime = async (request: PendingJobCard, timeOptions: BookingRequestDecisionTimeOption[]) => {
     if (!request.invitationId) {
-      toast.error("Missing booking invitation");
+      toast.error(tx("Missing booking invitation"));
       return;
     }
     try {
@@ -1007,7 +1017,7 @@ export default function GroomerMyWorkPage() {
         time_options: timeOptions,
         note: "",
       });
-      toast.success(result.waitlisted ? "You’re on the waiting list." : "New time proposed");
+      toast.success(result.waitlisted ? tx("You’re on the waiting list.") : tx("New time proposed"));
       await refreshMyWorkAfterAction();
     } catch (error) {
       console.error("Failed to propose new time:", error);
@@ -1018,12 +1028,12 @@ export default function GroomerMyWorkPage() {
 
   const handleDeclinePendingJob = async (request: PendingJobCard) => {
     if (!request.invitationId) {
-      toast.error("Missing booking invitation");
+      toast.error(tx("Missing booking invitation"));
       return;
     }
     try {
       await decideInvitation(request.invitationId, { action: "decline", note: "" });
-      toast.success("Appointment passed");
+      toast.success(tx("Appointment passed"));
       await refreshMyWorkAfterAction();
     } catch (error) {
       console.error("Failed to pass booking invitation:", error);
@@ -1036,11 +1046,11 @@ export default function GroomerMyWorkPage() {
     if (!appointment.bookingId || isStartingTravel || !shouldShowStartTravel(appointment.scheduledTime, now, appointment.status)) return;
     try {
       await startTravel(appointment.bookingId);
-      toast.success("Travel started");
+      toast.success(tx("Travel started"));
       await refreshMyWorkAfterAction();
     } catch (error) {
       console.error("Failed to start travel:", error);
-      toast.error("Failed to start travel");
+      toast.error(tx("Failed to start travel"));
     }
   };
 
@@ -1049,12 +1059,12 @@ export default function GroomerMyWorkPage() {
 
     try {
       await cancelAppointment(appointmentToCancel.bookingId, data);
-      toast.success("Appointment canceled");
+      toast.success(tx("Appointment canceled"));
       setAppointmentToCancel(null);
       await refreshMyWorkAfterAction();
     } catch (error) {
       console.error("Failed to cancel appointment:", error);
-      toast.error("Failed to cancel appointment");
+      toast.error(tx("Failed to cancel appointment"));
     }
   };
 
@@ -1072,7 +1082,7 @@ export default function GroomerMyWorkPage() {
       await fetchHistoryDetail(historyDetailRef);
     } catch (error) {
       console.error("Failed to load history detail:", error);
-      toast.error("Failed to load history details");
+      toast.error(tx("Failed to load history details"));
     }
   };
 
@@ -1095,7 +1105,7 @@ export default function GroomerMyWorkPage() {
               className="inline-flex h-9 items-center gap-2 rounded-[12px] border border-[rgba(255,255,255,0.16)] bg-[rgba(255,255,255,0.08)] px-4 font-comfortaa text-[14px] font-medium leading-[21px] text-white cursor-pointer"
             >
               <Icon name="calendar" className="size-4 text-white" aria-hidden="true" />
-              <span>My calendar</span>
+              <span>{tx("My calendar")}</span>
             </button>
           ) : (
             <CalendarOverviewCard
@@ -1117,10 +1127,10 @@ export default function GroomerMyWorkPage() {
         <div className="space-y-5">
           {activeTab === "schedule" ? (
             <>
-              {isLoadingMyWork ? <PageLoadingCard label="Loading schedule..." /> : null}
-              {!isLoadingMyWork && scheduleError ? <StatusCard title="Schedule unavailable" description={scheduleError} /> : null}
+              {isLoadingMyWork ? <PageLoadingCard label={tx("Loading schedule...")} /> : null}
+              {!isLoadingMyWork && scheduleError ? <StatusCard title={tx("Schedule unavailable")} description={scheduleError} /> : null}
               {!isLoadingMyWork && !scheduleError && !hasScheduleContent ? (
-                <StatusCard title="No schedule found" description="There are no pending jobs or appointments for this month." />
+                <StatusCard title={tx("No schedule found")} description={tx("There are no pending jobs or appointments for this month.")} />
               ) : null}
 
               {!isLoadingMyWork && !scheduleError
@@ -1167,7 +1177,7 @@ export default function GroomerMyWorkPage() {
                       ) : null}
 
                       {section.pendingJobs.length === 0 && section.upNext.length === 0 ? (
-                        <StatusCard title="No bookings" description="No jobs or appointments are scheduled for this date." />
+                        <StatusCard title={tx("No bookings")} description={tx("No jobs or appointments are scheduled for this date.")} />
                       ) : null}
                     </section>
                   ))
@@ -1175,10 +1185,10 @@ export default function GroomerMyWorkPage() {
             </>
           ) : (
             <>
-              {isLoadingHistory && !hasHistoryAppointments ? <PageLoadingCard label="Loading history..." /> : null}
-              {historyError ? <StatusCard title="History unavailable" description={historyError} /> : null}
+              {isLoadingHistory && !hasHistoryAppointments ? <PageLoadingCard label={tx("Loading history...")} /> : null}
+              {historyError ? <StatusCard title={tx("History unavailable")} description={historyError} /> : null}
               {!isLoadingHistory && !historyError && !hasHistoryAppointments ? (
-                <StatusCard title="No history found" description="No past bookings match the current filter." />
+                <StatusCard title={tx("No history found")} description={tx("No past bookings match the current filter.")} />
               ) : null}
 
               {hasHistoryAppointments
@@ -1219,7 +1229,7 @@ export default function GroomerMyWorkPage() {
                   disabled={isLoadingHistory}
                   className="mx-auto block rounded-full bg-white px-6 py-2 font-comfortaa text-[14px] font-bold text-[#633479] disabled:opacity-60"
                 >
-                  {isLoadingHistory ? "Loading..." : "Load more"}
+                  {isLoadingHistory ? tx("Loading...") : tx("Load more")}
                 </button>
               ) : null}
             </>
@@ -1238,8 +1248,8 @@ export default function GroomerMyWorkPage() {
       <CancelAppointmentModal
         open={appointmentToCancel !== null}
         isSubmitting={isCancelingAppointment}
-        title="Cancel appointment"
-        description="Document the reason"
+        title={tx("Cancel appointment")}
+        description={tx("Document the reason")}
         notice=""
         submitLabel="Submit"
         onClose={() => setAppointmentToCancel(null)}

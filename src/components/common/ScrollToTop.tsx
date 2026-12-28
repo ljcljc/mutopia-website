@@ -1,9 +1,11 @@
+import { useSiteText } from "@/i18n/language";
 import { useState, useEffect } from "react";
 import { ChevronUp } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { Button } from "../ui/button";
 
 export default function ScrollToTop() {
+  const tx = useSiteText();
   const [isVisible, setIsVisible] = useState(false);
 
   // Show button when page is scrolled down
@@ -47,7 +49,7 @@ export default function ScrollToTop() {
             onClick={scrollToTop}
             size="icon"
             className="h-12 w-12 rounded-full bg-[#8b6357] hover:bg-[#6f4e44] text-white shadow-lg hover:shadow-xl transition-all duration-300 cursor-pointer"
-            aria-label="Scroll to top"
+            aria-label={tx("Scroll to top")}
           >
             <ChevronUp size={24} />
           </Button>

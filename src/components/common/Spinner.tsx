@@ -1,3 +1,4 @@
+import { useSiteText } from "@/i18n/language";
 import svgPaths from "@/assets/icons/svg-jzpin5grdi";
 import svgPathsWithBg from "@/assets/icons/svg-osebktixv4";
 
@@ -18,6 +19,7 @@ export function Spinner({
   showTrack = false,
   trackOpacity = 0.3,
 }: SpinnerProps) {
+  const tx = useSiteText();
   // Size mapping
   const sizeMap = {
     small: 16,
@@ -33,7 +35,7 @@ export function Spinner({
       style={{ width: dimension, height: dimension }}
       data-name="Spinner"
       role="status"
-      aria-label="Loading"
+      aria-label={tx("Loading")}
     >
       {/* Background Track (if enabled) */}
       {showTrack && (

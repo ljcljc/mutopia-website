@@ -1,3 +1,4 @@
+import { useSiteText } from "@/i18n/language";
 /**
  * ModifyPersonalInfoModal 组件 - 修改个人信息弹窗
  * 
@@ -72,6 +73,7 @@ export default function ModifyPersonalInfoModal({
   userInfo,
   onSuccess,
 }: ModifyPersonalInfoModalProps) {
+  const tx = useSiteText();
   const setUserInfo = useAuthStore((state) => state.setUserInfo);
   
   // 表单状态
@@ -142,15 +144,15 @@ export default function ModifyPersonalInfoModal({
 
     // 基本验证
     if (!firstName.trim()) {
-      toast.error("First name is required");
+      toast.error(tx("First name is required"));
       return;
     }
     if (!lastName.trim()) {
-      toast.error("Last name is required");
+      toast.error(tx("Last name is required"));
       return;
     }
     if (!birthday) {
-      toast.error("Date of birth is required");
+      toast.error(tx("Date of birth is required"));
       return;
     }
     const nextPhoneError = validatePhone(phone);
@@ -166,7 +168,7 @@ export default function ModifyPersonalInfoModal({
     const age = today.getFullYear() - birthDate.getFullYear();
     const monthDiff = today.getMonth() - birthDate.getMonth();
     if (age < 18 || (age === 18 && monthDiff < 0) || (age === 18 && monthDiff === 0 && today.getDate() < birthDate.getDate())) {
-      toast.error("You must be at least 18 years old");
+      toast.error(tx("You must be at least 18 years old"));
       return;
     }
 
@@ -186,7 +188,7 @@ export default function ModifyPersonalInfoModal({
       
       // 更新本地状态
       setUserInfo(updatedUserInfo);
-      toast.success("Personal information updated successfully");
+      toast.success(tx("Personal information updated successfully"));
       
       // 调用成功回调
       onSuccess?.();
@@ -214,9 +216,9 @@ export default function ModifyPersonalInfoModal({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-[calc(100%-32px)] rounded-xl border border-[rgba(0,0,0,0.1)] bg-white px-6 pb-6 pt-3 shadow-[0_8px_12px_0_rgba(0,0,0,0.10)] sm:max-w-[400px] [&>button]:hidden">
-        <DialogTitle className="sr-only">Modify personal information</DialogTitle>
+        <DialogTitle className="sr-only">{tx("Modify personal information")}</DialogTitle>
         <DialogDescription className="sr-only">
-          Update your personal information including name, birthday, and phone number
+          {tx("Update your personal information including name, birthday, and phone number")}
         </DialogDescription>
 
         {/* Header */}
@@ -226,14 +228,14 @@ export default function ModifyPersonalInfoModal({
             <button
               onClick={handleCancel}
               className="z-10 cursor-pointer opacity-70 transition-opacity hover:opacity-100"
-              aria-label="Close"
+              aria-label={tx("Close")}
             >
               <Icon name="close-arrow" className="w-5 h-5 text-[#717182]" />
             </button>
             
             {/* Title (居中) */}
             <h2 className="absolute left-1/2 -translate-x-1/2 pl-6 whitespace-nowrap font-comfortaa font-semibold text-[#4A3C2A] text-lg">
-              Modify personal information
+              {tx("Modify personal information")}
             </h2>
           </div>
           
@@ -245,18 +247,18 @@ export default function ModifyPersonalInfoModal({
         <div className="flex flex-col gap-4">
           {/* First name */}
           <CustomInput
-            label="First name"
+            label={tx("First name")}
             value={firstName}
             onChange={(e) => setFirstName(e.target.value)}
-            placeholder="Enter first name"
+            placeholder={tx("Enter first name")}
           />
 
           {/* Last name */}
           <CustomInput
-            label="Last name"
+            label={tx("Last name")}
             value={lastName}
             onChange={(e) => setLastName(e.target.value)}
-            placeholder="Enter last name"
+            placeholder={tx("Enter last name")}
           />
 
           {/* Birthday Warning (显示在修改生日时) */}
@@ -264,7 +266,7 @@ export default function ModifyPersonalInfoModal({
             <div className="flex items-start gap-2 p-3 bg-[#FFF9E6] border border-[#FFD700] rounded-lg">
               <Icon name="alert-warning" className="w-5 h-5 shrink-0 mt-0.5" style={{ color: "#FFD700" }} />
               <p className="font-comfortaa font-normal text-[#4A3C2A] text-sm">
-                <span className="font-semibold">Past and scheduled rewards won't change.</span> Your new birthday applies to future rewards only.
+                <span className="font-semibold">{tx("Past and scheduled rewards won't change.")}</span>{" " + tx("Your new birthday applies to future rewards only.")}
               </p>
             </div>
           )}
@@ -273,19 +275,19 @@ export default function ModifyPersonalInfoModal({
           <div className="flex flex-col gap-2">
             <div className="flex items-center justify-between">
               <label className="font-comfortaa font-normal text-[#4a3c2a] text-[14px]">
-                Date of birth
+                {tx("Date of birth")}
               </label>
               {/* 1年内修改过生日的标签 */}
               {isBirthdayModified && birthdayModifiedDate && (
                 <span className="rounded-full border border-gray-200 bg-white px-2 py-0.5 font-comfortaa text-xs text-[#4A3C2A]">
-                  Modified on {birthdayModifiedDate}
+                  {tx("Modified on") + " "}{birthdayModifiedDate}
                 </span>
               )}
             </div>
             <DatePicker
               value={birthday}
               onChange={setBirthday}
-              placeholder="yyyy-mm-dd"
+              placeholder={tx("yyyy-mm-dd")}
               label="" // 移除默认的 "Date" 标签
               minDate="1900-01-01"
               maxDate={(() => {
@@ -299,7 +301,7 @@ export default function ModifyPersonalInfoModal({
                 return maxDate.toISOString().split("T")[0];
               })()}
               mode="date"
-              helperText="At least 18 years old. Your birthday won't be shared."
+              helperText={tx("At least 18 years old. Your birthday won't be shared.")}
               disabled={isBirthdayModified} // 如果1年内修改过，禁用选择器
             />
           </div>
@@ -307,7 +309,7 @@ export default function ModifyPersonalInfoModal({
           {/* Email (不可编辑) */}
           <div className="flex flex-col gap-2">
             <label className="font-comfortaa font-normal text-[#4a3c2a] text-[14px]">
-              Email
+              {tx("Email")}
             </label>
             <div className="flex h-9 items-center rounded-xl border border-gray-200 bg-gray-100 px-4">
               <span className="font-comfortaa font-normal text-[#717182] text-[12.25px]">
@@ -315,13 +317,13 @@ export default function ModifyPersonalInfoModal({
               </span>
             </div>
             <p className="font-comfortaa font-normal text-[#717182] text-xs">
-              Please contact us to modify your email.
+              {tx("Please contact us to modify your email.")}
             </p>
           </div>
 
           {/* Phone number */}
           <CustomInput
-            label="Phone number"
+            label={tx("Phone number")}
             value={phone}
             onChange={(e) => {
               const value = e.target.value;
@@ -330,7 +332,7 @@ export default function ModifyPersonalInfoModal({
               setPhoneError("");
             }}
             onBlur={() => setPhoneError(validatePhone(phone))}
-            placeholder="(XXX) XXX - XXXX"
+            placeholder={tx("(XXX) XXX - XXXX")}
             error={phoneError}
           />
           {phoneError ? (
@@ -345,7 +347,7 @@ export default function ModifyPersonalInfoModal({
             disabled={isSubmitting}
             className="h-9 w-[120px] cursor-pointer rounded-lg border border-[#DE6A07] bg-white font-comfortaa text-sm font-medium text-[#DE6A07] transition-opacity hover:opacity-80 disabled:cursor-not-allowed disabled:opacity-50"
           >
-            Cancel
+            {tx("Cancel")}
           </button>
           <button
             onClick={handleSubmit}
@@ -360,7 +362,7 @@ export default function ModifyPersonalInfoModal({
             )}
             {/* Button Text - invisible when loading */}
             <span className={isSubmitting ? "invisible" : ""}>
-              Modify
+              {tx("Modify")}
             </span>
           </button>
         </div>

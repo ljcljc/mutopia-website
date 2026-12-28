@@ -1,3 +1,4 @@
+import { useSiteText } from "@/i18n/language";
 /**
  * Icon 组件使用示例
  * 
@@ -27,6 +28,7 @@ const exampleIconNames = [
 ] satisfies IconName[];
 
 export function IconExamples() {
+  const tx = useSiteText();
   return (
     <div className="p-8 space-y-8">
       <h1 className="text-2xl font-bold">Icon 组件使用示例</h1>
@@ -90,11 +92,11 @@ export function IconExamples() {
         <div className="flex gap-4 items-center">
           <button className="flex items-center gap-2 px-4 py-2 bg-[#8b6357] text-white rounded">
             <Icon name="location" size={16} className="text-white" />
-            <span>Location</span>
+            <span>{tx("Location")}</span>
           </button>
           <button className="flex items-center gap-2 px-4 py-2 border border-[#8b6357] text-[#8b6357] rounded hover:bg-[#8b6357] hover:text-white transition-colors">
             <Icon name="user" size={16} className="text-current" />
-            <span>User</span>
+            <span>{tx("User")}</span>
           </button>
         </div>
       </section>

@@ -1,3 +1,4 @@
+import { useSiteText } from "@/i18n/language";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { useIsMobile } from "@/components/ui/use-mobile";
 import { cn } from "@/components/ui/utils";
@@ -19,6 +20,7 @@ export function PassAppointmentModal({
   onConfirm,
   isSubmitting = false,
 }: PassAppointmentModalProps) {
+  const tx = useSiteText();
   const isMobile = useIsMobile();
 
   return (
@@ -37,18 +39,18 @@ export function PassAppointmentModal({
             : "left-1/2! top-1/2! z-[75]! flex! max-h-[min(80vh,420px)]! w-[min(420px,calc(100vw-48px))]! max-w-[420px]! -translate-x-1/2! -translate-y-1/2! rounded-[24px] shadow-[0px_24px_60px_rgba(74,44,85,0.16)]",
         )}
       >
-        <DialogTitle className="sr-only">Pass appointment</DialogTitle>
-        <DialogDescription className="sr-only">Confirm passing this appointment to another groomer.</DialogDescription>
+        <DialogTitle className="sr-only">{tx("Pass appointment")}</DialogTitle>
+        <DialogDescription className="sr-only">{tx("Confirm passing this appointment to another groomer.")}</DialogDescription>
 
         <div className="flex min-h-0 flex-1 flex-col bg-white">
           <div className="sticky top-0 z-10 shrink-0 bg-white px-[calc(20*var(--px393))] pb-[calc(16*var(--px393))] pt-[calc(20*var(--px393))] sm:px-5 sm:pb-4 sm:pt-5">
             <p className="font-comfortaa text-[12px] leading-[18px] text-[#A07D72]">{contextLabel}</p>
-            <h3 className="mt-1 font-comfortaa text-[20px] leading-[30px] text-[#4A2C55]">Pass appointment</h3>
+            <h3 className="mt-1 font-comfortaa text-[20px] leading-[30px] text-[#4A2C55]">{tx("Pass appointment")}</h3>
           </div>
 
           <div className="min-h-0 flex-1 overflow-y-auto px-[calc(20*var(--px393))] pb-[max(calc(20*var(--px393)),env(safe-area-inset-bottom))] sm:px-5 sm:pb-[max(20px,env(safe-area-inset-bottom))]">
             <p className="font-comfortaa text-[14px] leading-[28px] text-[#4A2C55]">
-              If you confirm, the appointment will be passed to another groomer and you won&apos;t have access to it anymore.
+              {tx("If you confirm, the appointment will be passed to another groomer and you won't have access to it anymore.")}
             </p>
 
             <div className="mt-6 flex flex-col gap-3">
@@ -58,7 +60,7 @@ export function PassAppointmentModal({
                 disabled={isSubmitting}
                 className="inline-flex h-12 items-center justify-center rounded-full bg-[#06AF3D] px-4 font-comfortaa text-[16px] leading-6 text-white shadow-[0px_8px_18px_rgba(6,175,61,0.22)]"
               >
-                {isSubmitting ? "Passing..." : "Pass appointment"}
+                {isSubmitting ? tx("Passing...") : tx("Pass appointment")}
               </button>
               <button
                 type="button"

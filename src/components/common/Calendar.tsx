@@ -1,3 +1,4 @@
+import { useSiteText } from "@/i18n/language";
 import { useEffect, useRef, useCallback } from "react";
 import { Icon } from "./Icon";
 import { useCalendar, CalendarDay } from "@/hooks/useCalendar";
@@ -44,6 +45,7 @@ export function Calendar({
   onShowYearPickerChange,
   onShowMonthPickerChange,
 }: CalendarProps) {
+  const tx = useSiteText();
   const isMobileVariant = variant === "mobile";
   const isCompactVariant = variant === "compact";
   const calendar = useCalendar({
@@ -209,11 +211,11 @@ export function Calendar({
                 ? "h-[calc(16*var(--px393))] w-[calc(8.864*var(--px393))]"
                 : "h-[16px] w-[8.864px]"
             )}
-            aria-label="Previous year"
+            aria-label={tx("Previous year")}
           >
             <Icon
               name="nav-next"
-              aria-label="Previous year"
+              aria-label={tx("Previous year")}
               className="block size-full text-[#DE6A07]"
             />
           </button>
@@ -249,11 +251,11 @@ export function Calendar({
                 ? "h-[calc(16*var(--px393))] w-[calc(8.864*var(--px393))]"
                 : "h-[16px] w-[8.864px]"
             )}
-            aria-label="Next year"
+            aria-label={tx("Next year")}
           >
             <Icon
               name="nav-next"
-              aria-label="Next year"
+              aria-label={tx("Next year")}
               className="block size-full text-[#DE6A07]"
             />
           </button>
@@ -278,11 +280,11 @@ export function Calendar({
                 ? "h-[calc(16*var(--px393))] w-[calc(8.864*var(--px393))]"
                 : "h-[16px] w-[8.864px]"
             )}
-            aria-label="Previous month"
+            aria-label={tx("Previous month")}
           >
             <Icon
               name="nav-prev"
-              aria-label="Previous month"
+              aria-label={tx("Previous month")}
               className="block size-full text-[#DE6A07]"
             />
           </button>
@@ -323,11 +325,11 @@ export function Calendar({
                 ? "h-[calc(16*var(--px393))] w-[calc(8.864*var(--px393))]"
                 : "h-[16px] w-[8.864px]"
             )}
-            aria-label="Next month"
+            aria-label={tx("Next month")}
           >
             <Icon
               name="nav-next"
-              aria-label="Next month"
+              aria-label={tx("Next month")}
               className="block size-full text-[#DE6A07]"
             />
           </button>

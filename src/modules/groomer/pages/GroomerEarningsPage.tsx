@@ -1,3 +1,4 @@
+import { useSiteText } from "@/i18n/language";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { OrangeButton } from "@/components/common";
@@ -123,6 +124,7 @@ function RevenueBreakdownCard({
   onChangeTimeframe: (timeframe: string) => void;
   onConfirmCustomRange: (startDate: Date, endDate: Date) => void;
 }) {
+  const tx = useSiteText();
   const [isTimeframeOpen, setIsTimeframeOpen] = useState(false);
   const [isCustomRangeOpen, setIsCustomRangeOpen] = useState(false);
   const customRangeLabel = `${formatRangeDate(customRangeStartDate)}-${formatRangeDate(customRangeEndDate)}`;
@@ -151,7 +153,7 @@ function RevenueBreakdownCard({
       <section className="rounded-[20px] bg-white px-5 py-5 shadow-[0px_4px_12px_rgba(0,0,0,0.08)]">
         <div className="flex flex-col gap-[4px]">
           <div className="flex items-center justify-between">
-            <h2 className="font-comfortaa text-[16px] font-bold leading-6 text-[#4A2C55]">Revenue breakdown</h2>
+            <h2 className="font-comfortaa text-[16px] font-bold leading-6 text-[#4A2C55]">{tx("Revenue breakdown")}</h2>
             <button
               type="button"
               onClick={() => setIsTimeframeOpen(true)}
@@ -180,7 +182,7 @@ function RevenueBreakdownCard({
           </div>
         ) : (
           <div className="mt-2">
-            <EarningsEmptyState title="No record" description="Select another timeframe" />
+            <EarningsEmptyState title={tx("No record")} description={tx("Select another timeframe")} />
           </div>
         )}
       </section>
@@ -223,16 +225,17 @@ function RecentTransactionCard({
   isLoading: boolean;
   onViewAll: () => void;
 }) {
+  const tx = useSiteText();
   return (
     <section className="rounded-[16px] bg-white px-5 py-5 shadow-[0px_4px_12px_rgba(0,0,0,0.08)]">
       <div className="flex items-center justify-between gap-3">
-        <h2 className="font-comfortaa text-[16px] font-bold leading-6 text-[#4A2C55]">Recent transaction</h2>
+        <h2 className="font-comfortaa text-[16px] font-bold leading-6 text-[#4A2C55]">{tx("Recent transaction")}</h2>
         <button
           type="button"
           onClick={onViewAll}
           className="inline-flex cursor-pointer items-center gap-1.5 bg-transparent p-0 font-comfortaa text-[14px] font-medium leading-[21px] text-[#E67E22] transition-colors hover:text-[#C96F1E] active:text-[#C96F1E]"
         >
-          <span>View all</span>
+          <span>{tx("View all")}</span>
           <Icon name="button-arrow" size={14} className="text-current" aria-hidden="true" />
         </button>
       </div>
@@ -249,7 +252,7 @@ function RecentTransactionCard({
         </div>
       ) : (
         <div className="mt-2">
-          <EarningsEmptyState title="No record" description="Ready to start your work?" />
+          <EarningsEmptyState title={tx("No record")} description={tx("Ready to start your work?")} />
         </div>
       )}
     </section>
@@ -257,6 +260,7 @@ function RecentTransactionCard({
 }
 
 export default function GroomerEarningsPage() {
+  const tx = useSiteText();
   const navigate = useNavigate();
   const initialRange = getDateRangeForTimeframe("This week")!;
   const [selectedTimeframe, setSelectedTimeframe] = useState("This week");
@@ -341,7 +345,7 @@ export default function GroomerEarningsPage() {
     try {
       const result = await groomerCashOut({ amount: summary.availableAmount.toFixed(2) });
       const record = asRecord(result);
-      toast.success(`Cash out submitted: ${formatCurrency(getNumber(record, "net_amount", summary.availableAmount))}`);
+      toast.success(tx("Cash out submitted: {0}", formatCurrency(getNumber(record, "net_amount", summary.availableAmount))));
       await Promise.all([loadSummary(), loadTransactions(), loadPayout()]);
     } catch (error) {
       toast.error(getActionErrorMessage(error, "Cash out failed"));
@@ -358,9 +362,9 @@ export default function GroomerEarningsPage() {
         <AccountContentContainer>
           <div className="space-y-4">
             <header>
-              <h1 className="font-comfortaa text-[20px] font-bold leading-[22px] text-white">Earnings</h1>
+              <h1 className="font-comfortaa text-[20px] font-bold leading-[22px] text-white">{tx("Earnings")}</h1>
             </header>
-            <PageLoadingCard label="Loading earnings..." />
+            <PageLoadingCard label={tx("Loading earnings...")} />
           </div>
         </AccountContentContainer>
       </div>
@@ -372,16 +376,16 @@ export default function GroomerEarningsPage() {
       <AccountContentContainer>
         <div className="space-y-4">
         <header>
-          <h1 className="font-comfortaa text-[20px] font-bold leading-[22px] text-white">Earnings</h1>
+          <h1 className="font-comfortaa text-[20px] font-bold leading-[22px] text-white">{tx("Earnings")}</h1>
         </header>
 
         <section className="rounded-[20px] bg-white px-6 py-6 shadow-[0px_4px_12px_rgba(0,0,0,0.08)]">
           <div className="flex flex-col items-center">
-            <p className="font-comfortaa text-[14px] leading-[21px] text-[#6B7280]">Available to cash out</p>
+            <p className="font-comfortaa text-[14px] leading-[21px] text-[#6B7280]">{tx("Available to cash out")}</p>
             <p className="mt-2 font-comfortaa text-[40px] font-bold leading-none text-[#27AE60]">{formatCurrency(summary.availableAmount)}</p>
-            <p className="mt-2 font-comfortaa text-[16px] font-bold leading-[19.5px] text-[#8B6357]">{formatCurrency(summary.heldAmount)} on the way</p>
+            <p className="mt-2 font-comfortaa text-[16px] font-bold leading-[19.5px] text-[#8B6357]">{formatCurrency(summary.heldAmount)}{" " + tx("on the way")}</p>
             <p className="mt-3 text-center font-comfortaa text-[13px] leading-[19.5px] text-[#8B6357]">
-              Total cashed out:
+              {tx("Total cashed out:")}
               <span className="font-medium text-[#4A2C55]"> {formatCurrency(summary.cashedOutAmount)}</span>
             </p>
           </div>

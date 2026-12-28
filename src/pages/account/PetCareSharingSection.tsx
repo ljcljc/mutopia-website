@@ -1,3 +1,4 @@
+import { useSiteText, uiText } from "@/i18n/language";
 import { useEffect, useState } from "react";
 import {
   Dialog,
@@ -31,6 +32,7 @@ function SharingForPet({
   visitReview,
   savingVisit,
 }: SharingProps) {
+  const tx = useSiteText();
   const [open, setOpen] = useState(false);
   const [revision, setRevision] = useState(0);
   const [data, setData] = useState<PetCareSharingOut | null>(null);
@@ -71,7 +73,7 @@ function SharingForPet({
           setError(
             cause instanceof Error
               ? cause.message
-              : "Could not load sharing settings."
+              : uiText("Could not load sharing settings.")
           );
       })
       .finally(() => {
@@ -124,14 +126,14 @@ function SharingForPet({
       );
       setNotice(
         allow
-          ? "Care notes are now shared with this salon."
-          : "Access has been revoked for this salon."
+          ? tx("Care notes are now shared with this salon.")
+          : tx("Access has been revoked for this salon.")
       );
     } catch (cause) {
       setError(
         cause instanceof Error
           ? cause.message
-          : "Could not save this sharing change."
+          : tx("Could not save this sharing change.")
       );
     } finally {
       setSavingId(null);
@@ -160,30 +162,23 @@ function SharingForPet({
               id="care-sharing-title"
               className="font-comfortaa text-base font-bold text-[#315B42]"
             >
-              Share care notes with a salon
+              {tx("Share care notes with a salon")}
             </h2>
             <p className="mt-2 max-w-3xl text-sm leading-6 text-[#66796A]">
-              Choose separately for {petName}. A salon appears here after it
-              links a completed grooming report to this pet. Scanning a QR code
-              does not grant access.
+              {tx("Choose separately for") + " "}{petName}{tx(". A salon appears here after it links a completed grooming report to this pet. Scanning a QR code does not grant access.")}
             </p>
           </div>
         </div>
       )}
       <div className="mt-4 rounded-xl bg-[#F7FBF7] p-3 text-xs leading-5 text-[#58715D]">
         <p>
-          Each salon you approve can see medications, allergies, conditions,
-          surgeries, care restrictions and the 20 most recent visits, including
-          new ones.
+          {tx("Each salon you approve can see medications, allergies, conditions, surgeries, care restrictions and the 20 most recent visits, including new ones.")}
         </p>
         <p className="mt-2">
-          This includes dates, reasons, observations, findings, treatment,
-          follow-up and extra notes. Attachments and the separate cost field
-          stay private. Prices typed into notes are visible.
+          {tx("This includes dates, reasons, observations, findings, treatment, follow-up and extra notes. Attachments and the separate cost field stay private. Prices typed into notes are visible.")}
         </p>
         <p className="mt-2">
-          Revoking access stops future viewing. It can’t recall information
-          already seen or copied.
+          {tx("Revoking access stops future viewing. It can’t recall information already seen or copied.")}
         </p>
       </div>
       {error && (
@@ -191,14 +186,14 @@ function SharingForPet({
           role="alert"
           className="mt-3 rounded-lg bg-[#FFF5F1] px-3 py-2 text-sm text-[#9B4E35]"
         >
-          {error}{" "}
+          {tx(error)}{" "}
           {!data && (
             <button
               type="button"
               className="underline"
               onClick={() => setRevision((value) => value + 1)}
             >
-              Retry access check
+              {tx("Retry access check")}
             </button>
           )}
         </p>
@@ -209,12 +204,12 @@ function SharingForPet({
           className="mt-3 flex items-center gap-2 rounded-lg bg-[#F1F8F1] px-3 py-2 text-sm text-[#416B4A]"
         >
           <ShieldCheck className="size-4" aria-hidden="true" />
-          {notice}
+          {tx(notice)}
         </p>
       )}
       {loading ? (
         <p className="mt-4 rounded-xl bg-[#F7FBF7] p-4 text-center text-sm text-[#718174]">
-          Loading sharing settings…
+          {tx("Loading sharing settings…")}
         </p>
       ) : data?.partners.length ? (
         <div className="mt-4 space-y-3">
@@ -232,7 +227,7 @@ function SharingForPet({
                     {partner.business_name}
                   </h3>
                   <p className="mt-1 text-xs text-[#718174]">
-                    {currentValue ? "Access is on" : "Access is off"}
+                    {currentValue ? tx("Access is on") : tx("Access is off")}
                   </p>
                 </div>
                 <div className="flex items-center gap-3">
@@ -240,7 +235,7 @@ function SharingForPet({
                     <input
                       type="checkbox"
                       aria-label={
-                        "Share care notes with " + partner.business_name
+                        (tx("Share care notes with") + " ") + partner.business_name
                       }
                       disabled={savingId !== null}
                       checked={nextValue}
@@ -253,16 +248,16 @@ function SharingForPet({
                         setNotice("");
                       }}
                     />
-                    Share care notes
+                    {tx("Share care notes")}
                   </label>
                   <button
                     type="button"
-                    aria-label={"Save access for " + partner.business_name}
+                    aria-label={(tx("Save access for") + " ") + partner.business_name}
                     onClick={() => void save(partner.partner_id)}
                     disabled={!dirty || savingId !== null}
                     className="rounded-lg bg-[#3F7652] px-3 py-2 text-xs font-bold text-white disabled:cursor-not-allowed disabled:opacity-45"
                   >
-                    {savingId === partner.partner_id ? "Saving…" : "Save"}
+                    {savingId === partner.partner_id ? tx("Saving…") : tx("Save")}
                   </button>
                 </div>
               </article>
@@ -272,8 +267,7 @@ function SharingForPet({
       ) : (
         data && (
           <div className="mt-4 rounded-xl border border-dashed border-[#D8E8D9] bg-[#F9FCF9] p-4 text-sm leading-6 text-[#718174]">
-            No linked salon reports for {petName} yet. After a salon submits and
-            links a report, you can choose whether to share these care notes.
+            {tx("No linked salon reports for") + " "}{petName}{" " + tx("yet. After a salon submits and links a report, you can choose whether to share these care notes.")}
           </div>
         )
       )}
@@ -291,17 +285,17 @@ function SharingForPet({
         role="status"
       >
         {loading ? (
-          "Checking access… Approved salons can see recent visit notes."
+          tx("Checking access… Approved salons can see recent visit notes.")
         ) : !data ? (
-          "Couldn’t check access. Approved salons can see the 20 most recent visit notes, including extra comments."
+          tx("Couldn’t check access. Approved salons can see the 20 most recent visit notes, including extra comments.")
         ) : shared.length === 0 ? (
-          "No salons currently have access to " + petName + "’s visit notes."
+          (tx("No salons currently have access to") + " ") + petName + tx("’s visit notes.")
         ) : (
           <>
             <strong>{audience}</strong>
-            {" can see " +
+            {(" " + tx("can see") + " ") +
               petName +
-              "’s 20 most recent visit notes, including extra comments. Attachments stay private."}
+              tx("’s 20 most recent visit notes, including extra comments. Attachments stay private.")}
           </>
         )}
       </p>
@@ -312,7 +306,7 @@ function SharingForPet({
           className="min-h-9 font-semibold underline"
           onClick={() => setRevision((value) => value + 1)}
         >
-          Retry access check
+          {tx("Retry access check")}
         </button>
       )}
       {data && data.partners.length > 0 && (
@@ -328,18 +322,17 @@ function SharingForPet({
             disabled={savingVisit}
             className="min-h-9 font-semibold underline"
           >
-            Review salon access
+            {tx("Review salon access")}
           </DialogTrigger>
           <DialogContent
             className="max-h-[85dvh] gap-2 overflow-y-auto rounded-2xl bg-white p-4 sm:p-5"
             showCloseButton={savingId === null}
           >
             <DialogTitle className="pr-6 text-[#315B42] [overflow-wrap:anywhere]">
-              Salon access for {petName}
+              {tx("Salon access for") + " "}{petName}
             </DialogTitle>
             <DialogDescription className="text-sm text-[#526B57]">
-              Save changes for each salon separately. They apply to this pet’s
-              care history right away, even if you discard this visit.
+              {tx("Save changes for each salon separately. They apply to this pet’s care history right away, even if you discard this visit.")}
             </DialogDescription>
             {settings}
             <DialogClose
@@ -347,8 +340,8 @@ function SharingForPet({
               className="mt-2 min-h-11 rounded-full bg-[#315B42] px-4 text-sm font-bold text-white disabled:opacity-50"
             >
               {hasChanges
-                ? "Discard unsaved changes and go back"
-                : "Back to visit"}
+                ? tx("Discard unsaved changes and go back")
+                : tx("Back to visit")}
             </DialogClose>
           </DialogContent>
         </Dialog>

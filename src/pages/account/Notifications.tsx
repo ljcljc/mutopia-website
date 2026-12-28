@@ -1,3 +1,4 @@
+import { useSiteText, uiText } from "@/i18n/language";
 import { DigestSettings } from "@/components/account/DigestSettings";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
@@ -81,6 +82,7 @@ function TimeStamp({ text }: { text: string }) {
 }
 
 function EmptyState() {
+  const tx = useSiteText();
   return (
     <div className="flex w-full flex-col items-center justify-center py-8">
       <div className="flex size-14 items-center justify-center rounded-full bg-[#F3F4F6]">
@@ -88,10 +90,10 @@ function EmptyState() {
       </div>
       <div className="mt-3.5 text-center">
         <p className="font-comfortaa font-bold text-[14px] leading-[22px] text-[#4A3C2A]">
-          No notifications
+          {tx("No notifications")}
         </p>
         <p className="font-comfortaa font-normal text-[12.25px] leading-[17.5px] text-[#6A7282]">
-          You're all caught up!
+          {tx("You're all caught up!")}
         </p>
       </div>
     </div>
@@ -141,16 +143,16 @@ function buildNotificationBody(message: MessageOut, onRead: (id: number) => void
               }
             ).navigator?.clipboard;
             if (!clipboard?.writeText) {
-              toast.error("Copy failed. Please try again.");
+              toast.error(uiText("Copy failed. Please try again."));
               return;
             }
             clipboard
               .writeText(linkUri)
               .then(() => {
-                toast.success("Copied to clipboard");
+                toast.success(uiText("Copied to clipboard"));
               })
               .catch(() => {
-                toast.error("Copy failed. Please try again.");
+                toast.error(uiText("Copy failed. Please try again."));
               });
           }}
         >
@@ -171,6 +173,7 @@ export default function Notifications({
   scope = "user",
   variant = "customer",
 }: NotificationsProps) {
+  const tx = useSiteText();
   const [messages, setMessages] = useState<MessageOut[]>([]);
   const [isInitialLoading, setIsInitialLoading] = useState(false);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
@@ -450,7 +453,7 @@ export default function Notifications({
               "font-comfortaa text-[20px] font-bold text-[#4A3C2A]",
               isGroomerVariant && "leading-[22px] text-white"
             )}>
-              Notifications
+              {tx("Notifications")}
             </h1>
             {totalCount > 0 ? (
               <button
@@ -463,7 +466,7 @@ export default function Notifications({
               >
                 <Icon name="check-green" size={16} className="text-current" />
                 <span className="font-comfortaa font-medium text-[12.25px] leading-[17.5px] text-current">
-                  Mark all as read
+                  {tx("Mark all as read")}
                 </span>
               </button>
             ) : null}
@@ -476,7 +479,7 @@ export default function Notifications({
             className="flex min-h-0 flex-1 w-full flex-col gap-4 overflow-y-auto pr-1"
           >
             {isInitialLoading ? (
-              <div className={cn("text-[#4A3C2A] text-sm py-4", isGroomerVariant && "text-white")}>Loading notifications...</div>
+              <div className={cn("text-[#4A3C2A] text-sm py-4", isGroomerVariant && "text-white")}>{tx("Loading notifications...")}</div>
             ) : notifications.length === 0 ? (
               <div className={cn(
                 "w-full rounded-xl border border-[rgba(0,0,0,0.10)] bg-[rgba(255,255,255,0.7)] px-[21px] py-[21px] shadow-[0px_1px_3px_0px_rgba(0,0,0,0.10),0px_1px_2px_-1px_rgba(0,0,0,0.10)]",
@@ -516,7 +519,7 @@ export default function Notifications({
                                   {item.title}
                                 </h2>
                                 <p className="mt-1 font-comfortaa text-[12.25px] leading-[17.5px] text-[#6A7282]">
-                                  {item.body}
+                                  {tx(item.body)}
                                 </p>
                               </div>
                               <div className="flex items-center gap-1.5">
@@ -525,7 +528,7 @@ export default function Notifications({
                                   type="button"
                                   onClick={() => handleMarkRead(item.id)}
                                   className="size-4 cursor-pointer text-[#00A63E] hover:text-[#008A2E]"
-                                  aria-label="Mark as read"
+                                  aria-label={tx("Mark as read")}
                                 >
                                   <Icon
                                     name="check-green"
@@ -540,7 +543,7 @@ export default function Notifications({
                                   onClick={() => handleDelete(item.id)}
                                   disabled={deletingId === item.id}
                                   className="size-4 cursor-pointer text-[#EF4444] hover:text-[#D1202B]"
-                                  aria-label="Dismiss"
+                                  aria-label={tx("Dismiss")}
                                 >
                                   <Icon
                                     name="trash"
@@ -594,7 +597,7 @@ export default function Notifications({
                               className="flex flex-1 flex-col items-center justify-center gap-1 rounded-lg bg-[#16A34A] text-[11px] font-semibold text-white"
                             >
                               <Icon name="check-green" size={16} className="text-white" />
-                              <span>Read</span>
+                              <span>{tx("Read")}</span>
                             </button>
                           ) : null}
                           {showDeleteAction ? (
@@ -605,7 +608,7 @@ export default function Notifications({
                               className="flex flex-1 flex-col items-center justify-center gap-1 rounded-lg bg-[#EF4444] text-[11px] font-semibold text-white"
                             >
                               <Icon name="trash" size={16} className="text-white" />
-                              <span>Delete</span>
+                              <span>{tx("Delete")}</span>
                             </button>
                           ) : null}
                         </div>
@@ -642,7 +645,7 @@ export default function Notifications({
                               {item.title}
                             </h2>
                             <p className="mt-[3px] font-comfortaa text-[12px] leading-[16px] text-[#6A7282]">
-                              {item.body}
+                              {tx(item.body)}
                             </p>
                             <div className="mt-1.5">
                               <TimeStamp text={item.time} />
@@ -658,12 +661,12 @@ export default function Notifications({
                   {isLoadingMore ? (
                     <div className={cn(loadMoreStatusClassName, "flex items-center justify-center gap-2")}>
                       <Spinner size={16} color="#DE6A07" showTrack trackOpacity={0.18} />
-                      <div>Loading more notifications...</div>
+                      <div>{tx("Loading more notifications...")}</div>
                     </div>
                   ) : hasMore ? (
-                    <div className={loadMoreStatusClassName}>Scroll up to load more</div>
+                    <div className={loadMoreStatusClassName}>{tx("Scroll up to load more")}</div>
                   ) : (
-                    <div className={loadMoreStatusClassName}>No more notifications</div>
+                    <div className={loadMoreStatusClassName}>{tx("No more notifications")}</div>
                   )}
                 </div>
                 <div ref={loadMoreSentinelRef} className="h-px w-full" aria-hidden="true" />

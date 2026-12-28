@@ -1,3 +1,4 @@
+import { useSiteText } from "@/i18n/language";
 import { useState, useMemo, useRef, useEffect } from "react";
 import { OrangeButton } from "@/components/common/OrangeButton";
 import { Checkbox } from "@/components/common/Checkbox";
@@ -9,6 +10,7 @@ import { TIME_PERIODS } from "@/constants/calendar";
 import type { TimeSlotIn } from "@/lib/api";
 
 export function Step5() {
+  const tx = useSiteText();
   const { previousStep, nextStep, selectedTimeSlots, setSelectedTimeSlots } = useBookingStore();
   const maxTimeSlots = 6;
   const [timeError, setTimeError] = useState("");
@@ -195,7 +197,7 @@ export function Step5() {
 
   const handleContinue = () => {
     if (selectedTimeSlots.length === 0) {
-      setTimeError("Select at least one date and time period");
+      setTimeError(tx("Select at least one date and time period"));
       return;
     }
     nextStep();
@@ -206,16 +208,16 @@ export function Step5() {
       {/* Mobile Header */}
       <div className="flex flex-col gap-[calc(12*var(--px393))] items-start relative shrink-0 w-full sm:hidden">
         <p className="font-comfortaa font-bold h-[calc(19*var(--px393))] leading-[calc(17.5*var(--px393))] relative shrink-0 text-[calc(12*var(--px393))] text-black w-full whitespace-pre-wrap">
-          Book your appointment
+          {tx("Book your appointment")}
         </p>
         <div className="border border-[#4c4c4c] border-solid flex h-[calc(24*var(--px393))] items-center justify-center overflow-clip px-[calc(9*var(--px393))] py-[calc(5*var(--px393))] relative rounded-[calc(12*var(--px393))] shrink-0">
           <p className="font-comfortaa font-bold leading-[calc(14*var(--px393))] relative shrink-0 text-[#4c4c4c] text-[calc(10*var(--px393))]">
-            Step 5 of 6
+            {tx("Step 5 of 6")}
           </p>
         </div>
         <div className="flex gap-[calc(12*var(--px393))] items-center relative shrink-0 w-full">
           <p className="font-comfortaa font-semibold leading-[calc(28*var(--px393))] relative shrink-0 text-[#4a3c2a] text-[calc(16*var(--px393))]">
-            Choose service date and time
+            {tx("Choose service date and time")}
           </p>
         </div>
       </div>
@@ -229,12 +231,12 @@ export function Step5() {
             <div className="flex flex-col gap-[calc(4*var(--px393))] items-start relative shrink-0 w-full">
               <div className="flex h-[calc(24.5*var(--px393))] items-center relative shrink-0 w-full">
                 <p className="font-comfortaa font-semibold leading-[calc(28*var(--px393))] relative shrink-0 text-[#4a3c2a] text-[calc(16*var(--px393))]">
-                  Select date and time period
+                  {tx("Select date and time period")}
                 </p>
               </div>
               <div className="h-[calc(34*var(--px393))] relative shrink-0 w-full">
                 <p className="absolute font-comfortaa font-normal leading-[calc(17.5*var(--px393))] left-0 text-[#4a5565] text-[calc(12.25*var(--px393))] top-[-0.5px] w-[calc(305*var(--px393))] whitespace-pre-wrap">
-                  Choose multiple dates and time periods to secure your appointment
+                  {tx("Choose multiple dates and time periods to secure your appointment")}
                 </p>
               </div>
             </div>
@@ -297,7 +299,7 @@ export function Step5() {
                                     ? "font-comfortaa font-bold"
                                     : "font-comfortaa font-medium"
                                 )}>
-                                  {period.label}
+                                  {tx(period.label)}
                                 </p>
                               </div>
                               <div className="flex items-center relative shrink-0 w-full">
@@ -327,11 +329,11 @@ export function Step5() {
           <OrangeButton size="medium" onClick={handleContinue} fullWidth>
             <div className="flex gap-[calc(4*var(--px393))] items-center">
               <p className="font-comfortaa font-medium leading-[calc(17.5*var(--px393))] text-[calc(14*var(--px393))] text-white">
-                Continue
+                {tx("Continue")}
               </p>
               <Icon
                 name="button-arrow"
-                aria-label="Arrow"
+                aria-label={tx("Arrow")}
                 className="size-[calc(14*var(--px393))] text-white"
               />
             </div>
@@ -342,7 +344,7 @@ export function Step5() {
             onClick={previousStep}
             fullWidth
           >
-            Back
+            {tx("Back")}
           </OrangeButton>
         </div>
       </div>
@@ -360,8 +362,8 @@ export function Step5() {
                   </span>
                   <p className="font-comfortaa font-normal leading-[calc(12*var(--px393))] relative text-[#467900] text-[calc(10*var(--px393))] whitespace-normal break-words w-full min-w-0">
                     {isMaxSlotsReached
-                      ? "Maximum of 6 periods selected, our groomer will confirm by email."
-                      : `${selectedTimeSlots.length} period${selectedTimeSlots.length > 1 ? "s" : ""} selected. You can choose ${remainingSlots} more available time${remainingSlots === 1 ? "" : "s"}.`}
+                      ? tx("Maximum of 6 periods selected, our groomer will confirm by email.")
+                      : tx("{0} period{1} selected. You can choose {2} more available time{3}.", selectedTimeSlots.length, selectedTimeSlots.length > 1 ? "s" : "", remainingSlots, remainingSlots === 1 ? "" : "s")}
                   </p>
                 </div>
               </div>
@@ -392,7 +394,7 @@ export function Step5() {
                           removeTimeSlot(slot.date, slot.slot);
                         }}
                         className="flex items-center justify-center relative shrink-0 cursor-pointer hover:opacity-70 transition-opacity"
-                        aria-label={`Remove ${formatDateForTag(slotDate)} ${periodSuffix}`}
+                        aria-label={tx("Remove {0} {1}", formatDateForTag(slotDate), periodSuffix)}
                       >
                         <Icon
                           name="close-arrow"
@@ -417,12 +419,12 @@ export function Step5() {
             <div className="flex flex-col gap-[4px] h-[45.5px] items-start relative shrink-0 w-full">
               <div className="flex h-[24.5px] items-center relative shrink-0 w-full">
                 <p className="font-comfortaa font-semibold leading-[28px] relative shrink-0 text-[#4a3c2a] text-[16px]">
-                  Select date and time period
+                  {tx("Select date and time period")}
                 </p>
               </div>
               <div className="h-[17.5px] relative shrink-0 w-full">
                 <p className="absolute font-comfortaa font-normal leading-[17.5px] left-0 text-[#4a5565] text-[12.25px] top-[-0.5px]">
-                  Choose multiple dates and time periods to secure your appointment (Max.6)
+                  {tx("Choose multiple dates and time periods to secure your appointment (Max.6)")}
                 </p>
               </div>
             </div>
@@ -486,7 +488,7 @@ export function Step5() {
                                         ? "font-comfortaa font-bold"
                                         : "font-comfortaa font-medium"
                                     )}>
-                                      {period.label}
+                                      {tx(period.label)}
                                     </p>
                                   </div>
                                   <div className="flex items-center relative shrink-0 w-full">
@@ -517,8 +519,8 @@ export function Step5() {
                       </span>
                       <p className="font-comfortaa font-normal leading-[12px] relative text-[#467900] text-[10px] whitespace-normal break-words w-full min-w-0">
                         {isMaxSlotsReached
-                          ? "Maximum of 6 periods selected, our groomer will confirm by email."
-                          : `${selectedTimeSlots.length} period${selectedTimeSlots.length > 1 ? "s" : ""} selected. You can choose ${remainingSlots} more available time${remainingSlots === 1 ? "" : "s"}.`}
+                          ? tx("Maximum of 6 periods selected, our groomer will confirm by email.")
+                          : tx("{0} period{1} selected. You can choose {2} more available time{3}.", selectedTimeSlots.length, selectedTimeSlots.length > 1 ? "s" : "", remainingSlots, remainingSlots === 1 ? "" : "s")}
                       </p>
                     </div>
                   </div>
@@ -554,7 +556,7 @@ export function Step5() {
                               removeTimeSlot(slot.date, slot.slot);
                             }}
                             className="flex items-center justify-center relative shrink-0 cursor-pointer hover:opacity-70 transition-opacity"
-                            aria-label={`Remove ${formatDateForTag(slotDate)} ${periodSuffix}`}
+                            aria-label={tx("Remove {0} {1}", formatDateForTag(slotDate), periodSuffix)}
                           >
                             <Icon
                               name="close-arrow"
@@ -580,11 +582,11 @@ export function Step5() {
             <OrangeButton size="medium" onClick={handleContinue}>
               <div className="flex gap-[4px] items-center">
                 <p className="font-comfortaa font-medium leading-[17.5px] text-[14px] text-white">
-                  Continue
+                  {tx("Continue")}
                 </p>
                 <Icon
                   name="button-arrow"
-                  aria-label="Arrow"
+                  aria-label={tx("Arrow")}
                   className="size-[14px] text-white"
                 />
               </div>
@@ -594,7 +596,7 @@ export function Step5() {
               variant="outline"
               onClick={previousStep}
             >
-              Back
+              {tx("Back")}
             </OrangeButton>
           </div>
         </div>

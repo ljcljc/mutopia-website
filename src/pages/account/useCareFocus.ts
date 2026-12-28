@@ -1,3 +1,4 @@
+import { uiText } from "@/i18n/language";
 import { useEffect, useRef, useState } from "react";
 import { getPetCareGoals, savePetCareGoals, type PetCareGoalKey, type PetCareGoalsOut } from "@/lib/api";
 
@@ -54,7 +55,7 @@ export function useCareFocus(petId: number | null, preview: boolean) {
       .catch(() => {
         if (controller.signal.aborted) return;
         setPhase("load-failed");
-        setError("We couldn’t load this pet’s care focus. Try again before editing.");
+        setError(uiText("We couldn’t load this pet’s care focus. Try again before editing."));
       });
     return () => controller.abort();
   }, [petId, preview, attempt]);
@@ -78,7 +79,7 @@ export function useCareFocus(petId: number | null, preview: boolean) {
       if (signal.aborted) return;
       if (matches(latest, draft)) {
         accept(latest);
-        setNotice("Saved for this pet.");
+        setNotice(uiText("Saved for this pet."));
         return;
       }
       if (compareOnly || baseline.updated_at !== latest.updated_at || !matches(latest, baseline)) {
@@ -91,7 +92,7 @@ export function useCareFocus(petId: number | null, preview: boolean) {
       if (signal.aborted) return;
       if (!matches(checked(result, petId), draft)) throw new Error("Save not confirmed");
       accept(result);
-      setNotice("Saved for this pet.");
+      setNotice(uiText("Saved for this pet."));
     } catch (err) {
       if (signal.aborted) return;
       if (sent && err && typeof err === "object" && "status" in err && err.status === 409) {
@@ -107,9 +108,9 @@ export function useCareFocus(petId: number | null, preview: boolean) {
         }
       }
       setPhase(compareOnly ? "compare-failed" : "ready");
-      setError(compareOnly ? "Your draft is here. Reload the latest care focus to compare."
-        : sent ? "We could not confirm the save. Try again to check your draft against the saved version."
-        : "We couldn’t check the saved version. Your draft is here. Please try again.");
+      setError(compareOnly ? uiText("Your draft is here. Reload the latest care focus to compare.")
+        : sent ? uiText("We could not confirm the save. Try again to check your draft against the saved version.")
+        : uiText("We couldn’t check the saved version. Your draft is here. Please try again."));
     } finally {
       busy.current = false;
     }
@@ -127,7 +128,7 @@ export function useCareFocus(petId: number | null, preview: boolean) {
     useSaved: () => { if (baseline) accept(baseline); },
     keepDraft: () => {
       setPhase("ready");
-      setNotice("Save your draft to replace the saved version.");
+      setNotice(uiText("Save your draft to replace the saved version."));
     },
     toggle: (key: PetCareGoalKey) => {
       setNotice("");

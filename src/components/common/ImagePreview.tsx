@@ -1,3 +1,4 @@
+import { useSiteText } from "@/i18n/language";
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import type {
   MouseEvent as ReactMouseEvent,
@@ -65,6 +66,7 @@ export function ImagePreview({
   maxZoom = 200,
   footer,
 }: ImagePreviewProps) {
+  const tx = useSiteText();
   const isMobile = useIsMobile();
   const [currentIndex, setCurrentIndex] = useState(initialIndex);
   const [zoom, setZoom] = useState(initialZoom);
@@ -348,11 +350,10 @@ export function ImagePreview({
       >
         {/* 屏幕阅读器可访问的标题和描述（视觉上隐藏） */}
         <DialogTitle className="sr-only">
-          Image Preview: {currentFileName}
+          {tx("Image Preview:") + " "}{currentFileName}
         </DialogTitle>
         <DialogDescription className="sr-only">
-          Viewing image {currentIndex + 1} of {totalImages}. Use arrow keys to
-          navigate, + and - to zoom, and Escape to close.
+          {tx("Viewing image") + " "}{currentIndex + 1}{" " + tx("of") + " "}{totalImages}{tx(". Use arrow keys to navigate, + and - to zoom, and Escape to close.")}
         </DialogDescription>
 
         {/* Header: 关闭按钮、文件名、索引 */}
@@ -363,7 +364,7 @@ export function ImagePreview({
               <DialogClose asChild>
                 <button
                   className="block cursor-pointer opacity-70 relative shrink-0 size-[16px] hover:opacity-100 transition-opacity"
-                  aria-label="Close"
+                  aria-label={tx("Close")}
                 >
                   <div className="absolute left-0 overflow-clip size-[16px] top-[0.5px]">
                     <div className="absolute bottom-0 flex items-center justify-center left-[22.3%] right-[22.3%] top-0">
@@ -377,7 +378,7 @@ export function ImagePreview({
                   </div>
                   <div className="absolute -left-px overflow-clip size-px top-[13px]">
                     <p className="absolute font-comfortaa font-normal leading-[21px] left-0 text-[#4a3c2a] text-[14px] top-[0.5px] sr-only">
-                      Close
+                      {tx("Close")}
                     </p>
                   </div>
                 </button>
@@ -403,7 +404,7 @@ export function ImagePreview({
                     type="button"
                     onClick={() => onDelete(currentIndex)}
                     className="absolute -right-7 top-[-2px] z-10 flex size-5 items-center justify-center text-[#4a3c2a] opacity-70 transition-opacity hover:opacity-100"
-                    aria-label={`Delete ${currentFileName}`}
+                    aria-label={tx("Delete {0}", currentFileName)}
                   >
                     <Icon name="trash" className="size-4" aria-hidden="true" />
                   </button>
@@ -474,7 +475,7 @@ export function ImagePreview({
                 <button
                   onClick={handlePrev}
                   className="absolute bg-white border border-gray-200 border-solid flex items-center justify-center left-[5%] rounded-[16777200px] shadow-[0px_10px_15px_-3px_rgba(0,0,0,0.1),0px_4px_6px_-4px_rgba(0,0,0,0.1)] size-[44px] top-1/2 -translate-y-1/2 hover:bg-neutral-50 transition-colors cursor-pointer z-10"
-                  aria-label="Previous image"
+                  aria-label={tx("Previous image")}
                 >
                   <Icon
                     name="nav-prev"
@@ -488,7 +489,7 @@ export function ImagePreview({
                 <button
                   onClick={handleNext}
                   className="absolute bg-white border border-gray-200 border-solid flex items-center justify-center right-[5%] rounded-[16777200px] shadow-[0px_10px_15px_-3px_rgba(0,0,0,0.1),0px_4px_6px_-4px_rgba(0,0,0,0.1)] size-[44px] top-1/2 -translate-y-1/2 hover:bg-neutral-50 transition-colors cursor-pointer z-10"
-                  aria-label="Next image"
+                  aria-label={tx("Next image")}
                 >
                   <Icon
                     name="nav-next"
@@ -504,7 +505,7 @@ export function ImagePreview({
                   onClick={handleZoomOut}
                   disabled={zoom <= minZoom}
                   className="relative rounded-[16777200px] shrink-0 size-[28px] flex items-center justify-center hover:bg-neutral-100 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-                  aria-label="Zoom out"
+                  aria-label={tx("Zoom out")}
                 >
                   <Icon
                     name="zoom-out"
@@ -524,7 +525,7 @@ export function ImagePreview({
                   onClick={handleZoomIn}
                   disabled={zoom >= maxZoom}
                   className="relative rounded-[16777200px] shrink-0 size-[28px] flex items-center justify-center hover:bg-neutral-100 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-                  aria-label="Zoom in"
+                  aria-label={tx("Zoom in")}
                 >
                   <Icon
                     name="zoom-in"
@@ -535,7 +536,7 @@ export function ImagePreview({
             </>
           ) : (
             <div className="flex items-center justify-center h-full">
-              <p className="text-neutral-400 text-sm">No image to display</p>
+              <p className="text-neutral-400 text-sm">{tx("No image to display")}</p>
             </div>
           )}
         </div>
@@ -559,11 +560,11 @@ export function ImagePreview({
                         ? "bg-[rgba(255,255,255,0)] border-2 border-[#de6a07] border-solid p-[2.2px] scale-110 z-10"
                         : "border-2 border-[#d1d5dc] border-solid opacity-70 p-[2.2px] scale-100"
                     )}
-                    aria-label={`View image ${index + 1}`}
+                    aria-label={tx("View image {0}", index + 1)}
                   >
                     <div className="relative shrink-0 w-full h-full overflow-hidden rounded-[10px]">
                       <img
-                        alt={`Thumbnail ${index + 1}`}
+                        alt={tx("Thumbnail {0}", index + 1)}
                         className="block max-w-none object-50%-50% object-cover pointer-events-none w-full h-full"
                         src={image}
                       />

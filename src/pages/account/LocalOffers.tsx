@@ -1,3 +1,4 @@
+import { useSiteText } from "@/i18n/language";
 import { useOfferReach } from "./useOfferReach";
 import OfferPromotionLabel from "./OfferPromotionLabel";
 import { ChooseAvailablePet, usePetRoute } from "./usePetRoute";
@@ -106,31 +107,33 @@ function publicListingDate(date: string | null, kind: PublicDiscoveryListingOut[
 }
 
 function DealValue({ listing }: { listing: PublicDiscoveryListingOut }) {
+  const tx = useSiteText();
   const pair = listing.kind === "deal" && listing.value_label.match(/^CA\$(\d{1,6}\.\d{2}) · was CA\$(\d{1,6}\.\d{2})$/);
   if (pair) {
     const cents = (value: string) => Number(value.replace(".", ""));
     const discount = cents(pair[2]) - cents(pair[1]);
     if (discount > 0 && cents(pair[1]) > 0) {
       return <div className="flex flex-wrap items-baseline justify-end gap-x-2 gap-y-1 text-right tabular-nums">
-        <strong className="text-lg leading-6 text-[#235137]">CA${pair[1]}</strong>
-        <span className="text-xs text-[#66796A]"><span className="sr-only">Regular price </span><s>CA${pair[2]}</s></span>
-        <span className="rounded-full bg-[#EAF4EA] px-2.5 py-1 text-xs font-bold text-[#315B42]">Save CA${(discount / 100).toFixed(2)}</span>
+        <strong className="text-lg leading-6 text-[#235137]">{tx("CA$")}{pair[1]}</strong>
+        <span className="text-xs text-[#66796A]"><span className="sr-only">{tx("Regular price") + " "}</span><s>{tx("CA$")}{pair[2]}</s></span>
+        <span className="rounded-full bg-[#EAF4EA] px-2.5 py-1 text-xs font-bold text-[#315B42]">{tx("Save CA$")}{(discount / 100).toFixed(2)}</span>
       </div>;
     }
   }
   return <span className="rounded-full bg-[#F1F8F1] px-2.5 py-1 text-[10px] font-bold text-[#416B4A]">
-    {listing.kind === "activity" ? "Activity" : listing.value_label || "Public deal"}
+    {listing.kind === "activity" ? tx("Activity") : listing.value_label || tx("Public deal")}
   </span>;
 }
 
 function ListingDates({ listing }: { listing: PublicDiscoveryListingOut }) {
+  const tx = useSiteText();
   const event = listing.kind === "activity";
   const verified = !event && Number.isFinite(Date.parse(listing.verified_at));
   return <div className="mt-3 flex items-start gap-1.5 text-[11px] leading-5 text-[#58715D]">
     <Clock3 aria-hidden className="mt-0.5 size-3.5 shrink-0" />
     <div>
-      {verified && <p>Price checked <time dateTime={listing.verified_at}>{publicListingDate(listing.verified_at, listing.kind)}</time></p>}
-      <p>{event ? "Starts" : listing.source_name === "DealCanuck" ? "Price check valid until" : "Deal ends"}{" "}
+      {verified && <p>{tx("Price checked") + " "}<time dateTime={listing.verified_at}>{publicListingDate(listing.verified_at, listing.kind)}</time></p>}
+      <p>{event ? tx("Starts") : listing.source_name === "DealCanuck" ? tx("Price check valid until") : tx("Deal ends")}{" "}
         {publicListingDate(event ? listing.starts_at : listing.ends_at, listing.kind)}</p>
     </div>
   </div>;
@@ -176,6 +179,7 @@ function PetOffers({ activePet, visiblePets, choosePet, previewMode, cycle, view
   setView: (view: OfferView, category?: OfferCategory) => void;
   category: OfferCategory;
 }) {
+  const tx = useSiteText();
   const activePetId = activePet?.id;
   const [refresh, setRefresh] = useState(0);
   const [lastHidden, setLastHidden] = useState("");
@@ -336,7 +340,7 @@ function PetOffers({ activePet, visiblePets, choosePet, previewMode, cycle, view
       const claim = await claimLocalOffer(offer.backendId, feedPetId, offer.pointsCost ?? 0, offer.updatedAt);
       setServerClaims(current => [claim, ...current.filter(item => item.id !== claim.id)]);
       setSavedIds(current => current.includes(offer.id) ? current : [...current, offer.id]);
-      setNotice(`${claim.offer_title} saved. Open My Coupons to show your code at checkout.`);
+      setNotice(tx("{0} saved. Open My Coupons to show your code at checkout.", claim.offer_title));
       refreshWallet();
     } catch (err) {
       setServerError(err instanceof Error ? err.message : "Could not claim this coupon.");
@@ -351,7 +355,7 @@ function PetOffers({ activePet, visiblePets, choosePet, previewMode, cycle, view
     if (!previewMode) return claimCoupon(offer);
     setSavedIds((current) => current.includes(offer.id) ? current : [...current, offer.id]);
     setSkippedIds((current) => current.filter((id) => id !== offer.id));
-    setNotice(`${offer.title} added to your sample coupon wallet.`);
+    setNotice(tx("{0} added to your sample coupon wallet.", offer.title));
     setSelectedOffer(null);
   };
   async function feedback(key: string, action: OfferAction) {
@@ -367,13 +371,13 @@ function PetOffers({ activePet, visiblePets, choosePet, previewMode, cycle, view
         setRefresh(value => value + 1);
       }
       setLastHidden(action === "hide" ? key : "");
-      setNotice(action === "hide" ? "We won’t recommend this again." : action === "save" ? "Link saved in My Coupons." : action === "remove" ? "Saved link removed." : "Offers restored.");
+      setNotice(action === "hide" ? tx("We won’t recommend this again.") : action === "save" ? tx("Link saved in My Coupons.") : action === "remove" ? tx("Saved link removed.") : tx("Offers restored."));
     } catch (err) { setServerError(err instanceof Error ? err.message : "Could not save your choice."); }
     finally { setFeedbackBusy(false); }
   }
   const removeCoupon = (offer: LocalOffer) => {
     setSavedIds((current) => current.filter((id) => id !== offer.id));
-    setNotice(`${offer.title} removed from your sample coupon wallet.`);
+    setNotice(tx("{0} removed from your sample coupon wallet.", offer.title));
   };
   const offerTrigger = useRef<HTMLElement | null>(null);
   const closeOffer = () => {
@@ -390,7 +394,7 @@ function PetOffers({ activePet, visiblePets, choosePet, previewMode, cycle, view
     if (cost <= 0 || redeemedIds.includes(offer.id)) return;
     if (!previewMode) return claimCoupon(offer);
     if (samplePointsBalance < cost) {
-      setNotice(`You need ${cost - samplePointsBalance} more Paw Points to redeem this sample offer.`);
+      setNotice(tx("You need {0} more Paw Points to redeem this sample offer.", cost - samplePointsBalance));
       setSelectedOffer(null);
       setConfirmingRedemption(false);
       return;
@@ -398,7 +402,7 @@ function PetOffers({ activePet, visiblePets, choosePet, previewMode, cycle, view
     setSamplePointsBalance((balance) => balance - cost);
     setRedeemedIds((current) => current.includes(offer.id) ? current : [...current, offer.id]);
     setSavedIds((current) => current.includes(offer.id) ? current : [...current, offer.id]);
-    setNotice(`${offer.title} redeemed for ${cost} sample Paw Points and added to your coupon wallet.`);
+    setNotice(tx("{0} redeemed for {1} sample Paw Points and added to your coupon wallet.", offer.title, cost));
     setSelectedOffer(null);
     setConfirmingRedemption(false);
   };
@@ -417,15 +421,15 @@ function PetOffers({ activePet, visiblePets, choosePet, previewMode, cycle, view
       </span>
       <DealValue listing={listing} />
     </div>
-    <h3 className="mt-3 font-comfortaa text-sm font-bold text-[#315B42]">{listing.title}</h3><p className="mt-1 text-xs text-[#66796A]">{listing.source_name} · {listing.region_label || (listing.scope === "canada_wide" ? "Canada-wide / online" : "Metro Vancouver")}</p>
+    <h3 className="mt-3 font-comfortaa text-sm font-bold text-[#315B42]">{listing.title}</h3><p className="mt-1 text-xs text-[#66796A]">{listing.source_name} · {listing.region_label || (listing.scope === "canada_wide" ? tx("Canada-wide / online") : tx("Metro Vancouver"))}</p>
     <ListingDates listing={listing} />
     {listing.description && <p className="mt-2 line-clamp-3 text-xs leading-5 text-[#66796A]">{listing.description}</p>}
     {(listing.pet_breeds.length > 0 || listing.pet_sizes.length > 0) && <p className="mt-2 text-[10px] text-[#718174]">{[listing.pet_breeds.length ? `For ${listing.pet_breeds.join(", ")}` : "", listing.pet_sizes.length ? `${listing.pet_sizes.join(", ")} pets` : ""].filter(Boolean).join(" · ")}</p>}
-    <a href={listing.action_url} aria-label={`${listing.kind === "activity" ? "View event" : "View deal"} at ${listing.source_name} · ${listing.title}`} target="_blank" rel="noopener noreferrer" className="mt-4 inline-flex items-center gap-1 rounded-lg border border-[#CFE0D0] px-3 py-2 text-xs font-bold text-[#3F7652] hover:bg-[#F7FBF7]">{listing.kind === "activity" ? "View event" : "View deal"} at {listing.source_name} <ArrowUpRight className="size-3.5" /></a>
-    <p className="mt-2 text-[11px] text-[#58715D]">Source checked {readableDate(listing.verified_at)} · External link</p>
+    <a href={listing.action_url} aria-label={tx("{0} at {1} · {2}", listing.kind === "activity" ? "View event" : "View deal", listing.source_name, listing.title)} target="_blank" rel="noopener noreferrer" className="mt-4 inline-flex items-center gap-1 rounded-lg border border-[#CFE0D0] px-3 py-2 text-xs font-bold text-[#3F7652] hover:bg-[#F7FBF7]">{listing.kind === "activity" ? tx("View event") : tx("View deal")}{" " + tx("at") + " "}{listing.source_name} <ArrowUpRight className="size-3.5" /></a>
+    <p className="mt-2 text-[11px] text-[#58715D]">{tx("Source checked") + " "}{readableDate(listing.verified_at)}{" " + tx("· External link")}</p>
     <div className="mt-3 flex flex-wrap gap-2 text-xs font-semibold text-[#416B4A]">
-      <button disabled={feedbackBusy} onClick={() => void feedback("public-" + listing.id, preferences?.saved_keys.includes("public-" + listing.id) ? "remove" : "save")} className="rounded-lg bg-[#EAF4EA] px-3 py-2">{preferences?.saved_keys.includes("public-" + listing.id) ? "Remove saved link" : "Save to My Coupons"}</button>
-      {view !== "coupons" && <button disabled={feedbackBusy} onClick={() => void feedback("public-" + listing.id, "hide")}>Not interested</button>}
+      <button disabled={feedbackBusy} onClick={() => void feedback("public-" + listing.id, preferences?.saved_keys.includes("public-" + listing.id) ? "remove" : "save")} className="rounded-lg bg-[#EAF4EA] px-3 py-2">{preferences?.saved_keys.includes("public-" + listing.id) ? tx("Remove saved link") : tx("Save to My Coupons")}</button>
+      {view !== "coupons" && <button disabled={feedbackBusy} onClick={() => void feedback("public-" + listing.id, "hide")}>{tx("Not interested")}</button>}
     </div>
   </article>);
 
@@ -434,64 +438,64 @@ function PetOffers({ activePet, visiblePets, choosePet, previewMode, cycle, view
       <AccountContentContainer className="px-5 pb-8 pt-6 sm:px-6 sm:pb-10">
         <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <p className="mb-2 flex items-center gap-2 font-comfortaa text-xs font-bold uppercase tracking-[0.13em] text-[#4E8060]"><MapPin className="size-4" aria-hidden="true" /> Local pet community</p>
-            <h1 className="font-comfortaa text-2xl font-bold text-[#315B42] sm:text-[30px]">Local offers & coupons</h1>
-            <p className="mt-2 max-w-2xl text-sm leading-6 text-[#66796A]">Discover nearby offers that suit your pet, then keep the coupons you want in your wallet.</p>
+            <p className="mb-2 flex items-center gap-2 font-comfortaa text-xs font-bold uppercase tracking-[0.13em] text-[#4E8060]"><MapPin className="size-4" aria-hidden="true" />{" " + tx("Local pet community")}</p>
+            <h1 className="font-comfortaa text-2xl font-bold text-[#315B42] sm:text-[30px]">{tx("Local offers & coupons")}</h1>
+            <p className="mt-2 max-w-2xl text-sm leading-6 text-[#66796A]">{tx("Discover nearby offers that suit your pet, then keep the coupons you want in your wallet.")}</p>
           </div>
-          <div className="flex flex-wrap items-center gap-2"><span className="inline-flex w-fit items-center gap-2 rounded-full border border-[#D8E8D9] bg-white px-3 py-1.5 text-xs font-semibold text-[#58715D]"><Sparkles className="size-3.5" aria-hidden="true" /> {previewMode ? "Owner preview · session only" : "Connected offers"}</span>{previewMode && <Link to="/partner/preview" className="inline-flex items-center gap-1 rounded-lg border border-[#CFE0D0] bg-white px-3 py-2 text-xs font-bold text-[#3F7652]">Back to salon <ArrowRight className="size-3.5" /></Link>}</div>
+          <div className="flex flex-wrap items-center gap-2"><span className="inline-flex w-fit items-center gap-2 rounded-full border border-[#D8E8D9] bg-white px-3 py-1.5 text-xs font-semibold text-[#58715D]"><Sparkles className="size-3.5" aria-hidden="true" /> {previewMode ? tx("Owner preview · session only") : tx("Connected offers")}</span>{previewMode && <Link to="/partner/preview" className="inline-flex items-center gap-1 rounded-lg border border-[#CFE0D0] bg-white px-3 py-2 text-xs font-bold text-[#3F7652]">{tx("Back to salon") + " "}<ArrowRight className="size-3.5" /></Link>}</div>
         </div>
 
-        {previewMode && <p className="mb-4 rounded-lg border border-dashed border-[#D8E8D9] bg-white px-3 py-2 text-xs leading-5 text-[#718174]">Live promotions created in the salon preview appear here for this browser session only. They are not published to Mutopia.</p>}
+        {previewMode && <p className="mb-4 rounded-lg border border-dashed border-[#D8E8D9] bg-white px-3 py-2 text-xs leading-5 text-[#718174]">{tx("Live promotions created in the salon preview appear here for this browser session only. They are not published to Mutopia.")}</p>}
 
-        {walletError && <p role="alert" className="mb-3 text-sm text-[#9B402F]">{walletError} <button className="underline" onClick={refreshWallet}>Retry</button></p>}
-        {notice && <p role="status" className="mb-4 flex items-center gap-2 rounded-lg border border-[#D8E8D9] bg-[#F1F8F1] px-4 py-3 text-sm text-[#416B4A]"><Check className="size-4 shrink-0" />{notice}{lastHidden && <button disabled={feedbackBusy} className="underline" onClick={() => void feedback(lastHidden, "undo")}>Undo</button>}</p>}
-        {serverError && !previewMode && <p role="alert" className="mb-4 rounded-lg bg-[#FFF5F1] px-4 py-3 text-sm text-[#9B4E35]">{serverError}{" "}
+        {walletError && <p role="alert" className="mb-3 text-sm text-[#9B402F]">{tx(walletError)} <button className="underline" onClick={refreshWallet}>{tx("Retry")}</button></p>}
+        {notice && <p role="status" className="mb-4 flex items-center gap-2 rounded-lg border border-[#D8E8D9] bg-[#F1F8F1] px-4 py-3 text-sm text-[#416B4A]"><Check className="size-4 shrink-0" />{tx(notice)}{lastHidden && <button disabled={feedbackBusy} className="underline" onClick={() => void feedback(lastHidden, "undo")}>{tx("Undo")}</button>}</p>}
+        {serverError && !previewMode && <p role="alert" className="mb-4 rounded-lg bg-[#FFF5F1] px-4 py-3 text-sm text-[#9B4E35]">{tx(serverError)}{" "}
           <button type="button" disabled={loadingServerData} className="font-semibold underline"
-            onClick={() => setRefresh(n => n + 1)}>Reload offers</button>
+            onClick={() => setRefresh(n => n + 1)}>{tx("Reload offers")}</button>
         </p>}
 
         {view !== "coupons" && !selectedCycle && <section className="mb-5 grid gap-3 rounded-2xl border border-[#D8E8D9] bg-white p-4 shadow-sm sm:grid-cols-[1fr_auto] sm:items-center sm:p-5">
-          <div className="flex items-center gap-3"><span className="flex size-10 items-center justify-center rounded-full bg-[#EAF4EA] text-[#4F8060]"><PawPrint className="size-5" /></span><div><p className="text-xs font-semibold uppercase tracking-wide text-[#718174]">Personalized for</p><p className="mt-1 font-comfortaa text-sm font-bold text-[#315B42]">{activePet?.name ?? "Your household"}</p></div></div>
-          {visiblePets.length > 1 && <label className="text-sm font-semibold text-[#58715D]">Change pet<select value={activePetId ?? ""} onChange={(event) => choosePet(Number(event.target.value))} className="ml-2 rounded-lg border border-[#D8E8D9] bg-white px-3 py-2 font-normal">{visiblePets.map((pet) => <option key={pet.id} value={pet.id}>{pet.name}</option>)}</select></label>}
-          <div className="flex items-center gap-2 text-xs text-[#66796A] sm:justify-end"><MapPin className="size-4 text-[#4F8060]" />{previewMode ? <>Metro Vancouver <span className="text-[#829184]">· sample area</span></> : "Matched to your saved pet and account area"}</div>
+          <div className="flex items-center gap-3"><span className="flex size-10 items-center justify-center rounded-full bg-[#EAF4EA] text-[#4F8060]"><PawPrint className="size-5" /></span><div><p className="text-xs font-semibold uppercase tracking-wide text-[#718174]">{tx("Personalized for")}</p><p className="mt-1 font-comfortaa text-sm font-bold text-[#315B42]">{activePet?.name ?? tx("Your household")}</p></div></div>
+          {visiblePets.length > 1 && <label className="text-sm font-semibold text-[#58715D]">{tx("Change pet")}<select value={activePetId ?? ""} onChange={(event) => choosePet(Number(event.target.value))} className="ml-2 rounded-lg border border-[#D8E8D9] bg-white px-3 py-2 font-normal">{visiblePets.map((pet) => <option key={pet.id} value={pet.id}>{pet.name}</option>)}</select></label>}
+          <div className="flex items-center gap-2 text-xs text-[#66796A] sm:justify-end"><MapPin className="size-4 text-[#4F8060]" />{previewMode ? <>{tx("Metro Vancouver") + " "}<span className="text-[#829184]">{tx("· sample area")}</span></> : tx("Matched to your saved pet and account area")}</div>
         </section>}
 
         <section className="mb-5 flex flex-col gap-3 rounded-xl border border-[#D8E8D9] bg-[#F7FBF7] p-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-center gap-3"><span className="flex size-9 items-center justify-center rounded-full bg-white text-[#4F8060]"><Gift className="size-4" /></span><div><p className="text-xs font-bold text-[#315B42]">Paw Points{previewMode ? " · sample preview" : ""}</p><p className="mt-1 text-[10px] leading-4 text-[#718174]">{previewMode ? "Sample balance for trying point-redemption offers." : "Your connected rewards balance for selected partner offers."}</p></div></div>
-          <p className="font-comfortaa text-lg font-bold text-[#315B42]">{walletError ? "—" : walletBusy && !previewMode ? "Updating…" : samplePointsBalance} <span className="text-xs font-semibold">points</span></p>
+          <div className="flex items-center gap-3"><span className="flex size-9 items-center justify-center rounded-full bg-white text-[#4F8060]"><Gift className="size-4" /></span><div><p className="text-xs font-bold text-[#315B42]">{tx("Paw Points")}{previewMode ? (" " + tx("· sample preview")) : ""}</p><p className="mt-1 text-[10px] leading-4 text-[#718174]">{previewMode ? tx("Sample balance for trying point-redemption offers.") : tx("Your connected rewards balance for selected partner offers.")}</p></div></div>
+          <p className="font-comfortaa text-lg font-bold text-[#315B42]">{walletError ? "—" : walletBusy && !previewMode ? tx("Updating…") : samplePointsBalance} <span className="text-xs font-semibold">{tx("points")}</span></p>
         </section>
 
-        <nav className="mb-5 grid grid-cols-3 gap-1 border-b border-[#E3ECE3] pb-2" aria-label="Offers and coupon wallet">
-          {viewLabels.map(({ id, label, icon: Icon }) => <button key={id} type="button" onClick={() => { setView(id); setWalletUpdated(false); setWalletPage(0); setNotice(""); setSearch(""); setExpandedCoupon(null); }} aria-pressed={view === id} className={`rounded-lg px-1 py-2.5 text-xs font-semibold sm:px-4 sm:text-sm ${view === id ? "bg-[#EAF4EA] text-[#3F7652]" : "text-[#66796A] hover:bg-[#F7FBF7]"}`}><Icon className="mr-2 hidden size-4 sm:inline" />{label}</button>)}
+        <nav className="mb-5 grid grid-cols-3 gap-1 border-b border-[#E3ECE3] pb-2" aria-label={tx("Offers and coupon wallet")}>
+          {viewLabels.map(({ id, label, icon: Icon }) => <button key={id} type="button" onClick={() => { setView(id); setWalletUpdated(false); setWalletPage(0); setNotice(""); setSearch(""); setExpandedCoupon(null); }} aria-pressed={view === id} className={`rounded-lg px-1 py-2.5 text-xs font-semibold sm:px-4 sm:text-sm ${view === id ? "bg-[#EAF4EA] text-[#3F7652]" : "text-[#66796A] hover:bg-[#F7FBF7]"}`}><Icon className="mr-2 hidden size-4 sm:inline" />{tx(label)}</button>)}
         </nav>
         {view === "picks" && <div className="mb-5">
-          <h2 className="font-comfortaa text-lg font-bold text-[#315B42]">{cycle ? "Your two-week picks" : "Picked by Pet Companion"}</h2>
-          <p className="my-2 text-xs leading-5 text-[#58715D]">Based on your interests, pet profiles and area. We keep medical notes private.</p>
+          <h2 className="font-comfortaa text-lg font-bold text-[#315B42]">{cycle ? tx("Your two-week picks") : tx("Picked by Pet Companion")}</h2>
+          <p className="my-2 text-xs leading-5 text-[#58715D]">{tx("Based on your interests, pet profiles and area. We keep medical notes private.")}</p>
           {preferences && <OfferInterestsPanel initial={preferences} onSaved={value => { setPreferences(value); setRefresh(n => n+1); }} />}
-          {!!skippedIds.length && <button className="ml-3 text-xs text-[#416B4A] underline" disabled={feedbackBusy} onClick={() => void feedback("", "restore_all")}>Restore hidden offers ({skippedIds.length})</button>}
+          {!!skippedIds.length && <button className="ml-3 text-xs text-[#416B4A] underline" disabled={feedbackBusy} onClick={() => void feedback("", "restore_all")}>{tx("Restore hidden offers (")}{skippedIds.length})</button>}
         </div>}
         {view === "discover" && <>
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs text-[#58715D]"><p>Partner Coupons · Shopping Deals · Local Activities</p><button disabled={loadingServerData} className="font-bold underline" onClick={() => setRefresh(n => n+1)}>Refresh offers</button></div>
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs text-[#58715D]"><p>{tx("Partner Coupons · Shopping Deals · Local Activities")}</p><button disabled={loadingServerData} className="font-bold underline" onClick={() => setRefresh(n => n+1)}>{tx("Refresh offers")}</button></div>
           <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <nav className="flex gap-2 overflow-x-auto" aria-label="Filter local offers">{categories.map((item) => <button key={item.id} type="button" onClick={() => setView("discover", item.id)} aria-pressed={category === item.id} className={`shrink-0 rounded-full border px-4 py-2 text-xs font-semibold transition-colors sm:text-sm ${category === item.id ? "border-[#91B69A] bg-[#EAF4EA] text-[#315B42]" : "border-[#D8E8D9] bg-white text-[#66796A] hover:border-[#91B69A]"}`}>{item.label}</button>)}</nav>
-            <label className="relative block sm:w-64"><Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#7A9080]" /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search offers" className="w-full rounded-lg border border-[#D8E8D9] py-2.5 pl-9 pr-3 text-sm outline-none focus:border-[#82A98A]" /></label>
+            <nav className="flex gap-2 overflow-x-auto" aria-label={tx("Filter local offers")}>{categories.map((item) => <button key={item.id} type="button" onClick={() => setView("discover", item.id)} aria-pressed={category === item.id} className={`shrink-0 rounded-full border px-4 py-2 text-xs font-semibold transition-colors sm:text-sm ${category === item.id ? "border-[#91B69A] bg-[#EAF4EA] text-[#315B42]" : "border-[#D8E8D9] bg-white text-[#66796A] hover:border-[#91B69A]"}`}>{tx(item.label)}</button>)}</nav>
+            <label className="relative block sm:w-64"><Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#7A9080]" /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder={tx("Search offers")} className="w-full rounded-lg border border-[#D8E8D9] py-2.5 pl-9 pr-3 text-sm outline-none focus:border-[#82A98A]" /></label>
           </div>
-          <div className="mb-4 flex items-start gap-2 rounded-xl bg-[#F7FBF7] p-3 text-xs leading-5 text-[#66796A]"><ShieldCheck className="mt-0.5 size-4 shrink-0 text-[#4F8060]" />Offers use basic details such as pet type and area. Private health records and medical notes are not used for marketing recommendations.</div>
+          <div className="mb-4 flex items-start gap-2 rounded-xl bg-[#F7FBF7] p-3 text-xs leading-5 text-[#66796A]"><ShieldCheck className="mt-0.5 size-4 shrink-0 text-[#4F8060]" />{tx("Offers use basic details such as pet type and area. Private health records and medical notes are not used for marketing recommendations.")}</div>
         </>}
 
-        {view === "coupons" && <div className="mb-4 text-sm text-[#315B42]">Your household’s claimed coupons and saved links. Only partner coupons have a code to show in store.</div>}
+        {view === "coupons" && <div className="mb-4 text-sm text-[#315B42]">{tx("Your household’s claimed coupons and saved links. Only partner coupons have a code to show in store.")}</div>}
 
 
 
         {walletOpen && walletUpdated && !walletBusy && !walletError && (
           <p role="status" className="mb-3 rounded-xl bg-[#F1F8F1] p-3 text-sm text-[#315B42]">
-            Your wallet changed. We refreshed your points and returned to the first page.
+            {tx("Your wallet changed. We refreshed your points and returned to the first page.")}
           </p>
         )}
         {walletOpen && !walletError && <CouponWallet key={walletPage} claims={serverClaims} loading={walletBusy}
           page={walletPage} hasMore={moreClaims} onPage={page => { setWalletUpdated(false); setServerClaims([]); setWalletPage(page); }}
           onRefresh={refreshWallet} />}
-        {visibleOffers.length > 0 && <h2 className="mb-3 font-comfortaa text-lg font-bold text-[#315B42]">{view === "coupons" ? "Claimed coupons" : "Partner Coupons"}</h2>}
+        {visibleOffers.length > 0 && <h2 className="mb-3 font-comfortaa text-lg font-bold text-[#315B42]">{view === "coupons" ? tx("Claimed coupons") : tx("Partner Coupons")}</h2>}
         {visibleOffers.length > 0 ? <div className="grid gap-3 md:grid-cols-2">{visibleOffers.map((offer) => {
           const saved = savedIds.includes(offer.id);
           const petMatch = matchesPet(offer, activePet?.pet_type);
@@ -502,22 +506,22 @@ function PetOffers({ activePet, visiblePets, choosePet, previewMode, cycle, view
               <span className="rounded-full bg-[#F1F8F1] px-2.5 py-1 text-[10px] font-bold text-[#416B4A]">{offer.discount}</span>
             </div>
             <h3 className="mt-3 font-comfortaa text-sm font-bold text-[#315B42]">{offer.title}</h3><p className="mt-1 text-xs text-[#66796A]">{offer.partner} · {offer.region}</p>
-            <p className="mt-3 flex items-center gap-1 text-[11px] text-[#718174]"><Clock3 className="size-3.5" /> Expires {offer.expiry} · {offer.audience === "all" ? "All pets" : offer.audience}</p>
-            {offer.claimLimit != null && <p className="mt-2 text-[11px] font-semibold text-[#8A671D]">Limited offer · {offer.remainingClaims ?? 0} of {offer.claimLimit} left</p>}
-            {offer.pointsCost ? <p className="mt-2 inline-flex items-center gap-1 rounded-full bg-[#FFF6E5] px-2.5 py-1 text-[10px] font-bold text-[#8A671D]"><Gift className="size-3" /> Claim for {offer.pointsCost} Paw Points</p> : null}
-            {view === "discover" && <p className={`mt-2 text-[10px] font-semibold ${petMatch ? "text-[#4F8060]" : "text-[#8A6B48]"}`}>{activePet ? petMatch ? `Good fit for ${activePet.name}` : `Not matched to ${activePet.name} · browse anyway` : "Add a pet profile for personalized matching"}</p>}
-            {view === "coupons" ? <div className="mt-4 flex flex-wrap gap-2"><button type="button" onClick={() => setExpandedCoupon(expandedCoupon === offer.id ? null : offer.id)} className="rounded-lg border border-[#CFE0D0] px-3 py-2 text-xs font-bold text-[#3F7652]">{expandedCoupon === offer.id ? "Hide details" : "How to use"}</button>{previewMode && !redeemedIds.includes(offer.id) && <button type="button" onClick={() => removeCoupon(offer)} className="rounded-lg px-3 py-2 text-xs font-semibold text-[#718174]">Remove coupon</button>}{redeemedIds.includes(offer.id) && <span className="inline-flex items-center gap-1 rounded-lg bg-[#F1F8F1] px-3 py-2 text-xs font-semibold text-[#416B4A]"><Check className="size-3.5" /> Points used</span>}</div> : <div className="mt-4 flex flex-wrap gap-2"><button type="button" onClick={() => openOfferDetails(offer)} className="rounded-lg border border-[#CFE0D0] px-3 py-2 text-xs font-bold text-[#3F7652]">View details</button>{offer.pointsCost ? <button type="button" disabled={claimBusy || saved || offer.remainingClaims === 0} onClick={() => openOfferDetails(offer)} className="rounded-lg bg-[#3F7652] px-3 py-2 text-xs font-bold text-white disabled:bg-[#EAF4EA] disabled:text-[#416B4A]">{redeemedIds.includes(offer.id) && !previewMode ? "Used" : saved ? "In your wallet" : `Claim · ${offer.pointsCost} pts`}</button> : <button type="button" disabled={claimBusy || saved || offer.remainingClaims === 0} onClick={() => void saveOffer(offer)} className="rounded-lg bg-[#3F7652] px-3 py-2 text-xs font-bold text-white disabled:bg-[#EAF4EA] disabled:text-[#416B4A]">{redeemedIds.includes(offer.id) && !previewMode ? "Used" : saved ? "Saved to wallet" : "Save coupon"}</button>}<button type="button" disabled={feedbackBusy} onClick={() => void feedback(offer.id, "hide")} className="rounded-lg px-3 py-2 text-xs font-semibold text-[#718174]">Not interested</button></div>}
+            <p className="mt-3 flex items-center gap-1 text-[11px] text-[#718174]"><Clock3 className="size-3.5" />{" " + tx("Expires") + " "}{offer.expiry} · {offer.audience === "all" ? tx("All pets") : offer.audience}</p>
+            {offer.claimLimit != null && <p className="mt-2 text-[11px] font-semibold text-[#8A671D]">{tx("Limited offer ·") + " "}{offer.remainingClaims ?? 0}{" " + tx("of") + " "}{offer.claimLimit}{" " + tx("left")}</p>}
+            {offer.pointsCost ? <p className="mt-2 inline-flex items-center gap-1 rounded-full bg-[#FFF6E5] px-2.5 py-1 text-[10px] font-bold text-[#8A671D]"><Gift className="size-3" />{" " + tx("Claim for") + " "}{offer.pointsCost}{" " + tx("Paw Points")}</p> : null}
+            {view === "discover" && <p className={`mt-2 text-[10px] font-semibold ${petMatch ? "text-[#4F8060]" : "text-[#8A6B48]"}`}>{activePet ? petMatch ? tx("Good fit for {0}", activePet.name) : tx("Not matched to {0} · browse anyway", activePet.name) : tx("Add a pet profile for personalized matching")}</p>}
+            {view === "coupons" ? <div className="mt-4 flex flex-wrap gap-2"><button type="button" onClick={() => setExpandedCoupon(expandedCoupon === offer.id ? null : offer.id)} className="rounded-lg border border-[#CFE0D0] px-3 py-2 text-xs font-bold text-[#3F7652]">{expandedCoupon === offer.id ? tx("Hide details") : tx("How to use")}</button>{previewMode && !redeemedIds.includes(offer.id) && <button type="button" onClick={() => removeCoupon(offer)} className="rounded-lg px-3 py-2 text-xs font-semibold text-[#718174]">{tx("Remove coupon")}</button>}{redeemedIds.includes(offer.id) && <span className="inline-flex items-center gap-1 rounded-lg bg-[#F1F8F1] px-3 py-2 text-xs font-semibold text-[#416B4A]"><Check className="size-3.5" />{" " + tx("Points used")}</span>}</div> : <div className="mt-4 flex flex-wrap gap-2"><button type="button" onClick={() => openOfferDetails(offer)} className="rounded-lg border border-[#CFE0D0] px-3 py-2 text-xs font-bold text-[#3F7652]">{tx("View details")}</button>{offer.pointsCost ? <button type="button" disabled={claimBusy || saved || offer.remainingClaims === 0} onClick={() => openOfferDetails(offer)} className="rounded-lg bg-[#3F7652] px-3 py-2 text-xs font-bold text-white disabled:bg-[#EAF4EA] disabled:text-[#416B4A]">{redeemedIds.includes(offer.id) && !previewMode ? tx("Used") : saved ? tx("In your wallet") : tx("Claim · {0} pts", offer.pointsCost)}</button> : <button type="button" disabled={claimBusy || saved || offer.remainingClaims === 0} onClick={() => void saveOffer(offer)} className="rounded-lg bg-[#3F7652] px-3 py-2 text-xs font-bold text-white disabled:bg-[#EAF4EA] disabled:text-[#416B4A]">{redeemedIds.includes(offer.id) && !previewMode ? tx("Used") : saved ? tx("Saved to wallet") : tx("Save coupon")}</button>}<button type="button" disabled={feedbackBusy} onClick={() => void feedback(offer.id, "hide")} className="rounded-lg px-3 py-2 text-xs font-semibold text-[#718174]">{tx("Not interested")}</button></div>}
             {expandedCoupon === offer.id && <div className="mt-3 rounded-lg bg-[#F7FBF7] p-3 text-xs leading-5 text-[#607265]"><CheckCircle2 className="mr-1 inline size-3.5 text-[#4F8060]" />{offer.details}</div>}
           </ReachTrackedOffer>;
-        })}</div> : walletOpen || loadingServerData || !!serverError || visiblePublicListings.length > 0 ? null : <section className="rounded-2xl border border-dashed border-[#CFE0D0] bg-white px-5 py-12 text-center shadow-sm"><span className="mx-auto flex size-14 items-center justify-center rounded-full bg-[#EAF4EA] text-[#4F8060]"><Search className="size-6" /></span><h2 className="mt-4 font-comfortaa text-lg font-bold text-[#315B42]">{view === "coupons" ? "Your wallet is ready for a coupon" : view === "picks" ? "No new picks right now" : "No matching local offers or activities"}</h2><p className="mx-auto mt-2 max-w-xl text-sm leading-6 text-[#66796A]">{view === "coupons" ? "Find a coupon or save a link from Browse All." : view === "picks" ? "Choose interests or browse all available offers." : "Try another category or search term. Current partner offers and recently verified public listings will appear here when available."}</p>{view !== "discover" && <button type="button" onClick={() => setView("discover")} className="mt-4 rounded-lg bg-[#3F7652] px-4 py-2.5 text-sm font-bold text-white">Browse All</button>}{!activePet && <Link to="/account/pets/new" className="mt-4 inline-flex items-center gap-2 rounded-lg border border-[#CFE0D0] px-4 py-2.5 text-sm font-bold text-[#3F7652]">Add a pet profile <ArrowRight className="size-4" /></Link>}</section>}
+        })}</div> : walletOpen || loadingServerData || !!serverError || visiblePublicListings.length > 0 ? null : <section className="rounded-2xl border border-dashed border-[#CFE0D0] bg-white px-5 py-12 text-center shadow-sm"><span className="mx-auto flex size-14 items-center justify-center rounded-full bg-[#EAF4EA] text-[#4F8060]"><Search className="size-6" /></span><h2 className="mt-4 font-comfortaa text-lg font-bold text-[#315B42]">{view === "coupons" ? tx("Your wallet is ready for a coupon") : view === "picks" ? tx("No new picks right now") : tx("No matching local offers or activities")}</h2><p className="mx-auto mt-2 max-w-xl text-sm leading-6 text-[#66796A]">{view === "coupons" ? tx("Find a coupon or save a link from Browse All.") : view === "picks" ? tx("Choose interests or browse all available offers.") : tx("Try another category or search term. Current partner offers and recently verified public listings will appear here when available.")}</p>{view !== "discover" && <button type="button" onClick={() => setView("discover")} className="mt-4 rounded-lg bg-[#3F7652] px-4 py-2.5 text-sm font-bold text-white">{tx("Browse All")}</button>}{!activePet && <Link to="/account/pets/new" className="mt-4 inline-flex items-center gap-2 rounded-lg border border-[#CFE0D0] px-4 py-2.5 text-sm font-bold text-[#3F7652]">{tx("Add a pet profile") + " "}<ArrowRight className="size-4" /></Link>}</section>}
 
         {visiblePublicListings.length > 0 && <section className="my-6 rounded-2xl border border-[#E4EADF] bg-[#F9FBF7] p-4 sm:p-5">
-          <div className="mb-4"><p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#718174]">From public sources</p><h2 className="mt-1 font-comfortaa text-lg font-bold text-[#315B42]">{view === "coupons" ? "Saved links" : "Deals & activities"}</h2><p className="mt-1 text-xs leading-5 text-[#66796A]">These links open on other websites. Check the source for current availability and terms.</p></div>
-          {publicDeals.length > 0 && <div className={publicActivities.length > 0 ? "mb-5" : ""}><h3 className="mb-3 font-comfortaa text-sm font-bold text-[#416B4A]">Shopping Deals</h3><div className="grid gap-3 md:grid-cols-2">{renderPublicListingCards(publicDeals)}</div></div>}
-          {publicActivities.length > 0 && <div><h3 className="mb-3 font-comfortaa text-sm font-bold text-[#416B4A]">Local Activities</h3><div className="grid gap-3 md:grid-cols-2">{renderPublicListingCards(publicActivities)}</div>{view === "discover" && <div className="mt-3 flex flex-wrap gap-2"><a href="https://www.meetup.com/find/ca--vancouver/dogs/" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 rounded-lg border border-[#CFE0D0] bg-white px-3 py-2 text-xs font-bold text-[#3F7652] hover:bg-[#F7FBF7]">Browse more on Meetup <ArrowUpRight className="size-3.5" /></a><a href="https://www.eventbrite.ca/d/canada--vancouver/dog-events/" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 rounded-lg border border-[#CFE0D0] bg-white px-3 py-2 text-xs font-bold text-[#3F7652] hover:bg-[#F7FBF7]">Browse more on Eventbrite <ArrowUpRight className="size-3.5" /></a></div>}</div>}
+          <div className="mb-4"><p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#718174]">{tx("From public sources")}</p><h2 className="mt-1 font-comfortaa text-lg font-bold text-[#315B42]">{view === "coupons" ? tx("Saved links") : tx("Deals & activities")}</h2><p className="mt-1 text-xs leading-5 text-[#66796A]">{tx("These links open on other websites. Check the source for current availability and terms.")}</p></div>
+          {publicDeals.length > 0 && <div className={publicActivities.length > 0 ? "mb-5" : ""}><h3 className="mb-3 font-comfortaa text-sm font-bold text-[#416B4A]">{tx("Shopping Deals")}</h3><div className="grid gap-3 md:grid-cols-2">{renderPublicListingCards(publicDeals)}</div></div>}
+          {publicActivities.length > 0 && <div><h3 className="mb-3 font-comfortaa text-sm font-bold text-[#416B4A]">{tx("Local Activities")}</h3><div className="grid gap-3 md:grid-cols-2">{renderPublicListingCards(publicActivities)}</div>{view === "discover" && <div className="mt-3 flex flex-wrap gap-2"><a href="https://www.meetup.com/find/ca--vancouver/dogs/" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 rounded-lg border border-[#CFE0D0] bg-white px-3 py-2 text-xs font-bold text-[#3F7652] hover:bg-[#F7FBF7]">{tx("Browse more on Meetup") + " "}<ArrowUpRight className="size-3.5" /></a><a href="https://www.eventbrite.ca/d/canada--vancouver/dog-events/" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 rounded-lg border border-[#CFE0D0] bg-white px-3 py-2 text-xs font-bold text-[#3F7652] hover:bg-[#F7FBF7]">{tx("Browse more on Eventbrite") + " "}<ArrowUpRight className="size-3.5" /></a></div>}</div>}
         </section>}
 
-        <div className="mt-5 flex flex-wrap justify-center gap-3"><Link to="/account/companion" className="inline-flex items-center gap-2 rounded-lg bg-[#3F7652] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#315F42]">Open Pet Companion <ArrowRight className="size-4" aria-hidden="true" /></Link><Link to="/grooming" className="inline-flex items-center gap-2 rounded-lg border border-[#CFE0D0] bg-white px-4 py-2.5 text-sm font-bold text-[#3F7652] hover:bg-[#F7FBF7]"><Store className="size-4" aria-hidden="true" /> Browse grooming</Link></div>
+        <div className="mt-5 flex flex-wrap justify-center gap-3"><Link to="/account/companion" className="inline-flex items-center gap-2 rounded-lg bg-[#3F7652] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#315F42]">{tx("Open Pet Companion") + " "}<ArrowRight className="size-4" aria-hidden="true" /></Link><Link to="/grooming" className="inline-flex items-center gap-2 rounded-lg border border-[#CFE0D0] bg-white px-4 py-2.5 text-sm font-bold text-[#3F7652] hover:bg-[#F7FBF7]"><Store className="size-4" aria-hidden="true" />{" " + tx("Browse grooming")}</Link></div>
       </AccountContentContainer>
 
       {selectedOffer && (
@@ -549,7 +553,7 @@ function PetOffers({ activePet, visiblePets, choosePet, previewMode, cycle, view
               <button
                 type="button"
                 onClick={closeOffer}
-                aria-label="Close offer details"
+                aria-label={tx("Close offer details")}
                 className="rounded-full p-2 text-[#718174] hover:bg-[#F1F8F1]"
               >
                 <X className="size-5" />
@@ -558,20 +562,20 @@ function PetOffers({ activePet, visiblePets, choosePet, previewMode, cycle, view
             <DialogDescription className="mt-4 text-sm leading-6 text-[#66796A]">{selectedOffer.details}</DialogDescription>
             {selectedOffer.pointsCost ? (
               <p className="mt-3 rounded-lg bg-[#FFF6E5] p-3 text-xs leading-5 text-[#765A24]">
-                This coupon costs <strong>{selectedOffer.pointsCost} Paw Points</strong>. Your{" "}
-                {previewMode ? "preview" : "current"} balance is {samplePointsBalance} points.
+                {tx("This coupon costs") + " "}<strong>{selectedOffer.pointsCost}{" " + tx("Paw Points")}</strong>{tx(". Your")}{" "}
+                {previewMode ? tx("preview") : tx("current")}{" " + tx("balance is") + " "}{samplePointsBalance}{" " + tx("points.")}
               </p>
             ) : null}
             <p className="mt-3 rounded-lg bg-[#F7FBF7] p-3 text-xs leading-5 text-[#66796A]">
               {previewMode
-                ? "Sample offer only. Saving or redeeming it here does not contact the partner or reserve a service."
-                : "Check the offer terms and expiry before claiming. At checkout, the partner applies the discount manually and marks your coupon code as used in their Mutopia workspace."}
+                ? tx("Sample offer only. Saving or redeeming it here does not contact the partner or reserve a service.")
+                : tx("Check the offer terms and expiry before claiming. At checkout, the partner applies the discount manually and marks your coupon code as used in their Mutopia workspace.")}
             </p>
             {confirmingRedemption && (
               <div className="mt-3 rounded-lg border border-[#E7D8B6] bg-[#FFFCF5] p-3 text-xs leading-5 text-[#765A24]">
                 {previewMode
-                  ? `Confirm using ${selectedOffer.pointsCost} sample Paw Points for this coupon?`
-                  : `Confirm using ${selectedOffer.pointsCost} Paw Points? Points are deducted now. If unused, the coupon expires within 30 days or at the offer end date, whichever comes first. Your points are then returned.`}
+                  ? tx("Confirm using {0} sample Paw Points for this coupon?", selectedOffer.pointsCost)
+                  : tx("Confirm using {0} Paw Points? Points are deducted now. If unused, the coupon expires within 30 days or at the offer end date, whichever comes first. Your points are then returned.", selectedOffer.pointsCost)}
               </div>
             )}
             <div className="mt-5 flex flex-wrap justify-end gap-2">
@@ -580,7 +584,7 @@ function PetOffers({ activePet, visiblePets, choosePet, previewMode, cycle, view
                 onClick={closeOffer}
                 className="rounded-lg border border-[#CFE0D0] px-4 py-2.5 text-sm font-semibold text-[#58715D]"
               >
-                Close
+                {tx("Close")}
               </button>
               {selectedOffer.pointsCost ? (
                 confirmingRedemption ? (
@@ -590,7 +594,7 @@ function PetOffers({ activePet, visiblePets, choosePet, previewMode, cycle, view
                       onClick={() => setConfirmingRedemption(false)}
                       className="rounded-lg border border-[#CFE0D0] px-4 py-2.5 text-sm font-semibold text-[#58715D]"
                     >
-                      Not now
+                      {tx("Not now")}
                     </button>
                     <button
                       type="button"
@@ -603,7 +607,7 @@ function PetOffers({ activePet, visiblePets, choosePet, previewMode, cycle, view
                       }
                       className="rounded-lg bg-[#3F7652] px-4 py-2.5 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-50"
                     >
-                      Confirm claim
+                      {tx("Confirm claim")}
                     </button>
                   </>
                 ) : (
@@ -619,10 +623,10 @@ function PetOffers({ activePet, visiblePets, choosePet, previewMode, cycle, view
                     className="rounded-lg bg-[#3F7652] px-4 py-2.5 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     {savedIds.includes(selectedOffer.id)
-                      ? "Already in wallet"
+                      ? tx("Already in wallet")
                       : samplePointsBalance < selectedOffer.pointsCost
-                        ? "Not enough Paw Points"
-                        : `Claim · ${selectedOffer.pointsCost} points`}
+                        ? tx("Not enough Paw Points")
+                        : tx("Claim · {0} points", selectedOffer.pointsCost)}
                   </button>
                 )
               ) : (
@@ -632,14 +636,14 @@ function PetOffers({ activePet, visiblePets, choosePet, previewMode, cycle, view
                   onClick={() => saveOffer(selectedOffer)}
                   className="rounded-lg bg-[#3F7652] px-4 py-2.5 text-sm font-bold text-white"
                 >
-                  Save coupon
+                  {tx("Save coupon")}
                 </button>
               )}
             </div>
           </DialogContent>
         </Dialog>
       )}
-      <span className="sr-only">Selected category: {category}</span>
+      <span className="sr-only">{tx("Selected category:") + " "}{category}</span>
     </div>
   );
 }

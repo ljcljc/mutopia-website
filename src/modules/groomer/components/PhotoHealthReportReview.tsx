@@ -1,3 +1,4 @@
+import { useSiteText } from "@/i18n/language";
 import { useState } from "react";
 import { toast } from "sonner";
 import {
@@ -67,6 +68,7 @@ export function PhotoHealthReportReview({
   onPublish: () => Promise<void>;
   readOnly?: boolean;
 }) {
+  const tx = useSiteText();
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState(draft.groomer_insights);
   const [saving, setSaving] = useState(false);
@@ -106,13 +108,13 @@ export function PhotoHealthReportReview({
               className="size-[17.5px] shrink-0"
             />
             <h2 className="font-comfortaa text-[16px] font-bold leading-6 text-[#92400E]">
-              Grooming insights
+              {tx("Grooming insights")}
             </h2>
           </div>
           {!editing && !readOnly && !preparing && !generationFailed ? (
             <button
               type="button"
-              aria-label="Edit grooming insights"
+              aria-label={tx("Edit grooming insights")}
               onClick={() => setEditing(true)}
               className="size-5 shrink-0 cursor-pointer rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#92400E] focus-visible:ring-offset-2 focus-visible:ring-offset-[#FFF7ED]"
             >
@@ -129,7 +131,7 @@ export function PhotoHealthReportReview({
           <div className="mt-2 space-y-3">
             <CustomTextarea
               label=""
-              aria-label="Grooming insights"
+              aria-label={tx("Grooming insights")}
               value={value}
               onChange={(event) => setValue(event.target.value)}
               showResizeHandle={false}
@@ -144,7 +146,7 @@ export function PhotoHealthReportReview({
                 }}
                 className="cursor-pointer rounded-full border border-[#633479] px-4 py-3 text-[#633479] transition-colors hover:bg-[rgba(99,52,121,0.16)] active:border-[#2374FF] active:bg-[rgba(99,52,121,0.16)] focus-visible:border-[#2374FF] focus-visible:bg-[rgba(99,52,121,0.16)] focus-visible:outline-none"
               >
-                Cancel
+                {tx("Cancel")}
               </button>
               <OrangeButton
                 type="button"
@@ -152,7 +154,7 @@ export function PhotoHealthReportReview({
                 disabled={!value.trim() || saving}
                 onClick={() => void save()}
               >
-                Save
+                {tx("Save")}
               </OrangeButton>
             </div>
           </div>
@@ -169,7 +171,7 @@ export function PhotoHealthReportReview({
             ♡
           </span>
           <h2 className="font-comfortaa text-[16px] font-bold leading-6 text-[#92400E]">
-            Care recommendation
+            {tx("Care recommendation")}
           </h2>
         </div>
         <p className="mt-2 whitespace-pre-wrap font-comfortaa text-[14px] font-normal leading-[22.75px] text-[#78350F]">
@@ -179,18 +181,17 @@ export function PhotoHealthReportReview({
 
       {preparing ? (
         <p className="mt-5 rounded-xl bg-white/15 px-4 py-3 text-sm text-white">
-          Report is being prepared. It will be published automatically when
-          ready.
+          {tx("Report is being prepared. It will be published automatically when ready.")}
         </p>
       ) : null}
       {generationFailed ? (
         <p className="mt-5 rounded-xl bg-[#FFF1F2] px-4 py-3 text-sm text-[#9F1239]">
-          Report preparation failed. You can retry generation now.
+          {tx("Report preparation failed. You can retry generation now.")}
         </p>
       ) : null}
 
       <h2 className="mt-8 font-comfortaa text-[18px] font-bold leading-[27px] text-[#FFF7ED]">
-        Wellness Summary
+        {tx("Wellness Summary")}
       </h2>
       <div className="mt-4 space-y-2.5">
         {AREAS.map((area) => (
@@ -215,10 +216,10 @@ export function PhotoHealthReportReview({
           fullWidth
           className="mt-7"
           onClick={() => void openPdfPreview(onViewPdf).catch(() => {
-            toast.error("Could not open the health report. Please try again.");
+            toast.error(tx("Could not open the health report. Please try again."));
           })}
         >
-          View published PDF
+          {tx("View published PDF")}
         </OrangeButton>
       ) : null}
       {!readOnly ? (
@@ -230,12 +231,12 @@ export function PhotoHealthReportReview({
           className="mt-7 !bg-[#00A63E] shadow-[0_4px_6px_rgba(0,166,62,0.3)] hover:!bg-[rgba(0,166,62,0.8)] active:!bg-[rgba(0,166,62,0.8)] focus-visible:!bg-[rgba(0,166,62,0.8)]"
           onClick={() => {
             setPublishing(true);
-            void onPublish().catch(() => toast.error("Could not confirm publication. Please check the report and retry.")).finally(() => setPublishing(false));
+            void onPublish().catch(() => toast.error(tx("Could not confirm publication. Please check the report and retry."))).finally(() => setPublishing(false));
           }}
         >
           <span className="flex items-center justify-center gap-3 font-comfortaa text-[16px] font-bold leading-6 text-white">
             <Icon name="submit-ai-health-report" size={20} />
-          {generationFailed ? "Retry publish" : "Publish report"}
+          {generationFailed ? tx("Retry publish") : tx("Publish report")}
           </span>
         </OrangeButton>
       ) : null}

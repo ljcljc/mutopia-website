@@ -1,3 +1,5 @@
+import { useSiteText } from "@/i18n/language";
+import { LanguagePicker } from "@/i18n/LanguagePicker";
 import { useNavigate } from "react-router-dom";
 import { useState, useEffect, useRef } from "react";
 import { LoginModal } from "@/components/auth/LoginModal";
@@ -20,6 +22,7 @@ function Wave() {
  *  Styles are scoped under .pet-home (see PetHome.css) so they never leak
  *  into /grooming, /booking, or /account routes. */
 export default function PetHome() {
+  const tx = useSiteText();
   const navigate = useNavigate();
   const [loginOpen, setLoginOpen] = useState(false);
   const [loginDestination, setLoginDestination] = useState("/account/dashboard");
@@ -152,7 +155,7 @@ export default function PetHome() {
           >
             <img
               src="/images/logo-2.png"
-              alt="Mutopia logo"
+              alt={tx("Mutopia logo")}
               className="w-8 h-8 object-contain transition-transform duration-200 group-hover:scale-105"
             />
             <span className="font-bold text-xl tracking-tight text-[#8B6357]">
@@ -161,21 +164,22 @@ export default function PetHome() {
           </a>
 
           {/* Center: Nav Links */}
-          <nav className="hidden lg:flex items-center gap-8 text-sm font-medium text-[#8B6357]" aria-label="Primary navigation">
+          <nav className="hidden lg:flex items-center gap-4 xl:gap-7 text-sm font-medium text-[#8B6357]" aria-label={tx("Primary navigation")}>
             <a href="#record" className="hover:text-[#352D2A] transition-colors">
-              Build Your Pet Record
+              {tx("Build Your Pet Record")}
             </a>
             <a href="#get" className="hover:text-[#352D2A] transition-colors">
-              What You Get
+              {tx("What You Get")}
             </a>
             <a href="#partners" className="hover:text-[#352D2A] transition-colors">
-              For Partners
+              {tx("For Partners")}
             </a>
           </nav>
 
           {/* Right: Log in/sign up & Mutopia grooming CTA aligned right, directly left of hamburger menu */}
-          <div className="flex items-center gap-3 sm:gap-4 ml-auto lg:ml-0">
-            <div className="hidden sm:flex items-center gap-4">
+          <div className="flex items-center gap-1 sm:gap-2 ml-auto lg:ml-0">
+            <LanguagePicker />
+            <div className="hidden sm:flex items-center gap-2 xl:gap-4">
               {isLoggedIn ? (
                 <AccountDropdown userInfo={userInfo} mode="customer" />
               ) : (
@@ -185,7 +189,7 @@ export default function PetHome() {
                   onClick={() => setLoginOpen(true)}
                   className="text-sm font-semibold text-[#8B6357] hover:text-[#352D2A] transition-colors cursor-pointer"
                 >
-                  Log in/sign up
+                  {tx("Log in/sign up")}
                 </button>
               )}
               <button
@@ -194,7 +198,7 @@ export default function PetHome() {
                 onClick={() => navigate("/grooming")}
                 className="btn-grooming-orange px-3.5 py-2.5 rounded-full inline-flex items-center justify-center text-xs font-semibold"
               >
-                Mutopia grooming
+                {tx("Mutopia grooming")}
               </button>
             </div>
 
@@ -204,7 +208,7 @@ export default function PetHome() {
               id="mobile-menu-btn"
               onClick={() => setMobileMenuOpen((prev) => !prev)}
               className="lg:hidden inline-flex items-center justify-center p-2 rounded-xl text-[#8B6357] hover:bg-[#F5EFEA] hover:text-[#352D2A] transition-colors cursor-pointer"
-              aria-label="Toggle navigation menu"
+              aria-label={tx("Toggle navigation menu")}
               aria-expanded={mobileMenuOpen}
             >
               <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -223,21 +227,21 @@ export default function PetHome() {
                 onClick={() => setMobileMenuOpen(false)}
                 className="py-1.5 hover:text-[#352D2A] transition-colors"
               >
-                Build Your Pet Record
+                {tx("Build Your Pet Record")}
               </a>
               <a
                 href="#get"
                 onClick={() => setMobileMenuOpen(false)}
                 className="py-1.5 hover:text-[#352D2A] transition-colors"
               >
-                What You Get
+                {tx("What You Get")}
               </a>
               <a
                 href="#partners"
                 onClick={() => setMobileMenuOpen(false)}
                 className="py-1.5 hover:text-[#352D2A] transition-colors"
               >
-                For Partners
+                {tx("For Partners")}
               </a>
             </div>
             <div className="pt-3 border-t border-[#DECFC7]/60 flex flex-col sm:hidden gap-3">
@@ -250,7 +254,7 @@ export default function PetHome() {
                   }}
                   className="btn-secondary w-full py-3 rounded-full text-sm font-semibold flex items-center justify-center"
                 >
-                  My Account
+                  {tx("My Account")}
                 </button>
               ) : (
                 <button
@@ -261,7 +265,7 @@ export default function PetHome() {
                   }}
                   className="btn-secondary w-full py-3 rounded-full text-sm font-semibold flex items-center justify-center"
                 >
-                  Log in/sign up
+                  {tx("Log in/sign up")}
                 </button>
               )}
               <button
@@ -272,7 +276,7 @@ export default function PetHome() {
                 }}
                 className="btn-grooming-orange w-full py-3 rounded-full text-sm font-semibold flex items-center justify-center"
               >
-                Mutopia grooming
+                {tx("Mutopia grooming")}
               </button>
             </div>
           </div>
@@ -287,22 +291,21 @@ export default function PetHome() {
             <div className="lg:col-span-6 space-y-6">
               <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#F1F6EB] border border-[#D4E2C3] text-[#587538] text-[11px] font-bold tracking-widest uppercase">
                 <span className="w-2 h-2 rounded-full bg-[#94B46E]" />
-                <span>Personalized Pet Care</span>
+                <span>{tx("Personalized Pet Care")}</span>
               </div>
 
               <h1 className="hero-title text-3xl sm:text-4xl lg:text-[42px] font-bold leading-[1.22]">
-                Personalized
+                {tx("Personalized")}
                 <br />
-                Pet Companion
+                {tx("Pet Companion")}
                 <br />
                 <span className="text-[#587538] text-2xl sm:text-3xl lg:text-[30px] font-semibold block mt-2">
-                  Better Care. <span className="text-[#8B6357]">Smarter Spending.</span>
+                  {tx("Better Care.") + " "}<span className="text-[#8B6357]">{tx("Smarter Spending.")}</span>
                 </span>
               </h1>
 
               <p className="text-sm sm:text-[15px] font-normal text-[#8B6357] leading-relaxed max-w-lg">
-                A companion that learns from your pet's everyday life and professional care records — then helps you
-                make better care choices, find what fits, and spend more wisely.
+                {tx("A companion that learns from your pet's everyday life and professional care records — then helps you make better care choices, find what fits, and spend more wisely.")}
               </p>
 
               {/* Dual Buttons: Principal Green + Secondary Orange */}
@@ -313,7 +316,7 @@ export default function PetHome() {
                   onClick={startPetRecord}
                   className="btn-primary w-full sm:w-auto h-[52px] px-6 rounded-full font-semibold text-sm inline-flex items-center justify-center gap-2"
                 >
-                  <span>Start Your Pet Record</span>
+                  <span>{tx("Start Your Pet Record")}</span>
                   <span className="text-[#D4E2C3]">→</span>
                 </button>
                 <button
@@ -323,7 +326,7 @@ export default function PetHome() {
                   className="btn-secondary-orange w-full sm:w-auto h-[52px] px-6 rounded-full font-semibold text-sm inline-flex items-center justify-center gap-2"
                 >
                   <span className="w-2 h-2 rounded-full bg-[#DE6A07]" />
-                  <span>Book At-Your-Door Grooming</span>
+                  <span>{tx("Book At-Your-Door Grooming")}</span>
                 </button>
               </div>
 
@@ -332,7 +335,7 @@ export default function PetHome() {
                 <svg className="w-4 h-4 shrink-0 text-[#587538]" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth={2.2} aria-hidden="true">
                   <path strokeLinecap="round" strokeLinejoin="round" d="M4.5 10.5l3.5 3.5 7.5-8" />
                 </svg>
-                <span>Now in beta across Metro Vancouver</span>
+                <span>{tx("Now in beta across Metro Vancouver")}</span>
               </div>
             </div>
 
@@ -346,7 +349,7 @@ export default function PetHome() {
                     <div className="dog-popout-mask z-20">
                       <img
                         src="/images/hero-dog.webp"
-                        alt="A fluffy white dog wearing a floral collar"
+                        alt={tx("A fluffy white dog wearing a floral collar")}
                         className="h-[99%] w-auto max-w-none object-contain object-bottom translate-x-1.5 select-none pointer-events-none drop-shadow-[0_12px_20px_rgba(53,45,42,0.12)]"
                       />
                     </div>
@@ -379,10 +382,10 @@ export default function PetHome() {
                       </span>
                       <div className="min-w-0 flex-1">
                         <p className="text-[9px] font-bold uppercase tracking-wider text-[#587538] leading-tight">
-                          This Week · Logged
+                          {tx("This Week · Logged")}
                         </p>
                         <p className="font-brand font-bold text-xs text-[#352D2A] leading-snug mt-0.5">
-                          Coat &amp; Energy Steady
+                          {tx("Coat & Energy Steady")}
                         </p>
                       </div>
                     </div>
@@ -419,13 +422,13 @@ export default function PetHome() {
                       </span>
                       <div className="min-w-0 flex-1">
                         <p className="text-[9px] font-bold uppercase tracking-wider text-[#DE6A07] leading-tight">
-                          Personalised Match
+                          {tx("Personalised Match")}
                         </p>
                         <p className="font-brand font-bold text-xs text-[#352D2A] leading-snug mt-0.5">
-                          De-shedding Tidy
+                          {tx("De-shedding Tidy")}
                         </p>
                         <p className="text-[10px] font-normal text-[#8B6357] leading-tight mt-0.5">
-                          Recommended · Due in 2 wks
+                          {tx("Recommended · Due in 2 wks")}
                         </p>
                       </div>
                     </div>
@@ -454,15 +457,15 @@ export default function PetHome() {
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center justify-between gap-1.5">
                           <p className="text-[9px] font-bold uppercase tracking-wider text-[#8B6357] leading-tight">
-                            Local Offer · Near You
+                            {tx("Local Offer · Near You")}
                           </p>
                         </div>
                         <div className="flex items-center justify-between gap-2 mt-1">
                           <p className="font-brand font-bold text-xs text-[#352D2A] leading-snug">
-                            Oatmeal Wash &amp; Brush
+                            {tx("Oatmeal Wash & Brush")}
                           </p>
                           <span className="bg-[#FDF1E6] text-[#DE6A07] border border-[#DE6A07]/25 text-[9px] font-bold px-2 py-0.5 rounded-full uppercase whitespace-nowrap shrink-0">
-                            SAVE 15%
+                            {tx("SAVE 15%")}
                           </span>
                         </div>
                       </div>
@@ -481,13 +484,13 @@ export default function PetHome() {
             {/* Section Header: Left-Aligned Title + Semibold Green Subtitle Directly Below */}
             <div className="mb-10">
               <div className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#587538] mb-3">
-                Build Your Pet Record
+                {tx("Build Your Pet Record")}
               </div>
               <h2 className="text-2xl sm:text-3xl lg:text-[38px] font-bold leading-tight text-[#352D2A]">
-                Start Your Pet Record.
+                {tx("Start Your Pet Record.")}
               </h2>
               <p className="text-sm sm:text-base font-semibold text-[#587538] mt-2.5 leading-relaxed">
-                Two ways to build a fuller picture of your pet.
+                {tx("Two ways to build a fuller picture of your pet.")}
               </p>
             </div>
 
@@ -495,8 +498,8 @@ export default function PetHome() {
             <div className="grid md:grid-cols-2 gap-8">
               {/* Left Column: From Pet Care Professionals */}
               <div>
-                <h3 className="text-[19px] font-bold text-[#DE6A07]">From Pet Care Professionals</h3>
-                <p className="text-sm text-[#6F6A64] mt-1 mb-5">Records from the people who care for your pet.</p>
+                <h3 className="text-[19px] font-bold text-[#DE6A07]">{tx("From Pet Care Professionals")}</h3>
+                <p className="text-sm text-[#6F6A64] mt-1 mb-5">{tx("Records from the people who care for your pet.")}</p>
 
                 <div className="space-y-3.5">
                   {/* Card 1: Groomers */}
@@ -512,15 +515,15 @@ export default function PetHome() {
                     </div>
                     <div className="flex-1 min-w-0 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                       <div>
-                        <div className="text-base font-semibold text-[#2B2118]">Groomers</div>
-                        <div className="text-[13px] text-[#6F6A64] mt-0.5">Grooming · Bathing · Coat care</div>
+                        <div className="text-base font-semibold text-[#2B2118]">{tx("Groomers")}</div>
+                        <div className="text-[13px] text-[#6F6A64] mt-0.5">{tx("Grooming · Bathing · Coat care")}</div>
                       </div>
                       <button
                         type="button"
                         onClick={() => navigate("/grooming")}
                         className="btn-secondary-orange w-full sm:w-auto px-4 py-2 rounded-full text-xs font-semibold inline-flex items-center justify-center shrink-0"
                       >
-                        More details
+                        {tx("More details")}
                       </button>
                     </div>
                   </div>
@@ -537,10 +540,10 @@ export default function PetHome() {
                     </div>
                     <div className="flex-1 min-w-0 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                       <div>
-                        <div className="text-base font-semibold text-[#2B2118]">Daycare &amp; Trainers</div>
-                        <div className="text-[13px] text-[#6F6A64] mt-0.5">Activities · Behavior · Training</div>
+                        <div className="text-base font-semibold text-[#2B2118]">{tx("Daycare & Trainers")}</div>
+                        <div className="text-[13px] text-[#6F6A64] mt-0.5">{tx("Activities · Behavior · Training")}</div>
                       </div>
-                      <span className="soon-green self-start sm:self-center shrink-0">Coming Soon</span>
+                      <span className="soon-green self-start sm:self-center shrink-0">{tx("Coming Soon")}</span>
                     </div>
                   </div>
                 </div>
@@ -548,8 +551,8 @@ export default function PetHome() {
 
               {/* Right Column: From You */}
               <div>
-                <h3 className="text-[19px] font-bold text-[#587538]">From You</h3>
-                <p className="text-sm text-[#6F6A64] mt-1 mb-5">Your everyday observations and important records.</p>
+                <h3 className="text-[19px] font-bold text-[#587538]">{tx("From You")}</h3>
+                <p className="text-sm text-[#6F6A64] mt-1 mb-5">{tx("Your everyday observations and important records.")}</p>
 
                 <div className="space-y-3.5">
                   {/* Card 1: Everyday Life */}
@@ -561,8 +564,8 @@ export default function PetHome() {
                       </svg>
                     </div>
                     <div>
-                      <div className="text-base font-semibold text-[#2B2118]">Everyday Life</div>
-                      <div className="text-[13px] text-[#6F6A64] mt-0.5">Food · Mood · Activity · Routine</div>
+                      <div className="text-base font-semibold text-[#2B2118]">{tx("Everyday Life")}</div>
+                      <div className="text-[13px] text-[#6F6A64] mt-0.5">{tx("Food · Mood · Activity · Routine")}</div>
                     </div>
                   </div>
 
@@ -574,8 +577,8 @@ export default function PetHome() {
                       </svg>
                     </div>
                     <div>
-                      <div className="text-base font-semibold text-[#2B2118]">Vet &amp; Medical</div>
-                      <div className="text-[13px] text-[#6F6A64] mt-0.5">Vet visits · Vaccines · Reports</div>
+                      <div className="text-base font-semibold text-[#2B2118]">{tx("Vet & Medical")}</div>
+                      <div className="text-[13px] text-[#6F6A64] mt-0.5">{tx("Vet visits · Vaccines · Reports")}</div>
                     </div>
                   </div>
                 </div>
@@ -584,21 +587,21 @@ export default function PetHome() {
 
             {/* Record Data Primary CTA */}
             <div className="mt-10 text-center">
-              <p className="text-[13px] text-[#6F6A64] mb-3 font-normal">Start record for lifelong well-being.</p>
+              <p className="text-[13px] text-[#6F6A64] mb-3 font-normal">{tx("Start record for lifelong well-being.")}</p>
               <button
                 type="button"
                 id="record-companion-cta"
                 onClick={startPetRecord}
                 className="btn-primary w-full sm:w-auto h-[52px] px-9 rounded-full font-medium text-base inline-flex items-center justify-center"
               >
-                Talk to your companion now
+                {tx("Talk to your companion now")}
               </button>
             </div>
 
             {/* Featured Horizontal Grooming Card */}
             <div id="featured-grooming" className="featured-original scroll-mt-24">
               <div className="fd-media">
-                <img src="/images/scissor-dog.webp" alt="A groomer trimming a dog with scissors" />
+                <img src="/images/scissor-dog.webp" alt={tx("A groomer trimming a dog with scissors")} />
               </div>
 
               <div>
@@ -610,11 +613,11 @@ export default function PetHome() {
                     <line x1="14.47" y1="14.48" x2="20" y2="20" />
                     <line x1="8.12" y1="8.12" x2="12" y2="12" />
                   </svg>
-                  <span>Featured Service · Beta</span>
+                  <span>{tx("Featured Service · Beta")}</span>
                 </span>
-                <h3 className="text-xl sm:text-[23px] font-bold text-[#8B6357] mt-2">At-Your-Door Grooming</h3>
+                <h3 className="text-xl sm:text-[23px] font-bold text-[#8B6357] mt-2">{tx("At-Your-Door Grooming")}</h3>
                 <p className="text-sm text-[#6F6A64] mt-1.5 max-w-[520px] leading-relaxed">
-                  Professional grooming, right at your door — and every visit adds to your pet's care record.
+                  {tx("Professional grooming, right at your door — and every visit adds to your pet's care record.")}
                 </p>
               </div>
 
@@ -627,7 +630,7 @@ export default function PetHome() {
                     <path d="M7.5 8a2.5 2.5 0 0 1 0-5A4.8 8 0 0 1 12 8a4.8 8 0 0 1 4.5-5 2.5 2.5 0 0 1 0 5" />
                   </svg>
                   <span>
-                    <b className="font-bold">Beta Test</b> · New-User Coupon
+                    <b className="font-bold">{tx("Beta Test")}</b>{" " + tx("· New-User Coupon")}
                   </span>
                 </span>
                 <button
@@ -636,7 +639,7 @@ export default function PetHome() {
                   onClick={() => navigate("/booking")}
                   className="btn-grooming-orange w-full h-[48px] px-7 rounded-full font-medium text-[15px] inline-flex items-center justify-center"
                 >
-                  Book Now
+                  {tx("Book Now")}
                 </button>
               </div>
             </div>
@@ -648,16 +651,16 @@ export default function PetHome() {
           <Wave />
           <div className="max-w-6xl mx-auto">
             <div className="text-center max-w-2xl mx-auto mb-12 space-y-2">
-              <span className="text-[11px] font-bold uppercase tracking-widest text-[#587538]">What You Get</span>
-              <h2 className="text-2xl sm:text-3xl font-bold text-[#352D2A]">Better Care. Smarter Spending.</h2>
+              <span className="text-[11px] font-bold uppercase tracking-widest text-[#587538]">{tx("What You Get")}</span>
+              <h2 className="text-2xl sm:text-3xl font-bold text-[#352D2A]">{tx("Better Care. Smarter Spending.")}</h2>
               <p className="text-sm font-light text-[#8B6357]">
-                Useful results from what Mutopia learns about your pet.
+                {tx("Useful results from what Mutopia learns about your pet.")}
               </p>
             </div>
 
-            <div className="grid md:grid-cols-3 gap-6 items-stretch">
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-stretch [overflow-wrap:anywhere]">
               {/* Card 1: Pet Care Summary */}
-              <div className="rounded-3xl p-6 bg-[#FAF7F4] border border-[#DECFC7]/90 hover:border-[#94B46E] transition-all flex flex-col justify-between gap-5">
+              <div className="min-w-0 rounded-3xl p-4 sm:p-6 bg-[#FAF7F4] border border-[#DECFC7]/90 hover:border-[#94B46E] transition-all flex flex-col justify-between gap-5">
                 <div className="space-y-2">
                   <div className="flex items-center gap-3">
                     <span className="w-9 h-9 rounded-[10px] bg-[#94B46E]/[0.15] text-[#587538] flex items-center justify-center shrink-0">
@@ -677,25 +680,25 @@ export default function PetHome() {
                         <path d="M4 20H20" stroke="#587538" strokeWidth={1.6} strokeLinecap="round" strokeOpacity="0.45" />
                       </svg>
                     </span>
-                    <h3 className="font-bold text-lg text-[#352D2A] leading-snug">Pet Care Summary</h3>
+                    <h3 className="font-bold text-lg text-[#352D2A] leading-snug">{tx("Pet Care Summary")}</h3>
                   </div>
                   <p className="text-xs sm:text-sm font-normal text-[#8B6357] leading-relaxed">
-                    Your pet's weekly wellbeing at a glance.
+                    {tx("Your pet's weekly wellbeing at a glance.")}
                   </p>
                 </div>
 
                 <div className="rounded-2xl bg-white border border-[#DECFC7]/80 p-4 flex-1 flex flex-col justify-between gap-3.5 shadow-xs">
                   <div className="space-y-3">
-                    <div className="text-[10px] font-bold uppercase tracking-widest text-[#587538]">This Week</div>
+                    <div className="text-[10px] font-bold uppercase tracking-widest text-[#587538]">{tx("This Week")}</div>
                     <div className="grid grid-cols-3 gap-2 text-center">
                       <div className="rounded-xl bg-[#FAF7F4] border border-[#DECFC7]/70 py-2 px-1 text-[11px] font-semibold text-[#352D2A]">
-                        Activity
+                        {tx("Activity")}
                       </div>
                       <div className="rounded-xl bg-[#FAF7F4] border border-[#DECFC7]/70 py-2 px-1 text-[11px] font-semibold text-[#352D2A]">
-                        Mood
+                        {tx("Mood")}
                       </div>
                       <div className="rounded-xl bg-[#FAF7F4] border border-[#DECFC7]/70 py-2 px-1 text-[11px] font-semibold text-[#352D2A]">
-                        Care
+                        {tx("Care")}
                       </div>
                     </div>
                     <div className="flex items-end justify-between gap-1.5 h-16 px-1 pt-2">
@@ -713,14 +716,14 @@ export default function PetHome() {
                     </div>
                   </div>
                   <div className="flex items-center justify-between pt-2 border-t border-[#DECFC7]/70 text-xs">
-                    <span className="font-light text-[#8B6357]">Weight trend</span>
-                    <span className="font-bold text-[#587538]">Stable</span>
+                    <span className="font-light text-[#8B6357]">{tx("Weight trend")}</span>
+                    <span className="font-bold text-[#587538]">{tx("Stable")}</span>
                   </div>
                 </div>
               </div>
 
               {/* Card 2: Personalized Recommendations */}
-              <div className="rounded-3xl p-6 bg-[#FAF7F4] border border-[#DECFC7]/90 hover:border-[#94B46E] transition-all flex flex-col justify-between gap-5">
+              <div className="min-w-0 rounded-3xl p-4 sm:p-6 bg-[#FAF7F4] border border-[#DECFC7]/90 hover:border-[#94B46E] transition-all flex flex-col justify-between gap-5">
                 <div className="space-y-2">
                   <div className="flex items-center gap-3">
                     <span className="w-9 h-9 rounded-[10px] bg-[#DE6A07]/[0.12] text-[#DE6A07] flex items-center justify-center shrink-0">
@@ -740,49 +743,49 @@ export default function PetHome() {
                         <circle cx="5" cy="9.5" r="1" fill="#DE6A07" />
                       </svg>
                     </span>
-                    <h3 className="font-bold text-lg text-[#352D2A] leading-snug">Personalized Recommendations</h3>
+                    <h3 className="font-bold text-lg text-[#352D2A] leading-snug">{tx("Personalized Recommendations")}</h3>
                   </div>
                   <p className="text-xs sm:text-sm font-normal text-[#8B6357] leading-relaxed">
-                    Products and services chosen around your pet.
+                    {tx("Products and services chosen around your pet.")}
                   </p>
                 </div>
 
                 <div className="rounded-2xl bg-white border border-[#DECFC7]/80 p-4 flex-1 flex flex-col justify-between gap-2.5 shadow-xs">
-                  <div className="text-[10px] font-bold uppercase tracking-widest text-[#8B6357]">For Your Pet</div>
+                  <div className="text-[10px] font-bold uppercase tracking-widest text-[#8B6357]">{tx("For Your Pet")}</div>
                   <div className="space-y-2.5 flex-1 flex flex-col justify-center">
                     <div className="rounded-xl bg-[#FAF7F4] border border-[#DECFC7]/70 px-3 py-2 flex items-center gap-2.5">
                       <span className="text-[9px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md bg-[#F1F6EB] text-[#587538] shrink-0">
-                        Product
+                        {tx("Product")}
                       </span>
                       <div className="min-w-0 flex-1">
                         <div className="text-[11px] font-semibold text-[#352D2A] leading-tight truncate">
-                          Oatmeal Soothing Shampoo
+                          {tx("Oatmeal Soothing Shampoo")}
                         </div>
-                        <div className="text-[10px] font-normal text-[#8B6357] leading-tight mt-0.5">For dry coat</div>
+                        <div className="text-[10px] font-normal text-[#8B6357] leading-tight mt-0.5">{tx("For dry coat")}</div>
                       </div>
                     </div>
                     <div className="rounded-xl bg-[#FFFBF7] border border-[#DE6A07]/40 px-3 py-2 flex items-center gap-2.5">
                       <span className="text-[9px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md bg-[#DE6A07] text-white shrink-0">
-                        Service
+                        {tx("Service")}
                       </span>
                       <div className="min-w-0 flex-1">
                         <div className="text-[11px] font-semibold text-[#352D2A] leading-tight truncate">
-                          De-shedding Tidy
+                          {tx("De-shedding Tidy")}
                         </div>
                         <div className="text-[10px] font-normal text-[#8B6357] leading-tight mt-0.5">
-                          Due in 2 weeks
+                          {tx("Due in 2 weeks")}
                         </div>
                       </div>
                     </div>
                     <div className="rounded-xl bg-[#FAF7F4] border border-[#DECFC7]/70 px-3 py-2 flex items-center gap-2.5">
                       <span className="text-[9px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md bg-[#F5EFEA] text-[#8B6357] shrink-0">
-                        Care Idea
+                        {tx("Care Idea")}
                       </span>
                       <div className="min-w-0 flex-1">
                         <div className="text-[11px] font-semibold text-[#352D2A] leading-tight truncate">
-                          10-min Undercoat Brush
+                          {tx("10-min Undercoat Brush")}
                         </div>
-                        <div className="text-[10px] font-normal text-[#8B6357] leading-tight mt-0.5">2× / week</div>
+                        <div className="text-[10px] font-normal text-[#8B6357] leading-tight mt-0.5">{tx("2× / week")}</div>
                       </div>
                     </div>
                   </div>
@@ -790,7 +793,7 @@ export default function PetHome() {
               </div>
 
               {/* Card 3: Useful Local Offers */}
-              <div className="rounded-3xl p-6 bg-[#FAF7F4] border border-[#DECFC7]/90 hover:border-[#94B46E] transition-all flex flex-col justify-between gap-5">
+              <div className="min-w-0 rounded-3xl p-4 sm:p-6 bg-[#FAF7F4] border border-[#DECFC7]/90 hover:border-[#94B46E] transition-all flex flex-col justify-between gap-5">
                 <div className="space-y-2">
                   <div className="flex items-center gap-3">
                     <span className="w-9 h-9 rounded-[10px] bg-[#8B6357]/[0.12] text-[#8B6357] flex items-center justify-center shrink-0">
@@ -807,27 +810,27 @@ export default function PetHome() {
                         <circle cx="7.5" cy="7.5" r="1.4" fill="#8B6357" />
                       </svg>
                     </span>
-                    <h3 className="font-bold text-lg text-[#352D2A] leading-snug">Useful Local Offers</h3>
+                    <h3 className="font-bold text-lg text-[#352D2A] leading-snug">{tx("Useful Local Offers")}</h3>
                   </div>
                   <p className="text-xs sm:text-sm font-normal text-[#8B6357] leading-relaxed">
-                    Local discounts worth a look.
+                    {tx("Local discounts worth a look.")}
                   </p>
                 </div>
 
                 <div className="rounded-2xl bg-white border border-[#DECFC7]/80 p-4 flex-1 flex flex-col justify-between gap-2.5 shadow-xs">
-                  <div className="text-[10px] font-bold uppercase tracking-widest text-[#8B6357]">Near You</div>
+                  <div className="text-[10px] font-bold uppercase tracking-widest text-[#8B6357]">{tx("Near You")}</div>
                   <div className="space-y-2.5 flex-1 flex flex-col justify-center">
-                    <div className="offer-dashed rounded-xl px-3.5 py-2.5 flex items-center justify-between text-xs">
-                      <span className="font-medium text-[#352D2A]">Weekend Grooming</span>
-                      <span className="font-bold text-[#8B6357]">20% OFF</span>
+                    <div className="offer-dashed rounded-xl px-3.5 py-2.5 flex flex-wrap gap-1 items-center justify-between text-xs">
+                      <span className="font-medium text-[#352D2A]">{tx("Weekend Grooming")}</span>
+                      <span className="font-bold text-[#8B6357]">{tx("20% OFF")}</span>
                     </div>
-                    <div className="offer-dashed rounded-xl px-3.5 py-2.5 flex items-center justify-between text-xs">
-                      <span className="font-medium text-[#352D2A]">Pet Toys</span>
-                      <span className="font-bold text-[#8B6357]">15% OFF</span>
+                    <div className="offer-dashed rounded-xl px-3.5 py-2.5 flex flex-wrap gap-1 items-center justify-between text-xs">
+                      <span className="font-medium text-[#352D2A]">{tx("Pet Toys")}</span>
+                      <span className="font-bold text-[#8B6357]">{tx("15% OFF")}</span>
                     </div>
-                    <div className="offer-dashed rounded-xl px-3.5 py-2.5 flex items-center justify-between text-xs">
-                      <span className="font-medium text-[#352D2A]">Local Pet Outing</span>
-                      <span className="font-bold text-[#8B6357]">10% OFF</span>
+                    <div className="offer-dashed rounded-xl px-3.5 py-2.5 flex flex-wrap gap-1 items-center justify-between text-xs">
+                      <span className="font-medium text-[#352D2A]">{tx("Local Pet Outing")}</span>
+                      <span className="font-bold text-[#8B6357]">{tx("10% OFF")}</span>
                     </div>
                   </div>
                 </div>
@@ -843,9 +846,9 @@ export default function PetHome() {
             <div className="brown-banner rounded-3xl p-7 sm:p-12 text-white">
               <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
                 <div className="space-y-2.5 max-w-xl">
-                  <h2 className="text-2xl sm:text-3xl font-bold text-white">Care for pets. Grow with Mutopia.</h2>
+                  <h2 className="text-2xl sm:text-3xl font-bold text-white">{tx("Care for pets. Grow with Mutopia.")}</h2>
                   <p className="text-sm sm:text-base font-light text-white/90 leading-relaxed">
-                    For groomers, daycares and trainers — join as a care partner and reach pet families near you.
+                    {tx("For groomers, daycares and trainers — join as a care partner and reach pet families near you.")}
                   </p>
                 </div>
                 <a
@@ -853,7 +856,7 @@ export default function PetHome() {
                   id="become-partner-cta"
                   className="btn-banner-secondary w-full sm:w-auto px-6 py-3.5 rounded-full font-semibold text-sm inline-flex items-center justify-center gap-2 shrink-0"
                 >
-                  <span>Become a Partner</span>
+                  <span>{tx("Become a Partner")}</span>
                   <span>→</span>
                 </a>
               </div>
@@ -874,26 +877,26 @@ export default function PetHome() {
 
             <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-x-7 gap-y-3 text-sm font-medium">
               <a href="#record" className="hover:text-[#94B46E] transition-colors">
-                Build Your Pet Record
+                {tx("Build Your Pet Record")}
               </a>
               <a href="#get" className="hover:text-[#94B46E] transition-colors">
-                What You Get
+                {tx("What You Get")}
               </a>
               <a href="#partners" className="hover:text-[#94B46E] transition-colors">
-                For Partners
+                {tx("For Partners")}
               </a>
               <button
                 type="button"
                 onClick={() => navigate("/grooming")}
                 className="text-left font-semibold text-white hover:text-[#DE6A07] transition-colors cursor-pointer"
               >
-                Grooming service
+                {tx("Grooming service")}
               </button>
             </div>
           </div>
 
           <p className="text-center text-xs font-light text-white/55">
-            © 2026 Mutopia · Better Care. Smarter Spending.
+            {tx("© 2026 Mutopia · Better Care. Smarter Spending.")}
           </p>
         </div>
       </footer>

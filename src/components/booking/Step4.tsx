@@ -1,3 +1,4 @@
+import { useSiteText } from "@/i18n/language";
 import { useState, useMemo, useEffect, useRef } from "react";
 import { Icon } from "@/components/common/Icon";
 import { OrangeButton, TertiaryButton, Checkbox, MembershipCard, AccordionChevron, AccordionPanel, type FeatureItem } from "@/components/common";
@@ -11,6 +12,7 @@ import { useAuthStore } from "@/components/auth/authStore";
 import { getMembershipStepTitle } from "./stepTitles";
 
 export function Step4() {
+  const tx = useSiteText();
   const {
     serviceId,
     services,
@@ -256,11 +258,11 @@ export function Step4() {
       {/* Mobile Step Header */}
       <div className="relative flex w-full shrink-0 flex-col items-start gap-[calc(12*var(--px393))] sm:hidden">
         <p className="font-comfortaa font-bold h-[calc(19*var(--px393))] leading-[calc(17.5*var(--px393))] relative shrink-0 text-[calc(12*var(--px393))] text-black w-full whitespace-pre-wrap">
-          Book your appointment
+          {tx("Book your appointment")}
         </p>
         <div className="relative flex h-[calc(24*var(--px393))] shrink-0 items-center justify-center overflow-clip rounded-[calc(12*var(--px393))] border border-solid border-[#4c4c4c] px-[calc(9*var(--px393))] py-[calc(5*var(--px393))]">
           <p className="font-comfortaa font-bold leading-[calc(14*var(--px393))] relative shrink-0 text-[#4c4c4c] text-[calc(10*var(--px393))]">
-            Step 4 of 6
+            {tx("Step 4 of 6")}
           </p>
         </div>
         <div className="flex gap-[calc(12*var(--px393))] items-center relative shrink-0 w-full">
@@ -295,7 +297,7 @@ export function Step4() {
                         <div className="flex flex-col gap-[calc(12*var(--px393))] items-center justify-center relative shrink-0 w-full">
                           <div className="flex gap-[calc(12*var(--px393))] items-start justify-center relative shrink-0 text-[#633479] text-[calc(24*var(--px393))]">
                             <p className="font-comfortaa font-bold leading-[normal] relative shrink-0 text-center">
-                              {membershipPlan?.name || "Premium Plus"}
+                              {membershipPlan?.name || tx("Premium Plus")}
                             </p>
                             {showMembershipPrice && (
                               <div className="flex items-center relative shrink-0">
@@ -305,7 +307,7 @@ export function Step4() {
                                   </p>
                                   <div className="flex items-center justify-center relative shrink-0">
                                     <p className="font-comfortaa font-normal leading-[calc(22.75*var(--px393))] relative shrink-0 text-[#4a5565] text-[calc(14*var(--px393))] text-center">
-                                      /year
+                                      {tx("/year")}
                                     </p>
                                   </div>
                                 </div>
@@ -321,7 +323,7 @@ export function Step4() {
                           </div>
                         </div>
                         <p className="font-comfortaa font-normal leading-[calc(22.75*var(--px393))] relative shrink-0 text-[calc(14*var(--px393))] text-[rgba(74,60,42,0.7)] text-center whitespace-pre-line">
-                          {membershipPlan?.description || "Our most popular package for complete pet care"}
+                          {membershipPlan?.description || tx("Our most popular package for complete pet care")}
                         </p>
                       </div>
                     </div>
@@ -339,7 +341,7 @@ export function Step4() {
                               feature.isHighlight ? "text-[#de6a07]" : "text-[#364153]"
                             )}
                           >
-                            {feature.text}
+                            {tx(feature.text)}
                           </p>
                         </div>
                       ))}
@@ -357,13 +359,13 @@ export function Step4() {
               <div className="flex gap-[calc(4*var(--px393))] items-start relative shrink-0 w-full">
                 <div className="flex flex-[1_0_0] h-[calc(24.5*var(--px393))] items-center min-h-px min-w-px relative">
                   <p className="font-comfortaa font-semibold leading-[calc(28*var(--px393))] relative shrink-0 text-[#4a3c2a] text-[calc(16*var(--px393))]">
-                    Service price
+                    {tx("Service price")}
                   </p>
                 </div>
                 {totalSavings > 0 && (
                   <div className="bg-[#dcfce7] flex h-[calc(24*var(--px393))] items-center justify-center overflow-clip px-[calc(16*var(--px393))] py-[calc(4*var(--px393))] relative rounded-[calc(12*var(--px393))] shrink-0">
                     <p className="font-comfortaa font-bold leading-[calc(14*var(--px393))] relative shrink-0 text-[#016630] text-[calc(10*var(--px393))]">
-                      Save $ {totalSavings.toFixed(2)}
+                      {tx("Save $") + " "}{totalSavings.toFixed(2)}
                     </p>
                   </div>
                 )}
@@ -384,7 +386,7 @@ export function Step4() {
                 onClick={() => setIsPackageExpanded(!isPackageExpanded)}
               >
                 <p className="font-comfortaa font-normal leading-[calc(12*var(--px393))] relative shrink-0 text-[#4a3c2a] text-[calc(10*var(--px393))]">
-                  Full rooming package
+                  {tx("Full rooming package")}
                 </p>
                 <div className="flex items-center justify-center relative shrink-0 size-[calc(20*var(--px393))]">
                   <AccordionChevron open={isPackageExpanded} className="size-[calc(16*var(--px393))] text-[#8b6357]" />
@@ -414,20 +416,20 @@ export function Step4() {
                   )}
                   {mobileVanServiceAmount > 0 && (
                     <div className="flex items-center justify-between text-[12px] text-[#4a3c2a]">
-                      <span>Mobile van service</span>
+                      <span>{tx("Mobile van service")}</span>
                       <span>${(mobileVanServiceAmount * discountRate).toFixed(2)}</span>
                     </div>
                   )}
                   {safetyInsuranceAmount > 0 && (
                     <div className="flex items-center justify-between text-[12px] text-[#4a3c2a]">
-                      <span>Safety insurance</span>
+                      <span>{tx("Safety insurance")}</span>
                       <span>${(safetyInsuranceAmount * discountRate).toFixed(2)}</span>
                     </div>
                   )}
                   <div className="h-0 relative shrink-0 w-full border-t border-[#e0e0e0] my-[calc(4*var(--px393))]" />
                   <div className="flex font-comfortaa font-bold items-start justify-between relative shrink-0 text-[#4a3c2a] w-full">
                     <p className="leading-[calc(16*var(--px393))] relative shrink-0 text-[calc(12*var(--px393))]">
-                      Subtotal
+                      {tx("Subtotal")}
                     </p>
                     <p className="leading-[calc(16*var(--px393))] relative shrink-0 text-[calc(12*var(--px393))]">
                       {useMembershipDiscount && discountRate < 1 ? (
@@ -450,7 +452,7 @@ export function Step4() {
                 onClick={() => setIsAddOnsExpanded(!isAddOnsExpanded)}
               >
                 <p className="font-comfortaa font-normal leading-[calc(12*var(--px393))] relative shrink-0 text-[#4a3c2a] text-[calc(10*var(--px393))]">
-                  Add-on
+                  {tx("Add-on")}
                 </p>
                 <div className="flex items-center justify-center relative shrink-0 size-[calc(20*var(--px393))]">
                   <AccordionChevron open={isAddOnsExpanded} className="size-[calc(16*var(--px393))] text-[#8b6357]" />
@@ -500,7 +502,7 @@ export function Step4() {
                   )}
                   <div className="flex font-comfortaa font-bold items-start justify-between relative shrink-0 text-[#4a3c2a] w-full">
                     <p className="leading-[calc(16*var(--px393))] relative shrink-0 text-[calc(12*var(--px393))]">
-                      Subtotal
+                      {tx("Subtotal")}
                     </p>
                     <p className="leading-[calc(16*var(--px393))] relative shrink-0 text-[calc(12*var(--px393))]">
                       {useMembershipDiscount && discountRate < 1 ? (
@@ -522,7 +524,7 @@ export function Step4() {
             <div className="flex flex-col gap-[calc(4*var(--px393))] items-start relative shrink-0 w-full">
               <div className="flex gap-[calc(4*var(--px393))] items-center relative shrink-0 w-full">
                 <p className="font-comfortaa font-normal leading-[calc(12*var(--px393))] relative shrink-0 text-[#4a3c2a] text-[calc(10*var(--px393))]">
-                  Membership discount
+                  {tx("Membership discount")}
                 </p>
               </div>
               <div className="flex gap-[calc(12*var(--px393))] items-start relative shrink-0 w-full">
@@ -557,7 +559,7 @@ export function Step4() {
             <div className="flex flex-col gap-[calc(4*var(--px393))] items-start relative shrink-0 w-full">
               <div className="flex font-comfortaa font-bold items-start justify-between relative shrink-0 text-[#4a3c2a] text-[calc(12*var(--px393))] w-full">
                 <p className="leading-[calc(16*var(--px393))] relative shrink-0">
-                  Total for this service
+                  {tx("Total for this service")}
                 </p>
                 <p className="leading-[0] relative shrink-0 text-[0px]">
                   {(useMembershipDiscount && discountRate < 1) || previewMembershipCoupon ? (
@@ -573,7 +575,7 @@ export function Step4() {
               {!isMember && (
                 <div className="flex gap-[calc(4*var(--px393))] items-center relative shrink-0 w-full">
                   <p className="font-comfortaa font-normal leading-[calc(12*var(--px393))] relative shrink-0 text-[#4a3c2a] text-[calc(10*var(--px393))]">
-                    If selected, {membershipPrice} Membership fee will be added later.
+                    {tx("If selected,") + " "}{membershipPrice}{" " + tx("Membership fee will be added later.")}
                   </p>
                 </div>
               )}
@@ -590,7 +592,7 @@ export function Step4() {
             textSize={14}
             onClick={handleContinueWithMembership}
           >
-            {isMember ? "Continue" : (hasDeclinedMembership ? "Continue without membership" : "Continue with membership")}
+            {isMember ? tx("Continue") : (hasDeclinedMembership ? tx("Continue without membership") : tx("Continue with membership"))}
           </OrangeButton>
           <OrangeButton
             size="medium"
@@ -599,7 +601,7 @@ export function Step4() {
             textSize={14}
             onClick={previousStep}
           >
-            Back
+            {tx("Back")}
           </OrangeButton>
           {!isMember && !hasDeclinedMembership && (
             <TertiaryButton
@@ -609,7 +611,7 @@ export function Step4() {
               fontSize={12}
               borderWidth={1}
             >
-              No, continue at regular price
+              {tx("No, continue at regular price")}
             </TertiaryButton>
           )}
         </div>
@@ -670,12 +672,12 @@ export function Step4() {
         ) : (
           <MembershipCard
             variant="wrapped"
-            title={membershipPlan?.name || "Premium Plus"}
+            title={membershipPlan?.name || tx("Premium Plus")}
             price={membershipPrice.replace(/\$?\s*(\d+\.?\d*)/, (_, num) => `$ ${Math.floor(parseFloat(num))}`)}
             priceUnit="/year"
             hidePrice={!showMembershipPrice}
             badgeText={membershipBadgeText}
-            description={membershipPlan?.description || "Our most popular package for complete pet care"}
+            description={membershipPlan?.description || tx("Our most popular package for complete pet care")}
             features={membershipFeatures}
             headerTitle={membershipHeaderTitle}
             headerSubtitle={membershipHeaderSubtitle}
@@ -694,13 +696,13 @@ export function Step4() {
                   <div className="flex gap-[4px] items-start relative shrink-0 w-full">
                     <div className="flex flex-[1_0_0] h-[24.5px] items-center min-h-px min-w-px relative shrink-0">
                       <p className="font-comfortaa font-semibold leading-[28px] relative shrink-0 text-[#4a3c2a] text-[16px]">
-                        Service price
+                        {tx("Service price")}
                       </p>
                     </div>
                     {totalSavings > 0 && (
                       <div className="bg-green-100 flex h-[24px] items-center justify-center overflow-clip px-[16px] py-[4px] relative rounded-[12px] shrink-0">
                         <p className="font-comfortaa font-bold leading-[14px] relative shrink-0 text-[#016630] text-[10px]">
-                          Save $ {totalSavings.toFixed(2)}
+                          {tx("Save $") + " "}{totalSavings.toFixed(2)}
                         </p>
                       </div>
                     )}
@@ -723,7 +725,7 @@ export function Step4() {
                 onClick={() => setIsPackageExpanded(!isPackageExpanded)}
               >
                 <p className="font-comfortaa font-normal leading-[12px] relative shrink-0 text-[#4a3c2a] text-[10px]">
-                  Full rooming package
+                  {tx("Full rooming package")}
                 </p>
                 <div className="flex items-center justify-center relative shrink-0 size-[calc(20*var(--px393))]">
                   <div className={cn(
@@ -789,7 +791,7 @@ export function Step4() {
                       )}
                       {mobileVanServiceAmount > 0 && (
                         <div className="flex font-comfortaa font-bold items-start justify-between leading-[22.75px] relative shrink-0 text-[#4a3c2a] text-[12px] w-full">
-                          <p className="relative shrink-0">Mobile van service</p>
+                          <p className="relative shrink-0">{tx("Mobile van service")}</p>
                           <p className="relative shrink-0">
                             {useMembershipDiscount && discountRate < 1 ? (
                               <><span className="line-through text-[#de6a07]">${mobileVanServiceAmount.toFixed(2)}</span><span> ${(mobileVanServiceAmount * discountRate).toFixed(2)}</span></>
@@ -799,7 +801,7 @@ export function Step4() {
                       )}
                       {safetyInsuranceAmount > 0 && (
                         <div className="flex font-comfortaa font-bold items-start justify-between leading-[22.75px] relative shrink-0 text-[#4a3c2a] text-[12px] w-full">
-                          <p className="relative shrink-0">Safety insurance</p>
+                          <p className="relative shrink-0">{tx("Safety insurance")}</p>
                           <p className="relative shrink-0">
                             {useMembershipDiscount && discountRate < 1 ? (
                               <><span className="line-through text-[#de6a07]">${safetyInsuranceAmount.toFixed(2)}</span><span> ${(safetyInsuranceAmount * discountRate).toFixed(2)}</span></>
@@ -813,7 +815,7 @@ export function Step4() {
                   )}
                   <div className="flex font-comfortaa font-bold items-start justify-between relative shrink-0 text-[#4a3c2a] w-full">
                     <p className="leading-[22.75px] relative shrink-0 text-[12px]">
-                      Subtotal
+                      {tx("Subtotal")}
                     </p>
                     <p className="leading-[22.75px] relative shrink-0 text-[12px]">
                       {useMembershipDiscount && discountRate < 1 ? (
@@ -837,7 +839,7 @@ export function Step4() {
                 onClick={() => setIsAddOnsExpanded(!isAddOnsExpanded)}
               >
                 <p className="font-comfortaa font-normal leading-[12px] relative shrink-0 text-[#4a3c2a] text-[10px]">
-                  Add-on
+                  {tx("Add-on")}
                 </p>
                 <div className="flex items-center justify-center relative shrink-0 size-[calc(20*var(--px393))]">
                   <div className={cn(
@@ -902,7 +904,7 @@ export function Step4() {
                   )}
                   <div className="flex font-comfortaa font-bold items-start justify-between relative shrink-0 text-[#4a3c2a] w-full">
                     <p className="leading-[22.75px] relative shrink-0 text-[12px]">
-                      Subtotal
+                      {tx("Subtotal")}
                     </p>
                     <p className="leading-[22.75px] relative shrink-0 text-[12px]">
                       {useMembershipDiscount && discountRate < 1 ? (
@@ -925,7 +927,7 @@ export function Step4() {
               <div className="flex flex-col gap-[4px] items-start relative shrink-0 w-full">
                 <div className="flex gap-[4px] items-center relative shrink-0 w-full">
                   <p className="font-comfortaa font-normal leading-[12px] relative shrink-0 text-[#4a3c2a] text-[10px]">
-                    Membership discount
+                    {tx("Membership discount")}
                   </p>
                 </div>
                 <div className="flex gap-[12px] items-start relative shrink-0 w-full">
@@ -960,7 +962,7 @@ export function Step4() {
               <div className="flex flex-col gap-[4px] items-start relative shrink-0 w-full">
                 <div className="flex font-comfortaa font-bold items-start justify-between relative shrink-0 text-[#4a3c2a] w-full">
                   <p className="leading-[22.75px] relative shrink-0 text-[12px]">
-                    Total for this service
+                    {tx("Total for this service")}
                   </p>
                   <p className="leading-[22.75px] relative shrink-0 text-[12px]">
                     {(useMembershipDiscount && discountRate < 1) || previewMembershipCoupon ? (
@@ -976,7 +978,7 @@ export function Step4() {
                 {!isMember && (
                   <div className="flex gap-[4px] items-center relative shrink-0 w-full">
                     <p className="font-comfortaa font-normal leading-[12px] relative shrink-0 text-[#4a3c2a] text-[10px]">
-                      If selected, {membershipPrice} Membership fee will be added later.
+                      {tx("If selected,") + " "}{membershipPrice}{" " + tx("Membership fee will be added later.")}
                     </p>
                   </div>
                 )}
@@ -996,7 +998,7 @@ export function Step4() {
             textSize={14}
             onClick={handleContinueWithMembership}
           >
-            {isMember ? "Continue" : (hasDeclinedMembership ? "Continue without membership" : "Continue with membership")}
+            {isMember ? tx("Continue") : (hasDeclinedMembership ? tx("Continue without membership") : tx("Continue with membership"))}
           </OrangeButton>
           <OrangeButton
             size="medium"
@@ -1004,7 +1006,7 @@ export function Step4() {
             textSize={14}
             onClick={previousStep}
           >
-            Back
+            {tx("Back")}
           </OrangeButton>
         </div>
         {!isMember && !hasDeclinedMembership && (
@@ -1015,7 +1017,7 @@ export function Step4() {
             fontSize={12}
             borderWidth={1}
           >
-            No, continue at regular price
+            {tx("No, continue at regular price")}
           </TertiaryButton>
         )}
       </div>

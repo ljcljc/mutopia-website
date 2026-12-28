@@ -1,3 +1,4 @@
+import { useSiteText } from "@/i18n/language";
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { HeartPulse, Paperclip, Trash2 } from "lucide-react";
@@ -16,6 +17,7 @@ const action =
   "inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-[#CFE0D0] bg-white px-3 py-2 text-xs font-bold text-[#315B42] hover:bg-[#F1F8F1] disabled:opacity-50";
 
 export function MedicalHistory({ pet }: { pet: PetOut }) {
+  const tx = useSiteText();
   const { hash } = useLocation();
   const match = /^#medical-visit-([0-9]+)-([0-9]+)$/.exec(hash);
   const target = match && Number(match[1]) === pet.id ? Number(match[2]) : null;
@@ -139,28 +141,28 @@ export function MedicalHistory({ pet }: { pet: PetOut }) {
         <div>
           <p className="mb-1 flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-[#4E8060]">
             <HeartPulse className="size-4" aria-hidden />
-            {pet.name}’s care record
+            {pet.name}{tx("’s care record")}
           </p>
           <h2
             id="medical-visits-title"
             className="font-comfortaa text-base font-bold"
           >
-            Medical visit history
+            {tx("Medical visit history")}
           </h2>
           <p className="mt-1 text-xs leading-5">
-            All dates · Separate from the two-week summary
+            {tx("All dates · Separate from the two-week summary")}
           </p>
         </div>
         <Link
           className={action}
           to={"/account/companion?scenario=medical&pet_id=" + pet.id}
         >
-          Add a visit for {pet.name}
+          {tx("Add a visit for") + " "}{pet.name}
         </Link>
       </div>
       {failure === "changed" && (
         <div role="alert" className="my-3 rounded-xl bg-[#F1F8F1] p-3 text-sm">
-          <p>{pet.name}’s visit history changed. Refresh to see the latest visits.</p>
+          <p>{pet.name}{tx("’s visit history changed. Refresh to see the latest visits.")}</p>
           <button
             ref={refresh}
             type="button"
@@ -176,7 +178,7 @@ export function MedicalHistory({ pet }: { pet: PetOut }) {
               setPage(1);
             }}
           >
-            Refresh visit history
+            {tx("Refresh visit history")}
           </button>
         </div>
       )}
@@ -184,19 +186,19 @@ export function MedicalHistory({ pet }: { pet: PetOut }) {
         <div className="my-4 flex flex-wrap items-center gap-3">
           <input
             type="search"
-            aria-label="Search medical visits"
-            placeholder="Search clinic, medication or notes"
+            aria-label={tx("Search medical visits")}
+            placeholder={tx("Search clinic, medication or notes")}
             className="min-h-11 w-full min-w-0 rounded-xl border border-[#CFE0D0] p-3 text-sm sm:max-w-sm"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
           <span className="text-xs font-semibold">
-            {shown.length} of {total} visits
+            {shown.length}{" " + tx("of") + " "}{total}{" " + tx("visits")}
           </span>
         </div>
       )}
       {target && !found && !loading && !more && !failure && (
-        <p role="status">We couldn’t find this visit for {pet.name}.</p>
+        <p role="status">{tx("We couldn’t find this visit for") + " "}{pet.name}.</p>
       )}
       <div className="mt-3 space-y-3">
         {shown.map((v) => (
@@ -214,12 +216,12 @@ export function MedicalHistory({ pet }: { pet: PetOut }) {
           >
             <p className="text-xs">
               {careDateLabel(v.visit_date)} ·{" "}
-              {v.clinic_name || "Clinic not recorded"}
+              {v.clinic_name || tx("Clinic not recorded")}
               {v.cost_amount ? " · $" + v.cost_amount + " CAD" : ""}
             </p>
             <h3 className="mt-1 font-bold">{v.reason}</h3>
             <p className="mt-3 text-[11px] font-bold uppercase tracking-wider">
-              Owner summary
+              {tx("Owner summary")}
             </p>
             <p className="whitespace-pre-wrap text-[#49604E]">{v.summary}</p>
             <VisitDocuments
@@ -239,18 +241,18 @@ export function MedicalHistory({ pet }: { pet: PetOut }) {
       </div>
       {failure === "changed" ? null : failure ? (
         <p role="alert" className="mt-3 text-sm">
-          Couldn’t load {page > 1 ? "earlier " : ""}visits.{" "}
+          {tx("Couldn’t load") + " "}{page > 1 ? (tx("earlier") + " ") : ""}{tx("visits.")}{" "}
           <button
             type="button"
             className={action}
             onClick={() => setRetry((n) => n + 1)}
           >
-            Retry
+            {tx("Retry")}
           </button>
         </p>
       ) : loading ? (
         <p role="status" className="mt-3 text-sm">
-          Loading medical visits…
+          {tx("Loading medical visits…")}
         </p>
       ) : more ? (
         <button
@@ -261,14 +263,14 @@ export function MedicalHistory({ pet }: { pet: PetOut }) {
             setPage((p) => p + 1);
           }}
         >
-          Show older visits
+          {tx("Show older visits")}
         </button>
       ) : (
         !shown.length && (
           <p className="mt-3 text-sm">
             {query
-              ? "No matching visits."
-              : "No medical visit reports saved for " + pet.name + " yet."}
+              ? tx("No matching visits.")
+              : (tx("No medical visit reports saved for") + " ") + pet.name + (" " + tx("yet."))}
           </p>
         )
       )}
@@ -285,6 +287,7 @@ function VisitDocuments({
   petName: string;
   update: (documents: MedicalVisitOut["documents"]) => void;
 }) {
+  const tx = useSiteText();
   const input = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File>();
   const [busy, setBusy] = useState(false);
@@ -301,7 +304,7 @@ function VisitDocuments({
       setError(
         e instanceof Error
           ? e.message
-          : "Couldn’t update this document. Please retry."
+          : tx("Couldn’t update this document. Please retry.")
       );
     } finally {
       setBusy(false);
@@ -312,7 +315,7 @@ function VisitDocuments({
       disabled={busy}
       className="mt-3 min-w-0 border-t border-[#DCEADF] pt-2"
     >
-      <legend className="sr-only">Clinic documents</legend>
+      <legend className="sr-only">{tx("Clinic documents")}</legend>
       {visit.documents.map((doc) => (
         <div key={doc.id} className="flex items-center justify-between gap-2">
           <button
@@ -324,12 +327,12 @@ function VisitDocuments({
               )
             }
           >
-            Download · {doc.filename}
+            {tx("Download ·") + " "}{doc.filename}
           </button>
           <button
             type="button"
             className="flex size-10 shrink-0 items-center justify-center text-[#885048]"
-            aria-label={"Delete " + doc.filename}
+            aria-label={(tx("Delete") + " ") + doc.filename}
             onClick={() => {
               if (
                 window.confirm(
@@ -373,7 +376,7 @@ function VisitDocuments({
         ref={input}
         className="hidden"
         type="file"
-        aria-label="Choose clinic document"
+        aria-label={tx("Choose clinic document")}
         accept="application/pdf,image/jpeg,image/png,image/webp"
         onChange={(e) => {
           const f = e.target.files?.[0];
@@ -390,7 +393,7 @@ function VisitDocuments({
               "image/webp",
             ].includes(f.type)
           ) {
-            setError("Choose a PDF, JPG, PNG or WebP up to 15 MB.");
+            setError(tx("Choose a PDF, JPG, PNG or WebP up to 15 MB."));
             return;
           }
           setFile(f);
@@ -403,12 +406,12 @@ function VisitDocuments({
           onClick={() => input.current?.click()}
         >
           <Paperclip className="size-4" aria-hidden />
-          Add document
+          {tx("Add document")}
         </button>
       ) : (
         <div>
           <p className="break-all">
-            Attach {file.name} to this visit for {petName}?
+            {tx("Attach") + " "}{file.name}{" " + tx("to this visit for") + " "}{petName}?
           </p>
           <button
             type="button"
@@ -418,11 +421,11 @@ function VisitDocuments({
                 const saved = await uploadMedicalVisitDocument(visit.id, file);
                 update([...visit.documents, saved]);
                 setFile(undefined);
-                setNotice("Document added.");
+                setNotice(tx("Document added."));
               })
             }
           >
-            Attach document
+            {tx("Attach document")}
           </button>
           <button
             type="button"
@@ -432,17 +435,17 @@ function VisitDocuments({
               setError("");
             }}
           >
-            Cancel
+            {tx("Cancel")}
           </button>
         </div>
       )}
       {error && (
         <p role="alert" className="text-red-800">
-          {error}
+          {tx(error)}
         </p>
       )}
       {(busy || notice) && (
-        <p role="status">{busy ? "Working on document…" : notice}</p>
+        <p role="status">{busy ? tx("Working on document…") : tx(notice)}</p>
       )}
     </fieldset>
   );

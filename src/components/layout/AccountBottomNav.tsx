@@ -1,3 +1,4 @@
+import { useLanguage, useSiteText } from "@/i18n/language";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useAuthStore } from "@/components/auth/authStore";
 import { Icon, type IconName } from "@/components/common/Icon";
@@ -120,6 +121,11 @@ const getNavConfig = (pathname: string): { mode: NavMode; config: NavConfig } =>
 };
 
 export default function AccountBottomNav() {
+  const tx = useSiteText();
+  const language = useLanguage();
+  const shortLabels: Record<string, string> = {
+    dashboard: "Accueil", "my-pets": "Animaux", "my-work": "Travail",
+  };
   const location = useLocation();
   const navigate = useNavigate();
   const user = useAuthStore((state) => state.user);
@@ -141,7 +147,7 @@ export default function AccountBottomNav() {
                   key={item.id}
                   type="button"
                   onClick={() => navigate(item.path)}
-                  aria-label={item.label}
+                  aria-label={language === "fr" ? shortLabels[item.id] ?? tx(item.label) : tx(item.label)}
                   aria-current={active ? "page" : undefined}
                   className="nav-item relative h-[43px] min-w-[48px] transition-colors duration-200"
                 >
@@ -159,7 +165,7 @@ export default function AccountBottomNav() {
                       active ? (mode === "customer" ? "font-bold text-[#3F7652]" : "font-bold text-[#E67E22]") : "font-normal text-[#9CA3AF]"
                     )}
                   >
-                    {item.label}
+                    {language === "fr" ? shortLabels[item.id] ?? tx(item.label) : tx(item.label)}
                   </span>
                 </button>
               );
@@ -170,7 +176,7 @@ export default function AccountBottomNav() {
             <button
               type="button"
               onClick={() => navigate(config.center.path)}
-              aria-label={config.center.label ?? "Main action"}
+              aria-label={tx(config.center.label ?? "Main action")}
               aria-current={mode === "customer" && isActiveRoute(location.pathname, config.center.path, mode) ? "page" : undefined}
               className={cn("book-btn flex h-16 w-16 flex-col items-center justify-center rounded-full", mode === "customer" && "book-btn-companion")}
             >
@@ -185,7 +191,7 @@ export default function AccountBottomNav() {
                 />
                 {config.center.label ? (
                   <span className="book-text font-comfortaa text-[10px] font-normal leading-[15px] text-white">
-                    {config.center.label}
+                    {tx(config.center.label)}
                   </span>
                 ) : null}
               </div>
@@ -215,7 +221,7 @@ export default function AccountBottomNav() {
                       <button
                         type="button"
                         aria-current={active ? "page" : undefined}
-                        aria-label={item.label}
+                        aria-label={language === "fr" ? shortLabels[item.id] ?? tx(item.label) : tx(item.label)}
                         className="nav-item relative h-[43px] min-w-[48px] transition-colors duration-200"
                       >
                         <Icon
@@ -232,7 +238,7 @@ export default function AccountBottomNav() {
                             active ? "font-bold text-[#E67E22]" : "font-normal text-[#9CA3AF]"
                           )}
                         >
-                          {item.label}
+                          {language === "fr" ? shortLabels[item.id] ?? tx(item.label) : tx(item.label)}
                         </span>
                       </button>
                     }
@@ -245,7 +251,7 @@ export default function AccountBottomNav() {
                   key={item.id}
                   type="button"
                   onClick={() => navigate(item.path)}
-                  aria-label={item.label}
+                  aria-label={language === "fr" ? shortLabels[item.id] ?? tx(item.label) : tx(item.label)}
                   aria-current={active ? "page" : undefined}
                   className="nav-item relative h-[43px] min-w-[48px] transition-colors duration-200"
                 >
@@ -263,7 +269,7 @@ export default function AccountBottomNav() {
                       active ? (mode === "customer" ? "font-bold text-[#3F7652]" : "font-bold text-[#E67E22]") : "font-normal text-[#9CA3AF]"
                     )}
                   >
-                    {item.label}
+                    {language === "fr" ? shortLabels[item.id] ?? tx(item.label) : tx(item.label)}
                   </span>
                 </button>
               );

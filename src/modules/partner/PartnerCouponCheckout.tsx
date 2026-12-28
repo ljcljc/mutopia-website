@@ -1,3 +1,4 @@
+import { useSiteText } from "@/i18n/language";
 import DailyRedemptions from "./DailyRedemptions";
 import { useState, type FormEvent } from "react";
 import { useCouponClock } from "@/hooks/useCouponClock";
@@ -35,6 +36,7 @@ export default function PartnerCouponCheckout({
   canViewHistory?: boolean;
   onRedeemed: () => void;
 }) {
+  const tx = useSiteText();
   const [uncertain, setUncertain] = useState(false);
   const [revision, setRevision] = useState(0);
   const [input, setInput] = useState("");
@@ -67,7 +69,7 @@ export default function PartnerCouponCheckout({
       setError(
         err instanceof Error
           ? err.message
-          : "Could not check the coupon. Please try again."
+          : tx("Could not check the coupon. Please try again.")
       );
     } finally {
       setBusy(false);
@@ -102,15 +104,15 @@ export default function PartnerCouponCheckout({
       } else if (result.status === "active" && !result.redeemed_at && Date.parse(result.expires_at) > Date.now()) {
         setReview(result);
         setUncertain(false);
-        setError("Still active. Check that the discount was applied only once before marking it used.");
+        setError(tx("Still active. Check that the discount was applied only once before marking it used."));
       } else if (result.status === "expired") {
         clear();
-        setError("This coupon has expired. Check the bill before continuing.");
+        setError(tx("This coupon has expired. Check the bill before continuing."));
       } else {
-        setError("Status is still unclear. Check the bill before continuing.");
+        setError(tx("Status is still unclear. Check the bill before continuing."));
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Couldn’t verify the coupon. Check again when connected.");
+      setError(err instanceof Error ? err.message : tx("Couldn’t verify the coupon. Check again when connected."));
     } finally {
       setBusy(false);
     }
@@ -121,7 +123,7 @@ export default function PartnerCouponCheckout({
     // The screen may have been suspended before its expiry timer fired.
     if (!(deadline > Date.now())) {
       clear();
-      setError("This coupon has expired. Check the bill before continuing.");
+      setError(tx("This coupon has expired. Check the bill before continuing."));
       return;
     }
     setBusy(true);
@@ -142,7 +144,7 @@ export default function PartnerCouponCheckout({
       setError(
         err instanceof Error
           ? err.message
-          : "Could not confirm. Check the coupon status."
+          : tx("Could not confirm. Check the coupon status.")
       );
     } finally {
       setBusy(false);
@@ -151,16 +153,16 @@ export default function PartnerCouponCheckout({
 
   return (
     <section
-      aria-label="Coupon checkout"
+      aria-label={tx("Coupon checkout")}
       className="min-w-0 rounded-2xl border border-[#CFE0D0] bg-white p-4 text-[#315B42] sm:p-5"
     >
       <h3 className="flex items-center gap-2 font-comfortaa text-base font-bold">
-        <TicketCheck className="size-5" /> Redeem a customer coupon
+        <TicketCheck className="size-5" />{" " + tx("Redeem a customer coupon")}
       </h3>
       {!review ? (
         <form className="mt-3" onSubmit={check}>
           <label htmlFor="checkout-code" className="text-sm font-semibold">
-            Customer coupon code
+            {tx("Customer coupon code")}
           </label>
           <div className="mt-2 flex flex-wrap gap-2">
             <input
@@ -171,7 +173,7 @@ export default function PartnerCouponCheckout({
               value={input}
               disabled={busy}
               maxLength={36}
-              placeholder="Enter the code"
+              placeholder={tx("Enter the code")}
               onChange={(event) => {
                 setInput(event.target.value);
                 setError("");
@@ -179,62 +181,61 @@ export default function PartnerCouponCheckout({
               className="min-h-11 min-w-0 flex-[1_1_9rem] rounded-xl border border-[#B7D1BC] px-3 font-mono text-base uppercase"
             />
             <button type="submit" disabled={busy || !code} className={action}>
-              {busy ? "Checking…" : "Check code"}
+              {busy ? tx("Checking…") : tx("Check code")}
             </button>
           </div>
           <p className="mt-3 text-xs leading-5 text-[#58715D]">
-            Check the discount, minimum spend and expiry time. Checking a code
-            does not reserve it.
+            {tx("Check the discount, minimum spend and expiry time. Checking a code does not reserve it.")}
           </p>
         </form>
       ) : review.status === "redeemed" ? (
         <div className="mt-4" role="status">
           <p className="flex items-center gap-2 font-bold">
-            <CheckCircle2 className="size-5" /> Coupon redeemed
+            <CheckCircle2 className="size-5" />{" " + tx("Coupon redeemed")}
           </p>
           <p className="my-2 break-words text-sm">
             {review.offer_title} · {review.discount_label}
           </p>
-          <p className="mb-1 text-xs">Ref #{review.id}</p>
+          <p className="mb-1 text-xs">{tx("Ref #")}{review.id}</p>
           {review.redeemed_at && (
             <p className="mb-4 text-xs">{localTime(review.redeemed_at)}</p>
           )}
           <button type="button" className={secondary} onClick={clear}>
-            Check another coupon
+            {tx("Check another coupon")}
           </button>
         </div>
       ) : uncertain ? (
         <div className="mt-4 space-y-3 text-sm">
-          <p className="font-semibold">Redemption not confirmed</p>
+          <p className="font-semibold">{tx("Redemption not confirmed")}</p>
           <p className="break-words">{review.offer_title} · {review.discount_label}</p>
-          <p>Don’t apply the discount again. Check the coupon status first. This won’t redeem it.</p>
+          <p>{tx("Don’t apply the discount again. Check the coupon status first. This won’t redeem it.")}</p>
           <div className="flex flex-wrap gap-2">
             <button type="button" className={action} disabled={busy} onClick={checkStatus}>
-              {busy ? "Checking…" : "Check status"}
+              {busy ? tx("Checking…") : tx("Check status")}
             </button>
-            <button type="button" className={secondary} disabled={busy} onClick={clear}>Close</button>
+            <button type="button" className={secondary} disabled={busy} onClick={clear}>{tx("Close")}</button>
           </div>
         </div>
       ) : busy ? (
         <p role="status" className="mt-4 text-sm">
-          Confirming…
+          {tx("Confirming…")}
         </p>
       ) : !(deadline > now) ? (
         <div className="mt-4">
           <p role="alert" className="mb-3 text-sm text-[#9B402F]">
             {Number.isFinite(deadline)
-              ? "This coupon has expired. Check the bill before continuing."
-              : "Couldn’t verify the expiry time. Check the code again before applying a discount."}
+              ? tx("This coupon has expired. Check the bill before continuing.")
+              : tx("Couldn’t verify the expiry time. Check the code again before applying a discount.")}
           </p>
           <button type="button" className={secondary} onClick={clear}>
-            Check another coupon
+            {tx("Check another coupon")}
           </button>
         </div>
       ) : (
         <div className="mt-4">
           <div className="rounded-xl bg-[#F1F8F1] p-4 text-sm">
             <div className="flex items-center gap-1.5 text-xs font-semibold">
-              <BadgeCheck className="size-4" /> Valid coupon · ending in{" "}
+              <BadgeCheck className="size-4" />{" " + tx("Valid coupon · ending in")}{" "}
               {code.slice(-4)}
             </div>
             <div className="my-2 break-words text-xl font-bold">
@@ -251,14 +252,13 @@ export default function PartnerCouponCheckout({
             )}
             <p className="my-2 font-semibold">
               {Number(review.minimum_spend) > 0
-                ? `Minimum spend $${review.minimum_spend} CAD`
-                : "No minimum spend"}
+                ? tx("Minimum spend ${0} CAD", review.minimum_spend)
+                : tx("No minimum spend")}
             </p>
-            <p className="text-xs">Expires {localTime(review.expires_at)}</p>
+            <p className="text-xs">{tx("Expires") + " "}{localTime(review.expires_at)}</p>
           </div>
           <p className="my-3 text-sm leading-5">
-            Apply the discount at checkout and confirm before the coupon
-            expires. Mutopia won’t change the bill or take payment.
+            {tx("Apply the discount at checkout and confirm before the coupon expires. Mutopia won’t change the bill or take payment.")}
           </p>
           <div className="flex flex-wrap gap-2">
             <button
@@ -267,7 +267,7 @@ export default function PartnerCouponCheckout({
               disabled={busy}
               onClick={() => void redeem()}
             >
-              Discount applied · mark used
+              {tx("Discount applied · mark used")}
             </button>
             <button
               type="button"
@@ -275,14 +275,14 @@ export default function PartnerCouponCheckout({
               disabled={busy}
               onClick={clear}
             >
-              Cancel
+              {tx("Cancel")}
             </button>
           </div>
         </div>
       )}
       {error && (
         <p role="alert" className="mt-3 text-sm text-[#9B402F]">
-          {error}
+          {tx(error)}
         </p>
       )}
       {canViewHistory && <DailyRedemptions revision={revision} />}

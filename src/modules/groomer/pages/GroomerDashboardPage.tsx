@@ -1,3 +1,4 @@
+import { useSiteText, uiText } from "@/i18n/language";
 import { useBookingRequestClock } from "../useBookingRequestClock";
 import { requestCountdown } from "../bookingRequestExpiry";
 import { useEffect, useState, type FormEvent } from "react";
@@ -98,6 +99,7 @@ function AppointmentSummaryCard({
   onViewHealthDetails: () => void;
   onStartTravel: () => void;
 }) {
+  const tx = useSiteText();
   return (
     <GroomerUpNextCard
       appointment={appointment}
@@ -115,7 +117,7 @@ function AppointmentSummaryCard({
               {isStartingTravel ? (
                 <Spinner size="small" color="white" />
               ) : (
-                "Start Travel"
+                tx("Start Travel")
               )}
             </button>
           ) : null}
@@ -138,6 +140,7 @@ function TravelMapCard({
   onCheckIn: () => void;
   onCancelTravel: () => void;
 }) {
+  const tx = useSiteText();
   const isCheckedIn = normalizeStatus(appointment.status) === "checked_in";
 
   return (
@@ -145,10 +148,10 @@ function TravelMapCard({
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="font-comfortaa text-[11px] leading-[16.5px] tracking-[0.5px] text-[#A07D72]">
-            UP NEXT
+            {tx("UP NEXT")}
           </p>
           <h2 className="mt-1 font-comfortaa text-[20px] leading-[30px] text-[#4A2C55]">
-            Check In
+            {tx("Check In")}
           </h2>
         </div>
         <div className="rounded-[12px] bg-[#DBEAFE] px-3.5 py-[7px]">
@@ -174,7 +177,7 @@ function TravelMapCard({
             </p>
             <p className="font-comfortaa text-[11px] leading-[16.5px] text-[#15A34A]">
               <span aria-hidden="true">• </span>
-              Owner: {appointment.owner}
+              {tx("Owner:") + " "}{appointment.owner}
             </p>
           </div>
         </div>
@@ -200,7 +203,7 @@ function TravelMapCard({
           />
           <div className="min-w-0">
             <p className="font-comfortaa text-[11px] leading-[16.5px] text-[#A07D72]">
-              ADDRESS
+              {tx("ADDRESS")}
             </p>
             <p className="mt-0.5 font-comfortaa text-[14px] leading-[21px] text-[#F08A12] underline underline-offset-[2px]">
               {appointment.address}
@@ -223,7 +226,7 @@ function TravelMapCard({
 
       <div className="mt-4 rounded-[10px] border border-[#BBD3FF] bg-[#EEF6FF] px-3 py-3 text-center">
         <p className="font-comfortaa text-[12px] leading-[18px] text-[#2F5FD4]">
-          Are you arrived? Ready to start grooming?
+          {tx("Are you arrived? Ready to start grooming?")}
         </p>
       </div>
 
@@ -239,7 +242,7 @@ function TravelMapCard({
           ) : (
             <>
               <Icon name="target" className="size-5" aria-hidden="true" />
-              {isCheckedIn ? "Checked in" : "I'm arrived"}
+              {isCheckedIn ? tx("Checked in") : tx("I'm arrived")}
             </>
           )}
         </button>
@@ -252,7 +255,7 @@ function TravelMapCard({
           {isCancelingTravel ? (
             <Spinner size="small" color="#8B6357" />
           ) : (
-            "Cancel appointment"
+            tx("Cancel appointment")
           )}
         </button>
       </div>
@@ -288,16 +291,17 @@ function CurrentJobCard({
   onCheckUp: () => void;
   onStartGrooming: () => void;
 }) {
+  const tx = useSiteText();
   const needsCheckUp = !appointment.hasCheckUp;
 
   return (
     <article className="rounded-[16px] bg-white p-5 shadow-[0px_4px_6px_rgba(0,0,0,0.08)]">
       <div>
         <p className="font-comfortaa text-[12px] leading-[18px] text-[#8B6357]">
-          {needsCheckUp ? "UP NEXT" : "CURRENT JOB"}
+          {needsCheckUp ? tx("UP NEXT") : tx("CURRENT JOB")}
         </p>
         <h2 className="mt-1 font-comfortaa text-[20px] font-bold leading-[30px] text-[#4A2C55]">
-          {needsCheckUp ? "Check up" : `Checking ${appointment.petName}`}
+          {needsCheckUp ? tx("Check up") : tx("Checking {0}", appointment.petName)}
         </h2>
       </div>
 
@@ -317,7 +321,7 @@ function CurrentJobCard({
             </p>
             <p className="truncate font-comfortaa text-[11px] leading-[16.5px] text-[#00A63E]">
               <span aria-hidden="true">• </span>
-              Owner: {appointment.owner}
+              {tx("Owner:") + " "}{appointment.owner}
             </p>
           </div>
         </div>
@@ -330,7 +334,7 @@ function CurrentJobCard({
           className="mt-4 flex h-12 w-full items-center justify-center gap-3 rounded-full bg-[#6B82E9] font-comfortaa text-[16px] leading-6 text-white shadow-[0px_4px_8px_rgba(73,91,179,0.28)] transition-transform active:scale-[0.99]"
         >
           <Icon name="target" className="size-5" aria-hidden="true" />
-          Check up {appointment.petName}
+          {tx("Check up") + " "}{appointment.petName}
         </button>
       ) : ["checked_in", "checkup_adjustment_pending"].includes(
           normalizeStatus(appointment.status)
@@ -369,12 +373,13 @@ function InProgressJobCard({
   onCompleteService: () => void;
   onTerminateService: () => void;
 }) {
+  const tx = useSiteText();
   return (
     <article className="rounded-[16px] bg-[linear-gradient(180deg,#743782_0%,#8A527C_55%,#9A7658_100%)] p-5 shadow-[0px_4px_14px_rgba(0,0,0,0.12)]">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="font-comfortaa text-[12px] leading-[18px] text-white/70">
-            IN PROGRESS
+            {tx("IN PROGRESS")}
           </p>
           <h2 className="mt-1 truncate font-comfortaa text-[20px] leading-[30px] text-white">
             {getInProgressTitle(appointment.service, appointment.petName)}
@@ -416,7 +421,7 @@ function InProgressJobCard({
         ) : (
           <>
             <Icon name="target" className="size-5" aria-hidden="true" />
-            Finish grooming
+            {tx("Finish grooming")}
           </>
         )}
       </button>
@@ -426,7 +431,7 @@ function InProgressJobCard({
         onClick={onTerminateService}
         className="mx-auto mt-5 flex items-center justify-center font-comfortaa text-[13px] leading-[19.5px] text-white underline underline-offset-[3px]"
       >
-        Service Terminated
+        {tx("Service Terminated")}
       </button>
     </article>
   );
@@ -443,6 +448,7 @@ function CompletedServiceCard({
   onAddQuickReview?: () => void;
   isPendingReport?: boolean;
 }) {
+  const tx = useSiteText();
   const isHandoverCheckout =
     !isPendingReport &&
     appointment.hasPublishedHealthReport &&
@@ -459,7 +465,7 @@ function CompletedServiceCard({
     >
       <div className="min-w-0">
         <p className="font-comfortaa text-[12px] leading-[18px] text-white/70">
-          IN PROGRESS
+          {tx("IN PROGRESS")}
         </p>
         <h2
           className={cn(
@@ -468,9 +474,9 @@ function CompletedServiceCard({
           )}
         >
           {isPendingReport
-            ? "Pending report"
+            ? tx("Pending report")
             : isHandoverCheckout
-              ? "Handover & Checkout"
+              ? tx("Handover & Checkout")
               : getInProgressTitle(appointment.service, appointment.petName)}
         </h2>
       </div>
@@ -509,8 +515,8 @@ function CompletedServiceCard({
           </span>
           <p className="min-w-0 whitespace-normal break-words font-comfortaa text-[12px] font-bold leading-4 text-[#467900]">
             {isHandoverCheckout
-              ? "All done. Waiting for client confirmation."
-              : "Completed. Waiting for client confirmation"}
+              ? tx("All done. Waiting for client confirmation.")
+              : tx("Completed. Waiting for client confirmation")}
           </p>
         </div>
       )}
@@ -521,7 +527,7 @@ function CompletedServiceCard({
           onClick={onFillReport}
           className="mt-4 flex h-12 w-full cursor-pointer items-center justify-center rounded-full bg-[linear-gradient(180deg,#C58B35_0%,#DEA83E_100%)] font-comfortaa text-[16px] leading-6 text-white shadow-[0px_4px_8px_rgba(0,0,0,0.14)] transition-transform hover:brightness-105 active:scale-[0.99]"
         >
-          Let's finish AI health report
+          {tx("Let's finish AI health report")}
         </button>
       ) : isHandoverCheckout ? (
         <button
@@ -529,7 +535,7 @@ function CompletedServiceCard({
           onClick={onAddQuickReview}
           className="mt-4 flex h-12 w-full cursor-pointer items-center justify-center rounded-full border-2 border-[#FFF7ED] px-7 font-comfortaa text-[16px] font-semibold leading-[17.5px] text-[#FFF7ED] transition-colors hover:bg-white/10"
         >
-          Add a quick review
+          {tx("Add a quick review")}
         </button>
       ) : (
         <OrangeButton
@@ -540,12 +546,12 @@ function CompletedServiceCard({
           className="mt-4 border-[#FFF7ED]! text-[#FFF7ED]! hover:bg-white/10! active:bg-white/10! focus-visible:bg-white/10! [&_p]:font-semibold [&_p]:text-[#FFF7ED]!"
         >
           {appointment.hasPublishedHealthReport
-            ? "View health report"
+            ? tx("View health report")
             : appointment.healthReportPreparationStatus === "preparing"
-              ? "Preparing health report"
+              ? tx("Preparing health report")
               : appointment.healthReportPreparationStatus === "failed"
-                ? "Report preparation failed"
-                : `Fill report for ${appointment.petName}`}
+                ? tx("Report preparation failed")
+                : tx("Fill report for {0}", appointment.petName)}
         </OrangeButton>
       )}
     </article>
@@ -572,6 +578,7 @@ function ReviewedServiceCard({
   appointment: DashboardAppointment;
   onAddQuickReview: () => void;
 }) {
+  const tx = useSiteText();
   const review = appointment.review;
   const rating = Math.max(0, Math.min(5, Math.round(review?.rating ?? 0)));
   const tipAmount = parseMoneyValue(review?.tip_amount);
@@ -587,7 +594,7 @@ function ReviewedServiceCard({
           />
         </div>
         <h2 className="mt-5 font-comfortaa text-[24px] font-normal leading-9 text-white">
-          Service completed!
+          {tx("Service completed!")}
         </h2>
       </div>
 
@@ -596,7 +603,7 @@ function ReviewedServiceCard({
           <div className="flex items-center justify-between gap-4">
             <div>
               <p className="font-comfortaa text-[16px] leading-6 text-[#8B6357]">
-                You earned a tip!
+                {tx("You earned a tip!")}
               </p>
               <p className="mt-1 font-comfortaa text-[28px] leading-[34px] text-[#C77A24]">
                 + {formatMoneyValue(tipAmount)}
@@ -610,9 +617,9 @@ function ReviewedServiceCard({
       ) : null}
 
       <p className="mt-8 text-center font-comfortaa text-[16px] leading-6 text-white">
-        Groomers who leave a review get 2x more
+        {tx("Groomers who leave a review get 2x more")}
         <br />
-        rebookings.
+        {tx("rebookings.")}
       </p>
 
       <button
@@ -620,7 +627,7 @@ function ReviewedServiceCard({
         onClick={onAddQuickReview}
         className="mt-6 flex h-12 w-full items-center justify-center rounded-full border-2 border-white px-7 font-comfortaa text-[16px] font-normal leading-6 text-white transition-colors hover:bg-white/10"
       >
-        Add a quick review
+        {tx("Add a quick review")}
       </button>
 
       <div className="mt-7 rounded-[20px] bg-white/20 p-5">
@@ -632,11 +639,11 @@ function ReviewedServiceCard({
           />
           <div className="min-w-0 flex-1">
             <p className="truncate font-comfortaa text-[14px] font-medium leading-[21px] text-white">
-              {appointment.owner || "Client"} rated you
+              {appointment.owner || tx("Client")}{" " + tx("rated you")}
             </p>
             <div
               className="mt-1 flex gap-1"
-              aria-label={`${rating} out of 5 stars`}
+              aria-label={tx("{0} out of 5 stars", rating)}
             >
               {Array.from({ length: 5 }, (_, index) => (
                 <StarIcon
@@ -668,6 +675,7 @@ function HealthReportInteractionCard({
   appointment: DashboardAppointment;
   onReply: (reviewId: number, reply: string) => Promise<void>;
 }) {
+  const tx = useSiteText();
   const [reply, setReply] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const review = appointment.review;
@@ -689,10 +697,10 @@ function HealthReportInteractionCard({
   return (
     <article className="rounded-[16px] bg-white p-5 shadow-[0px_4px_14px_rgba(0,0,0,0.1)]">
       <p className="font-comfortaa text-[11px] tracking-[0.5px] text-[#A07D72]">
-        HEALTH REPORT
+        {tx("HEALTH REPORT")}
       </p>
       <h2 className="mt-1 font-comfortaa text-[20px] font-bold leading-[30px] text-[#4A2C55]">
-        {awaitingReply ? "Reply to client review" : "Health report sent"}
+        {awaitingReply ? tx("Reply to client review") : tx("Health report sent")}
       </h2>
       <div className="mt-4 flex items-center gap-3 rounded-[12px] bg-[#FAF8F4] px-3 py-3">
         <img
@@ -710,7 +718,7 @@ function HealthReportInteractionCard({
           {review ? (
             <div
               className="mt-1 flex gap-1"
-              aria-label={`${rating} out of 5 stars`}
+              aria-label={tx("{0} out of 5 stars", rating)}
             >
               {Array.from({ length: 5 }, (_, index) => (
                 <StarIcon
@@ -733,8 +741,8 @@ function HealthReportInteractionCard({
           <textarea
             value={reply}
             onChange={(event) => setReply(event.target.value)}
-            placeholder="Write a reply..."
-            aria-label="Reply to client review"
+            placeholder={tx("Write a reply...")}
+            aria-label={tx("Reply to client review")}
             className="min-h-[88px] w-full rounded-[10px] border border-[#E6D9D2] px-3 py-2 font-comfortaa text-[13px] text-[#4A2C55] outline-none focus:border-[#DE6A07]"
           />
           <button
@@ -742,12 +750,12 @@ function HealthReportInteractionCard({
             disabled={!reply.trim() || isSubmitting}
             className="flex h-11 w-full items-center justify-center rounded-full bg-[#DE6A07] font-comfortaa text-[14px] font-bold text-white disabled:cursor-not-allowed disabled:opacity-60"
           >
-            {isSubmitting ? <Spinner size="small" color="white" /> : "Reply"}
+            {isSubmitting ? <Spinner size="small" color="white" /> : tx("Reply")}
           </button>
         </form>
       ) : (
         <p className="mt-4 rounded-[10px] bg-[#EEF6FF] px-3 py-3 text-center font-comfortaa text-[12px] leading-[18px] text-[#2F5FD4]">
-          Waiting for the client&apos;s review.
+          {tx("Waiting for the client's review.")}
         </p>
       )}
     </article>
@@ -765,6 +773,7 @@ function ServiceTerminationModal({
   onClose: () => void;
   onSubmit: (data: TerminateServiceIn) => Promise<void>;
 }) {
+  const tx = useSiteText();
   const isMobile = useIsMobile();
   const [reason, setReason] = useState("");
   const [description, setDescription] = useState("");
@@ -786,7 +795,7 @@ function ServiceTerminationModal({
     event.preventDefault();
     const trimmedReason = reason.trim();
     if (!trimmedReason) {
-      setError("Reason is required");
+      setError(tx("Reason is required"));
       return;
     }
 
@@ -812,9 +821,9 @@ function ServiceTerminationModal({
             : "left-1/2! top-1/2! grid! w-[min(520px,calc(100vw-48px))]! max-h-[88vh]! max-w-[520px]! -translate-x-1/2! -translate-y-1/2! overflow-hidden! rounded-[20px]! shadow-[0px_24px_60px_rgba(74,44,85,0.16)]"
         )}
       >
-        <DialogTitle className="sr-only">Terminate service</DialogTitle>
+        <DialogTitle className="sr-only">{tx("Terminate service")}</DialogTitle>
         <DialogDescription className="sr-only">
-          Document the reason for terminating this service.
+          {tx("Document the reason for terminating this service.")}
         </DialogDescription>
         <form
           onSubmit={handleSubmit}
@@ -823,10 +832,10 @@ function ServiceTerminationModal({
           <div className="flex items-start justify-between gap-4">
             <div>
               <h2 className="font-comfortaa text-[16px] font-semibold leading-7 text-[#4A3C2A]">
-                Terminate service
+                {tx("Terminate service")}
               </h2>
               <p className="font-comfortaa text-[12.25px] leading-[17.5px] text-[#4A5565]">
-                Document the reason
+                {tx("Document the reason")}
               </p>
             </div>
             <button
@@ -834,44 +843,44 @@ function ServiceTerminationModal({
               onClick={onClose}
               disabled={isSubmitting}
               className="flex size-5 shrink-0 items-center justify-center text-[#4A5565] transition-colors hover:text-[#4A3C2A] disabled:cursor-not-allowed disabled:opacity-60"
-              aria-label="Close terminate service dialog"
+              aria-label={tx("Close terminate service dialog")}
             >
               <XIcon className="size-4 stroke-[1.5]" aria-hidden="true" />
             </button>
           </div>
 
           <CustomInput
-            label="Reason of termination"
+            label={tx("Reason of termination")}
             value={reason}
             onChange={(event) => {
               setReason(event.target.value);
               setError("");
             }}
             disabled={isSubmitting}
-            placeholder="Enter your reason"
+            placeholder={tx("Enter your reason")}
             error={error}
           />
 
           <CustomTextarea
-            label="Description"
+            label={tx("Description")}
             value={description}
             onChange={(event) => setDescription(event.target.value)}
             disabled={isSubmitting}
-            placeholder="Enter your note"
+            placeholder={tx("Enter your note")}
             className="text-[#4A3C2A]"
           />
 
           <div className="flex flex-col items-start gap-3">
             <CustomRadio
               variant="inline"
-              label="Reason and refund approved by pet owner"
+              label={tx("Reason and refund approved by pet owner")}
               isSelected={resolution === "owner_approved"}
               onClick={() => setResolution("owner_approved")}
               disabled={isSubmitting}
             />
             <CustomRadio
               variant="inline"
-              label="Mutopia intervention required"
+              label={tx("Mutopia intervention required")}
               isSelected={resolution === "mutopia_intervention"}
               onClick={() => setResolution("mutopia_intervention")}
               disabled={isSubmitting}
@@ -880,14 +889,14 @@ function ServiceTerminationModal({
 
           {resolution === "owner_approved" ? (
             <CustomInput
-              label="Refundable service fee"
+              label={tx("Refundable service fee")}
               type="number"
               min="0"
               step="0.01"
               value={refundableFee}
               onChange={(event) => setRefundableFee(event.target.value)}
               disabled={isSubmitting}
-              placeholder="Enter price"
+              placeholder={tx("Enter price")}
               leftElement={
                 <span className="mr-1 font-comfortaa text-[12.25px] text-[#717182]">
                   $
@@ -896,7 +905,7 @@ function ServiceTerminationModal({
             />
           ) : (
             <p className="font-comfortaa text-[12.25px] leading-[17.5px] text-[#4A5565]">
-              Mutopia will review the issue and decide the refund.
+              {tx("Mutopia will review the issue and decide the refund.")}
             </p>
           )}
 
@@ -907,7 +916,7 @@ function ServiceTerminationModal({
               textSize={14}
               loading={isSubmitting}
             >
-              Submit
+              {tx("Submit")}
             </OrangeButton>
             <OrangeButton
               type="button"
@@ -916,7 +925,7 @@ function ServiceTerminationModal({
               textSize={14}
               onClick={onClose}
             >
-              Cancel
+              {tx("Cancel")}
             </OrangeButton>
           </div>
         </form>
@@ -932,6 +941,7 @@ function TotalEstimationCard({
   appointment: DashboardAppointment;
   plain?: boolean;
 }) {
+  const tx = useSiteText();
   const [isExpanded, setIsExpanded] = useState(true);
 
   return (
@@ -941,10 +951,10 @@ function TotalEstimationCard({
       <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
         <div className="flex flex-col gap-1 text-[#4A5565]">
           <h2 className="font-comfortaa text-[16px] font-semibold leading-7 text-[#4A3C2A]">
-            Total estimation for the service
+            {tx("Total estimation for the service")}
           </h2>
           <p className="font-comfortaa text-[12.25px] leading-[17.5px]">
-            Our groomer will evaluate the final price
+            {tx("Our groomer will evaluate the final price")}
           </p>
         </div>
 
@@ -958,7 +968,7 @@ function TotalEstimationCard({
               onClick={() => setIsExpanded((value) => !value)}
               className="flex size-5 cursor-pointer items-center justify-center rounded-[8px] transition-colors hover:border hover:border-[#8B6357]"
               aria-expanded={isExpanded}
-              aria-label="Toggle total estimation details"
+              aria-label={tx("Toggle total estimation details")}
             >
               <AccordionChevron
                 open={isExpanded}
@@ -994,11 +1004,12 @@ function AmountRow({
   line: DashboardAmountLine;
   className?: string;
 }) {
+  const tx = useSiteText();
   return (
     <div
       className={`flex items-start justify-between gap-3 font-comfortaa text-[12px] font-bold leading-4 ${className}`}
     >
-      <p className="min-w-0 flex-1 break-words">{line.label}</p>
+      <p className="min-w-0 flex-1 break-words">{tx(line.label)}</p>
       {line.amount ? (
         <p className="shrink-0 text-right">{line.amount}</p>
       ) : null}
@@ -1070,6 +1081,7 @@ function PriceInput({
   value: string;
   onChange: (value: string) => void;
 }) {
+  const tx = useSiteText();
   return (
     <CustomInput
       label={label}
@@ -1078,7 +1090,7 @@ function PriceInput({
       min="0"
       value={value}
       onChange={(event) => onChange(event.target.value)}
-      placeholder="Enter price"
+      placeholder={tx("Enter price")}
       leftElement={
         <span className="mr-1 font-comfortaa text-[12.25px] text-[#717182]">
           $
@@ -1120,6 +1132,7 @@ function GroomerCheckUpModal({
     result: Awaited<ReturnType<typeof submitGroomerCheckUpCheckout>>;
   }) => void;
 }) {
+  const tx = useSiteText();
   const isMobile = useIsMobile();
   const [activeTab, setActiveTab] = useState<CheckUpTab>("weight");
   const [beforePhotoUploadItems, setBeforePhotoUploadItems] = useState<
@@ -1204,7 +1217,7 @@ function GroomerCheckUpModal({
         })
         .catch((error) => {
           console.error("Failed to load check-in observation:", error);
-          setBeforePhotoError("Failed to load arrival photos");
+          setBeforePhotoError(uiText("Failed to load arrival photos"));
         });
     }
   }, [
@@ -1295,7 +1308,7 @@ function GroomerCheckUpModal({
                 : item
             )
           );
-          setBeforePhotoError("Some arrival photos failed to upload");
+          setBeforePhotoError(tx("Some arrival photos failed to upload"));
         }
       })
     );
@@ -1315,7 +1328,7 @@ function GroomerCheckUpModal({
       );
     } catch (error) {
       console.error("Failed to remove arrival photo:", error);
-      setBeforePhotoError("Failed to remove arrival photo");
+      setBeforePhotoError(tx("Failed to remove arrival photo"));
     }
   };
 
@@ -1326,7 +1339,7 @@ function GroomerCheckUpModal({
       if (
         !beforePhotoUploadItems.some((item) => item.uploadStatus === "uploaded")
       ) {
-        setBeforePhotoError("At least one before service photo is required");
+        setBeforePhotoError(tx("At least one before service photo is required"));
         return;
       }
       setIsSubmitting(true);
@@ -1338,7 +1351,7 @@ function GroomerCheckUpModal({
         setActiveTab("weight");
       } catch (error) {
         console.error("Failed to save check-in observation:", error);
-        setBeforePhotoError("Failed to save arrival observation");
+        setBeforePhotoError(tx("Failed to save arrival observation"));
       } finally {
         setIsSubmitting(false);
       }
@@ -1358,7 +1371,7 @@ function GroomerCheckUpModal({
     if (
       !beforePhotoUploadItems.some((item) => item.uploadStatus === "uploaded")
     ) {
-      setBeforePhotoError("At least one before service photo is required");
+      setBeforePhotoError(tx("At least one before service photo is required"));
       setActiveTab("photo");
       return;
     }
@@ -1370,7 +1383,7 @@ function GroomerCheckUpModal({
           (value) => value.trim() !== "" && Number(value) < 0
         )
       ) {
-        toast.error("Manual amounts cannot be negative");
+        toast.error(tx("Manual amounts cannot be negative"));
         return;
       }
       const normalizedPersonalization = Object.entries(personalization).reduce<
@@ -1395,11 +1408,11 @@ function GroomerCheckUpModal({
       if (result.status === "client_confirmation_required") {
         toast.success(
           Number(result.amount) < 0
-            ? "Refund request sent to pet owner"
-            : "Payment request sent to pet owner"
+            ? tx("Refund request sent to pet owner")
+            : tx("Payment request sent to pet owner")
         );
       } else {
-        toast.success("No check-in adjustment required");
+        toast.success(tx("No check-in adjustment required"));
       }
       onSubmitted({
         bookingId,
@@ -1413,7 +1426,7 @@ function GroomerCheckUpModal({
       onClose();
     } catch (error) {
       console.error("Failed to submit check-up:", error);
-      toast.error("Failed to submit check-up");
+      toast.error(tx("Failed to submit check-up"));
     } finally {
       setIsSubmitting(false);
     }
@@ -1431,9 +1444,9 @@ function GroomerCheckUpModal({
             : "left-1/2! top-1/2! flex! h-[min(88vh,760px)]! max-h-[min(88vh,760px)]! w-[min(100%-32px,420px)]! -translate-x-1/2! -translate-y-1/2! flex-col! overflow-hidden! rounded-[20px]! shadow-[0px_18px_40px_rgba(0,0,0,0.18)]"
         )}
       >
-        <DialogTitle className="sr-only">Groomer check up</DialogTitle>
+        <DialogTitle className="sr-only">{tx("Groomer check up")}</DialogTitle>
         <DialogDescription className="sr-only">
-          Confirm with pet owner before add extra service.
+          {tx("Confirm with pet owner before add extra service.")}
         </DialogDescription>
         <div className="flex min-h-0 flex-1 flex-col">
           <div className="shrink-0 px-[calc(24*var(--px393))] pb-[calc(12*var(--px393))] pt-[calc(24*var(--px393))] sm:px-6 sm:pb-3 sm:pt-6">
@@ -1441,17 +1454,17 @@ function GroomerCheckUpModal({
               <div className="flex items-start justify-between gap-4">
                 <div>
                   <h2 className="font-comfortaa text-[16px] font-semibold leading-7 text-[#4A3C2A]">
-                    Groomer check up
+                    {tx("Groomer check up")}
                   </h2>
                   <p className="font-comfortaa text-[12.25px] leading-[17.5px] text-[#4A5565]">
-                    We&apos;ll show before and after photo to pet owner
+                    {tx("We'll show before and after photo to pet owner")}
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={onClose}
                   className="flex size-5 shrink-0 items-center justify-center text-[#4A5565] transition-colors hover:text-[#4A3C2A]"
-                  aria-label="Close groomer check up dialog"
+                  aria-label={tx("Close groomer check up dialog")}
                 >
                   <XIcon className="size-4 stroke-[1.5]" aria-hidden="true" />
                 </button>
@@ -1501,12 +1514,12 @@ function GroomerCheckUpModal({
               {activeTab === "weight" ? (
                 <div className="flex min-h-[130px] flex-col gap-3 rounded-[12px] bg-white p-5 shadow-[0px_8px_12px_-5px_rgba(0,0,0,0.1)]">
                   <p className="font-comfortaa text-[14px] font-bold leading-5 text-[#DE6A07]">
-                    Verify weight with pet owner
+                    {tx("Verify weight with pet owner")}
                   </p>
                   <div className="flex w-full flex-col items-start gap-2">
                     <div className="flex h-[12.25px] w-full items-center gap-[7px]">
                       <p className="font-comfortaa text-[14px] leading-[22.75px] text-[#4a3c2a]">
-                        Weight (lbs or kg)
+                        {tx("Weight (lbs or kg)")}
                       </p>
                     </div>
                     <div className="group flex w-full items-start sm:w-[200px]">
@@ -1514,7 +1527,7 @@ function GroomerCheckUpModal({
                         <div className="flex size-full items-center overflow-clip rounded-[inherit] px-4 py-1">
                           <input
                             type="text"
-                            placeholder="Enter weight"
+                            placeholder={tx("Enter weight")}
                             value={weightValue}
                             onChange={(event) =>
                               setWeightValue(event.target.value)
@@ -1529,7 +1542,7 @@ function GroomerCheckUpModal({
                       </div>
                       <div className="shrink-0 opacity-80">
                         <CustomSelect
-                          placeholder="Select"
+                          placeholder={tx("Select")}
                           value={weightUnit}
                           onValueChange={(value) => setWeightUnit(value)}
                           className="w-auto"
@@ -1548,10 +1561,10 @@ function GroomerCheckUpModal({
                 <div className="flex w-full flex-col items-start gap-5 rounded-[12px] bg-white p-5 shadow-[0px_8px_12px_-5px_rgba(0,0,0,0.1)]">
                   <div className="flex w-full flex-col items-start gap-1">
                     <p className="font-comfortaa text-[16px] font-semibold leading-7 text-[#4a3c2a]">
-                      Most popular add-ons
+                      {tx("Most popular add-ons")}
                     </p>
                     <p className="font-comfortaa text-[12.25px] leading-[17.5px] text-[#4a5565]">
-                      Add extra pampering for your furry friend
+                      {tx("Add extra pampering for your furry friend")}
                     </p>
                   </div>
                   <div className="grid w-full grid-cols-1 gap-4">
@@ -1575,10 +1588,10 @@ function GroomerCheckUpModal({
               {activeTab === "personalization" ? (
                 <div className="flex flex-col gap-3">
                   <p className="font-comfortaa text-[14px] font-bold leading-5 text-[#DE6A07]">
-                    Personalized service
+                    {tx("Personalized service")}
                   </p>
                   <p className="font-comfortaa text-[10px] leading-4 text-[#4A5565]">
-                    Enter a non-negative amount for each applicable item.
+                    {tx("Enter a non-negative amount for each applicable item.")}
                   </p>
                   {PERSONALIZATION_FIELDS.map((field) => (
                     <PriceInput
@@ -1594,10 +1607,10 @@ function GroomerCheckUpModal({
                     />
                   ))}
                   <CustomTextarea
-                    label="Description"
+                    label={tx("Description")}
                     value={description}
                     onChange={(event) => setDescription(event.target.value)}
-                    placeholder="Enter your note"
+                    placeholder={tx("Enter your note")}
                     showResizeHandle={false}
                     className="min-h-[82px]"
                   />
@@ -1617,7 +1630,7 @@ function GroomerCheckUpModal({
                         />
                       ) : null}
                     </span>
-                    Service and price approved by pet owner
+                    {tx("Service and price approved by pet owner")}
                   </button>
                 </div>
               ) : null}
@@ -1630,7 +1643,7 @@ function GroomerCheckUpModal({
                   loading={isSubmitting}
                   onClick={handleNext}
                 >
-                  {activeTab === "personalization" ? "Submit" : "Next"}
+                  {activeTab === "personalization" ? tx("Submit") : tx("Next")}
                 </OrangeButton>
                 <OrangeButton
                   type="button"
@@ -1639,7 +1652,7 @@ function GroomerCheckUpModal({
                   textSize={14}
                   onClick={onClose}
                 >
-                  Cancel
+                  {tx("Cancel")}
                 </OrangeButton>
               </div>
             </div>
@@ -1657,6 +1670,7 @@ function PackageAndAddonCard({
   appointment: DashboardAppointment;
   onModify: () => void;
 }) {
+  const tx = useSiteText();
   const [isExpanded, setIsExpanded] = useState(true);
   const hasAddons = appointment.addonLines.length > 0;
   const pendingCheckUp = appointment.pendingCheckUp;
@@ -1674,7 +1688,7 @@ function PackageAndAddonCard({
     <article className="rounded-[12px] bg-white p-6 shadow-[0px_8px_6px_rgba(0,0,0,0.10)]">
       <div className="flex flex-col gap-3">
         <h2 className="font-comfortaa text-[16px] font-semibold leading-7 text-[#4A3C2A]">
-          Verify package and add-on
+          {tx("Verify package and add-on")}
         </h2>
 
         <button
@@ -1684,7 +1698,7 @@ function PackageAndAddonCard({
           className="flex w-full cursor-pointer items-center justify-between gap-3 text-left"
         >
           <span className="min-w-0 flex-1 font-comfortaa text-[12.25px] leading-[17.5px] text-[#4A5565]">
-            Total estimation for the service
+            {tx("Total estimation for the service")}
           </span>
           <span className="flex shrink-0 items-start gap-2">
             <span className="text-right font-comfortaa text-[16px] font-semibold leading-7 text-[#DE6A07]">
@@ -1723,7 +1737,7 @@ function PackageAndAddonCard({
           {hasAddons ? (
             <div className="flex flex-col gap-1">
               <p className="font-comfortaa text-[10px] leading-3 text-[#4A3C2A]">
-                Add-on
+                {tx("Add-on")}
               </p>
               <div>
                 {appointment.addonLines.map((line) => (
@@ -1760,7 +1774,7 @@ function PackageAndAddonCard({
             className="mt-1 w-[87px]"
             onClick={onModify}
           >
-            Modify
+            {tx("Modify")}
           </OrangeButton>
         </AccordionPanel>
       </div>
@@ -1773,13 +1787,14 @@ function PendingCheckUpBill({
 }: {
   pendingCheckUp: PendingCheckUpSummary;
 }) {
+  const tx = useSiteText();
   const subtotal = pendingCheckUp.displayItems.reduce(
     (sum, item) => sum + parseMoneyValue(item.amount),
     0
   );
   return (
     <div className="flex flex-col gap-1 border-t border-[#4A3C2A] pt-2 font-comfortaa text-[#DE6A07]">
-      <p className="text-[10px] leading-3">Check-in adjustment</p>
+      <p className="text-[10px] leading-3">{tx("Check-in adjustment")}</p>
       {pendingCheckUp.displayItems.map((item) => (
         <AmountRow
           key={`${item.label}-${item.amount}`}
@@ -1849,13 +1864,14 @@ function BookingRequestCard({
   ) => Promise<void>;
   onDecline: (request: BookingRequest) => Promise<void>;
 }) {
+  const tx = useSiteText();
   return (
     <article className="rounded-[16px] bg-white px-5 py-5 shadow-[0px_4px_12px_rgba(0,0,0,0.08)]">
       <p className="font-comfortaa text-[12px] leading-[18px] tracking-[0.5px] text-[#8B6357]">
-        BOOKING REQUEST
+        {tx("BOOKING REQUEST")}
       </p>
       <h3 className="mt-1 font-comfortaa text-[20px] font-bold leading-[30px] text-[#4A2C55]">
-        Confirm appointment
+        {tx("Confirm appointment")}
       </h3>
 
       <div className="mt-4 flex flex-col gap-4">
@@ -1888,6 +1904,7 @@ function getInvitationErrorMessage(error: unknown, fallback: string): string {
 }
 
 function DailyGoalProgressCard({ dailyGoal }: { dailyGoal: DashboardGoal }) {
+  const tx = useSiteText();
   const hasJobProgress =
     dailyGoal.completed !== null && dailyGoal.total !== null;
   const safeTotal =
@@ -1903,7 +1920,7 @@ function DailyGoalProgressCard({ dailyGoal }: { dailyGoal: DashboardGoal }) {
   return (
     <article className="rounded-[16px] bg-white px-4 py-4 shadow-[0px_4px_12px_rgba(0,0,0,0.08)]">
       <h2 className="font-comfortaa text-[16px] leading-6 text-[#4A2C55]">
-        Today&apos;s work progress
+        {tx("Today's work progress")}
       </h2>
       <div className="mt-3 h-[6px] rounded-full bg-[#E5E7EB]">
         <div
@@ -1924,8 +1941,8 @@ function DailyGoalProgressCard({ dailyGoal }: { dailyGoal: DashboardGoal }) {
             className={`font-comfortaa text-[10px] font-bold leading-[15px] ${isUnavailable ? "text-[#6B7280]" : "text-[#16A34A]"}`}
           >
             {isUnavailable
-              ? "Today’s progress is temporarily unavailable"
-              : `${completedLabel} of ${totalLabel} jobs completed`}
+              ? tx("Today’s progress is temporarily unavailable")
+              : tx("{0} of {1} jobs completed", completedLabel, totalLabel)}
           </span>
         </div>
       </div>
@@ -1947,14 +1964,14 @@ function DailyGoalProgressCard({ dailyGoal }: { dailyGoal: DashboardGoal }) {
               className={`font-comfortaa text-[13px] leading-[19.5px] ${isUnavailable ? "text-[#4B5563]" : "text-[#166534]"}`}
             >
               {isUnavailable ? (
-                "We couldn’t load your goal summary right now."
+                tx("We couldn’t load your goal summary right now.")
               ) : (
                 <>
-                  You&apos;re{" "}
+                  {tx("You're")}{" "}
                   <span className="text-[#00A63E]">
                     {dailyGoal.remainingAmount}
                   </span>{" "}
-                  away from your daily goal!
+                  {tx("away from your daily goal!")}
                 </>
               )}
             </p>
@@ -1962,8 +1979,8 @@ function DailyGoalProgressCard({ dailyGoal }: { dailyGoal: DashboardGoal }) {
               className={`mt-0.5 font-comfortaa text-[10px] leading-[15px] ${isUnavailable ? "text-[#6B7280]" : "text-[#16A34A]"}`}
             >
               {isUnavailable
-                ? "Please refresh in a moment."
-                : `Goal: ${dailyGoal.goalAmount} • Current: ${dailyGoal.currentAmount}`}
+                ? tx("Please refresh in a moment.")
+                : tx("Goal: {0} • Current: {1}", dailyGoal.goalAmount, dailyGoal.currentAmount)}
             </p>
           </div>
         </div>
@@ -1983,6 +2000,7 @@ function DashboardMetricCard({
   label: string;
   onClick: () => void;
 }) {
+  const tx = useSiteText();
   return (
     <button type="button" onClick={onClick} className="w-full cursor-pointer rounded-[16px] bg-white px-4 py-4 text-center shadow-[0px_4px_12px_rgba(0,0,0,0.08)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#633479]">
       <div className="flex justify-center">
@@ -2006,7 +2024,7 @@ function DashboardMetricCard({
         {value}
       </p>
       <p className="mt-1 font-comfortaa text-[11px] leading-[16.5px] text-[#8B6357]">
-        {label}
+        {tx(label)}
       </p>
     </button>
   );
@@ -2019,6 +2037,7 @@ function BookingRequestSuccessAlert({
   kind: BookingRequestSuccessAlertKind;
   onScheduleClick: () => void;
 }) {
+  const tx = useSiteText();
   const leadingText =
     kind === "confirm"
       ? "Appointment confirmation has been sent. You can verify in "
@@ -2040,7 +2059,7 @@ function BookingRequestSuccessAlert({
             onClick={onScheduleClick}
             className="inline font-comfortaa text-[12px] font-bold leading-4 text-[#467900] underline underline-offset-[2px]"
           >
-            Schedule
+            {tx("Schedule")}
           </button>
           .
         </p>
@@ -2050,6 +2069,7 @@ function BookingRequestSuccessAlert({
 }
 
 export default function GroomerDashboardPage() {
+  const tx = useSiteText();
   const navigate = useNavigate();
   const [now, setNow] = useState(() => new Date());
   const [devTravelStatus, setDevTravelStatus] = useState<
@@ -2167,14 +2187,14 @@ export default function GroomerDashboardPage() {
     try {
       if (enableDevTravelTest) {
         setDevTravelStatus("traveling");
-        toast.success("Travel started");
+        toast.success(tx("Travel started"));
         return;
       }
       await startTravel(bookingId);
-      toast.success("Travel started");
+      toast.success(tx("Travel started"));
     } catch (error) {
       console.error("Failed to start travel:", error);
-      toast.error("Failed to start travel");
+      toast.error(tx("Failed to start travel"));
     }
   };
 
@@ -2187,16 +2207,16 @@ export default function GroomerDashboardPage() {
     try {
       if (enableDevTravelTest) {
         setDevTravelStatus("");
-        toast.success("Appointment canceled");
+        toast.success(tx("Appointment canceled"));
         setIsCancelAppointmentModalOpen(false);
         return;
       }
       await cancelTravel(bookingId, data);
-      toast.success("Appointment canceled");
+      toast.success(tx("Appointment canceled"));
       setIsCancelAppointmentModalOpen(false);
     } catch (error) {
       console.error("Failed to cancel appointment:", error);
-      toast.error("Failed to cancel appointment");
+      toast.error(tx("Failed to cancel appointment"));
     }
   };
 
@@ -2212,7 +2232,7 @@ export default function GroomerDashboardPage() {
       await checkIn(bookingId);
     } catch (error) {
       console.error("Failed to check in:", error);
-      toast.error("Failed to check in");
+      toast.error(tx("Failed to check in"));
     }
   };
 
@@ -2230,11 +2250,11 @@ export default function GroomerDashboardPage() {
     try {
       if (enableDevTravelTest) {
         setDevTravelStatus("in_progress");
-        toast.success("Service started");
+        toast.success(tx("Service started"));
         return;
       }
       await startGrooming(bookingId);
-      toast.success("Service started");
+      toast.success(tx("Service started"));
     } catch (error) {
       console.error("Failed to start grooming:", error);
       toast.error(getInvitationErrorMessage(error, "Failed to start service"));
@@ -2255,14 +2275,14 @@ export default function GroomerDashboardPage() {
     try {
       if (enableDevTravelTest) {
         setDevTravelStatus("");
-        toast.success("Service completed");
+        toast.success(tx("Service completed"));
         return;
       }
       await completeService(bookingId);
-      toast.success("Service completed");
+      toast.success(tx("Service completed"));
     } catch (error) {
       console.error("Failed to complete service:", error);
-      toast.error("Failed to complete service");
+      toast.error(tx("Failed to complete service"));
     }
   };
 
@@ -2281,15 +2301,15 @@ export default function GroomerDashboardPage() {
       if (enableDevTravelTest) {
         setDevTravelStatus("");
         setIsTerminateServiceOpen(false);
-        toast.success("Service terminated");
+        toast.success(tx("Service terminated"));
         return;
       }
       await terminateService(bookingId, data);
       setIsTerminateServiceOpen(false);
-      toast.success("Service terminated");
+      toast.success(tx("Service terminated"));
     } catch (error) {
       console.error("Failed to terminate service:", error);
-      toast.error("Failed to terminate service");
+      toast.error(tx("Failed to terminate service"));
     }
   };
 
@@ -2298,7 +2318,7 @@ export default function GroomerDashboardPage() {
     confirmedTime: BookingRequestDecisionTimeOption
   ) => {
     if (!request.invitationId || !Number.isFinite(request.invitationId)) {
-      toast.error("Missing booking invitation");
+      toast.error(tx("Missing booking invitation"));
       return;
     }
 
@@ -2308,7 +2328,7 @@ export default function GroomerDashboardPage() {
         confirmed_time: confirmedTime,
         note: "",
       });
-      if (result.waitlisted) toast.success("You’re on the waiting list.");
+      if (result.waitlisted) toast.success(tx("You’re on the waiting list."));
       else setBookingRequestSuccessAlert("confirm");
       fetchPendingBookingRequests().catch((refreshError) => {
         console.error(
@@ -2330,7 +2350,7 @@ export default function GroomerDashboardPage() {
     timeOptions: BookingRequestDecisionTimeOption[]
   ) => {
     if (!request.invitationId || !Number.isFinite(request.invitationId)) {
-      toast.error("Missing booking invitation");
+      toast.error(tx("Missing booking invitation"));
       return;
     }
 
@@ -2340,7 +2360,7 @@ export default function GroomerDashboardPage() {
         time_options: timeOptions,
         note: "",
       });
-      if (result.waitlisted) toast.success("You’re on the waiting list.");
+      if (result.waitlisted) toast.success(tx("You’re on the waiting list."));
       else setBookingRequestSuccessAlert("propose");
       fetchPendingBookingRequests().catch((refreshError) => {
         console.error(
@@ -2359,7 +2379,7 @@ export default function GroomerDashboardPage() {
 
   const handleDeclineBookingRequest = async (request: BookingRequest) => {
     if (!request.invitationId || !Number.isFinite(request.invitationId)) {
-      toast.error("Missing booking invitation");
+      toast.error(tx("Missing booking invitation"));
       return;
     }
 
@@ -2368,7 +2388,7 @@ export default function GroomerDashboardPage() {
         action: "decline",
         note: "",
       });
-      toast.success("Appointment passed");
+      toast.success(tx("Appointment passed"));
       await fetchPendingBookingRequests();
     } catch (error) {
       console.error("Failed to pass booking invitation:", error);
@@ -2382,11 +2402,11 @@ export default function GroomerDashboardPage() {
   const handleReplyToReportReview = async (reviewId: number, reply: string) => {
     try {
       await replyGroomerReview(reviewId, reply);
-      toast.success("Reply sent");
+      toast.success(tx("Reply sent"));
       await fetchDashboard();
     } catch (error) {
       console.error("Failed to reply to report review:", error);
-      toast.error("Failed to send reply");
+      toast.error(tx("Failed to send reply"));
       throw error;
     }
   };
@@ -2398,7 +2418,7 @@ export default function GroomerDashboardPage() {
         <div className="space-y-3.5">
           <div className="flex items-center gap-4">
             <h1 className="font-comfortaa text-[20px] font-bold leading-[22px] text-white">
-              Dashboard
+              {tx("Dashboard")}
             </h1>
             <IdentitySwitchAction
               mode="groomer"
@@ -2419,7 +2439,7 @@ export default function GroomerDashboardPage() {
           ) : null}
 
           {showInitialLoading ? (
-            <PageLoadingCard label="Loading dashboard..." />
+            <PageLoadingCard label={tx("Loading dashboard...")} />
           ) : (
             <>
               {effectiveAppointment && showReviewedServiceJob ? (
@@ -2443,7 +2463,7 @@ export default function GroomerDashboardPage() {
                 <CompletedServiceCard
                   appointment={effectiveAppointment}
                   onAddQuickReview={() =>
-                    toast("Waiting for the client's review.")
+                    toast(tx("Waiting for the client's review."))
                   }
                   onFillReport={() =>
                     navigate(
@@ -2540,13 +2560,13 @@ export default function GroomerDashboardPage() {
                 <DashboardMetricCard
                   icon="logo-mark"
                   value={metrics.partnerScore}
-                  label="Mutopia partner score"
+                  label={tx("Mutopia partner score")}
                   onClick={() => navigate("/groomer/account/performance", { state: { from: "/groomer/dashboard" } })}
                 />
                 <DashboardMetricCard
                   icon="star-2"
                   value={metrics.rating}
-                  label="Rating & review"
+                  label={tx("Rating & review")}
                   onClick={() => navigate("/groomer/account/performance?section=reviews", { state: { from: "/groomer/dashboard" } })}
                 />
               </div>

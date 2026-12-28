@@ -1,3 +1,4 @@
+import { useSiteText } from "@/i18n/language";
 import { LoadingImage } from "@/components/common/LoadingImage";
 import {
   useEffect,
@@ -70,6 +71,7 @@ export function InspectionPhotoReview({
   petName = "Current pet",
   petBreed,
 }: InspectionPhotoReviewProps) {
+  const tx = useSiteText();
   const activeIndex = Math.max(
     0,
     photos.findIndex((photo) => photo.id === activePhotoId)
@@ -293,7 +295,7 @@ export function InspectionPhotoReview({
   };
   const selectHints = (nextHints: string[]) => {
     if (aiLimitReached && nextHints.length > hints.length) {
-      toast("You can select up to 2 photos for AI Scan.");
+      toast(tx("You can select up to 2 photos for AI Scan."));
       return;
     }
     setHints(nextHints);
@@ -578,7 +580,7 @@ export function InspectionPhotoReview({
     <>
       {!isPosture ? (
         <InspectionTagGroup
-          label={`${config.label.replace(/ photo$/i, "")} issue - optional for AI hint`}
+          label={tx("{0} issue - optional for AI hint", config.label.replace(/ photo$/i, ""))}
           tags={config.hints}
           selected={hints}
           onChange={selectHints}
@@ -604,10 +606,10 @@ export function InspectionPhotoReview({
             className={`min-h-[94px] cursor-pointer rounded-[22px] border-2 px-3 font-comfortaa transition-colors ${classification === "normal" ? "border-[#C97A1B] text-[#DE8A19]" : "border-[#5D5D64] text-white hover:bg-white/10 active:bg-white/20 md:text-[#4F5060]"}`}
           >
             <span className="block text-[15px] font-bold leading-[18px]">
-              Mark as Healthy
+              {tx("Mark as Healthy")}
             </span>
             <span className="mt-1 block text-[11px] leading-[14px]">
-              Archives photo
+              {tx("Archives photo")}
             </span>
           </button>
           <button
@@ -615,7 +617,7 @@ export function InspectionPhotoReview({
             aria-pressed={classification === "ai_scan"}
             onClick={() => {
               if (aiLimitReached) {
-                toast("You can select up to 2 photos for AI Scan.");
+                toast(tx("You can select up to 2 photos for AI Scan."));
                 return;
               }
               apply("ai_scan");
@@ -623,24 +625,24 @@ export function InspectionPhotoReview({
             className={`min-h-[94px] cursor-pointer rounded-[22px] border-2 px-3 font-comfortaa transition-colors ${classification === "ai_scan" ? "border-[#C97A1B] text-[#DE8A19]" : "border-[#5D5D64] text-white hover:bg-white/10 active:bg-white/20 md:text-[#4F5060]"}`}
           >
             <span className="block text-[15px] font-bold leading-[18px]">
-              Run AI Check
+              {tx("Run AI Check")}
             </span>
             <span className="mt-1 block text-[11px] leading-[14px]">
-              Generates report
+              {tx("Generates report")}
             </span>
           </button>
       </div>
       {classification === "ai_scan" ? (
         <label className="mt-4 block font-comfortaa text-[14px] font-semibold text-inherit">
-          Description <span aria-hidden="true" className="text-[#de1507]">*</span>
+          {tx("Description") + " "}<span aria-hidden="true" className="text-[#de1507]">*</span>
           <textarea
             ref={descriptionRef}
             value={description}
             maxLength={500}
             required
             rows={4}
-            placeholder="Describe the issue shown in this photo"
-            aria-label="AI Scan description"
+            placeholder={tx("Describe the issue shown in this photo")}
+            aria-label={tx("AI Scan description")}
             aria-invalid={showDescriptionError || undefined}
             aria-describedby={showDescriptionError ? errorId : undefined}
             onChange={(event) => {
@@ -660,7 +662,7 @@ export function InspectionPhotoReview({
               role="alert"
               className="mt-1 block text-[12px] text-red-300 md:text-red-700"
             >
-              Please add a description for this photo.
+              {tx("Please add a description for this photo.")}
             </span>
           ) : null}
           <span className="mt-1 block text-right text-[12px] font-normal text-[#666674]">
@@ -675,7 +677,7 @@ export function InspectionPhotoReview({
           onClick={onClose}
           className="hidden md:block"
         >
-          Cancel
+          {tx("Cancel")}
         </OrangeButton>
         <input
           ref={fileInputRef}
@@ -694,7 +696,7 @@ export function InspectionPhotoReview({
           onClick={() => openFilePicker(fileInputRef.current)}
           className="hidden md:block"
         >
-          Add photo
+          {tx("Add photo")}
         </OrangeButton>
       </div>
       <OrangeButton
@@ -703,7 +705,7 @@ export function InspectionPhotoReview({
         className="mt-4"
         onClick={() => confirm(descriptionRef.current)}
       >
-        Confirm
+        {tx("Confirm")}
       </OrangeButton>
     </>
   );
@@ -713,18 +715,18 @@ export function InspectionPhotoReview({
       className="fixed inset-0 z-[120] bg-black/75"
       role="dialog"
       aria-modal="true"
-      aria-label={`${config.label} review`}
+      aria-label={tx("{0} review", config.label)}
     >
       <div className="relative mx-auto h-full w-full overflow-hidden bg-black md:my-6 md:flex md:h-[calc(100vh-3rem)] md:max-h-[980px] md:max-w-[760px] md:flex-col md:rounded-[28px] md:bg-white md:text-[#4A3C2A] md:shadow-2xl">
         <header className="absolute inset-x-0 top-0 z-30 flex items-center justify-between p-4 md:static md:border-b md:border-[#E3E0DD]">
           <span className="hidden size-10 md:block" />
           <h2 className="hidden font-comfortaa text-xl md:block">
-            {config.label} review
+            {tx(config.label)}{" " + tx("review")}
           </h2>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close photo review"
+            aria-label={tx("Close photo review")}
             className="absolute right-[18px] top-[42px] flex aspect-square h-[38.5px] w-[38.5px] shrink-0 cursor-pointer items-center justify-center rounded-full bg-[rgba(0,0,0,0.5)] p-0 text-[28px] leading-none text-white shadow-[0px_10px_24px_rgba(0,0,0,0.18)] transition hover:bg-[rgba(0,0,0,0.62)] md:static md:ml-auto md:size-10 md:bg-transparent md:text-[#666674] md:text-2xl md:shadow-none"
           >
             ×
@@ -818,7 +820,7 @@ export function InspectionPhotoReview({
                 <div className="pointer-events-none absolute inset-0 z-[70]">
                   <button
                     type="button"
-                    aria-label="Previous photo"
+                    aria-label={tx("Previous photo")}
                     onClick={() => move(-1)}
                     className="pointer-events-auto absolute left-[5%] top-1/2 flex size-[44px] -translate-y-1/2 cursor-pointer items-center justify-center rounded-[16777200px] border border-solid border-gray-200 bg-white shadow-[0px_10px_15px_-3px_rgba(0,0,0,0.1),0px_4px_6px_-4px_rgba(0,0,0,0.1)] transition-colors hover:bg-neutral-50"
                   >
@@ -829,7 +831,7 @@ export function InspectionPhotoReview({
                   </button>
                   <button
                     type="button"
-                    aria-label="Next photo"
+                    aria-label={tx("Next photo")}
                     onClick={() => move(1)}
                     className="pointer-events-auto absolute right-[5%] top-1/2 flex size-[44px] -translate-y-1/2 cursor-pointer items-center justify-center rounded-[16777200px] border border-solid border-gray-200 bg-white shadow-[0px_10px_15px_-3px_rgba(0,0,0,0.1),0px_4px_6px_-4px_rgba(0,0,0,0.1)] transition-colors hover:bg-neutral-50"
                   >
@@ -842,7 +844,7 @@ export function InspectionPhotoReview({
                     {photos.map((item, index) => (
                       <button
                         type="button"
-                        aria-label={`Go to photo ${index + 1}`}
+                        aria-label={tx("Go to photo {0}", index + 1)}
                         aria-current={
                           index === activeIndex ? "true" : undefined
                         }
@@ -858,7 +860,7 @@ export function InspectionPhotoReview({
             <div className="absolute bottom-4 left-1/2 hidden -translate-x-1/2 items-center gap-4 rounded-full bg-white/90 px-5 py-2 text-[#343443] shadow md:flex">
               <button
                 type="button"
-                aria-label="Zoom out"
+                aria-label={tx("Zoom out")}
                 className="cursor-pointer"
                 onClick={() =>
                   setScale((current) => Math.max(scaleFloor, current - 0.25))
@@ -869,7 +871,7 @@ export function InspectionPhotoReview({
               <span>{Math.round(scale * 100)}%</span>
               <button
                 type="button"
-                aria-label="Zoom in"
+                aria-label={tx("Zoom in")}
                 className="cursor-pointer"
                 onClick={() =>
                   setScale((current) => Math.min(4, current + 0.25))
