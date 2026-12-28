@@ -431,7 +431,7 @@ it.each([
   ["fr", "Trouver un salon ou un studio", "Choisissez un établissement et demandez un rendez-vous. Payez sur place."],
 ])("explains in-person payment before selecting a salon (%s)", (lang, title, payment) => {
   setLanguage(lang);
-  render(<MemoryRouter><NewRequest data={data} places={[]} run={run} visit claimId={0} /></MemoryRouter>);
+  render(<MemoryRouter><NewRequest data={data} places={[{ id: 7, name: "Cloud", city: "Burnaby", favorite: false, modes: ["studio"], rating: null, reviews: 0 }]} run={run} visit claimId={0} /></MemoryRouter>);
   expect(screen.getByRole("heading", { name: title })).toBeTruthy();
   expect(screen.getByText(payment)).toBeTruthy();
   expect(send).not.toHaveBeenCalled();
@@ -442,5 +442,32 @@ it("preserves a pet name that looks like a translated button", () => {
   const pets = [{ ...data.pets[0], name: "Favorites" }];
   render(<MemoryRouter><NewRequest data={{...data,pets}} places={[]} initialPet={99} run={run} visit={false} claimId={0} /></MemoryRouter>);
   expect(screen.getByRole("button", { name: /Favorites/ })).toBeTruthy();
+  expect(send).not.toHaveBeenCalled();
+});
+
+it.each([
+  ["zh", "打开宠物二维码"],
+  ["fr", "Afficher le code QR de l’animal"],
+  ["en", "Open pet QR code"],
+])("offers handoff rather than an empty search with no bookable salons (%s)", (lang, qr) => {
+  setLanguage(lang);
+  render(<MemoryRouter><NewRequest data={{...data,hosting:false,pets:[...data.pets,secondPet]}} places={[]} initialPet={42} visit run={run} claimId={0} /></MemoryRouter>);
+  expect(screen.getByRole("link", {name:qr}).getAttribute("href")).toBe("/grooming/store-qr?pet_id=42");
+  expect(screen.queryByRole("textbox")).toBeNull();
+  expect(document.querySelector('a[href="/partner/join"]')).toBeTruthy();
+  expect(send).not.toHaveBeenCalled();
+});
+
+it("shows a host’s settings without forwarding a stale pet ID", () => {
+  render(<MemoryRouter><NewRequest data={data} places={[]} initialPet={234} visit run={run} claimId={0} /></MemoryRouter>);
+  expect(screen.getByRole("link", {name:"Open pet QR code"}).getAttribute("href")).toBe("/grooming/store-qr");
+  expect(document.querySelector('a[href="/grooming/requests?tab=rates"]')).toBeTruthy();
+  expect(send).not.toHaveBeenCalled();
+});
+
+it("keeps a coupon tied to its original location even if no listing is available", () => {
+  render(<MemoryRouter><NewRequest data={data} places={[]} visit run={run} claimId={7} /></MemoryRouter>);
+  expect(document.querySelector('a[href="/account/offers?view=coupons"]')).toBeTruthy();
+  expect(screen.queryByRole("link", {name:"Open pet QR code"})).toBeNull();
   expect(send).not.toHaveBeenCalled();
 });

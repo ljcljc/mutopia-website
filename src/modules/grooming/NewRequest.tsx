@@ -72,6 +72,22 @@ export function NewRequest({
         .
       </div>
     );
+  if (visit && !places.length) {
+    const qr = "/grooming/store-qr" + (pet ? "?pet_id=" + pet.id : "");
+    return (
+      <section className={card}>
+        <h2 className={title}>{tx("No salons or studios are available to book here yet")}</h2>
+        <p>{tx("Contact your salon directly to book. After grooming, show the salon your pet’s QR code to save the visit to their record.")}</p>
+        <Link className={action} to={qr}>{tx("Open pet QR code")}</Link>
+        <div className="border-t border-stone-200 pt-3 text-sm">
+          <Link className="font-semibold text-[var(--accent)] underline underline-offset-4"
+            to={data.hosting ? "/grooming/requests?tab=rates" : "/partner/join"}>
+            {data.hosting ? tx("Manage your services and location") : tx("Run a salon or studio? Join Mutopia")}
+          </Link>
+        </div>
+      </section>
+    );
+  }
   if (visit && !place)
     return (
       <section className={card}>
@@ -97,7 +113,7 @@ export function NewRequest({
         </div>
         {list.length === 0 && (
           <p>
-            {only
+            {only && !places.some((p) => p.favorite)
               ? tx("Save a location with the heart icon.")
               : tx("No matching locations. Try another name or city.")}
           </p>
