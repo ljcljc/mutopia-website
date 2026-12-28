@@ -1,7 +1,7 @@
 import { SalonVisitNotes } from "@/components/common/SalonVisitNotes";
 import { GroomingPhotos } from "@/components/common/GroomingPhotos";
 import { type PartnerWorkspaceOut } from "@/lib/api";
-import { AREA_LABELS } from "@/lib/salonReport";
+import { completedSalonChecks, AREA_LABELS } from "@/lib/salonReport";
 
 type Customer = PartnerWorkspaceOut["customers"][number];
 type Pet = Customer["pets"][number];
@@ -26,7 +26,7 @@ export function SalonReport({ customer, pet, visit, onRefresh }: { customer: Cus
         <section className="rounded-xl bg-[#F7FBF7] p-4 text-sm leading-6 text-[#36563F]">
           <h3 className="font-bold">AI-assisted grooming summary</h3>
           <p className="mt-1 whitespace-pre-wrap">{visit.analysis_summary}</p>
-          {Object.entries(visit.analysis_results ?? {}).map(([area, result]) => (
+          {completedSalonChecks(visit.analysis_results).map(([area, result]) => (
             <p key={area} className="mt-2"><strong>{AREA_LABELS[area] ?? area}</strong> · {result.description}</p>
           ))}
           <p className="mt-3 text-xs text-[#526B57]">Grooming observations only. Contact a veterinarian for medical advice.</p>

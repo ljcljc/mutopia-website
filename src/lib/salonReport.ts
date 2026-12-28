@@ -28,3 +28,13 @@ export function salonNeedsReview(
     || differs(details.store_email, profile.contact_email)
     || differs(details.store_address, profile.address);
 }
+
+// A successful visit cannot turn a missing or failed individual check into a
+// reassuring label. Older reports used "clear" where the API now uses "normal".
+export function completedSalonChecks(results?: StoreVisitOut["analysis_results"]) {
+  return Object.entries(results ?? {}).filter(([area, result]) =>
+    ["skin", "ear", "mouth", "eye", "mobility"].includes(area)
+    && ["normal", "attention_needed", "clear"].includes(result?.status)
+    && typeof result.description === "string" && result.description.trim().length > 0,
+  );
+}

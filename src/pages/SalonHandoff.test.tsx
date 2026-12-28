@@ -256,6 +256,19 @@ describe("QR handoff", () => {
     expect(claim).not.toHaveBeenCalled();
     expect(screen.queryByText(/partner\/setup/)).toBeNull();
   });
+  it("does not label an incomplete area as clear when the overall report is ready", async () => {
+    getVisit.mockResolvedValueOnce({
+      ...report,
+      analysis_results: {
+        ear: { status: "attention_needed", description: "Ear note" },
+        eye: { status: "failed", description: "Unfinished check" },
+      },
+    });
+    open();
+    await screen.findByText("Ear note");
+    expect(screen.queryByText("Unfinished check")).toBeNull();
+    expect(screen.queryByText(/No concern flagged/)).toBeNull();
+  });
   it("shows saved observations on the handoff even if the AI service is unavailable", async () => {
     getVisit.mockResolvedValueOnce({
       ...report, analysis_status: "failed", overall_note: "Short trim", photos: [],

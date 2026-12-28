@@ -7,7 +7,7 @@ import { Link, useLocation } from "react-router-dom";
 import { GroomingPhotos } from "./GroomingPhotos";
 import { listMyStoreVisits, retryMyStoreVisitAnalysis, type StoreVisitOut } from "@/lib/api";
 
-import { AREA_LABELS } from "@/lib/salonReport";
+import { completedSalonChecks, AREA_LABELS } from "@/lib/salonReport";
 
 export function StoreVisitHistorySection({ petId, petName }: { petId: number; petName: string }) {
   const owner = useAuthStore(state => state.userInfo);
@@ -144,7 +144,7 @@ function PetGroomingHistory({ petId, petName }: { petId: number; petName: string
               <div className="border-t border-[#E8ECE6] px-4 py-4">
                 <SalonVisitNotes visit={visit} />
                 {visit.analysis_status === "succeeded" && visit.analysis_summary && <div className="mb-4 rounded-[8px] bg-[#F2F7F0] p-3"><p className="text-[12px] font-semibold text-[#4A3C2A]">AI-assisted grooming summary</p><p className="mt-1 whitespace-pre-wrap text-[13px] leading-5 text-[#64748B]">{visit.analysis_summary}</p></div>}
-                {visit.analysis_status === "succeeded" && Object.entries(visit.analysis_results ?? {}).length > 0 && <div className="mb-4 grid gap-2 sm:grid-cols-2">{Object.entries(visit.analysis_results).map(([area, result]) => <article key={area} className="rounded-[8px] border border-[#E8ECE6] bg-white p-3"><p className="text-[11px] font-bold uppercase tracking-wide text-[#548454]">{AREA_LABELS[area] || area} · {result.status === "attention_needed" ? "Follow up" : "No concern flagged"}</p><p className="mt-1 text-[12px] leading-5 text-[#64748B]">{result.description}</p></article>)}</div>}
+                {visit.analysis_status === "succeeded" && completedSalonChecks(visit.analysis_results).length > 0 && <div className="mb-4 grid gap-2 sm:grid-cols-2">{completedSalonChecks(visit.analysis_results).map(([area, result]) => <article key={area} className="rounded-[8px] border border-[#E8ECE6] bg-white p-3"><p className="text-[11px] font-bold uppercase tracking-wide text-[#548454]">{AREA_LABELS[area] || area} · {result.status === "attention_needed" ? "Follow up" : "No concern flagged"}</p><p className="mt-1 text-[12px] leading-5 text-[#64748B]">{result.description}</p></article>)}</div>}
                 {(visit.analysis_status === "pending" || visit.analysis_status === "running") && (
                   <p role="status" className="mb-4 rounded-lg bg-[#F7FAF6] px-3 py-2 text-sm text-[#526B57]">
                     {visit.analysis_retry_at ? "Your salon report is saved. We’ll retry the AI summary automatically." : "We’re preparing the AI summary. You can come back later."}
