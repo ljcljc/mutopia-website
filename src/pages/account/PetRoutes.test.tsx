@@ -29,11 +29,12 @@ const mocks = vi.hoisted(() => ({
   sharing: vi.fn().mockImplementation(async (pet_id) => ({ pet_id, partners: [] })),
   grant: vi.fn(),
   reminders: vi.fn().mockResolvedValue(undefined), saveReminders: vi.fn(),
-  visit: vi.fn(), spend: vi.fn(), extract: vi.fn(), uploadReceipt: vi.fn(),
+  deviceRead: vi.fn(), visit: vi.fn(), spend: vi.fn(), extract: vi.fn(), uploadReceipt: vi.fn(),
   capability: vi.fn().mockResolvedValue({ enabled: false }), chat: vi.fn(),
   feedback: vi.fn(), reach: vi.fn(),
   feed: vi.fn().mockResolvedValue({ picks: [], offers: [], listings: [], preferences: { saved_keys: [], hidden_keys: [] } }),
 }));
+vi.mock("@/lib/readOnDevice", () => ({ readOnDevice: mocks.deviceRead }));
 vi.mock("@/components/account/accountStore", () => ({ useAccountStore: () => mocks.account }));
 vi.mock("@/components/auth/authStore", () => ({
   useAuthStore: (select: (state: object) => unknown) =>
@@ -465,6 +466,51 @@ describe("Pet identity across notifications and handoffs", () => {
         pet_id: 2, spend_date: "2025-12-10", category: "food",
       }));
       expect(mocks.uploadReceipt).toHaveBeenCalledWith(66, second, "r1");
+    });
+
+    it("uses a local reading after a cloud outage and only saves after owner review", async () => {
+      const file = selectReceipt("receipt.png");
+      mocks.extract.mockRejectedValueOnce(new HttpError("Unavailable", 503, "Service unavailable"));
+      click(scan);
+      await screen.findByText(/Nothing was saved. Try again/);
+      mocks.deviceRead.mockResolvedValueOnce(sample);
+      click("Read on this device");
+      await screen.findByText(/I found the date and CAD total/);
+      expect(mocks.deviceRead).toHaveBeenCalledWith(file, expect.any(AbortSignal));
+      expect(mocks.extract).toHaveBeenCalledTimes(1);
+      expect(mocks.spend).not.toHaveBeenCalled();
+      expect(mocks.uploadReceipt).not.toHaveBeenCalled();
+      expect((screen.getByLabelText("Purchase date") as HTMLInputElement).value).toBe(sample.spend_date);
+      expect((screen.getByLabelText("Expense amount in CAD") as HTMLInputElement).value).toBe(sample.amount);
+      click("Save expense");
+      await screen.findByText("View purchase →");
+      expect(mocks.spend).toHaveBeenCalledTimes(1);
+      expect(mocks.uploadReceipt).toHaveBeenCalledWith(66, file, "r1");
+    });
+
+    it("drops a late reading when cancelled and never automatically uploads a photo", async () => {
+      let resolve!: (value: typeof sample) => void;
+      mocks.deviceRead.mockImplementationOnce(() => new Promise(done => { resolve = done; }));
+      selectReceipt("old.png");
+      click("Read on this device");
+      await waitFor(() => expect(mocks.deviceRead).toHaveBeenCalled());
+      click("Discard result");
+      expect(mocks.deviceRead.mock.calls[0][1].aborted).toBe(true);
+      await act(async () => resolve(sample));
+      expect(screen.queryByText(/I found the date and CAD total/)).toBeNull();
+      expect(mocks.extract).not.toHaveBeenCalled();
+      expect(mocks.spend).not.toHaveBeenCalled();
+    });
+
+    it("leaves the photo attached for manual review after an unreadable local result", async () => {
+      mocks.deviceRead.mockResolvedValueOnce({...sample, amount: null, spend_date: null});
+      selectReceipt("blur.png");
+      click("Read on this device");
+      await screen.findByText(/couldn’t find a clear CAD total/);
+      expect(screen.getByText(/Selected receipt: blur.png/)).toBeTruthy();
+      click("Continue manually");
+      expect(mocks.extract).not.toHaveBeenCalled();
+      expect(mocks.spend).not.toHaveBeenCalled();
     });
 
     it("keeps the same receipt after an upstream failure and prompts only for missing fields", async () => {
