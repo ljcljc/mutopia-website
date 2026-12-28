@@ -1,12 +1,14 @@
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { useIsMobile } from "@/components/ui/use-mobile";
 import { cn } from "@/components/ui/utils";
+import { OriginalPdfDownload } from "./OriginalPdfDownload";
 import { Spinner } from "./Spinner";
 
 export interface PdfPreviewDialogProps {
   /** Authenticated object URL owned and revoked by the caller. */
   blobUrl?: string;
   fileName: string;
+  loadOriginal?: (signal: AbortSignal) => Promise<Blob>;
   open: boolean;
   loading?: boolean;
   title?: string;
@@ -18,6 +20,7 @@ export interface PdfPreviewDialogProps {
 export function PdfPreviewDialog({
   blobUrl,
   fileName,
+  loadOriginal,
   open,
   loading = false,
   title = "PDF preview",
@@ -44,7 +47,9 @@ export function PdfPreviewDialog({
           {onReload && !loading && blobUrl && (
             <button type="button" onClick={onReload} className="whitespace-nowrap rounded-full bg-white px-2 py-2 text-[#633479]">Reload PDF</button>
           )}
-          {blobUrl ? <a href={blobUrl} download={fileName} className="cursor-pointer rounded-full bg-white px-4 py-2 text-[#633479]">Download</a> : null}
+          {blobUrl && !loading && loadOriginal ? (
+            <OriginalPdfDownload key={blobUrl} load={loadOriginal} fileName={fileName} />
+          ) : blobUrl && !loading ? <a href={blobUrl} download={fileName} className="cursor-pointer rounded-full bg-white px-4 py-2 text-[#633479]">Download</a> : null}
           <button type="button" onClick={onClose} aria-label={`Close ${title}`} className="cursor-pointer rounded-full bg-white px-4 py-2 text-[#633479]">Close</button>
         </div>
         {!loading && !blobUrl && onReload ? (

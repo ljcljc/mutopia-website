@@ -325,6 +325,7 @@ function BookingHealthReportAction({ petId, reportId, bookingCode }: {
       </OrangeButton>
       <PdfPreviewDialog
         blobUrl={preview.blobUrl}
+        loadOriginal={(signal) => getPetHealthReportPdf(petId, reportId, signal, "original")}
         fileName={`health-report-${bookingCode}.pdf`}
         open={preview.open}
         loading={preview.loading}

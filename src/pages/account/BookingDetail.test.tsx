@@ -771,7 +771,16 @@ describe("BookingDetail", () => {
       fireEvent.click(screen.getByRole("button", { name: "Health report" }));
       expect(getPetHealthReportPdf).toHaveBeenCalledWith(7, 42, expect.any(AbortSignal));
       expect(await screen.findByTitle("PDF preview")).toHaveAttribute("src", "blob:booking-health-report");
-      expect(screen.getByRole("link", { name: "Download" })).toHaveAttribute("download", "health-report-BT260523PJQ.pdf");
+      vi.mocked(getPetHealthReportPdf).mockResolvedValueOnce(new Blob(["original"]));
+      const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+      try {
+        fireEvent.click(screen.getByRole("button", { name: "Download" }));
+        expect(getPetHealthReportPdf).toHaveBeenCalledWith(7, 42, expect.any(AbortSignal), "original");
+        await waitFor(() => expect(click).toHaveBeenCalledTimes(1));
+        expect(click.mock.instances[0]).toHaveProperty("download", "health-report-BT260523PJQ.pdf");
+      } finally {
+        click.mockRestore();
+      }
       fireEvent.click(screen.getByRole("button", { name: "Close PDF preview" }));
     } finally {
       createObjectUrl.mockRestore();

@@ -110,6 +110,7 @@ export default function MyPets() {
   const [referencePhotoUrls, setReferencePhotoUrls] = useState<string[]>([]);
   const [petPhoto, setPetPhoto] = useState<File | null>(null);
   const [referenceStyles, setReferenceStyles] = useState<File[]>([]);
+  const [selectedReport, setSelectedReport] = useState<{ petId: number; reportId: number } | null>(null);
   const [healthReports, setHealthReports] = useState<PublishedPetHealthReportOut[]>([]);
   const { blobUrl: reportPdfUrl, open: reportPdfOpen, loading: reportPdfLoading, openWithBlob: openReportPdf, close: closeReportPdf, reload: reloadReportPdf } = usePdfPreview(true);
   const healthReportRef = useRef<HTMLDivElement>(null);
@@ -224,6 +225,7 @@ export default function MyPets() {
           window.setTimeout(() => healthReportRef.current?.scrollIntoView({ behavior: "smooth", block: "center" }), 0);
           const requested = Number(searchParams.get("report"));
           if (reports.some((report) => report.id === requested)) {
+            setSelectedReport({ petId: activePetId, reportId: requested });
             void openReportPdf((signal) => getPetHealthReportPdf(activePetId, requested, signal))
               .catch(() => toast.error("Could not open the health report. Please try again."));
           }
@@ -235,6 +237,7 @@ export default function MyPets() {
   const openHealthReport = async (report: HealthReportItem) => {
     if (!activePetId) return;
     try {
+      setSelectedReport({ petId: activePetId, reportId: report.reportId });
       await openReportPdf((signal) => getPetHealthReportPdf(activePetId, report.reportId, signal));
     } catch {
       toast.error("Could not open the health report. Please try again.");
@@ -1083,6 +1086,8 @@ export default function MyPets() {
       </AlertDialog>
       <PdfPreviewDialog
         blobUrl={reportPdfUrl}
+        loadOriginal={selectedReport ? (signal) =>
+          getPetHealthReportPdf(selectedReport.petId, selectedReport.reportId, signal, "original") : undefined}
         fileName={`${activePet?.name || "pet"}-health-report.pdf`}
         open={reportPdfOpen}
         loading={reportPdfLoading}

@@ -3043,6 +3043,16 @@
                         "type": "integer"
                     },
                     "required": true
+                },
+                {
+                    "in": "query",
+                    "name": "preview",
+                    "schema": {
+                        "default": false,
+                        "title": "Preview",
+                        "type": "boolean"
+                    },
+                    "required": false
                 }
             ],
             "responses": {

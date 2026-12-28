@@ -2979,14 +2979,15 @@ export async function listPetHealthReports(
 export async function getPetHealthReportPdf(
   petId: number,
   reportId: number,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  variant: "preview" | "original" = "preview",
 ): Promise<Blob> {
   // Large reports can be cut short by the Pages proxy. Keep custom API targets intact.
   const direct = import.meta.env.PROD && !import.meta.env.VITE_API_BASE_URL &&
     typeof window !== "undefined" &&
     ["https://mutopia.ca", "https://www.mutopia.ca"].includes(window.location.origin);
   return fetchAuthenticatedBlob(
-    `${direct ? "https://api.mutopia.ca" : ""}/api/pets/${petId}/health_reports/${reportId}/pdf`,
+    `${direct ? "https://api.mutopia.ca" : ""}/api/pets/${petId}/health_reports/${reportId}/pdf${variant === "preview" ? "?preview=true" : ""}`,
     signal
   );
 }

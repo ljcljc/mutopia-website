@@ -42,7 +42,7 @@ describe("getPetHealthReportPdf", () => {
       expect(await (await getPetHealthReportPdf(7, 42, signal)).text()).toBe(pdf);
     }
     expect(get).toHaveBeenCalledTimes(2);
-    expect(get).toHaveBeenCalledWith("/api/pets/7/health_reports/42/pdf", { cache: "no-store", signal });
+    expect(get).toHaveBeenCalledWith("/api/pets/7/health_reports/42/pdf?preview=true", { cache: "no-store", signal });
   });
 
   it("bypasses Pages only on the production site with the default API", async () => {
@@ -51,10 +51,12 @@ describe("getPetHealthReportPdf", () => {
     vi.stubGlobal("window", { location: { origin: "https://mutopia.ca" } });
     const get = vi.spyOn(http, "get").mockResolvedValue(response(pdf));
     await getPetHealthReportPdf(5, 13);
-    expect(get.mock.calls[0][0]).toBe("https://api.mutopia.ca/api/pets/5/health_reports/13/pdf");
+    expect(get.mock.calls[0][0]).toBe("https://api.mutopia.ca/api/pets/5/health_reports/13/pdf?preview=true");
+    await getPetHealthReportPdf(5, 13, undefined, "original");
+    expect(get.mock.calls[1][0]).toBe("https://api.mutopia.ca/api/pets/5/health_reports/13/pdf");
     vi.stubEnv("VITE_API_BASE_URL", "https://qa.example");
     await getPetHealthReportPdf(5, 13);
-    expect(get.mock.calls[1][0]).toBe("/api/pets/5/health_reports/13/pdf");
+    expect(get.mock.calls[2][0]).toBe("/api/pets/5/health_reports/13/pdf?preview=true");
   });
 
   it.each([
