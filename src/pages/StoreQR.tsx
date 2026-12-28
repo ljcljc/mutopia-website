@@ -4,6 +4,7 @@ import { HttpError } from "@/lib/http";
 import { useVisibleVisitRefresh } from "@/hooks/useVisibleVisitRefresh";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
+import { LoginModal } from "@/components/auth/LoginModal";
 import { useAuthStore } from "@/components/auth/authStore";
 import { useAccountStore } from "@/components/account/accountStore";
 import { OrangeButton, BrownOutlineButton } from "@/components/common";
@@ -37,14 +38,32 @@ async function generateQRDataURI(text: string): Promise<string> {
 }
 
 export default function StoreQR() {
-  const owner = useAuthStore((state) => state.userInfo);
-  return <OwnerStoreQR key={owner?.id} />;
+  const ownerId = useAuthStore(state => state.isResolvingUserInfo ? null : state.userInfo?.id);
+  if (ownerId === null) {
+    return <p role="status" className="p-6 text-sm text-[#526B57]">Checking your sign-in…</p>;
+  }
+  if (!ownerId) {
+    return (
+      <div className="flex min-h-[60vh] flex-col items-center justify-center gap-6 px-4">
+        <h2 className="font-comfortaa text-[22px] font-bold text-[#4a3c2a]">In-Store Grooming Report</h2>
+        <p className="max-w-[360px] text-center text-[14px] text-[#64748B]">
+          Sign in as the pet owner to create a QR code linked to one of your pets.
+        </p>
+        <LoginModal>
+          <button type="button" className="min-h-11 rounded-xl bg-[#3F7652] px-6 py-3 text-sm font-bold text-white">
+            Log In / Sign Up
+          </button>
+        </LoginModal>
+      </div>
+    );
+  }
+
+  return <OwnerStoreQR key={ownerId} ownerId={ownerId} />;
 }
 
-function OwnerStoreQR() {
-  const navigate = useNavigate();
-  const userInfo = useAuthStore((state) => state.userInfo);
-  const { pets: accountPets, isLoadingPets, fetchPets } = useAccountStore();
+function OwnerStoreQR({ ownerId }: { ownerId: string }) {
+  const { pets: loadedPets, isLoadingPets, fetchPets, petsOwnerId, petsLoadFailed } = useAccountStore();
+  const accountPets = petsOwnerId === ownerId ? loadedPets : [];
   // The router may commit the new pet after the form closes. Until then
   // never expose a QR action for the previous selection, even for one frame.
   const { key: locationKey } = useLocation();
@@ -85,16 +104,18 @@ function OwnerStoreQR() {
   const [petBreeds, setPetBreeds] = useState<PetBreedOut[]>([]);
   const [isLoadingBreeds, setIsLoadingBreeds] = useState(false);
   const [breedLoadError, setBreedLoadError] = useState(false);
+  const [breedAttempt, setBreedAttempt] = useState(0);
 
   const breedOptions = useMemo(() => getPetBreedOptions(newPetType, petBreeds), [newPetType, petBreeds]);
 
   useEffect(() => {
-    if (userInfo?.id) void fetchPets({ force: true });
-  }, [userInfo?.id, fetchPets]);
+    void fetchPets({ force: true });
+  }, [ownerId, fetchPets]);
 
   useEffect(() => {
     let cancelled = false;
     setIsLoadingBreeds(true);
+    setBreedLoadError(false);
     void getPetBreeds()
       .then((breeds) => {
         if (!cancelled) {
@@ -109,7 +130,7 @@ function OwnerStoreQR() {
         if (!cancelled) setIsLoadingBreeds(false);
       });
     return () => { cancelled = true; };
-  }, []);
+  }, [breedAttempt]);
 
   const createVisitCode = async () => {
     if (typeof selectedPetId !== "number" || pendingCode.current) return;
@@ -157,7 +178,7 @@ function OwnerStoreQR() {
 
   const saveQuickPet = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!userInfo?.id || savingPet.current || saveUncertain) return;
+    if (savingPet.current || saveUncertain) return;
     if (!newPetName.trim() || (newPetType !== "other" && !newPetBreed.trim()) || (newPetType === "other" && !newPetPreciseType.trim())) {
       toast.error(newPetType === "other" ? "Enter your pet’s name and pet type to continue." : "Enter your pet’s name and choose a breed to continue.");
       return;
@@ -204,18 +225,6 @@ function OwnerStoreQR() {
     }
   };
 
-  if (!userInfo?.id) {
-    return (
-      <div className="flex min-h-[60vh] flex-col items-center justify-center gap-6 px-4">
-        <h2 className="font-comfortaa text-[22px] font-bold text-[#4a3c2a]">In-Store Grooming Report</h2>
-        <p className="max-w-[360px] text-center text-[14px] text-[#64748B]">
-          Sign in as the pet owner to create a QR code linked to one of your pets.
-        </p>
-        <OrangeButton onClick={() => navigate("/?login=1")}>Log In / Sign Up</OrangeButton>
-      </div>
-    );
-  }
-
   return (
     <div className="flex min-h-[60vh] flex-col items-center gap-6 px-4 py-10">
       <div className="flex max-w-[460px] flex-col items-center gap-2 text-center">
@@ -225,8 +234,15 @@ function OwnerStoreQR() {
         </p>
       </div>
 
-      {replacingLocation === locationKey || (isLoadingPets && !awaitingList) ? (
-        <p className="text-[14px] text-[#64748B]">Loading your pets…</p>
+      {replacingLocation === locationKey || petsOwnerId !== ownerId || (isLoadingPets && !awaitingList) ? (
+        <p role="status" className="text-[14px] text-[#64748B]">Loading your pets…</p>
+      ) : petsLoadFailed && !awaitingList && !saveUncertain ? (
+        <div role="alert" className="max-w-[420px] rounded-xl bg-[#F2F7F0] p-4 text-sm leading-6 text-[#315B42]">
+          <p>We couldn’t load My Pets. Check your connection and try again before adding a pet.</p>
+          <button type="button" className="mt-1 min-h-11 font-semibold underline" onClick={() => void refreshPetList()}>
+            Retry loading pets
+          </button>
+        </div>
       ) : (
         <div className="flex w-full max-w-[420px] flex-col gap-4">
           {saveUncertain && (
@@ -303,8 +319,14 @@ function OwnerStoreQR() {
                       <input type="checkbox" checked={newPetIsMixedBreed} onChange={(event) => setNewPetIsMixedBreed(event.target.checked)} className="size-4 accent-[#3F7652]" />
                       Mixed breed
                     </label>
-                    {breedLoadError && <p role="alert" className="text-xs text-[#9B4E35]">Could not load the breed list. Refresh this page and try again.</p>}
-                    {!isLoadingBreeds && !breedLoadError && breedOptions.length === 0 && <p role="status" className="text-xs text-[#718174]">No breeds are listed for this pet type yet.</p>}
+                    {!isLoadingBreeds && (breedLoadError || breedOptions.length === 0) && (
+                      <div role="alert" className="text-xs leading-5 text-[#7C4330]">
+                        <p>{breedLoadError ? "We couldn’t load the breed list. Your details are still here." : "No breeds are listed for this pet type yet."}</p>
+                        <button type="button" className="min-h-11 font-semibold text-[#315B42] underline" onClick={() => setBreedAttempt(value => value + 1)}>
+                          Retry breed list
+                        </button>
+                      </div>
+                    )}
                   </>
                 )}
                 <div className="grid grid-cols-2 gap-3">

@@ -1169,14 +1169,14 @@ export async function bindInvitation(data: InviteBindIn): Promise<OkOut> {
 export async function getPets(params?: {
   page?: number;
   page_size?: number;
-}): Promise<PetPageOut> {
+}, signal?: AbortSignal): Promise<PetPageOut> {
   const queryParams = new URLSearchParams();
   if (params?.page) queryParams.append("page", String(params.page));
   if (params?.page_size)
     queryParams.append("page_size", String(params.page_size));
 
   const url = `/api/pets/pets${queryParams.toString() ? "?" + queryParams.toString() : ""}`;
-  const response = await http.get<PetPageOut>(url);
+  const response = await http.get<PetPageOut>(url, signal ? { signal, cache: "no-store" } : undefined);
   return response.data;
 }
 
