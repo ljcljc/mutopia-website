@@ -248,13 +248,13 @@ it("does not carry a wallet location or pet into the at-your-door tab", () => {
   expect(screen.getByLabelText("Pet").hasAttribute("disabled")).toBe(false);
 });
 
-function visitCard(status: string, state: string, inbox = false, pets = data.pets, hidden = false) {
+function visitCard(status: string, state: string, inbox = false, pets = data.pets, hidden = false, canConfirm?: boolean) {
   const job = {
     id: 12, service: "Bath", city: "Burnaby", location: "Cloud Studio",
     time: "2027-02-07T19:00:00Z", closes: "2027-02-03T19:00:00Z",
     mode: "studio" as const, pet_id: hidden ? undefined : 1, state, claim: { title: "Bath coupon", status },
     details: hidden ? {} : { name: "Maple", breed: "Lab", weight: "12", unit: "kg", notes: "", pet_type: "dog" },
-    quotes: [], waiting: 0,
+    quotes: [], waiting: 0, can_confirm: canConfirm,
   };
   render(
     <MemoryRouter>
@@ -262,6 +262,26 @@ function visitCard(status: string, state: string, inbox = false, pets = data.pet
     </MemoryRouter>
   );
 }
+
+it("keeps Decline but hides confirmation for a stale location", async () => {
+  visitCard("active", "open", true, data.pets, true, false);
+  expect(screen.queryByRole("button", { name: "Confirm this time" })).toBeNull();
+  expect(screen.getByText(/no longer matches your location/)).toBeTruthy();
+  expect(screen.queryByText("Maple")).toBeNull();
+  send.mockResolvedValueOnce({ data: { state: "declined" } });
+  fireEvent.click(screen.getByRole("button", { name: "Decline" }));
+  await waitFor(() => expect(send).toHaveBeenCalledWith("/api/grooming-requests/12/decision", { action: "decline" }));
+  expect(send).toHaveBeenCalledTimes(1);
+});
+
+it.each([["confirmed", false], ["open", undefined]] as const)(
+  "never offers a decline action for a hidden %s visit without an explicit decline-only state",
+  (state, canConfirm) => {
+    visitCard("active", state, true, data.pets, true, canConfirm);
+    expect(screen.queryByRole("button", { name: "Decline" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Confirm this time" })).toBeNull();
+  }
+);
 
 it.each(["expired", "redeemed", "revoked"])("does not invite redemption of a %s coupon", (status) => {
   visitCard(status, "confirmed");

@@ -62,9 +62,14 @@ function Reply({
   const [amount, set] = useState(job.suggestion ?? "");
   const [extras, pick] = useState<number[]>([]);
   if (job.location)
-    return job.state === "open" ? (
+    return job.state === "open" && (job.details.name || job.can_confirm === false) ? (
       <div className="flex gap-3 flex-wrap">
-        {["confirm", "decline"].map((x) => (
+        {job.can_confirm === false && (
+          <p className="w-full font-medium text-sm">
+            {tx("This visit no longer matches your location or services. Please decline the request so the owner can rebook.")}
+          </p>
+        )}
+        {(job.can_confirm === false ? ["decline"] : ["confirm", "decline"]).map((x) => (
           <button
             key={x}
             className={x === "confirm" ? action : plain}
@@ -385,7 +390,7 @@ export function RequestCards({
                 {tx("Pet details are no longer shared for this visit.")}
               </p>
             )}
-            {j.details.notes && (
+            {(!j.location || j.details.name) && j.details.notes && (
               <p className="mt-1 text-stone-600">{j.details.notes}</p>
             )}
             {j.claim && (
@@ -412,9 +417,9 @@ export function RequestCards({
               <p>{tx("The location didn’t confirm in time. No payment was taken.")}</p>
             )}
           </div>
-          {j.location && !j.details.name ? null : inbox ? (
+          {inbox ? (
             <Reply data={data} job={j} run={run} go={go} />
-          ) : (
+          ) : j.location && !j.details.name ? null : (
             <Compare job={j} run={run} pets={data.pets} />
           )}
         </section>

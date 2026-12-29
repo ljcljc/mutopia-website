@@ -80,6 +80,7 @@ export type Job = {
     notes: string;
   }>;
   claim?: { title: string; status: string };
+  can_confirm?: boolean;
   quotes: Quote[];
   waiting: number;
   booking?: number;
