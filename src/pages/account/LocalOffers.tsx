@@ -226,7 +226,13 @@ function PetOffers({ activePet, visiblePets, choosePet, previewMode, cycle, view
   const [claimBusy, setClaimBusy] = useState(false);
   const [claimIssue, setClaimIssue] = useState<ReturnType<typeof describeClaimError> | null>(null);
   const [walletVersion, setWalletVersion] = useState(0);
-  const refreshWallet = useCallback(() => setWalletVersion(current => current + 1), []);
+  const walletSequence = useRef(0);
+  const [confirmedRefresh, setConfirmedRefresh] = useState(0);
+  const refreshWallet = useCallback(() => {
+    const next = ++walletSequence.current;
+    setWalletVersion(next);
+    return next;
+  }, []);
   const walletOpen = view === "coupons" && !previewMode;
   const [loadingServerData, setLoadingServerData] = useState(false);
   const [serverError, setServerError] = useState("");
@@ -256,7 +262,10 @@ function PetOffers({ activePet, visiblePets, choosePet, previewMode, cycle, view
         walletPages.current.accept(page, data);
         const balance = data.balance ?? (await getMyPoints()).balance;
         if (!active) return;
+        // Only the completed read of this page may unlock a code. The prior
+        // snapshot may predate a redemption on the partner's device.
         setServerClaims(data.items);
+        setConfirmedRefresh(walletVersion);
         setMoreClaims(!!data.has_more);
         if (!walletPage || !walletOpen) {
           setSavedIds(data.items.filter(c => c.status !== "expired").map(c => "server-" + c.offer_id));
@@ -537,7 +546,7 @@ function PetOffers({ activePet, visiblePets, choosePet, previewMode, cycle, view
         )}
         {walletOpen && !walletError && <CouponWallet key={walletPage} claims={serverClaims} loading={walletBusy}
           page={walletPage} hasMore={moreClaims} onPage={page => { setWalletUpdated(false); setServerClaims([]); setWalletPage(page); }}
-          onRefresh={refreshWallet} />}
+          onRefresh={refreshWallet} confirmedRefresh={confirmedRefresh} />}
         {visibleOffers.length > 0 && <h2 className="mb-3 font-comfortaa text-lg font-bold text-[#315B42]">{view === "coupons" ? tx("Claimed coupons") : tx("Partner Coupons")}</h2>}
         {visibleOffers.length > 0 ? <div className="grid gap-3 md:grid-cols-2">{visibleOffers.map((offer) => {
           const saved = savedIds.includes(offer.id);

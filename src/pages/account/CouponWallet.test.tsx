@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PartnerOfferClaimOut } from "@/lib/api";
+import { setLanguage } from "@/i18n/language";
 import CouponWallet from "./CouponWallet";
 
 const coupon: PartnerOfferClaimOut = {
@@ -22,7 +23,8 @@ const coupon: PartnerOfferClaimOut = {
 const props = () => ({
   claims: [coupon],
   loading: false,
-  onRefresh: vi.fn(),
+  confirmedRefresh: 0,
+  onRefresh: vi.fn().mockReturnValue(1),
   page: 0,
   onPage: vi.fn(),
   hasMore: false,
@@ -38,6 +40,8 @@ describe("My Coupons", () => {
     const view = render(<CouponWallet {...input} />);
     expect(screen.queryByText(coupon.claim_code)).not.toBeInTheDocument();
     fireEvent.click(screen.getByText("Show code at checkout"));
+    expect(screen.queryByText(coupon.claim_code)).toBeNull();
+    view.rerender(<CouponWallet {...input} confirmedRefresh={1} />);
     expect(screen.getByText(coupon.claim_code)).toBeVisible();
     act(() => vi.advanceTimersByTime(15000));
     expect(input.onRefresh).toHaveBeenCalledTimes(2);
@@ -48,6 +52,61 @@ describe("My Coupons", () => {
     expect(screen.queryByText(coupon.claim_code)).not.toBeInTheDocument();
     act(() => vi.advanceTimersByTime(20000));
     expect(input.onRefresh).toHaveBeenCalledTimes(2);
+  });
+
+  it("waits for the requested check and never reveals an old response after hiding the wallet", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-01-12T12:00:00Z"));
+    const input = props();
+    input.onRefresh.mockReturnValue(4);
+    const view = render(<CouponWallet {...input} />);
+    fireEvent.click(screen.getByText("Show code at checkout"));
+    view.rerender(<CouponWallet {...input} confirmedRefresh={3} />);
+    expect(screen.queryByText(coupon.claim_code)).toBeNull();
+    expect(screen.getByText("Checking this coupon…")).toBeVisible();
+    act(() => vi.advanceTimersByTime(31000));
+    expect(input.onRefresh).toHaveBeenCalledOnce();
+    fireEvent(window, new Event("pagehide"));
+    view.rerender(<CouponWallet {...input} confirmedRefresh={4} />);
+    expect(screen.queryByText(coupon.claim_code)).toBeNull();
+    expect(screen.getByText("Show code at checkout")).toBeVisible();
+  });
+
+  it.each(["offline", "pagehide", "visibilitychange"])("closes a confirmed code on %s", (event) => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-01-12T12:00:00Z"));
+    const input = props();
+    const view = render(<CouponWallet {...input} />);
+    fireEvent.click(screen.getByText("Show code at checkout"));
+    view.rerender(<CouponWallet {...input} confirmedRefresh={1} />);
+    expect(screen.getByText(coupon.claim_code)).toBeVisible();
+    if (event === "visibilitychange") {
+      const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+      try { fireEvent(document, new Event(event)); } finally { hidden.mockRestore(); }
+    } else fireEvent(window, new Event(event));
+    expect(screen.queryByText(coupon.claim_code)).toBeNull();
+    act(() => vi.advanceTimersByTime(30000));
+    expect(input.onRefresh).toHaveBeenCalledOnce();
+  });
+
+  it("keeps the partner name intact and localizes checkout and disputed points", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-01-12T12:00:00Z"));
+    const input = props();
+    input.claims[0] = { ...coupon, partner_name: "For You" };
+    const view = render(<CouponWallet {...input} />);
+    fireEvent.click(screen.getByText("Show code at checkout"));
+    view.rerender(<CouponWallet {...input} confirmedRefresh={1} />);
+    try {
+      act(() => setLanguage("zh"));
+      expect(screen.getByText("请向 For You 出示此券码")).toBeVisible();
+      view.rerender(<CouponWallet {...input} claims={[{ ...coupon, status: "expired", points_return_status: "review" }]} />);
+      expect(screen.getByText(/尚未确认 5 爪印积分是否已退回/)).toBeVisible();
+      act(() => setLanguage("fr"));
+      expect(screen.getByText(/retour de 5 points Patte/)).toBeVisible();
+    } finally {
+      act(() => setLanguage("en"));
+    }
   });
 
   it("hides expired codes on an open screen and waits for the server to confirm a refund", () => {
