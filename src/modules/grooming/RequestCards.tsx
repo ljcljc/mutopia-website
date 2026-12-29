@@ -74,7 +74,7 @@ function Reply({
                 return x === "confirm"
                   ? "Visit confirmed. Collect payment in person."
                   : "Request declined.";
-              })
+              }, undefined, "visit-decision")
             }
           >
             {x === "confirm" ? tx("Confirm this time") : tx("Decline")}
@@ -316,7 +316,7 @@ function Compare({ job, run, pets }: { job: Job; run: Act; pets: Dashboard["pets
           void run(async () => {
             await submit(job.id + "/decision", { action: "withdraw" });
             return "Request withdrawn.";
-          })
+          }, undefined, job.location ? "visit-decision" : undefined)
         }
       >
         {tx("Withdraw request")}
@@ -405,14 +405,14 @@ export function RequestCards({
                 )}
               </div>
             )}
-            {j.state === "open" && (
+            {j.state === "open" && (!j.location || j.details.name) && (
               <p className="text-sm mt-2">{tx("Reply by") + " "}{when(j.closes)}{" " + tx("PT")}</p>
             )}
             {j.location && j.state === "expired" && (
               <p>{tx("The location didn’t confirm in time. No payment was taken.")}</p>
             )}
           </div>
-          {inbox ? (
+          {j.location && !j.details.name ? null : inbox ? (
             <Reply data={data} job={j} run={run} go={go} />
           ) : (
             <Compare job={j} run={run} pets={data.pets} />
