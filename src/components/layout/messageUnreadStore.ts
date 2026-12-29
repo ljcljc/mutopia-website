@@ -66,7 +66,12 @@ export const useMessageUnreadStore = create<MessageUnreadState>((set) => ({
       const nextSummaries = { ...state.summaries };
       const updateScope = (targetScope: MessageScope) => {
         const current = nextSummaries[targetScope];
-        if (!current.isInitialized) return;
+        if (!current.isInitialized) {
+          // No baseline yet. Invalidate the pending snapshot, without guessing
+          // whether the server already counted this read.
+          if (current.isLoading) nextSummaries[targetScope] = { ...current };
+          return;
+        }
         const unreadCount = Math.max(0, current.unreadCount + delta);
         nextSummaries[targetScope] = {
           ...current,
@@ -108,6 +113,7 @@ async function refreshUnreadSummary(scope: MessageScope): Promise<void> {
   const existing = pending.get(scope);
   if (existing) return existing;
 
+  let refreshInitial = false;
   const request = (async () => {
     const store = useMessageUnreadStore;
     store.getState().setLoading(scope, true);
@@ -122,8 +128,11 @@ async function refreshUnreadSummary(scope: MessageScope): Promise<void> {
     } catch {
       // Keep the last confirmed value until the next poll.
     } finally {
-      if (pending === inFlightRequests && store.getState().summaries[scope].isLoading)
+      const current = store.getState().summaries[scope];
+      if (pending === inFlightRequests && current.isLoading) {
+        refreshInitial = !current.isInitialized && current !== before;
         store.getState().setLoading(scope, false);
+      }
     }
   })();
 
@@ -132,6 +141,9 @@ async function refreshUnreadSummary(scope: MessageScope): Promise<void> {
     await request;
   } finally {
     pending.delete(scope);
+    if (refreshInitial && pending === inFlightRequests && subscribers.has(scope)) {
+      void refreshUnreadSummary(scope);
+    }
   }
 }
 
