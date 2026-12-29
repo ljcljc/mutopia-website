@@ -100,11 +100,12 @@ function matchesPet(offer: LocalOffer, petType?: string) {
   return offer.audience === "dogs" ? normalized.includes("dog") : normalized.includes("cat");
 }
 
-function ReachTrackedOffer({ offer, petId, enabled, children }: {
+function ReachTrackedOffer({ offer, petId, enabled, children, onSponsored }: {
+  onSponsored: (id: number, revision: string) => void;
   offer: LocalOffer; petId?: number; enabled: boolean; children: ReactNode;
 }) {
   const { imageUrl } = offer;
-  const elementRef = useOfferReach(offer.backendId, petId, enabled, offer.updatedAt, offer.promoted);
+  const elementRef = useOfferReach(offer.backendId, petId, enabled, offer.updatedAt, offer.promoted, onSponsored);
   return <article ref={elementRef} className="rounded-2xl border border-[#D8E8D9] bg-white p-4 shadow-sm sm:p-5">{imageUrl && <img src={imageUrl} alt="" className="mb-3 aspect-[16/7] w-full rounded-xl object-cover" />}{children}</article>;
 }
 
@@ -215,6 +216,14 @@ function PetOffers({ activePet, visiblePets, choosePet, previewMode, cycle, view
   const [redeemedIds, setRedeemedIds] = useState<string[]>([]);
   const [samplePointsBalance, setSamplePointsBalance] = useState(previewMode ? 120 : 0);
   const [serverOffers, setServerOffers] = useState<LocalOffer[]>([]);
+  const onSponsored = useCallback((id: number, revision: string) => {
+    // A receipt can arrive after the owner opens details or the feed refreshes.
+    const mark = (offer: LocalOffer) =>
+      offer.backendId === id && offer.updatedAt === revision && offer.promoted && !offer.sponsored
+        ? { ...offer, sponsored: true } : offer;
+    setServerOffers(current => current.map(mark));
+    setSelectedOffer(current => current && mark(current));
+  }, []);
   const [publicListings, setPublicListings] = useState<PublicDiscoveryListingOut[]>([]);
   const [serverClaims, setServerClaims] = useState<PartnerOfferClaimOut[]>([]);
   const walletPages = useRef(new WalletPages());
@@ -551,7 +560,7 @@ function PetOffers({ activePet, visiblePets, choosePet, previewMode, cycle, view
         {visibleOffers.length > 0 ? <div className="grid gap-3 md:grid-cols-2">{visibleOffers.map((offer) => {
           const saved = savedIds.includes(offer.id);
           const petMatch = matchesPet(offer, activePet?.pet_type);
-          return <ReachTrackedOffer key={offer.id} offer={offer} petId={feedPetId} enabled={!previewMode && view !== "coupons" && !selectedOffer}>
+          return <ReachTrackedOffer onSponsored={onSponsored} key={offer.id} offer={offer} petId={feedPetId} enabled={!previewMode && view !== "coupons" && !selectedOffer}>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="flex size-10 items-center justify-center rounded-full bg-[#EAF4EA] text-[#4F8060]"><BadgePercent className="size-5" /></span>
               <OfferPromotionLabel promoted={offer.promoted} sponsored={offer.sponsored} />
