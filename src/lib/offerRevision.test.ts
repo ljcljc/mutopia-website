@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from "vitest";
-import { changePartnerOfferStatus, updatePartnerOffer, type PartnerOfferCreateIn } from "./api";
+import { changePartnerOfferStatus, updatePartnerOffer, uploadPartnerOfferImage, type PartnerOfferCreateIn } from "./api";
 
 const requests = vi.hoisted(() => ({ post: vi.fn(), put: vi.fn() }));
 vi.mock("./http", () => ({ http: requests }));
@@ -32,4 +32,17 @@ it("blocks writes without a version and prompts for a refresh", async () => {
   await expect(updatePartnerOffer({ id: 7 }, draft)).rejects.toThrow("Refresh");
   expect(requests.post).not.toHaveBeenCalled();
   expect(requests.put).not.toHaveBeenCalled();
+});
+
+it("uploads the exact listed offer version with the image and never retries a failed write", async () => {
+  const file = new File(["sample"], "winter.png", { type: "image/png" });
+  await expect(uploadPartnerOfferImage({ id: 7 }, file)).rejects.toThrow("Refresh");
+  expect(requests.post).not.toHaveBeenCalled();
+  requests.post.mockResolvedValue({ data: item });
+  expect(await uploadPartnerOfferImage(item, file)).toEqual(item);
+  const [url, body, options] = requests.post.mock.calls[0];
+  expect(url).toBe("/api/local-offers/partner/7/image");
+  expect(body.getAll("revision")).toEqual([item.updated_at]);
+  expect(body.get("file").name).toBe("winter.png");
+  expect(options.retry).toBe(0);
 });
