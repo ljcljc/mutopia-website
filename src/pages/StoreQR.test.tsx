@@ -122,6 +122,21 @@ describe("Quick pet creation during a salon handoff", () => {
   }
   const save = () => fireEvent.click(screen.getByText("Save pet and continue"));
 
+  it("uses the Vancouver date when UTC has already moved to tomorrow", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-30T02:00:00Z"));
+    open();
+    fillPet();
+    const birthday = screen.getByLabelText(/Birthday/) as HTMLInputElement;
+    expect(birthday.max).toBe("2026-12-29");
+    fireEvent.change(birthday, { target: { value: "2026-12-30" } });
+    expect(birthday.validity.rangeOverflow).toBe(true);
+    save();
+    expect(mocks.add).not.toHaveBeenCalled();
+    fireEvent.change(birthday, { target: { value: "2026-12-29" } });
+    expect(birthday.checkValidity()).toBe(true);
+  });
+
   it("can issue a code for a saved pet even when refreshing My Pets fails", async () => {
     mocks.add.mockResolvedValueOnce(saved);
     open();
