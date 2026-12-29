@@ -327,7 +327,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
     if (voicePaused) cancelVoice();
   }, [voicePaused, cancelVoice]);
   const receiptVersion = useRef(0);
-  const [readingMode, setReadingMode] = useState<"device" | "cloud" | null>(null);
+  const [readingMode, setReadingMode] = useState<"device" | "cloud" | "fallback" | null>(null);
   const isReadingReceipt = readingMode !== null;
   const activeScan = useRef<{ mode: "device" | "cloud"; controller: AbortController } | null>(null);
   const [receiptOffline, setReceiptOffline] = useState(() => navigator.onLine === false);
@@ -1024,16 +1024,39 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
     setReadingMode(mode);
     setSaveError("");
     const controller = new AbortController();
-    const device = mode === "device";
+    const file = pendingReceipt;
+    const isCurrent = () => version === receiptVersion.current && canContinue();
+    let device = mode === "device";
+    let timer: number | undefined;
     activeScan.current = { mode, controller };
-    const timer = device ? window.setTimeout(() => controller.abort(), 35000) : undefined;
+    const readPhoto = async () => {
+      if (mode === "cloud") {
+        try {
+          return await extractPetSpendReceipt(file, true, controller.signal);
+        } catch (error) {
+          const status = error && typeof error === "object" && "status" in error ? error.status : undefined;
+          // A fallback only reads the same pixels locally. Never replay uploads,
+          // retry a cancelled scan, or continue past an auth or validation error.
+          if (typeof status !== "number" || ![408, 429, 502, 503, 504].includes(status)
+              || !isCurrent() || controller.signal.aborted || navigator.onLine === false) throw error;
+          device = true;
+          activeScan.current = { mode: "device", controller };
+          setReadingMode("fallback");
+        }
+      }
+      timer = window.setTimeout(() => controller.abort(), 35000);
+      const reader = await import("@/lib/readOnDevice");
+      controller.signal.throwIfAborted();
+      return reader.readOnDevice(file, controller.signal);
+    };
+    const bothFailed = () => uiText("Neither reader could confirm the receipt. Your photo is still selected. Enter the details manually or try again.");
     try {
-      const extracted = device
-        ? await (await import("@/lib/readOnDevice")).readOnDevice(pendingReceipt, controller.signal)
-        : await extractPetSpendReceipt(pendingReceipt, true, controller.signal);
-      if (version !== receiptVersion.current || !canContinue()) return;
+      const extracted = await readPhoto();
+      if (!isCurrent()) return;
+      controller.signal.throwIfAborted();
+      const fallback = device && mode === "cloud";
       if (device && !extracted.amount && !isCareDate(extracted.spend_date, localDateString())) {
-        setSaveError(tx("I couldn’t find a clear CAD total or date. Try a closer photo or enter the details manually."));
+        setSaveError(fallback ? bothFailed() : tx("I couldn’t find a clear CAD total or date. Try a closer photo or enter the details manually."));
         return;
       }
       const currency = extracted.currency?.trim().toUpperCase() || null;
@@ -1053,20 +1076,23 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
         draft.description = spendingDraft.description;
         draft.category = spendingDraft.category;
       }
-      acceptReceipt(pendingReceipt, draft);
+      acceptReceipt(file, draft);
+      const missing = !draft.amount && !draft.spendDate ? uiText("total paid in CAD and purchase date")
+        : !draft.amount ? uiText("total paid in CAD") : uiText("purchase date");
+      const review = !draft.amount || !draft.spendDate
+        ? uiText("I need your help with the {0}. Check the receipt and fill in what’s missing before saving.", missing)
+        : device
+          ? uiText("I found the date and CAD total on this device. Check both and add what you bought before saving.")
+          : uiText("I’ve read the receipt. Check the items, purchase date and CAD total before saving.");
       appendMessage({
         role: "assistant",
-        text: !draft.amount || !draft.spendDate
-          ? tx("I need your help with the {0}. Check the receipt and fill in what’s missing before saving.", [!draft.amount && "total paid in CAD", !draft.spendDate && "purchase date"].filter(Boolean).join(" and "))
-          : device
-            ? tx("I found the date and CAD total on this device. Check both and add what you bought before saving.")
-            : tx("I’ve read the receipt. Check the items, purchase date and CAD total before saving."),
+        text: fallback ? uiText("AI was unavailable. I used this device instead. {0}", review) : review,
         capturedTags: [draft.amount ? `Expense: $${draft.amount} CAD` : "Receipt extracted"],
       });
     } catch (error) {
       if (version !== receiptVersion.current || !canContinue()) return;
       if (device) {
-        setSaveError(tx("This device couldn’t finish reading the receipt. Try a smaller screenshot or continue manually."));
+        setSaveError(mode === "cloud" ? bothFailed() : tx("This device couldn’t finish reading the receipt. Try a smaller screenshot or continue manually."));
         return;
       }
       const status = error && typeof error === "object" && "status" in error ? error.status : undefined;
@@ -2263,8 +2289,13 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
                         </p>
                       )}
                       <p className="text-xs leading-5 text-[#7B665D]">
-                        {tx("Read the date and CAD total on this device. The photo stays here until you save. For item details, you can send this photo to Mutopia’s AI service instead. Check the result before saving.")}
+                        {tx("Read the date and CAD total locally, or send this photo to Mutopia’s AI for item details. If AI is unavailable, this device will try once without resending the photo. Review before saving.")}
                       </p>
+                      {readingMode === "fallback" && (
+                        <p role="status" className="text-xs font-semibold text-[#47602C]">
+                          {tx("AI is unavailable. Reading on this device without sending your photo again…")}
+                        </p>
+                      )}
                       <div className="flex flex-wrap gap-2">
                         <button
                           type="button"

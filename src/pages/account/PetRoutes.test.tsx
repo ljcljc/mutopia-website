@@ -476,6 +476,7 @@ describe("Pet identity across notifications and handoffs", () => {
       const file = selectReceipt("renew.png");
       click(scan);
       await screen.findByText(/Your session changed/i);
+      expect(mocks.deviceRead).not.toHaveBeenCalled();
       expect(mocks.extract).toHaveBeenCalledTimes(1);
       expect(mocks.spend).not.toHaveBeenCalled();
       click(scan);
@@ -519,14 +520,13 @@ describe("Pet identity across notifications and handoffs", () => {
       expect(mocks.spend).not.toHaveBeenCalled();
     });
 
-    it("uses a local reading after a cloud outage and only saves after owner review", async () => {
+    it("uses the same photo locally on a cloud outage and only saves after owner review", async () => {
       const file = selectReceipt("receipt.png");
       mocks.extract.mockRejectedValueOnce(new HttpError("Unavailable", 503, "Service unavailable"));
+      mocks.deviceRead.mockResolvedValueOnce({ ...sample, merchant: "", description: "", category: "other" });
       click(scan);
-      await screen.findByText(/Nothing was saved. Try again/);
-      mocks.deviceRead.mockResolvedValueOnce(sample);
-      click("Read on this device");
-      await screen.findByText(/I found the date and CAD total/);
+      await screen.findByText(/AI was unavailable.*I found the date and CAD total/);
+      fireEvent.change(screen.getByLabelText("Receipt items"), { target: { value: "Dry food" } });
       expect(mocks.deviceRead).toHaveBeenCalledWith(file, expect.any(AbortSignal));
       expect(mocks.extract).toHaveBeenCalledTimes(1);
       expect(mocks.spend).not.toHaveBeenCalled();
@@ -537,6 +537,62 @@ describe("Pet identity across notifications and handoffs", () => {
       await screen.findByText("View purchase →");
       expect(mocks.spend).toHaveBeenCalledTimes(1);
       expect(mocks.uploadReceipt).toHaveBeenCalledWith(66, file, "r1");
+    });
+
+    it.each([408, 429, 502, 504])("uses one local attempt on %s without making another cloud request", async status => {
+      mocks.extract.mockRejectedValueOnce(new HttpError("Unavailable", status, "Unavailable"));
+      mocks.deviceRead.mockResolvedValueOnce({ ...sample, amount: null });
+      const file = selectReceipt("partial.png");
+      click(scan);
+      await screen.findByText(/AI was unavailable.*total paid in CAD/);
+      expect(mocks.extract).toHaveBeenCalledTimes(1);
+      expect(mocks.deviceRead).toHaveBeenCalledWith(file, expect.any(AbortSignal));
+      expect(mocks.deviceRead).toHaveBeenCalledTimes(1);
+      expect((screen.getByLabelText("Expense amount in CAD") as HTMLInputElement).value).toBe("");
+      expect(mocks.spend).not.toHaveBeenCalled();
+      expect(mocks.uploadReceipt).not.toHaveBeenCalled();
+    });
+
+    it("never reads a discarded receipt locally if the cloud failure arrives late", async () => {
+      let fail!: (error: Error) => void;
+      mocks.extract.mockImplementationOnce(() => new Promise((_, reject) => { fail = reject; }));
+      selectReceipt("discard.png");
+      click(scan);
+      click("Discard result");
+      await act(async () => fail(new HttpError("Gone", 503, "Unavailable")));
+      expect(mocks.deviceRead).not.toHaveBeenCalled();
+      expect(mocks.spend).not.toHaveBeenCalled();
+      expect(screen.queryByText(/discard.png/)).toBeNull();
+    });
+
+    it("lets the owner stop a fallback and edit manually without a late overwrite", async () => {
+      let finish!: (sampleValue: typeof sample) => void;
+      mocks.extract.mockRejectedValueOnce(new HttpError("Unavailable", 502, "Bad Gateway"));
+      mocks.deviceRead.mockImplementationOnce(() => new Promise(done => { finish = done; }));
+      selectReceipt("receipt.png");
+      click(scan);
+      await screen.findByText(/AI is unavailable.*Reading on this device/);
+      await waitFor(() => expect(mocks.deviceRead).toHaveBeenCalledTimes(1));
+      click("Continue manually");
+      expect(mocks.deviceRead.mock.calls[0][1].aborted).toBe(true);
+      const amount = screen.getByLabelText("Expense amount in CAD") as HTMLInputElement;
+      fireEvent.change(amount, { target: { value: "9.58" } });
+      await act(async () => finish(sample));
+      expect(amount.value).toBe("9.58");
+      expect(mocks.extract).toHaveBeenCalledTimes(1);
+      expect(mocks.spend).not.toHaveBeenCalled();
+      expect(mocks.uploadReceipt).not.toHaveBeenCalled();
+    });
+
+    it("keeps the original photo if neither reader can confirm a date or total", async () => {
+      mocks.extract.mockRejectedValueOnce(new HttpError("Unavailable", 503, "Down"));
+      mocks.deviceRead.mockResolvedValueOnce({ ...sample, amount: null, spend_date: null });
+      selectReceipt("blurred.png");
+      click(scan);
+      await screen.findByText(/Neither reader/);
+      expect(screen.getByText(/Selected receipt: blurred.png/)).toBeTruthy();
+      expect(mocks.spend).not.toHaveBeenCalled();
+      expect(mocks.uploadReceipt).not.toHaveBeenCalled();
     });
 
     it("drops a late reading when cancelled and never automatically uploads a photo", async () => {
@@ -567,9 +623,10 @@ describe("Pet identity across notifications and handoffs", () => {
     it("keeps the same receipt after an upstream failure and prompts only for missing fields", async () => {
       mocks.extract.mockRejectedValueOnce(new HttpError("Unavailable", 502, "Bad Gateway"))
         .mockResolvedValueOnce({ ...sample, amount: null, currency: null });
+      mocks.deviceRead.mockRejectedValueOnce(new Error("Device OCR unavailable"));
       const original = selectReceipt("order.png");
       click(scan);
-      await screen.findByText(/Nothing was saved. Try again/);
+      await screen.findByText(/Neither reader/);
       expect(mocks.spend).not.toHaveBeenCalled();
       click(scan);
       expect(mocks.extract).toHaveBeenLastCalledWith(original, true, expect.any(AbortSignal));
