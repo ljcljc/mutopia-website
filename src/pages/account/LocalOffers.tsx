@@ -1,4 +1,4 @@
-import { useSiteText } from "@/i18n/language";
+import { siteLocale, useSiteText } from "@/i18n/language";
 import { useOfferReach } from "./useOfferReach";
 import OfferPromotionLabel from "./OfferPromotionLabel";
 import { ChooseAvailablePet, usePetRoute } from "./usePetRoute";
@@ -42,6 +42,11 @@ function describeClaimError(error: unknown) {
 type OfferCategory = "all" | "services" | "products" | "events";
 type OfferView = "picks" | "discover" | "coupons";
 type LocalOffer = { id: string; promoted?: boolean; sponsored?: boolean; backendId?: number; updatedAt?: string; imageUrl?: string; claimLimit?: number | null; remainingClaims?: number | null; title: string; partner: string; category: Exclude<OfferCategory, "all">; discount: string; pointsCost?: number | null; audience: "dogs" | "cats" | "all"; region: string; expiry: string; details: string };
+
+const storeSales = [
+  { name: "Korna Pet", url: "https://kornapet.com/pages/current-deals" },
+  { name: "Pet Food 'N More", url: "https://www.petfoodnmore.com/sale/sale-items/" },
+];
 
 const categories: { id: OfferCategory; label: string }[] = [
   { id: "all", label: "All" },
@@ -94,6 +99,11 @@ function getSessionOffers(): LocalOffer[] {
     });
 }
 
+// Search only the owner's eligible results, never hidden or expired cards.
+function searchText(text: string) {
+  return text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replace(/œ/g, "oe");
+}
+
 function matchesPet(offer: LocalOffer, petType?: string) {
   if (offer.audience === "all" || !petType) return true;
   const normalized = petType.toLowerCase();
@@ -124,7 +134,7 @@ function mapServerOffer(offer: LocalOfferOut): LocalOffer {
 
 function publicListingDate(date: string | null, kind: PublicDiscoveryListingOut["kind"]) {
   if (!date) return kind === "activity" ? "Date to be confirmed" : "Current offer";
-  return new Date(date).toLocaleString("en-CA", {
+  return new Date(date).toLocaleString(siteLocale(), {
     year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit",
     timeZone: "America/Vancouver", timeZoneName: "short",
   });
@@ -247,6 +257,13 @@ function PetOffers({ activePet, visiblePets, choosePet, previewMode, cycle, view
 
   const [skippedIds, setSkippedIds] = useState<string[]>([]);
   const [search, setSearch] = useState("");
+  const [dealOrder, setDealOrder] = useState<"checked" | "ending">("checked");
+  const terms = searchText(search).split(/\s+/).filter(Boolean);
+  const matchesSearch = (...fields: (string | undefined)[]) => {
+    if (!terms.length) return true;
+    const text = searchText(fields.join(" "));
+    return terms.every(term => text.includes(term));
+  };
   const [notice, setNotice] = useState("");
   const [confirmingRedemption, setConfirmingRedemption] = useState(false);
   const feedPetId = view === "coupons" || (cycle && view === "picks") ? undefined : activePet?.id;
@@ -383,7 +400,7 @@ function PetOffers({ activePet, visiblePets, choosePet, previewMode, cycle, view
     if (skippedIds.includes(offer.id)) return false;
     if (view === "picks") return pickIds.includes(offer.id) && !savedIds.includes(offer.id);
     return (category === "all" || offer.category === category)
-      && [offer.title, offer.partner, offer.region, offer.details].join(" ").toLowerCase().includes(search.trim().toLowerCase());
+      && matchesSearch(offer.title, offer.partner, offer.region, offer.details, offer.discount);
   });
   const visiblePublicListings = useCurrentListings(publicListings).filter(listing => {
     const key = "public-" + listing.id;
@@ -392,7 +409,7 @@ function PetOffers({ activePet, visiblePets, choosePet, previewMode, cycle, view
     if (view === "picks") return pickIds.includes(key);
     const section = listing.kind === "activity" ? "events" : ["food", "supplies"].includes(listing.category) ? "products" : "services";
     return (category === "all" || category === section)
-      && [listing.title, listing.source_name, listing.description, listing.region_label].join(" ").toLowerCase().includes(search.trim().toLowerCase());
+      && matchesSearch(listing.title, listing.source_name, listing.description, listing.region_label, listing.value_label, ...listing.pet_breeds);
   });
 
   const claimCoupon = async (offer: LocalOffer) => {
@@ -485,7 +502,14 @@ function PetOffers({ activePet, visiblePets, choosePet, previewMode, cycle, view
   ];
   const publicDeals = visiblePublicListings.filter((listing) => listing.kind === "deal");
   const publicActivities = visiblePublicListings.filter((listing) => listing.kind === "activity");
-  const renderPublicListingCards = (items: PublicDiscoveryListingOut[]) => items.map((listing) => <article key={`public-${listing.id}`} className="rounded-xl border border-[#D8E8D9] bg-white p-4 shadow-sm">
+  if (view === "discover") {
+    // These are filtered copies. Keep personalized picks and saved links in server order.
+    publicDeals.sort((a, b) => dealOrder === "ending"
+      ? Date.parse(a.ends_at ?? "") - Date.parse(b.ends_at ?? "")
+      : Date.parse(b.verified_at) - Date.parse(a.verified_at));
+    publicActivities.sort((a, b) => Date.parse(a.starts_at ?? "") - Date.parse(b.starts_at ?? ""));
+  }
+  const renderPublicListingCards = (items: PublicDiscoveryListingOut[]) => items.map((listing) => <article key={`public-${listing.id}`} className="min-w-0 rounded-xl border border-[#D8E8D9] bg-white p-4 shadow-sm [overflow-wrap:anywhere]">
     <div className="flex items-center justify-between gap-2">
       <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-[#EAF4EA] text-[#4F8060]">
         <BadgePercent className="size-4" aria-hidden />
@@ -496,8 +520,8 @@ function PetOffers({ activePet, visiblePets, choosePet, previewMode, cycle, view
     <ListingDates listing={listing} />
     {listing.description && <p className="mt-2 line-clamp-3 text-xs leading-5 text-[#66796A]">{listing.description}</p>}
     {(listing.pet_breeds.length > 0 || listing.pet_sizes.length > 0) && <p className="mt-2 text-[10px] text-[#718174]">{[listing.pet_breeds.length ? `For ${listing.pet_breeds.join(", ")}` : "", listing.pet_sizes.length ? `${listing.pet_sizes.join(", ")} pets` : ""].filter(Boolean).join(" · ")}</p>}
-    <a href={listing.action_url} aria-label={tx("{0} at {1} · {2}", listing.kind === "activity" ? "View event" : "View deal", listing.source_name, listing.title)} target="_blank" rel="noopener noreferrer" className="mt-4 inline-flex items-center gap-1 rounded-lg border border-[#CFE0D0] px-3 py-2 text-xs font-bold text-[#3F7652] hover:bg-[#F7FBF7]">{listing.kind === "activity" ? tx("View event") : tx("View deal")}{" " + tx("at") + " "}{listing.source_name} <ArrowUpRight className="size-3.5" /></a>
-    <p className="mt-2 text-[11px] text-[#58715D]">{tx("Source checked") + " "}{readableDate(listing.verified_at)}{" " + tx("· External link")}</p>
+    <a href={listing.action_url} aria-label={tx("{0} at {1} · {2}", listing.kind === "activity" ? tx("View event") : tx("View deal"), listing.source_name, listing.title)} target="_blank" rel="noopener noreferrer" className="mt-4 inline-flex min-h-11 max-w-full items-center gap-1 rounded-lg border border-[#CFE0D0] px-3 py-2 text-xs font-bold text-[#3F7652] hover:bg-[#F7FBF7]">{tx("{0} at {1}", listing.kind === "activity" ? tx("View event") : tx("View deal"), listing.source_name)} <ArrowUpRight className="size-3.5" /></a>
+    <p className="mt-2 text-[11px] text-[#58715D]">{listing.kind === "activity" ? tx("Source checked") + " " + publicListingDate(listing.verified_at, listing.kind) + " " + tx("· External link") : tx("External website")}</p>
     <div className="mt-3 flex flex-wrap gap-2 text-xs font-semibold text-[#416B4A]">
       <button disabled={feedbackBusy} onClick={() => void feedback("public-" + listing.id, preferences?.saved_keys.includes("public-" + listing.id) ? "remove" : "save")} className="rounded-lg bg-[#EAF4EA] px-3 py-2">{preferences?.saved_keys.includes("public-" + listing.id) ? tx("Remove saved link") : tx("Save to My Coupons")}</button>
       {view !== "coupons" && <button disabled={feedbackBusy} onClick={() => void feedback("public-" + listing.id, "hide")}>{tx("Not interested")}</button>}
@@ -561,8 +585,15 @@ function PetOffers({ activePet, visiblePets, choosePet, previewMode, cycle, view
         {view === "discover" && <>
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs text-[#58715D]"><p>{tx("Partner Coupons · Shopping Deals · Local Activities")}</p><button disabled={loadingServerData} className="font-bold underline" onClick={() => setRefresh(n => n+1)}>{tx("Refresh offers")}</button></div>
           <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <nav className="flex gap-2 overflow-x-auto" aria-label={tx("Filter local offers")}>{categories.map((item) => <button key={item.id} type="button" onClick={() => setView("discover", item.id)} aria-pressed={category === item.id} className={`shrink-0 rounded-full border px-4 py-2 text-xs font-semibold transition-colors sm:text-sm ${category === item.id ? "border-[#91B69A] bg-[#EAF4EA] text-[#315B42]" : "border-[#D8E8D9] bg-white text-[#66796A] hover:border-[#91B69A]"}`}>{tx(item.label)}</button>)}</nav>
-            <label className="relative block sm:w-64"><Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#7A9080]" /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder={tx("Search offers")} className="w-full rounded-lg border border-[#D8E8D9] py-2.5 pl-9 pr-3 text-sm outline-none focus:border-[#82A98A]" /></label>
+            <nav className="flex flex-wrap gap-1.5" aria-label={tx("Filter local offers")}>{categories.map((item) => <button key={item.id} type="button" onClick={() => setView("discover", item.id)} aria-pressed={category === item.id} className={`min-h-11 shrink-0 rounded-full border px-3 py-2 text-xs font-semibold transition-colors sm:text-sm ${category === item.id ? "border-[#91B69A] bg-[#EAF4EA] text-[#315B42]" : "border-[#D8E8D9] bg-white text-[#66796A] hover:border-[#91B69A]"}`}>{tx(item.label)}</button>)}</nav>
+            <div className="relative min-w-0 sm:w-64 sm:shrink-0">
+              <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#7A9080]" />
+              <input value={search} onChange={event => setSearch(event.target.value)}
+                aria-label={tx("Search offers")} placeholder={tx("Search offers")}
+                className="min-h-11 w-full rounded-lg border border-[#D8E8D9] py-2 pl-9 pr-11 text-base outline-none focus:border-[#4F8060] sm:text-sm" />
+              {search && <button type="button" aria-label={tx("Clear search")} onClick={() => setSearch("")}
+                className="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-lg text-[#416B4A]"><X className="size-4" /></button>}
+            </div>
           </div>
           <div className="mb-4 flex items-start gap-2 rounded-xl bg-[#F7FBF7] p-3 text-xs leading-5 text-[#66796A]"><ShieldCheck className="mt-0.5 size-4 shrink-0 text-[#4F8060]" />{tx("Offers use basic details such as pet type and area. Private health records and medical notes are not used for marketing recommendations.")}</div>
         </>}
@@ -601,9 +632,35 @@ function PetOffers({ activePet, visiblePets, choosePet, previewMode, cycle, view
 
         {visiblePublicListings.length > 0 && <section className="my-6 rounded-2xl border border-[#E4EADF] bg-[#F9FBF7] p-4 sm:p-5">
           <div className="mb-4"><p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#718174]">{tx("From public sources")}</p><h2 className="mt-1 font-comfortaa text-lg font-bold text-[#315B42]">{view === "coupons" ? tx("Saved links") : tx("Deals & activities")}</h2><p className="mt-1 text-xs leading-5 text-[#66796A]">{tx("These links open on other websites. Check the source for current availability and terms.")}</p></div>
-          {publicDeals.length > 0 && <div className={publicActivities.length > 0 ? "mb-5" : ""}><h3 className="mb-3 font-comfortaa text-sm font-bold text-[#416B4A]">{tx("Shopping Deals")}</h3><div className="grid gap-3 md:grid-cols-2">{renderPublicListingCards(publicDeals)}</div></div>}
+          {publicDeals.length > 0 && <div className={publicActivities.length > 0 ? "mb-5" : ""}>
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <h3 className="font-comfortaa text-sm font-bold text-[#416B4A]">{tx("Shopping Deals")}</h3>
+              {view === "discover" && publicDeals.length > 1 && (
+                <select aria-label={tx("Sort shopping deals")} value={dealOrder}
+                  onChange={event => setDealOrder(event.target.value === "ending" ? "ending" : "checked")}
+                  className="min-h-11 max-w-full rounded-lg border border-[#CFE0D0] bg-white px-2 text-base text-[#315B42] sm:text-sm">
+                  <option value="checked">{tx("Recently checked")}</option>
+                  <option value="ending">{tx("Ending soonest")}</option>
+                </select>
+              )}
+            </div>
+            <div className="grid gap-3 md:grid-cols-2">{renderPublicListingCards(publicDeals)}</div>
+          </div>}
           {publicActivities.length > 0 && <div><h3 className="mb-3 font-comfortaa text-sm font-bold text-[#416B4A]">{tx("Local Activities")}</h3><div className="grid gap-3 md:grid-cols-2">{renderPublicListingCards(publicActivities)}</div>{view === "discover" && <div className="mt-3 flex flex-wrap gap-2"><a href="https://www.meetup.com/find/ca--vancouver/dogs/" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 rounded-lg border border-[#CFE0D0] bg-white px-3 py-2 text-xs font-bold text-[#3F7652] hover:bg-[#F7FBF7]">{tx("Browse more on Meetup") + " "}<ArrowUpRight className="size-3.5" /></a><a href="https://www.eventbrite.ca/d/canada--vancouver/dog-events/" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 rounded-lg border border-[#CFE0D0] bg-white px-3 py-2 text-xs font-bold text-[#3F7652] hover:bg-[#F7FBF7]">{tx("Browse more on Eventbrite") + " "}<ArrowUpRight className="size-3.5" /></a></div>}</div>}
         </section>}
+
+        {view === "discover" && (category === "all" || category === "products") && !search.trim() && (
+          <section className="my-6 rounded-2xl border border-[#E4EADF] bg-white p-4 sm:p-5">
+            <h2 className="font-comfortaa text-base font-bold text-[#315B42]">{tx("More local store sales")}</h2>
+            <p className="mt-1 text-sm text-[#58715D]">{tx("Check each store’s website for prices, stock and delivery.")}</p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              {storeSales.map(store => <a key={store.url} href={store.url} rel="noopener noreferrer" target="_blank"
+                className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-[#CFE0D0] px-3 text-sm font-semibold text-[#315B42] hover:bg-[#F7FBF7]">
+                {store.name}<ArrowUpRight aria-hidden="true" className="size-4" />
+              </a>)}
+            </div>
+          </section>
+        )}
 
         <div className="mt-5 flex flex-wrap justify-center gap-3"><Link to="/account/companion" className="inline-flex items-center gap-2 rounded-lg bg-[#3F7652] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#315F42]">{tx("Open Pet Companion") + " "}<ArrowRight className="size-4" aria-hidden="true" /></Link><Link to="/grooming" className="inline-flex items-center gap-2 rounded-lg border border-[#CFE0D0] bg-white px-4 py-2.5 text-sm font-bold text-[#3F7652] hover:bg-[#F7FBF7]"><Store className="size-4" aria-hidden="true" />{" " + tx("Browse grooming")}</Link></div>
       </AccountContentContainer>
