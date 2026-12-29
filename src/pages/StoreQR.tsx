@@ -11,7 +11,12 @@ import { useAccountStore } from "@/components/account/accountStore";
 import { OrangeButton, BrownOutlineButton } from "@/components/common";
 import { createPet, createStoreVisit, getStoreVisit, getPetBreeds, type PetBreedOut, type PetOut, type StoreVisitOut } from "@/lib/api";
 import type { Gender, PetType } from "@/components/booking/bookingStore";
+import { careToday } from "./account/carePeriod";
 import { getPetBreedOptions } from "@/lib/petBreeds";
+
+// WebKit can shrink native selects below min-height on small screens.
+const quickPetField =
+  "mt-1.5 block h-12 w-full min-w-0 max-w-full rounded-lg border border-[#D8E8D9] bg-white px-3 py-2.5 text-base font-normal lg:text-sm disabled:cursor-not-allowed disabled:bg-[#F4F7F4]";
 
 function getShareableAppOrigin(): string {
   const configuredOrigin = import.meta.env.VITE_PUBLIC_APP_URL?.trim();
@@ -273,7 +278,7 @@ function OwnerStoreQR({ ownerId }: { ownerId: string }) {
                     choosePet(Number(event.target.value));
                     setVisit(null);
                   }}
-                  className="w-full rounded-[10px] border border-[rgba(0,0,0,0.15)] bg-white px-4 py-3 text-[15px] outline-none focus:border-[#82AA7B]"
+                  className="h-12 w-full rounded-[10px] border border-[rgba(0,0,0,0.15)] bg-white px-4 py-2 text-base lg:text-[15px] outline-none focus:border-[#82AA7B]"
                 >
                   {unavailable && <option value="" disabled>{tx("Choose another pet")}</option>}
                   {pets.map((pet) => (
@@ -282,7 +287,7 @@ function OwnerStoreQR({ ownerId }: { ownerId: string }) {
                 </select>
               </label>
               {unavailable && <p role="alert" className="text-sm text-[#9B4E35]">{tx("This pet profile is unavailable. Choose another pet or add a new one.")}</p>}
-              <button type="button" disabled={isSavingPet} onClick={() => setShowAddPet(true)} className="self-start text-sm font-semibold text-[#3F7652] hover:underline">
+              <button type="button" disabled={isSavingPet} onClick={() => setShowAddPet(true)} className="min-h-11 self-start text-sm font-semibold text-[#3F7652] hover:underline">
                 {tx("+ Add a new pet")}
               </button>
             </>
@@ -297,28 +302,28 @@ function OwnerStoreQR({ ownerId }: { ownerId: string }) {
                   {tx("Already have a profile? Refresh My Pets")}
                 </button>
               )}
-              <fieldset disabled={isSavingPet} className="mt-4 grid min-w-0 gap-3">
-                <label className="text-xs font-semibold text-[#45634D]">{tx("Pet name *")}
-                  <input required maxLength={120} value={newPetName} onChange={(event) => setNewPetName(event.target.value)} className="mt-1.5 w-full rounded-lg border border-[#D8E8D9] px-3 py-2.5 text-sm font-normal" placeholder={tx("e.g. Coco")} />
+              <fieldset disabled={isSavingPet} className="mt-4 grid min-w-0 grid-cols-1 gap-3">
+                <label className="min-w-0 text-xs font-semibold text-[#45634D]">{tx("Pet name *")}
+                  <input required maxLength={120} value={newPetName} onChange={(event) => setNewPetName(event.target.value)} className={quickPetField} placeholder={tx("e.g. Coco")} />
                 </label>
-                <label className="text-xs font-semibold text-[#45634D]">{tx("Pet type *")}
-                  <select value={newPetType} onChange={(event) => { setNewPetType(event.target.value as PetType); setNewPetBreed(""); }} className="mt-1.5 w-full rounded-lg border border-[#D8E8D9] bg-white px-3 py-2.5 text-sm font-normal">
+                <label className="min-w-0 text-xs font-semibold text-[#45634D]">{tx("Pet type *")}
+                  <select value={newPetType} onChange={(event) => { setNewPetType(event.target.value as PetType); setNewPetBreed(""); }} className={quickPetField}>
                     <option value="dog">{tx("Dog")}</option><option value="cat">{tx("Cat")}</option><option value="other">{tx("Other")}</option>
                   </select>
                 </label>
                 {newPetType === "other" ? (
-                  <label className="text-xs font-semibold text-[#45634D]">{tx("Pet type details *")}
-                    <input required maxLength={100} value={newPetPreciseType} onChange={(event) => setNewPetPreciseType(event.target.value)} className="mt-1.5 w-full rounded-lg border border-[#D8E8D9] px-3 py-2.5 text-sm font-normal" placeholder={tx("e.g. Rabbit")} />
+                  <label className="min-w-0 text-xs font-semibold text-[#45634D]">{tx("Pet type details *")}
+                    <input required maxLength={100} value={newPetPreciseType} onChange={(event) => setNewPetPreciseType(event.target.value)} className={quickPetField} placeholder={tx("e.g. Rabbit")} />
                   </label>
                 ) : (
                   <>
-                    <label className="text-xs font-semibold text-[#45634D]">{newPetIsMixedBreed ? tx("Primary breed *") : tx("Breed *")}
-                      <select required value={newPetBreed} onChange={(event) => setNewPetBreed(event.target.value)} disabled={isLoadingBreeds || breedLoadError || breedOptions.length === 0} className="mt-1.5 w-full rounded-lg border border-[#D8E8D9] bg-white px-3 py-2.5 text-sm font-normal disabled:cursor-not-allowed disabled:bg-[#F4F7F4]">
+                    <label className="min-w-0 text-xs font-semibold text-[#45634D]">{newPetIsMixedBreed ? tx("Primary breed *") : tx("Breed *")}
+                      <select required value={newPetBreed} onChange={(event) => setNewPetBreed(event.target.value)} disabled={isLoadingBreeds || breedLoadError || breedOptions.length === 0} className={quickPetField}>
                         <option value="">{isLoadingBreeds ? tx("Loading breeds…") : breedLoadError ? tx("Breed list unavailable") : tx("Select a breed")}</option>
                         {breedOptions.map((breed) => <option key={breed} value={breed}>{breed}</option>)}
                       </select>
                     </label>
-                    <label className="flex items-center gap-2 text-xs font-medium text-[#45634D]">
+                    <label className="flex min-h-11 items-center gap-2 text-sm font-medium text-[#45634D]">
                       <input type="checkbox" checked={newPetIsMixedBreed} onChange={(event) => setNewPetIsMixedBreed(event.target.checked)} className="size-4 accent-[#3F7652]" />
                       {tx("Mixed breed")}
                     </label>
@@ -332,14 +337,14 @@ function OwnerStoreQR({ ownerId }: { ownerId: string }) {
                     )}
                   </>
                 )}
-                <div className="grid grid-cols-2 gap-3">
-                  <label className="text-xs font-semibold text-[#45634D]">{tx("Sex")}
-                    <select value={newPetGender} onChange={(event) => setNewPetGender(event.target.value as Gender)} className="mt-1.5 w-full rounded-lg border border-[#D8E8D9] bg-white px-3 py-2.5 text-sm font-normal">
+                <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
+                  <label className="min-w-0 text-xs font-semibold text-[#45634D]">{tx("Sex")}
+                    <select value={newPetGender} onChange={(event) => setNewPetGender(event.target.value as Gender)} className={quickPetField}>
                       <option value="unknown">{tx("Unknown")}</option><option value="female">{tx("Female")}</option><option value="male">{tx("Male")}</option>
                     </select>
                   </label>
-                  <label className="text-xs font-semibold text-[#45634D]">{tx("Birthday") + " "}<span className="font-normal text-[#829184]">{tx("(optional)")}</span>
-                    <input type="date" max={new Date().toISOString().slice(0, 10)} value={newPetBirthday} onChange={(event) => setNewPetBirthday(event.target.value)} className="mt-1.5 w-full rounded-lg border border-[#D8E8D9] bg-white px-3 py-2.5 text-sm font-normal" />
+                  <label className="min-w-0 text-xs font-semibold text-[#45634D]">{tx("Birthday") + " "}<span className="font-normal text-[#829184]">{tx("(optional)")}</span>
+                    <input type="date" max={careToday()} value={newPetBirthday} onChange={(event) => setNewPetBirthday(event.target.value)} className={quickPetField} />
                   </label>
                 </div>
               </fieldset>
