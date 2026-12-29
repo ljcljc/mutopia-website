@@ -7,7 +7,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { ArrowLeft, Copy, Gift, Megaphone, Plus, RefreshCw } from "lucide-react";
 import { Link } from "react-router-dom";
 import AccountContentContainer from "@/components/layout/AccountContentContainer";
-import { createPartnerOffer, getMyPartnerProfile, getPartnerBoostBalance, getPartnerOffers, updateIndependentGroomerPartnerProfile, updatePartnerOffer, uploadPartnerOfferImage, type LocalOfferOut, type PartnerBoostBalanceOut, type PartnerOfferCreateIn, type PartnerProfileOut } from "@/lib/api";
+import { changePartnerOfferStatus, createPartnerOffer, getMyPartnerProfile, getPartnerBoostBalance, getPartnerOffers, updateIndependentGroomerPartnerProfile, updatePartnerOffer, uploadPartnerOfferImage, type LocalOfferOut, type PartnerBoostBalanceOut, type PartnerOfferCreateIn, type PartnerProfileOut } from "@/lib/api";
 import OfferAudienceFields from "@/modules/partner/OfferAudienceFields";
 import PartnerBoostPurchasePanel from "@/modules/partner/PartnerBoostPurchasePanel";
 import PartnerReferralProgress from "@/modules/partner/PartnerReferralProgress";
@@ -48,7 +48,8 @@ export default function GroomerPromotionsPage() {
   const [pointsCost, setPointsCost] = useState("0");
   const [minimumSpend, setMinimumSpend] = useState("");
   const [claimLimit, setClaimLimit] = useState("");
-  const [editingOfferId, setEditingOfferId] = useState<number | null>(null);
+  // Keep the exact revision the form was opened from, even if the list refreshes.
+  const [editingOffer, setEditingOffer] = useState<Pick<LocalOfferOut, "id" | "updated_at"> | null>(null);
   const [promoted, setPromoted] = useState(false);
   const [startsAt, setStartsAt] = useState("");
   const [endsAt, setEndsAt] = useState("");
@@ -111,6 +112,7 @@ export default function GroomerPromotionsPage() {
 
   const publishOffer = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    setNotice("");
     setSaving(true);
     setError("");
     try {
@@ -132,12 +134,12 @@ export default function GroomerPromotionsPage() {
         status: "live",
         promoted,
       };
-      const saved = editingOfferId ? await updatePartnerOffer(editingOfferId, payload) : await createPartnerOffer(payload);
-      setOffers((current) => editingOfferId ? current.map((offer) => offer.id === saved.id ? saved : offer) : [saved, ...current]);
+      const saved = editingOffer ? await updatePartnerOffer(editingOffer, payload) : await createPartnerOffer(payload);
+      setOffers((current) => editingOffer ? current.map((offer) => offer.id === saved.id ? saved : offer) : [saved, ...current]);
       setTitle(""); setDiscount(""); setDescription(""); setPointsCost("0"); setMinimumSpend(""); setPromoted(false); setPetType("all"); setPetBreeds([]); setPetSizes([]); setPetLifeStages([]);
       setClaimLimit("");
-      setEditingOfferId(null);
-      setNotice(saved.status === "pending_review" ? tx("Offer submitted for review. It will appear in Local Offers after approval.") : editingOfferId ? tx("Offer updated.") : tx("Your offer was saved."));
+      setEditingOffer(null);
+      setNotice(saved.status === "pending_review" ? tx("Offer submitted for review. It will appear in Local Offers after approval.") : editingOffer ? tx("Offer updated.") : tx("Your offer was saved."));
       setBoost(await getPartnerBoostBalance());
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : tx("Could not publish this offer."));
@@ -145,7 +147,7 @@ export default function GroomerPromotionsPage() {
   };
 
   const editOffer = (offer: LocalOfferOut) => {
-    setEditingOfferId(offer.id);
+    setEditingOffer({ id: offer.id, updated_at: offer.updated_at });
     setTitle(offer.title);
     setDiscount(offer.discount_label);
     setDescription(offer.description);
@@ -166,7 +168,7 @@ export default function GroomerPromotionsPage() {
   };
 
   const cancelOfferEdit = () => {
-    setEditingOfferId(null); setTitle(""); setDiscount(""); setDescription(""); setPointsCost("0"); setMinimumSpend(""); setClaimLimit("");
+    setEditingOffer(null); setTitle(""); setDiscount(""); setDescription(""); setPointsCost("0"); setMinimumSpend(""); setClaimLimit("");
     setRegion(""); setCategory("grooming"); setPetType("all"); setPetBreeds([]); setPetSizes([]); setPetLifeStages([]); setStartsAt(""); setEndsAt(""); setPromoted(false); setNotice("");
   };
 
@@ -183,27 +185,11 @@ export default function GroomerPromotionsPage() {
   };
 
   const toggleOffer = async (offer: LocalOfferOut) => {
+    setNotice("");
     setSaving(true); setError("");
     try {
       const status = offer.status === "live" ? "paused" : "live";
-      const updated = await updatePartnerOffer(offer.id, {
-        title: offer.title,
-        description: offer.description,
-        category: offer.category,
-        discount_label: offer.discount_label,
-        minimum_spend: offer.minimum_spend ? Number(offer.minimum_spend) : null,
-        points_cost: offer.points_cost,
-        region: offer.region,
-        pet_types: offer.pet_types,
-        pet_breeds: offer.pet_breeds,
-        pet_sizes: offer.pet_sizes,
-        pet_life_stages: offer.pet_life_stages,
-        claim_limit: offer.claim_limit ?? null,
-        starts_at: offer.starts_at,
-        ends_at: offer.ends_at,
-        status,
-        promoted: offer.promoted,
-      });
+      const updated = await changePartnerOfferStatus(offer, status);
       setOffers((current) => current.map((item) => item.id === updated.id ? updated : item));
       setNotice(status === "paused" ? tx("Offer paused.") : updated.status === "pending_review" ? tx("Offer resubmitted for review.") : tx("Offer resumed."));
     } catch (requestError) {
@@ -241,7 +227,7 @@ export default function GroomerPromotionsPage() {
                 <p className="mt-3 text-[11px] text-[#847A88]">{profile?.business_name}</p>
               </article>
               <form onSubmit={(event) => void publishOffer(event)} className="space-y-3 rounded-2xl border border-white/15 bg-white p-5">
-                <div><h2 className="font-comfortaa text-lg font-bold text-[#432254]">{editingOfferId ? tx("Edit local offer") : tx("Publish a local offer")}</h2><p className="mt-1 text-xs leading-5 text-[#6C6071]">{tx("Offers can be for grooming, products, activities, or another service.")}</p></div>
+                <div><h2 className="font-comfortaa text-lg font-bold text-[#432254]">{editingOffer ? tx("Edit local offer") : tx("Publish a local offer")}</h2><p className="mt-1 text-xs leading-5 text-[#6C6071]">{tx("Offers can be for grooming, products, activities, or another service.")}</p></div>
                 <label className="block text-xs font-semibold text-[#5F5264]">{tx("Offer title")}<input required maxLength={120} value={title} onChange={(event) => setTitle(event.target.value)} className="mt-1 block w-full rounded-lg border border-[#DED5E3] px-3 py-2.5 text-sm font-normal" /></label>
                 <div className="grid gap-3 sm:grid-cols-2">
                   <label className="block text-xs font-semibold text-[#5F5264]">{tx("Discount or offer")}<input required maxLength={80} value={discount} onChange={(event) => setDiscount(event.target.value)} placeholder={tx("$5 off or 10% off")} className="mt-1 block w-full rounded-lg border border-[#DED5E3] px-3 py-2.5 text-sm font-normal" /></label>
@@ -254,7 +240,7 @@ export default function GroomerPromotionsPage() {
                 </div>
                 <label className="block text-xs font-semibold text-[#5F5264]">{tx("Offer details")}<textarea rows={3} maxLength={4000} value={description} onChange={(event) => setDescription(event.target.value)} className="mt-1 block w-full rounded-lg border border-[#DED5E3] px-3 py-2.5 text-sm font-normal" /></label>
                 <label className="flex items-start gap-2 rounded-lg bg-[#FAF7FB] p-3 text-xs leading-5 text-[#5F5264]"><input type="checkbox" checked={promoted} onChange={(event) => setPromoted(event.target.checked)} className="mt-0.5" />{tx("Promote this offer using Boost Credits (")}{boost?.balance ?? 0}{" " + tx("available)")}</label>
-                <button type="submit" disabled={saving} className="inline-flex items-center gap-2 rounded-lg bg-[#633479] px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60"><Plus className="size-4" />{saving ? tx("Saving…") : editingOfferId ? tx("Save changes") : tx("Publish offer")}</button>{editingOfferId && <button type="button" onClick={cancelOfferEdit} className="ml-2 rounded-lg border border-[#DED5E3] px-4 py-2.5 text-sm font-bold text-[#633479]">{tx("Cancel edit")}</button>}
+                <button type="submit" disabled={saving} className="inline-flex items-center gap-2 rounded-lg bg-[#633479] px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60"><Plus className="size-4" />{saving ? tx("Saving…") : editingOffer ? tx("Save changes") : tx("Publish offer")}</button>{editingOffer && <button type="button" onClick={cancelOfferEdit} className="ml-2 rounded-lg border border-[#DED5E3] px-4 py-2.5 text-sm font-bold text-[#633479]">{tx("Cancel edit")}</button>}
               </form>
             </section>
             <section className="grid gap-4 lg:grid-cols-[1.1fr_0.9fr]">

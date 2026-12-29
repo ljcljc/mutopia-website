@@ -3876,8 +3876,24 @@ export async function uploadPartnerOfferImage(offerId: number, file: File): Prom
   return uploadFileWithProgress<LocalOfferOut>(`/api/local-offers/partner/${offerId}/image`, file);
 }
 
-export async function updatePartnerOffer(offerId: number, data: PartnerOfferCreateIn): Promise<LocalOfferOut> {
-  const response = await http.put<LocalOfferOut>(`/api/local-offers/partner/${offerId}`, data);
+type OfferVersion = Pick<LocalOfferOut, "id" | "updated_at">;
+
+function offerRevision(offer: OfferVersion) {
+  if (!offer.updated_at) throw new Error("This offer changed. Refresh the page and reopen the offer before trying again.");
+  return offer.updated_at;
+}
+
+export async function updatePartnerOffer(offer: OfferVersion, data: PartnerOfferCreateIn): Promise<LocalOfferOut> {
+  const response = await http.put<LocalOfferOut>(`/api/local-offers/partner/${offer.id}`, {
+    ...data, revision: offerRevision(offer),
+  });
+  return response.data;
+}
+
+export async function changePartnerOfferStatus(offer: OfferVersion, status: "paused" | "live"): Promise<LocalOfferOut> {
+  const response = await http.post<LocalOfferOut>(`/api/local-offers/partner/${offer.id}/status`, {
+    status, revision: offerRevision(offer),
+  });
   return response.data;
 }
 
