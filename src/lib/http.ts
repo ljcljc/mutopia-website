@@ -50,6 +50,8 @@ export interface HttpResponse<T = unknown> {
 const inFlightGetRequests = new Map<string, Promise<HttpResponse<unknown>>>();
 
 function isPrivateHandoffRequest(url: string): boolean {
+  // Pending household reads must never be shared by URL across sign-ins.
+  if (url.startsWith("/api/companion/")) return true;
   // QR creation also returns a private visit link, even without a path suffix.
   return url.startsWith("/api/grooming-requests/") || url.startsWith("/api/partners/") || /^\/api\/store-visits(?:[/?]|$)/.test(url);
 }
