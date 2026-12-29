@@ -21,6 +21,14 @@ describe("private partner reads", () => {
   });
 
   it.each([
+    "/api/medical/pets/42/visits?page=1",
+    "/api/medical/documents/61",
+    "/api/pets/pets/42/care-passport",
+    "/api/messages/digest-preferences",
+    "/api/rewards/reviews/owner?evidence=true",
+    "/api/rewards/points",
+    "/api/local-offers/public?kind=deal",
+    "/api/local-offers/preferences",
     "/api/partners/me",
     "/api/partners/workspace?page=1&search=private-search",
     "/api/partners/pets/42/care-sharing",
@@ -79,11 +87,23 @@ describe("private partner reads", () => {
     expect(vi.mocked(console.log).mock.calls.flat().map(String).join(" ")).not.toContain("private-parser-detail");
   });
 
-  it("retains in-flight deduplication for the public catalogue", async () => {
-    const fetcher = vi.fn().mockResolvedValue(record(1));
+  it("excludes clinic notes and answers from debug logs", async () => {
+    const fetcher = vi.fn().mockImplementation(() => record(1));
     vi.stubGlobal("fetch", fetcher);
-    await Promise.all([http.get("/api/catalogue"), http.get("/api/catalogue")]);
-    expect(fetcher).toHaveBeenCalledTimes(1);
-    expect(fetcher.mock.calls[0][1].cache).toBeUndefined();
+    await http.get("/api/medical/pets/42/visits?page_version=private-search");
+    await http.get("/api/pets/pets/42/care-passport");
+    const log = JSON.stringify(vi.mocked(console.log).mock.calls);
+    expect(log).not.toContain("private-search");
+    expect(log).not.toContain("private-observation");
   });
+
+  it.each(["/api/catalogue", "/api/medical-info", "/api/pets/pets/42/care-passport-preview"])(
+    "retains in-flight deduplication for unrelated paths %s", async path => {
+      const fetcher = vi.fn().mockResolvedValue(record(1));
+      vi.stubGlobal("fetch", fetcher);
+      await Promise.all([http.get(path), http.get(path)]);
+      expect(fetcher).toHaveBeenCalledTimes(1);
+      expect(fetcher.mock.calls[0][1].cache).toBeUndefined();
+    }
+  );
 });
