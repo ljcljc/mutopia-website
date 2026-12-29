@@ -373,3 +373,78 @@ it("keeps an unchanged coupon open without claiming it on return", async () => {
   expect(within(dialog).getByText("Confirm claim")).toBeTruthy();
   expect(claimLocalOffer).not.toHaveBeenCalled();
 });
+
+describe("Browse all offers", () => {
+  const at = (hours: number) => new Date(Date.now() + hours * 3600000).toISOString();
+  async function browse() {
+    const base = {
+      id: 31, title: "Boréal treats", description: "Soft treats", category: "food", kind: "deal",
+      value_label: "CA$6.00 · was CA$8.00", source_name: "Paw Store", region_label: "Burnaby",
+      action_url: "https://example.invalid/treats", pet_breeds: [], pet_sizes: [], pet_types: ["dog"],
+      pet_life_stages: [], starts_at: null, ends_at: at(24), verified_at: at(-4),
+    };
+    const activity = { ...base, id: 33, title: "Park walk", category: "activity", kind: "activity",
+      region_label: "Richmond", source_name: "Outdoor club", description: "", starts_at: at(30), ends_at: null };
+    fixture.feed.mockResolvedValueOnce({
+      offers: [fixture.coupon], picks: [], preferences: { reviewed: true, topics: [], preferred_categories: [], hidden_keys: ["public-37"], saved_keys: [] },
+      listings: [base, { ...base, id: 32, title: "Travel bowl", verified_at: at(-1), ends_at: at(50) },
+        activity, { ...activity, id: 34, title: "Morning meetup", starts_at: at(8) },
+        { ...base, id: 35, title: "Past deal", ends_at: at(-1) },
+        { ...base, id: 37, title: "Hidden deal" }],
+    });
+    render(<MemoryRouter initialEntries={["/?view=discover&pet_id=4"]}><LocalOffers /></MemoryRouter>);
+    await screen.findByText("Boréal treats");
+    return screen.getByPlaceholderText("Search offers");
+  }
+  const titles = () => screen.getAllByRole("article").map(item => within(item).getByRole("heading").textContent);
+
+  it("finds a store and product in either order without French accents", async () => {
+    const input = await browse();
+    fireEvent.change(input, { target: { value: "  BURNABY   boreal paw " } });
+    expect(titles()).toEqual(["Boréal treats"]);
+    expect(claimLocalOffer).not.toHaveBeenCalled();
+  });
+  it("matches location and event fields together and clears search without fetching again", async () => {
+    const input = await browse();
+    fireEvent.change(input, { target: { value: "richmond walk" } });
+    expect(titles()).toEqual(["Park walk"]);
+    fireEvent.click(screen.getByRole("button", {name: "Clear search"}));
+    expect(titles()).toHaveLength(5);
+    expect(fixture.feed).toHaveBeenCalledTimes(1);
+  });
+  it("sorts recently checked deals and upcoming activities in their own sections", async () => {
+    await browse();
+    expect(titles()).toEqual(["Salon discount", "Travel bowl", "Boréal treats", "Morning meetup", "Park walk"]);
+    fireEvent.change(screen.getByRole("combobox", {name: "Sort shopping deals"}), {target:{value:"ending"}});
+    expect(titles()).toEqual(["Salon discount", "Boréal treats", "Travel bowl", "Morning meetup", "Park walk"]);
+    expect(recordLocalOfferReach).not.toHaveBeenCalled();
+  });
+  it("keeps store directories separate from search, recommendations and the wallet", async () => {
+    const input = await browse();
+    const sites = [
+      ["Korna Pet", "https://kornapet.com/pages/current-deals"],
+      ["Pet Food 'N More", "https://www.petfoodnmore.com/sale/sale-items/"],
+    ];
+    for (const [name, url] of sites) {
+      const link = screen.getByRole("link", { name });
+      expect(link.getAttribute("href")).toBe(url);
+      expect(link.getAttribute("rel")).toBe("noopener noreferrer");
+      expect(link.getAttribute("target")).toBe("_blank");
+    }
+    fireEvent.change(input, { target: { value: "walk" } });
+    expect(screen.queryByText("More local store sales")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Clear search" }));
+    fireEvent.click(screen.getByRole("button", { name: "For You" }));
+    expect(screen.queryByText("More local store sales")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "My Coupons" }));
+    expect(screen.queryByText("More local store sales")).toBeNull();
+    expect(recordLocalOfferReach).not.toHaveBeenCalled();
+  });
+  it("never searches hidden or expired listings, even with a matching name", async () => {
+    const input = await browse();
+    for (const value of ["past deal", "hidden deal"]) {
+      fireEvent.change(input, { target: { value } });
+      expect(screen.queryByRole("article")).toBeNull();
+    }
+  });
+});
