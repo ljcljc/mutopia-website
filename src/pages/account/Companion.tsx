@@ -308,6 +308,23 @@ function PetSession({ activePet, draftOwner, guardDraftError, pets, choosePet, r
   const [quickReplies, setQuickReplies] = useState<QuickReply[]>([]);
   const [inputText, setInputText] = useState("");
   const [attachMenuOpen, setAttachMenuOpen] = useState(false);
+  const attachButton = useRef<HTMLButtonElement>(null);
+  const attachOptions = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!attachMenuOpen) return;
+    const panel = attachOptions.current;
+    if (panel && panel.getBoundingClientRect().top < 72) {
+      panel.scrollIntoView?.({ block: "start", behavior: "instant" });
+    }
+    const dismiss = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      setAttachMenuOpen(false);
+      attachButton.current?.focus();
+    };
+    document.addEventListener("keydown", dismiss);
+    return () => document.removeEventListener("keydown", dismiss);
+  }, [attachMenuOpen]);
   const { listening, voiceNotice, toggleVoice, cancelVoice } = useCompanionVoice(inputText, text => {
     if (canContinue()) setInputText(text);
   });
@@ -406,7 +423,7 @@ function PetSession({ activePet, draftOwner, guardDraftError, pets, choosePet, r
     if (!updatesRequest || !panel) return;
     panel.open = true;
     panel.querySelector("summary")?.focus({ preventScroll: true });
-    panel.scrollIntoView?.({ block: "start" });
+    panel.scrollIntoView?.({ block: "start", behavior: "instant" });
   }, [updatesRequest]);
 
   const stageScrollRef = useRef<HTMLDivElement | null>(null);
@@ -1682,7 +1699,7 @@ function PetSession({ activePet, draftOwner, guardDraftError, pets, choosePet, r
               : tx("Ask anything about {0}, or tell me how today is going…", petName)
           }
           aria-label={tx("Message Pet Companion about {0}", petName)}
-          className="w-full max-h-32 resize-none border-0 bg-transparent px-2.5 pt-1 pb-2 text-sm text-[#352D2A] placeholder:text-[#9D8B83] focus:outline-none leading-relaxed"
+          className="w-full max-h-32 resize-none border-0 bg-transparent px-2.5 pt-1 pb-2 text-base lg:text-sm scroll-mb-44 text-[#352D2A] placeholder:text-[#9D8B83] focus:outline-none leading-relaxed"
         />
 
         <div className="flex items-center justify-between gap-2 px-1 pt-1">
@@ -1695,7 +1712,8 @@ function PetSession({ activePet, draftOwner, guardDraftError, pets, choosePet, r
                 cancelVoice();
                 setAttachMenuOpen((prev) => !prev);
               }}
-              className="w-9 h-9 rounded-full hover:bg-[#FAF7F4] border border-transparent hover:border-[#DECFC7] text-[#8B6357] flex items-center justify-center transition-colors cursor-pointer"
+              ref={attachButton}
+              className="size-11 lg:size-9 shrink-0 rounded-full hover:bg-[#FAF7F4] border border-transparent hover:border-[#DECFC7] text-[#8B6357] flex items-center justify-center transition-colors cursor-pointer"
               title={tx("Add receipt photo or clinic document")}
               aria-label={tx("Add receipt photo or clinic document")}
               aria-expanded={attachMenuOpen}
@@ -1706,7 +1724,8 @@ function PetSession({ activePet, draftOwner, guardDraftError, pets, choosePet, r
             {attachMenuOpen && (
               <div
                 onClick={(e) => e.stopPropagation()}
-                className="absolute left-0 bottom-11 w-64 rounded-2xl bg-white border border-[#DECFC7] shadow-xl p-1.5 z-50"
+                ref={attachOptions}
+                className="absolute left-0 bottom-[calc(100%+6px)] w-64 max-w-[calc(100vw-84px)] max-h-[max(6rem,calc(100dvh-224px))] overflow-y-auto overscroll-contain rounded-2xl bg-white border border-[#DECFC7] shadow-xl p-1.5 z-50"
               >
                 <input
                   ref={receiptInputRef}
@@ -1775,7 +1794,7 @@ function PetSession({ activePet, draftOwner, guardDraftError, pets, choosePet, r
               onClick={() => { setAttachMenuOpen(false); toggleVoice(); }}
               disabled={voicePaused}
               aria-pressed={listening}
-              className={`inline-flex items-center gap-1.5 h-9 px-3 rounded-full border text-xs font-medium transition-all cursor-pointer ${
+              className={`inline-flex items-center gap-1.5 min-h-11 lg:min-h-9 px-2 lg:px-3 rounded-full border text-xs font-medium transition-all cursor-pointer ${
                 listening
                   ? "cmp-pulse-mic bg-[#F1F6EB] border-[#587538] text-[#587538]"
                   : "bg-[#FAF7F4] hover:bg-[#F1F6EB] border-[#E5D9D2] text-[#6B5850] hover:text-[#587538]"
@@ -1791,7 +1810,7 @@ function PetSession({ activePet, draftOwner, guardDraftError, pets, choosePet, r
             onClick={submitComposer}
             disabled={!inputText.trim() || isSendingAi || receiptConsentOpen || !!calendarDraft}
             aria-label={tx("Send message")}
-            className="w-9 h-9 rounded-full bg-[#587538] hover:bg-[#47602C] disabled:opacity-40 text-white flex items-center justify-center shadow-xs transition-all cursor-pointer disabled:cursor-not-allowed"
+            className="size-11 lg:size-9 shrink-0 rounded-full bg-[#587538] hover:bg-[#47602C] disabled:opacity-40 text-white flex items-center justify-center shadow-xs transition-all cursor-pointer disabled:cursor-not-allowed"
           >
             {isSendingAi ? (
               <span className="w-4 h-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />
@@ -2731,7 +2750,7 @@ function PetSession({ activePet, draftOwner, guardDraftError, pets, choosePet, r
 
           {/* COLLAPSIBLE RECORD & ON-DEMAND DRAWER (Full-screen on mobile; side panel on lg+) */}
           {drawerOpen && activePet && (
-            <aside className="fixed inset-0 h-[100dvh] w-full pb-[calc(80px+env(safe-area-inset-bottom))] sm:pb-0 lg:static lg:inset-auto lg:h-auto lg:w-[350px] bg-white lg:border-l border-[#DECFC7] z-50 lg:z-30 flex flex-col shrink-0">
+            <aside className="fixed inset-0 h-[100dvh] w-full pb-[calc(96px+env(safe-area-inset-bottom))] lg:pb-0 lg:static lg:inset-auto lg:h-auto lg:w-[350px] bg-white lg:border-l border-[#DECFC7] z-50 lg:z-30 flex flex-col shrink-0">
               <div className="px-4 sm:px-5 py-3.5 border-b border-[#EFE5DF] flex items-center justify-between gap-2 shrink-0 bg-[#FAF7F4]/90 lg:bg-white">
                 <div>
                   <h2 className="cmp-brand-font text-sm font-bold text-[#352D2A]">{activePet.name}{tx("’s Record")}</h2>

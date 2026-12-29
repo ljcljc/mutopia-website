@@ -91,7 +91,7 @@ export default function BaseAccountLayoutShell({
 
         <div className={footerClassName}>{footer}</div>
         <div className={bottomNavClassName}>{bottomNav}</div>
-        <ScrollToTop />
+        <ScrollToTop desktopOnly={!!bottomNav} />
         <Toaster />
       </div>
     </SidebarProvider>

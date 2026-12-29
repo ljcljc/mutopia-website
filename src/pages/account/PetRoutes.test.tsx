@@ -347,6 +347,20 @@ describe("Pet identity across notifications and handoffs", () => {
       }
     });
 
+    it("returns keyboard focus to the attachment button without changing the draft", () => {
+      const attach = screen.getByRole("button", { name: "Add receipt photo or clinic document" });
+      fireEvent.change(box(), { target: { value: "Food $17" } });
+      fireEvent.click(attach);
+      expect(attach.getAttribute("aria-expanded")).toBe("true");
+      const camera = screen.getByRole("button", { name: /Take a receipt photo/ });
+      camera.focus();
+      fireEvent.keyDown(camera, { key: "Escape" });
+      expect(attach.getAttribute("aria-expanded")).toBe("false");
+      expect(document.activeElement).toBe(attach);
+      expect(box().value).toBe("Food $17");
+      expect(mocks.spend).not.toHaveBeenCalled();
+    });
+
     it("stops hearing new words before the receipt or clinic picker opens", () => {
       voice();
       const rec = sessions[0], late = rec.onresult!;

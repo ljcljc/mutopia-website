@@ -97,7 +97,7 @@ export function NewRequest({
         <p>{tx("Choose a location to request a visit. Pay in person.")}</p>
         <div className="flex gap-3 flex-wrap">
           <input
-            className="flex-1"
+            className="min-w-0 w-full sm:w-auto sm:flex-1"
             aria-label={tx("Search locations")}
             placeholder={tx("Search by name or city")}
             value={search}

@@ -16,6 +16,7 @@ export default function Layout() {
   const compactNav = /^\/grooming\/store-qr\/?$/.test(location.pathname)
     || /^\/partner\/(?:setup|join|workspace)\/?$/.test(location.pathname)
     || /^\/grooming\/check-in(?:\/(?:inspection|complete))?\/?$/.test(location.pathname);
+  const workspace = /^\/partner\/workspace\/?$/.test(location.pathname);
   const usesOwnChrome = isPetHome || isCompanionPreview;
 
   useEffect(() => {
@@ -25,7 +26,7 @@ export default function Layout() {
   }, [location.pathname, location.hash]);
 
   return (
-    <div className="min-h-screen flex flex-col">
+    <div className={workspace ? "min-h-screen flex flex-col pb-[calc(80px+env(safe-area-inset-bottom))] lg:pb-0" : "min-h-screen flex flex-col"}>
       <HealthReportDeepLinkHandler />
       <AutoLoginGate />
       {/* The mirrored mutopia.pet homepage and full-height companion preview ship their own chrome. */}
@@ -34,7 +35,7 @@ export default function Layout() {
         <Outlet />
       </main>
       {usesOwnChrome ? null : <Footer compactMobile={compactNav} />}
-      {isCompanionPreview ? null : <ScrollToTop />}
+      {!isCompanionPreview && <ScrollToTop desktopOnly={workspace} />}
       <Toaster />
     </div>
   );

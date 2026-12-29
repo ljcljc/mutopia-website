@@ -135,7 +135,7 @@ export default function AccountBottomNav() {
   const items = config.items;
 
   return (
-    <div className="account-bottom-nav fixed bottom-0 left-0 right-0 z-50 sm:hidden">
+    <div className={cn("account-bottom-nav fixed inset-x-0 bottom-0 z-50 bg-white pb-[env(safe-area-inset-bottom)]", mode === "customer" ? "lg:hidden" : "sm:hidden")}>
       <div className="relative h-[71px] w-full bg-white">
         <div aria-hidden="true" className="nav-bridge" />
         <div className="relative flex h-full items-start justify-between px-4 pt-[12px]">
@@ -149,7 +149,7 @@ export default function AccountBottomNav() {
                   onClick={() => navigate(item.path)}
                   aria-label={language === "fr" ? shortLabels[item.id] ?? tx(item.label) : tx(item.label)}
                   aria-current={active ? "page" : undefined}
-                  className="nav-item relative h-[43px] min-w-[48px] transition-colors duration-200"
+                  className="nav-item relative h-11 min-w-[48px] transition-colors duration-200"
                 >
                   <Icon
                     name={item.iconName}
@@ -222,7 +222,7 @@ export default function AccountBottomNav() {
                         type="button"
                         aria-current={active ? "page" : undefined}
                         aria-label={language === "fr" ? shortLabels[item.id] ?? tx(item.label) : tx(item.label)}
-                        className="nav-item relative h-[43px] min-w-[48px] transition-colors duration-200"
+                        className="nav-item relative h-11 min-w-[48px] transition-colors duration-200"
                       >
                         <Icon
                           name={item.iconName}
@@ -253,7 +253,7 @@ export default function AccountBottomNav() {
                   onClick={() => navigate(item.path)}
                   aria-label={language === "fr" ? shortLabels[item.id] ?? tx(item.label) : tx(item.label)}
                   aria-current={active ? "page" : undefined}
-                  className="nav-item relative h-[43px] min-w-[48px] transition-colors duration-200"
+                  className="nav-item relative h-11 min-w-[48px] transition-colors duration-200"
                 >
                   <Icon
                     name={item.iconName}

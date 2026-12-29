@@ -4,7 +4,7 @@ import { ChevronUp } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { Button } from "../ui/button";
 
-export default function ScrollToTop() {
+export default function ScrollToTop({ desktopOnly = false }: { desktopOnly?: boolean }) {
   const tx = useSiteText();
   const [isVisible, setIsVisible] = useState(false);
 
@@ -43,7 +43,7 @@ export default function ScrollToTop() {
             duration: 0.3,
             ease: [0.4, 0, 0.2, 1],
           }}
-          className="fixed bottom-8 right-8 z-40 hidden md:block"
+          className={`fixed bottom-8 right-8 z-40 hidden ${desktopOnly ? "lg:block" : "md:block"}`}
         >
           <Button
             onClick={scrollToTop}
