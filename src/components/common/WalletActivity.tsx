@@ -41,8 +41,13 @@ export default function WalletActivity({ entries, wallet, limited, more, theme }
       {!visible.length && <p className="text-xs text-slate-600">{tx("No matching entries in the activity loaded.")}</p>}
       <ul>{visible.map(item => {
         const date = new Date(item.created_at);
+        const source = wallet === "boost" && "credits_delta" in item && item.credits_delta === -1 &&
+          item.event_type === "offer_reach" ? item.credit_source : undefined;
+        const sourceLabel = source === "reward" ? tx("Used 1 earned credit") :
+          source === "purchase" ? tx("Used 1 purchased credit") : null;
         return <li key={item.id} className="flex items-start justify-between gap-3 border-t border-slate-100 py-3 text-sm">
           <span className="min-w-0 [overflow-wrap:anywhere]">{item.description}
+            {sourceLabel && <span className="mt-1 block text-xs font-semibold text-slate-700">{sourceLabel}</span>}
             {Number.isFinite(date.getTime()) && <time className="mt-1 block text-xs text-slate-600" dateTime={item.created_at}>{pacific.format(date)}</time>}
           </span>
           <strong className={delta(item) > 0 ? "text-[#366546]" : "text-[#913F2E]"}>{delta(item) > 0 ? "+" : ""}{delta(item)}</strong>
