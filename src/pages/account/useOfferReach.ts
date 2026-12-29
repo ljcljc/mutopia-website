@@ -3,7 +3,10 @@ import { recordLocalOfferReach } from "@/lib/api";
 
 // The server owns audience checks, the 30-day window and the credit ledger.
 // The browser only reports a card visible at least halfway for one continuous second.
-export function useOfferReach(offerId: number | undefined, petId: number | undefined, enabled: boolean, updatedAt?: string, promoted?: boolean) {
+export function useOfferReach(
+  offerId: number | undefined, petId: number | undefined, enabled: boolean, updatedAt?: string,
+  promoted?: boolean, onSponsored?: (id: number, revision: string) => void,
+) {
   const element = useRef<HTMLElement | null>(null);
   const reported = useRef<string | null>(null);
 
@@ -51,7 +54,13 @@ export function useOfferReach(offerId: number | undefined, petId: number | undef
               }
               reported.current = revision;
               pause();
-              void recordLocalOfferReach(offerId, petId, updatedAt, promoted).catch(() => undefined);
+              void recordLocalOfferReach(offerId, petId, updatedAt, promoted).then(receipt => {
+                // Only a verified paid debit (or its recovery) identifies a sponsor.
+                if (!promoted || receipt.sponsored !== true) return;
+                const paid = receipt.counted === true && receipt.charged_credit === true;
+                const replay = receipt.counted === false && receipt.reason === "seen_within_30_days";
+                if (paid || replay) onSponsored?.(offerId, updatedAt);
+              }).catch(() => undefined);
             }, 1000);
           }
         }
@@ -74,6 +83,6 @@ export function useOfferReach(offerId: number | undefined, petId: number | undef
       window.removeEventListener("pageshow", resume);
       pause();
     };
-  }, [offerId, petId, enabled, updatedAt, promoted]);
+  }, [offerId, petId, enabled, updatedAt, promoted, onSponsored]);
   return element;
 }

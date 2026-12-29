@@ -281,3 +281,48 @@ it.each(["active", "redeemed", "unavailable", "cancelled"])(
     expect(claimLocalOffer).not.toHaveBeenCalled();
   }
 );
+
+describe("Paid reach receipts", () => {
+  const original = fixture.coupon;
+  let show: () => void;
+  beforeEach(() => {
+    fixture.coupon = { ...original, promoted: true };
+    vi.stubGlobal("IntersectionObserver", class {
+      constructor(callback: (entries: Partial<IntersectionObserverEntry>[]) => void) {
+        show = () => callback([{ isIntersecting: true, intersectionRatio: 1 }]);
+      }
+      observe() {}
+      disconnect() {}
+      takeRecords() { return []; }
+    });
+  });
+  afterEach(() => {
+    fixture.coupon = original;
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+  it.each([
+    { counted: true, charged_credit: true, sponsored: true, label: "Sponsored" },
+    { counted: false, reason: "seen_within_30_days", sponsored: true, label: "Sponsored" },
+    { counted: true, charged_credit: true, label: "Promoted" },
+    { counted: true, charged_credit: false, sponsored: true, label: "Promoted" },
+    { counted: false, reason: "offer_changed", sponsored: true, label: "Promoted" },
+  ])("updates card and open dialog only for a confirmed receipt $label $reason", async ({ label, ...receipt }) => {
+    let resolve!: (value: typeof receipt) => void;
+    vi.mocked(recordLocalOfferReach).mockReturnValueOnce(new Promise<typeof receipt>(r => { resolve = r; }));
+    const {container} = render(<MemoryRouter initialEntries={["/?view=discover&pet_id=4"]}><LocalOffers /></MemoryRouter>);
+    const claim = await screen.findByRole("button", { name: "Claim · 5 pts" });
+    expect(screen.getByText("Promoted")).toBeTruthy();
+    vi.useFakeTimers();
+    show();
+    act(() => { vi.advanceTimersByTime(1000); });
+    vi.useRealTimers();
+    fireEvent.click(claim);
+    const dialog = await screen.findByRole("dialog");
+    await act(async () => resolve(receipt));
+    expect(within(dialog).getByText(label)).toBeTruthy();
+    expect(within(container).getByText(label)).toBeTruthy();
+    expect(recordLocalOfferReach).toHaveBeenCalledTimes(1);
+    expect(claimLocalOffer).not.toHaveBeenCalled();
+  });
+});
