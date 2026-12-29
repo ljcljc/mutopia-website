@@ -502,6 +502,30 @@ describe("Owner inspection photos", () => {
     await screen.findByText("Third summary");
     expect(screen.getByAltText("Left ear").getAttribute("src")).toContain("/photos/93/");
   });
+  it("restores a broken thumbnail after refreshing reports without refetching healthy photos", async () => {
+    mocks.reports.mockResolvedValueOnce([withPhotos("expired")])
+      .mockResolvedValueOnce([{ ...withPhotos("fresh"), analysis_summary: "Fresh links" }])
+      .mockResolvedValueOnce([{ ...withPhotos("later"), analysis_summary: "Later links" }]);
+    open(url);
+    const broken = await screen.findByAltText("Left ear");
+    const healthy = screen.getByAltText("Right eye");
+    fireEvent.load(healthy);
+    fireEvent.error(broken);
+    expect(screen.getByRole("button", { name: /Retry Left ear photo/ })).toBeInTheDocument();
+    fireEvent.click(screen.getByText("Refresh reports"));
+    await screen.findByText("Fresh links");
+    const restored = screen.getByAltText("Left ear");
+    expect(restored.getAttribute("src")).toContain("revision=fresh");
+    expect(screen.getByAltText("Right eye")).toBe(healthy);
+    expect(healthy.getAttribute("src")).toContain("revision=expired");
+    fireEvent.load(restored);
+    fireEvent.click(screen.getByText("Refresh reports"));
+    await screen.findByText("Later links");
+    expect(screen.getByAltText("Left ear")).toBe(restored);
+    expect(screen.getByAltText("Left ear").getAttribute("src")).toContain("revision=fresh");
+    expect(mocks.reports).toHaveBeenCalledTimes(3);
+    expect(mocks.retry).not.toHaveBeenCalled();
+  });
   it("uses a fresh link if an older thumbnail fails, without cycling on another error", async () => {
     mocks.reports.mockResolvedValueOnce([withPhotos("a")])
       .mockResolvedValueOnce([{...withPhotos("b"), analysis_summary:"Updated summary"}])
