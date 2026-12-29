@@ -1,4 +1,4 @@
-import { useSiteText, uiText } from "@/i18n/language";
+import { useSiteText } from "@/i18n/language";
 import { useEffect, useRef, useState } from "react";
 import { BellRing, CalendarHeart, SlidersHorizontal, Tags } from "lucide-react";
 import { toast } from "sonner";
@@ -85,7 +85,7 @@ function DigestForm({ owner, close }: { owner: string; close: () => void }) {
       })
       .catch(() => {
         if (!ctrl.signal.aborted)
-          setError(uiText("We couldn’t load your settings. Try again."));
+          setError("We couldn’t load your settings. Try again.");
       });
     return () => {
       active.current = false;
@@ -98,7 +98,10 @@ function DigestForm({ owner, close }: { owner: string; close: () => void }) {
     sending.current = true;
     setSaving(true);
     try {
-      const { data } = await http.put<Options>(endpoint, options);
+      const { data } = await http.put<Options>(endpoint, options, {
+        retry: 0,
+        replayAfterRefresh: false,
+      });
       if (!active.current) return;
       const saved = verified(data, owner);
       if (
@@ -115,8 +118,8 @@ function DigestForm({ owner, close }: { owner: string; close: () => void }) {
       if (!active.current) return;
       setError(
         reason instanceof HttpError && reason.status === 409
-          ? tx("These settings changed elsewhere. Reload them before making changes.")
-          : tx("We couldn’t confirm your changes. Reload to check what was saved.")
+          ? "These settings changed elsewhere. Reload them before making changes."
+          : "We couldn’t confirm your changes. Reload to check what was saved."
       );
     } finally {
       sending.current = false;
@@ -167,10 +170,10 @@ function DigestForm({ owner, close }: { owner: string; close: () => void }) {
               <div className="flex items-center justify-between gap-2">
                 <span className="flex items-center gap-2 text-[15px] font-bold text-[#245237]">
                   <Icon aria-hidden="true" size={18} />
-                  {name}
+                  {tx(name)}
                 </span>
                 <Switch
-                  aria-label={name}
+                  aria-label={tx(name)}
                   checked={on}
                   disabled={blocked || saving}
                   className="my-1.5 data-[state=checked]:border-[#32734B] data-[state=checked]:bg-[#32734B]"
@@ -186,11 +189,13 @@ function DigestForm({ owner, close }: { owner: string; close: () => void }) {
               <p className="mt-1 text-[13px] leading-5 text-[#506557]">
                 {blocked
                   ? tx("Marketing messages are off for your account. You can still browse Local Offers.")
-                  : detail}
+                  : tx(detail)}
               </p>
               {on && (
                 <select
-                  aria-label={name + (" " + tx("frequency"))}
+                  aria-label={key === "care_weeks"
+                    ? tx("Care Summary frequency")
+                    : tx("For You frequency")}
                   className={selectStyle}
                   value={options[key]}
                   onChange={(event) =>
@@ -203,6 +208,11 @@ function DigestForm({ owner, close }: { owner: string; close: () => void }) {
                   <option value={2}>{tx("Every 2 weeks")}</option>
                   <option value={4}>{tx("Every 4 weeks")}</option>
                 </select>
+              )}
+              {key === "care_weeks" && options.care_weeks === 4 && (
+                <p className="mt-2 text-[13px] leading-5 text-[#506557]">
+                  {tx("Each Care Summary still covers 14 days. Open Care History to review other dates.")}
+                </p>
               )}
             </div>
           );

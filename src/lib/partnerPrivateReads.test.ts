@@ -25,6 +25,7 @@ describe("private partner reads", () => {
     "/api/medical/documents/61",
     "/api/pets/pets/42/care-passport",
     "/api/messages/digest-preferences",
+    "/api/messages?page=1&scope=user",
     "/api/rewards/reviews/owner?evidence=true",
     "/api/rewards/points",
     "/api/local-offers/public?kind=deal",

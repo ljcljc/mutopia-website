@@ -1,3 +1,4 @@
+import { uiText } from "@/i18n/language";
 import type { MessageOut, PetDailyLogOut, PetReminders, PetSupplyItemOut } from "@/lib/api";
 
 export interface CapturedField {
@@ -144,7 +145,7 @@ export function nextCareStep(
   for (const message of reports) {
     const report = message.link_uri?.match(/^\/account\/reports\?pet_id=(\d+)&end_date=(\d{4}-\d{2}-\d{2})$/);
     if (report && report[1] === String(pet.id) && recentDate(report[2], now)) {
-      return { text: `${pet.name}’s two-week Care Summary is ready.`, label: "Read summary",
+      return { text: uiText("{0}’s two-week Care Summary is ready.", pet.name), label: "Read summary",
         to: `/account/reports?pet_id=${pet.id}&end_date=${report[2]}` };
     }
   }

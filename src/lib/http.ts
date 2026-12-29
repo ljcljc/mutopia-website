@@ -55,7 +55,7 @@ function isPrivateHandoffRequest(url: string): boolean {
   const path = url.split("?", 1)[0];
   return /^\/api\/(?:companion|grooming-requests|partners|store-visits|medical|rewards|local-offers)(?:\/|$)/.test(path)
     || /^\/api\/pets\/pets\/[0-9]+\/care-passport\/?$/.test(path)
-    || /^\/api\/messages\/digest-preferences\/?$/.test(path);
+    || /^\/api\/messages(?:\/digest-preferences)?\/?$/.test(path);
 }
 
 function getGetRequestKey(url: string, config?: RequestConfig): string {

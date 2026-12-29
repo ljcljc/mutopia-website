@@ -1,6 +1,9 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Link, MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { useAuthStore } from "@/components/auth/authStore";
+import type { MeOut, MessagePageOut } from "@/lib/api";
+import { setLanguage } from "@/i18n/language";
 import Notifications from "./Notifications";
 import { deleteMessage, getMessages, markMessageRead, type MessageOut, type MessageScope } from "@/lib/api";
 import { getUnreadCount, useMessageUnreadStore } from "@/components/layout/messageUnreadStore";
@@ -37,6 +40,74 @@ describe("Notifications", () => {
       page: 1,
       page_size: 20,
     });
+  });
+
+  const care: MessageOut = {
+    id: 89, type: "benefit", channel: "in_app", sent_at: "2027-01-04T17:00:00Z", is_read: false,
+    title: "For You {0}'s two-week Care Summary is ready",
+    content: "Open Care History for your notes and upcoming reminders. Switch pets to see each summary.",
+    link_text: "Open Care History",
+    link_uri: "/account/reports?pet_id=7&end_date=2027-01-03",
+  };
+  const offers: MessageOut = {
+    ...care, id: 90, title: "Your Local Offers picks are ready",
+    content: "See this fortnight’s picks while they’re available. You can save favourites for later.",
+    link_text: "See my picks", link_uri: "/account/offers?cycle=2026-12-28",
+  };
+  const page = (...items: MessageOut[]) => ({ items, total: items.length, page: 1, page_size: 20 });
+  const switchOwner = (id: string) => act(() => {
+    useAuthStore.setState({ userInfo: id ? { id } as MeOut : null });
+  });
+
+  it("translates only digest templates while preserving names, targets and the original messages", async () => {
+    const family = { ...care, id: 91, title: "Your two-week Care Summary is ready for 2 pets" };
+    const other = { ...offers, id: 92, type: "updates", content: "Unrelated message" };
+    vi.mocked(getMessages).mockResolvedValue(page(care, family, offers, other));
+    render(<MemoryRouter><Notifications /></MemoryRouter>);
+    await screen.findAllByText(care.title);
+    try {
+      act(() => setLanguage("zh"));
+      expect(screen.getAllByText("For You {0} 的两周照护总结已生成").length).toBeGreaterThan(0);
+      expect(screen.getAllByText("已生成 2 只宠物的两周照护总结").length).toBeGreaterThan(0);
+      expect(screen.getAllByText(offers.title).length).toBeGreaterThan(0);
+      expect(screen.getAllByRole("link", { name: "查看本期精选" })[0]).toHaveAttribute("href", offers.link_uri);
+      act(() => setLanguage("fr"));
+      expect(screen.getAllByText(/vos 2 animaux/).length).toBeGreaterThan(0);
+      expect(screen.getAllByRole("link", { name: "Voir le suivi des soins" })[0]).toHaveAttribute("href", care.link_uri);
+      expect(getMessages).toHaveBeenCalledTimes(1);
+    } finally {
+      act(() => setLanguage("en"));
+    }
+    expect(screen.getAllByText(care.title).length).toBeGreaterThan(0);
+  });
+
+  it("drops a cached household digest immediately when the signed-in account changes", async () => {
+    switchOwner("test-a");
+    vi.mocked(getMessages).mockResolvedValueOnce(page(care)).mockResolvedValueOnce(page(offers));
+    const view = render(<MemoryRouter><Notifications /></MemoryRouter>);
+    await screen.findAllByText(care.title);
+    switchOwner("test-b");
+    expect(screen.queryAllByText(care.title)).toHaveLength(0);
+    await screen.findAllByText(offers.title);
+    view.unmount();
+    switchOwner("");
+  });
+
+  it("ignores a late response from a previous household even after reopening the inbox", async () => {
+    switchOwner("test-c");
+    let resolve!: (v: MessagePageOut) => void;
+    const pending = new Promise<MessagePageOut>((done) => { resolve = done; });
+    vi.mocked(getMessages).mockReturnValueOnce(pending).mockResolvedValueOnce(page(offers));
+    const view = render(<MemoryRouter><Notifications /></MemoryRouter>);
+    switchOwner("test-d");
+    await act(async () => { resolve(page(care)); await pending; });
+    await screen.findAllByText(offers.title);
+    view.unmount();
+    const second = render(<MemoryRouter><Notifications /></MemoryRouter>);
+    await screen.findAllByText(offers.title);
+    expect(screen.queryAllByText(care.title)).toHaveLength(0);
+    second.unmount();
+    switchOwner("");
   });
 
   it("renders the empty customer notifications state", async () => {
