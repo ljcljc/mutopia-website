@@ -221,7 +221,8 @@ function SupplyPage({ owner, canContinue, guardDraftError }: HouseholdPageProps)
       }
       if (original && !await recheck(original, draft)) return;
       const saved = original ? await updatePetSupplyItem(original.id, payload, original.updated_at) : await createPetSupplyItem(payload, owner);
-      if (!canContinue()) return;
+      // Keep the acknowledgement in this owner's hidden view while a same-account
+      // refresh is pending. Changing owners unmounts the entire keyed view.
       setComparison(null);
       setItems(current => editingId ? current.map(entry => entry.id === saved.id ? saved : entry) : [saved, ...current]);
       setFormOpen(false);
