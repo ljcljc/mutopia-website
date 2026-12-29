@@ -1,4 +1,12 @@
 {
+  "Wait one minute between invitations. Check the salon inbox before sending another link.": "两次邀请至少间隔一分钟。再次发送前，请先查看门店邮箱。",
+  "This report has reached its limit of three email requests. Use the last confirmed link or contact support.": "这份报告已达到三次邮件请求上限。请使用上次确认发送的链接，或联系客服。",
+  "Email invitations are unavailable. You can still link a salon account on this page.": "暂时无法发送邮件邀请。你仍可在此页面关联门店账号。",
+  "The email service declined this invitation. Use a previously confirmed link or try again later.": "邮件服务未接受这次邀请。请使用之前确认发送的链接，或稍后重试。",
+  "This new link is inactive. Use a previously confirmed link or try again later.": "这次生成的链接未生效。请使用之前确认发送的链接，或稍后重试。",
+  "We couldn’t confirm this invitation. Check the report and the salon inbox before trying again.": "无法确认这次邀请的结果。请先核对报告和门店收件箱，再决定是否重试。",
+  "Check the salon email address. If it’s incorrect, contact support to correct the submitted report.": "请核对门店邮箱。如有误，请联系客服更正已提交的报告。",
+  "This invitation is no longer available. Check the latest report status.": "这次邀请已无法继续。请查看报告的最新状态。",
   "total paid in CAD and purchase date": "实付金额（加元）和消费日期",
   "purchase date": "消费日期",
   "total paid in CAD": "实付金额（加元）",

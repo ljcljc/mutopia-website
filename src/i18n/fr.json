@@ -1,4 +1,12 @@
 {
+  "Wait one minute between invitations. Check the salon inbox before sending another link.": "Attendez une minute entre deux invitations. Vérifiez la boîte de réception du salon avant de renvoyer un lien.",
+  "This report has reached its limit of three email requests. Use the last confirmed link or contact support.": "La limite de trois demandes par courriel est atteinte pour ce rapport. Utilisez le dernier lien confirmé ou communiquez avec le soutien.",
+  "Email invitations are unavailable. You can still link a salon account on this page.": "Les invitations par courriel sont indisponibles. Vous pouvez toujours associer un compte de salon sur cette page.",
+  "The email service declined this invitation. Use a previously confirmed link or try again later.": "Le service de courriel a refusé cette invitation. Utilisez un lien déjà confirmé ou réessayez plus tard.",
+  "This new link is inactive. Use a previously confirmed link or try again later.": "Ce nouveau lien est inactif. Utilisez un lien déjà confirmé ou réessayez plus tard.",
+  "We couldn’t confirm this invitation. Check the report and the salon inbox before trying again.": "Nous n’avons pas pu confirmer cette invitation. Vérifiez le rapport et la boîte de réception du salon avant de réessayer.",
+  "Check the salon email address. If it’s incorrect, contact support to correct the submitted report.": "Vérifiez l’adresse courriel du salon. En cas d’erreur, communiquez avec le soutien pour corriger le rapport envoyé.",
+  "This invitation is no longer available. Check the latest report status.": "Cette invitation n’est plus disponible. Vérifiez l’état actuel du rapport.",
   "total paid in CAD and purchase date": "le montant payé en dollars canadiens et la date d’achat",
   "purchase date": "la date d’achat",
   "total paid in CAD": "le montant payé en dollars canadiens",

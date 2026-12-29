@@ -142,6 +142,36 @@ describe("QR handoff", () => {
     expect(sendInvite).toHaveBeenCalledTimes(1);
     expect(screen.queryByText("Link sent")).toBeNull();
   });
+  it.each([
+    [429, "salon_invite_cooldown", /wait one minute/i, false],
+    [429, "salon_invite_limit", /limit of three/i, true],
+    [503, "salon_invite_unavailable", /invitations are unavailable/i, false],
+    [503, "salon_invite_unconfirmed", /link is inactive/i, false],
+    [503, "salon_invite_rejected", /declined this invitation/i, false],
+    [400, "", /check the salon email address/i, false],
+    [409, "", /no longer available/i, false],
+    [502, "", /couldn’t confirm this invitation/i, false],
+    [0, "", /couldn’t confirm this invitation/i, false],
+  ] as const)("guides the salon after %s %s without exposing server messages", async (status, code, guidance, exhausted) => {
+    getVisit.mockResolvedValue(report);
+    sendInvite.mockRejectedValueOnce(new HttpError("internal fixture detail", status, "", { code }));
+    open();
+    fireEvent.click(await screen.findByText("Email the salon owner"));
+    await screen.findByText(guidance);
+    expect(screen.queryByText(/internal fixture/)).toBeNull();
+    expect(screen.queryByText("Link sent")).toBeNull();
+    expect((screen.getByText("Email the salon owner") as HTMLButtonElement).disabled).toBe(exhausted);
+    expect(sendInvite).toHaveBeenCalledTimes(1);
+  });
+  it("does not confirm an email acknowledgement for another recipient", async () => {
+    getVisit.mockResolvedValue(report);
+    sendInvite.mockResolvedValueOnce({ sent: true, email: "other@example.invalid" });
+    open();
+    fireEvent.click(await screen.findByText("Email the salon owner"));
+    await screen.findByText(/could not confirm delivery/i);
+    expect(screen.queryByText("Link sent")).toBeNull();
+    expect(screen.queryByText(/other@example/)).toBeNull();
+  });
   it("never confirms an unacknowledged email", async () => {
     getVisit.mockResolvedValueOnce(report);
     sendInvite.mockResolvedValueOnce({ sent: false, email: report.store_email });
