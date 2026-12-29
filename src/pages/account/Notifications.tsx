@@ -1,6 +1,8 @@
+import { useAuthStore } from "@/components/auth/authStore";
+import { localizeDigest } from "./digestMessage";
 import { useSiteText, uiText } from "@/i18n/language";
 import { DigestSettings } from "@/components/account/DigestSettings";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
 import { Icon, type IconName } from "@/components/common/Icon";
@@ -48,25 +50,29 @@ type NotificationsCacheEntry = {
   hasMore: boolean;
 };
 
-const notificationsCache: Record<NotificationsScope, NotificationsCacheEntry> = {
-  user: { lastFetchedAt: 0, items: [], total: 0, nextPage: 1, hasMore: true },
-  all: { lastFetchedAt: 0, items: [], total: 0, nextPage: 1, hasMore: true },
-  groomer: { lastFetchedAt: 0, items: [], total: 0, nextPage: 1, hasMore: true },
-};
+// Keep warm navigation within one sign-in. After an account change, late
+// requests can only write to the old inbox, even if the next scope is identical.
+function createInbox() {
+  const empty = (): NotificationsCacheEntry => ({
+    lastFetchedAt: 0, items: [], total: 0, nextPage: 1, hasMore: true,
+  });
+  return {
+    cache: { user: empty(), all: empty(), groomer: empty() },
+    pending: {} as Partial<Record<NotificationsScope, Promise<MessagePageOut> | null>>,
+  };
+}
 
-function markCachedMessageRead(scope: NotificationsScope, id: number) {
-  const cache = notificationsCache[scope];
+let currentInbox = createInbox();
+useAuthStore.subscribe((state, previous) => {
+  if (state.userInfo?.id !== previous.userInfo?.id) currentInbox = createInbox();
+});
+
+function markCachedMessageRead(cache: NotificationsCacheEntry, id: number) {
   const target = cache.items.find((item) => item.id === id);
   if (!target || target.is_read) return;
   cache.items = cache.items.map((item) => item.id === id ? { ...item, is_read: true } : item);
   return cache.items;
 }
-
-const notificationsInFlight: Partial<Record<NotificationsScope, Promise<MessagePageOut> | null>> = {
-  user: null,
-  all: null,
-  groomer: null,
-};
 
 const linkClassName = "text-[#DE6A07] underline hover:text-[#C15A05]";
 
@@ -169,10 +175,17 @@ interface NotificationsProps {
   variant?: NotificationsVariant;
 }
 
-export default function Notifications({
+export default function Notifications(props: NotificationsProps) {
+  const owner = useAuthStore((state) => state.userInfo?.id);
+  return <Inbox key={owner} session={currentInbox} {...props} />;
+}
+
+function Inbox({
+  session,
   scope = "user",
   variant = "customer",
-}: NotificationsProps) {
+}: NotificationsProps & { session: ReturnType<typeof createInbox> }) {
+  const { cache: notificationsCache, pending: notificationsInFlight } = session;
   const tx = useSiteText();
   const [messages, setMessages] = useState<MessageOut[]>([]);
   const [isInitialLoading, setIsInitialLoading] = useState(false);
@@ -201,7 +214,7 @@ export default function Notifications({
     isGroomerVariant ? "text-white/85" : "text-[#9CA3AF]"
   );
 
-  const syncCache = (items: MessageOut[], total: number, upcomingPage: number, more: boolean) => {
+  const syncCache = useCallback((items: MessageOut[], total: number, upcomingPage: number, more: boolean) => {
     notificationsCache[scope] = {
       items,
       total,
@@ -209,7 +222,7 @@ export default function Notifications({
       hasMore: more,
       lastFetchedAt: Date.now(),
     };
-  };
+  }, [notificationsCache, scope]);
 
   useEffect(() => {
     nextPageRef.current = nextPage;
@@ -218,9 +231,9 @@ export default function Notifications({
 
   useEffect(() => onNotificationRead(({ id, scope: eventScope }) => {
     if (eventScope !== scope) return;
-    const items = markCachedMessageRead(scope, id);
+    const items = markCachedMessageRead(notificationsCache[scope], id);
     if (items) setMessages(items);
-  }), [scope]);
+  }), [notificationsCache, scope]);
 
   useEffect(() => {
     hasFetchedInitialPageRef.current = false;
@@ -285,9 +298,9 @@ export default function Notifications({
     return () => {
       isMounted = false;
     };
-  }, [cache.hasMore, cache.items, cache.lastFetchedAt, cache.nextPage, cache.total, scope, scopeParam]);
+  }, [cache.hasMore, cache.items, cache.lastFetchedAt, cache.nextPage, cache.total, notificationsInFlight, scope, scopeParam, syncCache]);
 
-  const loadOlderMessages = async () => {
+  const loadOlderMessages = useCallback(async () => {
     if (isLoadingMoreRef.current || !hasMoreRef.current) return;
     isLoadingMoreRef.current = true;
     setIsLoadingMore(true);
@@ -313,9 +326,9 @@ export default function Notifications({
       isLoadingMoreRef.current = false;
       setIsLoadingMore(false);
     }
-  };
+  }, [notificationsCache, scope, scopeParam, syncCache]);
 
-  const maybeLoadOlderMessages = (requireUserScroll: boolean) => {
+  const maybeLoadOlderMessages = useCallback((requireUserScroll: boolean) => {
     if (isInitialLoading || isLoadingMoreRef.current || !hasMoreRef.current) return;
     if (requireUserScroll && !hasUserScrolledRef.current) return;
 
@@ -326,7 +339,7 @@ export default function Notifications({
     if (top > window.innerHeight + 120) return;
 
     void loadOlderMessages();
-  };
+  }, [isInitialLoading, loadOlderMessages]);
 
   useEffect(() => {
     const handleScrollActivity = () => {
@@ -342,7 +355,7 @@ export default function Notifications({
       container?.removeEventListener("scroll", handleScrollActivity);
       document.removeEventListener("scroll", handleScrollActivity, true);
     };
-  }, [isInitialLoading, messages.length, hasMore]);
+  }, [isInitialLoading, messages.length, hasMore, maybeLoadOlderMessages]);
 
   useEffect(() => {
     if (isInitialLoading) return;
@@ -353,9 +366,10 @@ export default function Notifications({
       hasAutoFilledRef.current = true;
       maybeLoadOlderMessages(false);
     }
-  }, [messages.length, hasMore, isInitialLoading]);
+  }, [messages.length, hasMore, isInitialLoading, maybeLoadOlderMessages]);
 
-  const notifications: NotificationItem[] = messages.map((message) => {
+  const notifications: NotificationItem[] = messages.map((source) => {
+    const message = localizeDigest(source, tx);
     const style = getNotificationStyle(message.type);
     return {
       id: message.id,
@@ -375,7 +389,7 @@ export default function Notifications({
 
   const handleMarkAllAsRead = () => {
     markAllMessagesRead({ channel, scope: scopeParam }).then(({ ok }) => {
-      if (!ok) return;
+      if (!ok || session !== currentInbox) return;
       const current = notificationsCache[scope];
       current.items = current.items.map((item) => ({ ...item, is_read: true }));
       const unreadCount = getUnreadCount(scope);
@@ -390,8 +404,8 @@ export default function Notifications({
     setSwipedId(null);
     if (notificationsCache[scope].items.find((item) => item.id === id)?.is_read) return;
     markMessageRead(id).then(({ ok }) => {
-      if (!ok) return;
-      const items = markCachedMessageRead(scope, id);
+      if (!ok || session !== currentInbox) return;
+      const items = markCachedMessageRead(notificationsCache[scope], id);
       if (!items) return;
       adjustUnreadCount(scope, -1);
       setMessages(items);
@@ -406,7 +420,7 @@ export default function Notifications({
     setDeletingId(id);
     try {
       const result = await deleteMessage(id);
-      if (result.ok) {
+      if (result.ok && session === currentInbox) {
         const current = notificationsCache[scope];
         const target = current.items.find((item) => item.id === id);
         if (!target) return;

@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { http, HttpError } from "@/lib/http";
 import { useAuthStore } from "@/components/auth/authStore";
 import type { MeOut } from "@/lib/api";
+import { setLanguage } from "@/i18n/language";
 import { DigestSettings } from "./DigestSettings";
 
 vi.mock("@/lib/http", async (original) => ({
@@ -40,6 +41,7 @@ function open() {
 
 describe("Owner digest settings", () => {
   afterEach(() => {
+    act(() => setLanguage("en"));
     vi.unstubAllGlobals();
   });
   beforeEach(() => {
@@ -73,8 +75,29 @@ describe("Owner digest settings", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(http.put).toHaveBeenCalledWith(
       "/api/messages/digest-preferences",
-      next
+      next,
+      { retry: 0, replayAfterRefresh: false }
     );
+  });
+
+  it("switches languages in place, including the 14-day window and conflict recovery", async () => {
+    vi.mocked(http.put).mockRejectedValue(new HttpError("conflict", 409, "Conflict"));
+    open();
+    await screen.findByRole("switch", { name: "Care Summary" });
+    act(() => setLanguage("zh"));
+    expect(screen.getByRole("switch", { name: "为你精选" })).toBeChecked();
+    fireEvent.change(screen.getByLabelText("照护总结推送频率"), { target: { value: "4" } });
+    expect(screen.getByText(/每份照护总结仍只涵盖最近 14 天/)).toBeVisible();
+    expect(screen.getByLabelText(/周一推送/)).toHaveValue("0");
+    act(() => setLanguage("fr"));
+    expect(screen.getByLabelText("Fréquence du bilan des soins")).toHaveValue("4");
+    expect(screen.getByText(/14 derniers jours/)).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Enregistrer mes préférences" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("modifiés ailleurs");
+    act(() => setLanguage("zh"));
+    expect(screen.getByRole("alert")).toHaveTextContent("其他地方");
+    expect(http.get).toHaveBeenCalledTimes(1);
+    expect(http.put).toHaveBeenCalledTimes(1);
   });
 
   it("keeps marketing opt-outs and supports independent care changes", async () => {
