@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { claimLocalOffer, recordLocalOfferReach } from "@/lib/api";
@@ -252,3 +252,32 @@ it.each([
     fixture.coupon = original;
   }
 });
+
+it.each(["active", "redeemed", "unavailable", "cancelled"])(
+  "never displays cached coupon codes at checkout while waiting for %s",
+  async (outcome) => {
+    let settle!: (value: unknown) => void;
+    const pending = new Promise((resolve, reject) => {
+      settle = outcome === "unavailable" ? reject : resolve;
+    });
+    fixture.wallet.mockResolvedValueOnce(walletStart).mockReturnValueOnce(pending);
+    openWallet();
+    fireEvent.click(await screen.findByRole("button", { name: "Show code at checkout" }));
+    expect(screen.queryByText("EXAMPLE")).toBeNull();
+    expect(screen.getByText("Checking this coupon…")).toBeVisible();
+    if (outcome === "cancelled") fireEvent.click(screen.getByRole("button", { name: "Hide code" }));
+    const item = { ...walletEntry, status: outcome === "redeemed" ? "redeemed" : "active",
+      claim_code: outcome === "redeemed" ? "" : "VERIFIEDONLY" };
+    await act(async () => {
+      settle(outcome === "unavailable" ? { status: 503 } : { ...walletStart, items: [item] });
+      await pending.catch(() => undefined);
+    });
+    expect(screen.queryByText("EXAMPLE")).toBeNull();
+    if (outcome === "active") expect(await screen.findByText("VERIFIEDONLY")).toBeVisible();
+    else expect(screen.queryByText("VERIFIEDONLY")).toBeNull();
+    if (outcome === "redeemed") expect(screen.getByText("Used", { selector: "span" })).toBeVisible();
+    if (outcome === "unavailable") expect(await screen.findByText("Retry")).toBeVisible();
+    expect(fixture.wallet).toHaveBeenCalledTimes(2);
+    expect(claimLocalOffer).not.toHaveBeenCalled();
+  }
+);

@@ -1,4 +1,4 @@
-import { useSiteText } from "@/i18n/language";
+import { siteLocale, useSiteText } from "@/i18n/language";
 import { useEffect, useRef, useState } from "react";
 import { useCouponClock } from "@/hooks/useCouponClock";
 import { CheckCircle2, ChevronDown, Clock3, Ticket } from "lucide-react";
@@ -7,14 +7,15 @@ import type { PartnerOfferClaimOut } from "@/lib/api";
 type Props = {
   claims: PartnerOfferClaimOut[];
   loading: boolean;
-  onRefresh: () => void;
+  onRefresh: () => number;
+  confirmedRefresh: number;
   page: number;
   hasMore: boolean;
   onPage: (page: number) => void;
 };
 
 function when(value: string) {
-  return new Date(value).toLocaleString("en-CA", {
+  return new Date(value).toLocaleString(siteLocale(), {
     year: "numeric",
     month: "short",
     day: "numeric",
@@ -29,17 +30,37 @@ export default function CouponWallet({
   claims,
   loading,
   onRefresh,
+  confirmedRefresh,
   page,
   hasMore,
   onPage,
 }: Props) {
   const tx = useSiteText();
-  const [open, setOpen] = useState<number | null>(null);
+  const [open, setOpen] = useState<{ id: number; refresh: number } | null>(null);
   const now = useCouponClock(claims);
   const checkedDeadlines = useRef(new Set<number>());
-  const shown = claims.find((item) => item.id === open);
-  const tracking =
-    shown?.status === "active" && Date.parse(shown.expires_at) > now;
+  const shown = claims.find((item) => item.id === open?.id);
+  const activeCode = !!shown?.claim_code && shown.status === "active" && Date.parse(shown.expires_at) > now;
+  const verified = open !== null && confirmedRefresh >= open.refresh;
+  const tracking = activeCode && verified && !loading;
+
+  useEffect(() => {
+    if (!open) return;
+    if (!activeCode) {
+      setOpen(null);
+      return;
+    }
+    const close = () => setOpen(null);
+    const hideInBackground = () => { if (document.hidden) close(); };
+    document.addEventListener("visibilitychange", hideInBackground);
+    window.addEventListener("pagehide", close);
+    window.addEventListener("offline", close);
+    return () => {
+      document.removeEventListener("visibilitychange", hideInBackground);
+      window.removeEventListener("pagehide", close);
+      window.removeEventListener("offline", close);
+    };
+  }, [open, activeCode]);
 
   // Refresh a batch once. The server decides whether points were returned
   // or the coupon was used while the wallet was open.
@@ -89,7 +110,7 @@ export default function CouponWallet({
             item.status === "active" && !Number.isFinite(deadline);
           const active = item.status === "active" && deadline > now;
           const used = item.status === "redeemed";
-          const expanded = open === item.id;
+          const expanded = open?.id === item.id;
           const cost = item.points_charged;
           return (
             <article
@@ -125,7 +146,7 @@ export default function CouponWallet({
                 )}
                 {Number(item.minimum_spend) > 0 && (
                   <p className="mt-1 text-sm font-semibold">
-                    {tx("Minimum spend $")}{item.minimum_spend} CAD
+                    {tx("Minimum spend ${0} CAD", item.minimum_spend)}
                   </p>
                 )}
                 <p className="mt-3 flex items-start gap-1.5 text-xs leading-5 text-[#526B5B]">
@@ -136,12 +157,13 @@ export default function CouponWallet({
                   )}
                   {used
                     ? item.redeemed_at
-                      ? (tx("Used") + " ") + when(item.redeemed_at)
+                      ? tx("Used on {0}", when(item.redeemed_at))
                       : tx("Used in store")
                     : unknown
                       ? tx("Couldn’t verify the expiry time. Refresh before using this coupon.")
-                      : (active ? (tx("Expires") + " ") : (tx("Expired") + " ")) +
-                        when(item.expires_at)}
+                      : active
+                        ? tx("Expires {0}", when(item.expires_at))
+                        : tx("Expired {0}", when(item.expires_at))}
                 </p>
                 <p className="mt-1 text-xs leading-5 text-[#526B5B]">
                   {cost
@@ -150,7 +172,7 @@ export default function CouponWallet({
                         ? tx("{0} Paw Points returned", cost)
                         : (
                           <>
-                            {tx("We couldn’t verify the return of") + " "}{cost}{" " + tx("Paw Points.")}{" "}
+                            {tx("We couldn’t verify the return of {0} Paw Points.", cost)}{" "}
                             <a href="/account/rewards" className="font-semibold text-[#315B42] underline underline-offset-2">
                               {tx("Check your points or request a review")}
                             </a>
@@ -168,10 +190,10 @@ export default function CouponWallet({
                 {active && item.claim_code && (
                   <button
                     type="button"
+                    disabled={!expanded && loading}
                     aria-expanded={expanded}
                     onClick={() => {
-                      setOpen(expanded ? null : item.id);
-                      if (!expanded) onRefresh();
+                      setOpen(expanded ? null : { id: item.id, refresh: onRefresh() });
                     }}
                     className="mt-4 flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#356648] px-3 py-2 text-sm font-bold text-white hover:bg-[#264E36]"
                   >
@@ -183,10 +205,15 @@ export default function CouponWallet({
                   </button>
                 )}
               </div>
-              {active && expanded && item.claim_code && (
+              {active && expanded && item.claim_code && (!verified || loading) && (
+                <p role="status" className="border-t border-[#D8E8D9] p-4 text-center text-sm">
+                  {tx("Checking this coupon…")}
+                </p>
+              )}
+              {active && expanded && item.claim_code && verified && !loading && (
                 <div className="border-t border-dashed border-[#AECBB3] bg-[#F1F8F1] p-4 text-center">
                   <p className="text-xs font-semibold">
-                    {tx("Show this code to") + " "}{item.partner_name}
+                    {tx("Show this code to {0}", item.partner_name)}
                   </p>
                   <p className="my-3 select-all break-all font-mono text-xl font-bold tracking-wider sm:text-2xl">
                     {item.claim_code}
