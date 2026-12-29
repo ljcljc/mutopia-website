@@ -448,3 +448,86 @@ describe("Browse all offers", () => {
     }
   });
 });
+
+describe("Live partner coupon cutoffs", () => {
+  const now = Date.parse("2026-12-29T23:45:00Z");
+  const ends_at = new Date(now + 60000).toISOString();
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(now);
+  });
+  afterEach(() => vi.useRealTimers());
+
+  async function openAtDeadline() {
+    fixture.feed.mockResolvedValueOnce({
+      offers: [{ ...fixture.coupon, ends_at }, { ...fixture.coupon, id: 9, title: "No end date", ends_at: null }],
+      picks: [], listings: [], preferences: { hidden_keys: [], saved_keys: [] },
+    });
+    await act(async () => {
+      render(<MemoryRouter initialEntries={["/?view=discover&pet_id=4"]}><LocalOffers /></MemoryRouter>);
+    });
+    fireEvent.click(screen.getAllByRole("button", { name: "Claim · 5 pts" })[0]);
+    const dialog = screen.getByRole("dialog");
+    fireEvent.click(within(dialog).getByText("Claim · 5 points"));
+    return within(dialog).getByText("Confirm claim");
+  }
+
+  it("withdraws only the expired coupon and its open confirmation at the exact instant", async () => {
+    await openAtDeadline();
+    act(() => vi.advanceTimersByTime(59999));
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    act(() => vi.advanceTimersByTime(1));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.queryByText("Salon discount")).toBeNull();
+    expect(screen.getByText("No end date")).toBeTruthy();
+    expect(screen.getByText(/no longer available/)).toBeTruthy();
+    expect(fixture.feed).toHaveBeenCalledTimes(1);
+    expect(claimLocalOffer).not.toHaveBeenCalled();
+  });
+
+  it("checks the deadline again on the tap even if the phone suspended timers", async () => {
+    const button = await openAtDeadline();
+    vi.setSystemTime(now + 60000);
+    await act(async () => { fireEvent.click(button); });
+    expect(claimLocalOffer).not.toHaveBeenCalled();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByText(/no longer available/)).toBeTruthy();
+  });
+
+  it("never promises no deduction if a claim was already submitted before expiry", async () => {
+    let finish!: () => void;
+    vi.mocked(claimLocalOffer).mockImplementationOnce(() => new Promise(resolve => {
+      finish = () => resolve({ id: 9, offer_title: fixture.coupon.title } as Awaited<ReturnType<typeof claimLocalOffer>>);
+    }));
+    const button = await openAtDeadline();
+    act(() => vi.advanceTimersByTime(59999));
+    fireEvent.click(button);
+    act(() => vi.advanceTimersByTime(5));
+    expect(screen.queryByText(/No points were deducted/)).toBeNull();
+    await act(async () => { finish(); });
+    expect(screen.getByText(/Salon discount saved/)).toBeTruthy();
+    expect(claimLocalOffer).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("Salon discount")).toBeNull();
+  });
+
+  it("also blocks an expired free coupon tap and keeps the displayed cutoff in the dialog", async () => {
+    fixture.feed.mockResolvedValueOnce({
+      offers: [{ ...fixture.coupon, points_cost: 0, ends_at }],
+      picks: [], listings: [], preferences: { hidden_keys: [], saved_keys: [] },
+    });
+    await act(async () => {
+      render(<MemoryRouter initialEntries={["/?view=discover&pet_id=4"]}><LocalOffers /></MemoryRouter>);
+    });
+    const card = screen.getByRole("article");
+    expect(card.querySelector("time")?.dateTime).toBe(ends_at);
+    fireEvent.click(within(card).getByRole("button", { name: "View details" }));
+    const dialog = screen.getByRole("dialog");
+    expect(dialog.querySelector("time")?.dateTime).toBe(ends_at);
+    vi.setSystemTime(now + 60001);
+    await act(async () => { fireEvent.click(within(dialog).getByText("Save coupon")); });
+    expect(claimLocalOffer).not.toHaveBeenCalled();
+    expect(screen.queryByRole("article")).toBeNull();
+    expect(screen.getByText(/no longer available/)).toBeTruthy();
+  });
+});

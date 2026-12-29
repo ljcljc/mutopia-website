@@ -13,7 +13,7 @@ import { buildImageUrl, claimLocalOffer, getDiscoveryFeed, getMyOfferClaims, get
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { pageChanged, WalletPages } from "./ownerRecordPages";
 import CouponWallet from "./CouponWallet";
-import { useCurrentListings } from "./useCurrentListings";
+import { useBeforeCutoff, useCurrentListings } from "./useCurrentListings";
 import { OfferInterestsPanel } from "./OfferInterests";
 
 // A response can be lost after the wallet has been charged. Only show a
@@ -41,7 +41,7 @@ function describeClaimError(error: unknown) {
 
 type OfferCategory = "all" | "services" | "products" | "events";
 type OfferView = "picks" | "discover" | "coupons";
-type LocalOffer = { id: string; promoted?: boolean; sponsored?: boolean; backendId?: number; updatedAt?: string; imageUrl?: string; claimLimit?: number | null; remainingClaims?: number | null; title: string; partner: string; category: Exclude<OfferCategory, "all">; discount: string; pointsCost?: number | null; audience: "dogs" | "cats" | "all"; region: string; expiry: string; details: string };
+type LocalOffer = { id: string; promoted?: boolean; sponsored?: boolean; backendId?: number; updatedAt?: string; imageUrl?: string; claimLimit?: number | null; remainingClaims?: number | null; title: string; partner: string; category: Exclude<OfferCategory, "all">; discount: string; pointsCost?: number | null; audience: "dogs" | "cats" | "all"; region: string; expiry?: string; endsAt?: string | null; details: string };
 
 const storeSales = [
   { name: "Korna Pet", url: "https://kornapet.com/pages/current-deals" },
@@ -119,17 +119,20 @@ function ReachTrackedOffer({ offer, petId, enabled, children, onSponsored }: {
   return <article ref={elementRef} className="rounded-2xl border border-[#D8E8D9] bg-white p-4 shadow-sm sm:p-5">{imageUrl && <img src={imageUrl} alt="" className="mb-3 aspect-[16/7] w-full rounded-xl object-cover" />}{children}</article>;
 }
 
+function couponCutoff(offer: LocalOffer) {
+  return offer.endsAt == null ? Infinity : Date.parse(offer.endsAt);
+}
+
 function mapServerOffer(offer: LocalOfferOut): LocalOffer {
   const category = ["food", "supplies"].includes(offer.category) ? "products" : ["activity"].includes(offer.category) ? "events" : "services";
   const audience = offer.pet_types.length !== 1 ? "all" : offer.pet_types[0] === "dog" ? "dogs" : offer.pet_types[0] === "cat" ? "cats" : "all";
-  const expiry = offer.ends_at ? readableDate(offer.ends_at) : "No expiry set";
   const audienceDetails = [
     offer.pet_breeds.length ? `For: ${offer.pet_breeds.join(", ")}.` : "",
     offer.pet_sizes.length ? `Size: ${offer.pet_sizes.join(", ")}.` : "",
     offer.pet_life_stages.length ? `Age: ${offer.pet_life_stages.join(", ")}.` : "",
   ].filter(Boolean).join(" ");
   const details = [offer.description, audienceDetails, offer.minimum_spend ? `Minimum spend: $${offer.minimum_spend} CAD.` : ""].filter(Boolean).join(" ");
-  return { id: `server-${offer.id}`, backendId: offer.id, promoted: offer.promoted, sponsored: offer.sponsored, updatedAt: offer.updated_at, imageUrl: offer.image_url ? buildImageUrl(offer.image_url) : undefined, claimLimit: offer.claim_limit, remainingClaims: offer.remaining_claims, title: offer.title, partner: offer.partner_name, category, discount: offer.discount_label, pointsCost: offer.points_cost || null, audience, region: offer.region || "Metro Vancouver", expiry, details };
+  return { id: `server-${offer.id}`, backendId: offer.id, promoted: offer.promoted, sponsored: offer.sponsored, updatedAt: offer.updated_at, imageUrl: offer.image_url ? buildImageUrl(offer.image_url) : undefined, claimLimit: offer.claim_limit, remainingClaims: offer.remaining_claims, title: offer.title, partner: offer.partner_name, category, discount: offer.discount_label, pointsCost: offer.points_cost || null, audience, region: offer.region || "Metro Vancouver", endsAt: offer.ends_at, details };
 }
 
 function publicListingDate(date: string | null, kind: PublicDiscoveryListingOut["kind"]) {
@@ -376,11 +379,13 @@ function PetOffers({ activePet, visiblePets, choosePet, previewMode, cycle, view
     };
   }, [feedPetId, selectedCycle, previewMode, refresh]);
 
-  const offers = useMemo(() => previewMode ? [...getSessionOffers(), ...sampleOffers] : serverOffers, [previewMode, serverOffers]);
+  const currentCoupons = useBeforeCutoff(serverOffers, couponCutoff);
+  const previewOffers = useMemo(() => previewMode ? [...getSessionOffers(), ...sampleOffers] : [], [previewMode]);
+  const offers = previewMode ? previewOffers : currentCoupons;
   const pickIds = previewMode ? offers.slice(0, 3).map(offer => offer.id) : picks;
   // Recheck open details when returning from another app or device.
   // Never carry confirmation over to a new price or set of terms.
-  const refreshed = openedOffer && serverOffers.find(offer => offer.id === openedOffer.id);
+  const refreshed = openedOffer && currentCoupons.find(offer => offer.id === openedOffer.id);
   const invalidOffer = !openedOffer || previewMode || claimBusy ? null
     : !refreshed || skippedIds.includes(openedOffer.id) ? "This offer is no longer available. No points were deducted."
     : refreshed.updatedAt !== openedOffer.updatedAt || refreshed.pointsCost !== openedOffer.pointsCost
@@ -414,6 +419,13 @@ function PetOffers({ activePet, visiblePets, choosePet, previewMode, cycle, view
 
   const claimCoupon = async (offer: LocalOffer) => {
     if (claimBusy || !offer.backendId) return;
+    // A suspended mobile tab may accept a tap before its timer has run.
+    if (!(couponCutoff(offer) > Date.now())) {
+      setSelectedOffer(null);
+      setConfirmingRedemption(false);
+      setClaimIssue({ message: "This offer is no longer available. No points were deducted.", checkWallet: false });
+      return;
+    }
     setClaimBusy(true);
     setClaimIssue(null);
     setServerError("");
@@ -621,7 +633,9 @@ function PetOffers({ activePet, visiblePets, choosePet, previewMode, cycle, view
               <span className="rounded-full bg-[#F1F8F1] px-2.5 py-1 text-[10px] font-bold text-[#416B4A]">{offer.discount}</span>
             </div>
             <h3 className="mt-3 font-comfortaa text-sm font-bold text-[#315B42]">{offer.title}</h3><p className="mt-1 text-xs text-[#66796A]">{offer.partner} · {offer.region}</p>
-            <p className="mt-3 flex items-center gap-1 text-[11px] text-[#718174]"><Clock3 className="size-3.5" />{" " + tx("Expires") + " "}{offer.expiry} · {offer.audience === "all" ? tx("All pets") : offer.audience}</p>
+            <p className="mt-3 flex items-center gap-1 text-[11px] text-[#718174]"><Clock3 className="size-3.5" />{offer.endsAt
+              ? <time dateTime={offer.endsAt}>{tx("Expires {0}", publicListingDate(offer.endsAt, "deal"))}</time>
+              : offer.expiry ? tx("Expires {0}", offer.expiry) : tx("No expiry set")} · {offer.audience === "all" ? tx("All pets") : offer.audience}</p>
             {offer.claimLimit != null && <p className="mt-2 text-[11px] font-semibold text-[#8A671D]">{tx("Limited offer ·") + " "}{offer.remainingClaims ?? 0}{" " + tx("of") + " "}{offer.claimLimit}{" " + tx("left")}</p>}
             {offer.pointsCost ? <p className="mt-2 inline-flex items-center gap-1 rounded-full bg-[#FFF6E5] px-2.5 py-1 text-[10px] font-bold text-[#8A671D]"><Gift className="size-3" />{" " + tx("Claim for") + " "}{offer.pointsCost}{" " + tx("Paw Points")}</p> : null}
             {view === "discover" && <p className={`mt-2 text-[10px] font-semibold ${petMatch ? "text-[#4F8060]" : "text-[#8A6B48]"}`}>{activePet ? petMatch ? tx("Good fit for {0}", activePet.name) : tx("Not matched to {0} · browse anyway", activePet.name) : tx("Add a pet profile for personalized matching")}</p>}
@@ -701,6 +715,9 @@ function PetOffers({ activePet, visiblePets, choosePet, previewMode, cycle, view
               </button>
             </div>
             <DialogDescription className="mt-4 text-sm leading-6 text-[#66796A]">{selectedOffer.details}</DialogDescription>
+            {selectedOffer.endsAt && <time dateTime={selectedOffer.endsAt} className="mt-2 block text-xs font-semibold text-[#416B4A]">
+              {tx("Expires {0}", publicListingDate(selectedOffer.endsAt, "deal"))}
+            </time>}
             {selectedOffer.pointsCost ? (
               <p className="mt-3 rounded-lg bg-[#FFF6E5] p-3 text-xs leading-5 text-[#765A24]">
                 {tx("This coupon costs") + " "}<strong>{selectedOffer.pointsCost}{" " + tx("Paw Points")}</strong>{tx(". Your")}{" "}
