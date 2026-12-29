@@ -16,6 +16,7 @@ import { useAccountStore } from "@/components/account/accountStore";
 import AccountContentContainer from "@/components/layout/AccountContentContainer";
 import {
   createPetSpend,
+  deletePetSpend,
   updatePetSpend,
   uploadPetSpendReceipt,
   type PetSpendOut,
@@ -101,6 +102,17 @@ function SpendingPage({ owner, canContinue, guardDraftError }: HouseholdPageProp
     ? monthParam
     : currentMonth();
   const expenseId = Number(searchParams.get("expense")) || null;
+  const [confirmingRemoval, setConfirmingRemoval] = useState(false);
+  const removalPending = useRef(false);
+  const removalResult = useRef(false);
+  const focusRemovalResult = useCallback((message: HTMLDivElement | null) => {
+    // The result mounts only after the previous deep link is cleared.
+    if (message && removalResult.current) {
+      removalResult.current = false;
+      message.focus();
+    }
+  }, []);
+  const keepExpenseRef = useRef<HTMLButtonElement>(null);
   const [editing, setEditing] = useState<PetSpendOut | null>(null);
   const [filter, setFilter] = useState<PetSpendingCategory | "">("");
   const [who, setWho] = useState("");
@@ -138,6 +150,7 @@ function SpendingPage({ owner, canContinue, guardDraftError }: HouseholdPageProp
 
   const startEdit = useCallback((expense?: PetSpendOut) => {
     setRecordConflict(null);
+    setConfirmingRemoval(false);
     setEditing(expense ?? null);
     spendingSubmissionKeyRef.current = expense
       ? ""
@@ -199,8 +212,11 @@ function SpendingPage({ owner, canContinue, guardDraftError }: HouseholdPageProp
     setLimit(25);
   }, [selectedMonth, search, filter, who]);
   useEffect(() => {
-    if (formOpen) formRef.current?.scrollIntoView?.({ block: "center" });
-  }, [formOpen, editing]);
+    if (confirmingRemoval) {
+      keepExpenseRef.current?.focus();
+      keepExpenseRef.current?.closest("section")?.scrollIntoView?.({ block: "center" });
+    } else if (formOpen) formRef.current?.scrollIntoView?.({ block: "center" });
+  }, [formOpen, editing, confirmingRemoval]);
   useEffect(() => {
     if (!isLoading && expenseId && !formOpen) {
       setExpanded(expenseId);
@@ -261,10 +277,47 @@ function SpendingPage({ owner, canContinue, guardDraftError }: HouseholdPageProp
           .stops.join(", ")})`
       : "conic-gradient(#E7EEE7 0% 100%)";
 
+  const removeExpense = async () => {
+    if (!confirmingRemoval || !editing?.revision || isSaving || removalPending.current || !canContinue()) return;
+    removalPending.current = true;
+    setIsSaving(true);
+    let problem = "";
+    try {
+      await deletePetSpend(editing.id, editing.revision);
+    } catch (error) {
+      if (guardDraftError(error)) {
+        setErrorMessage(tx("Your sign-in was refreshed. Refresh your history before deleting this expense."));
+        return;
+      }
+      const status = error && typeof error === "object" && "status" in error ? error.status : undefined;
+      problem = status === 409
+        ? tx("This expense changed. Review the latest record before deleting it.")
+        : status === 404
+          ? tx("This expense is no longer available.")
+          : tx("We couldn’t confirm deletion. Check the refreshed history before trying again.");
+    } finally {
+      removalPending.current = false;
+      setConfirmingRemoval(false);
+      setIsSaving(false);
+    }
+    if (!canContinue()) {
+      setErrorMessage(tx("We couldn’t confirm deletion. Check the refreshed history before trying again."));
+      return;
+    }
+    // Read the complete month again, including the category totals and the
+    // receipt state. A timeout does not tell us whether the deletion committed.
+    setEditing(null);
+    setFormOpen(false);
+    removalResult.current = true;
+    openMonth(selectedMonth);
+    if (problem) setErrorMessage(problem);
+    else setSavedMessage(tx("Expense deleted."));
+  };
+
   const saveExpense = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const numericAmount = Number(amount);
-    if (isSaving || !canContinue()) return;
+    if (isSaving || confirmingRemoval || !canContinue()) return;
     if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
       setErrorMessage(tx("Enter a valid amount."));
       return;
@@ -362,6 +415,8 @@ function SpendingPage({ owner, canContinue, guardDraftError }: HouseholdPageProp
         </div>
         {savedMessage && !expenseId && (
           <div
+            tabIndex={-1}
+            ref={focusRemovalResult}
             role="status"
             className="mb-4 rounded-lg border border-[#D8E8D9] bg-white px-3 py-2 text-sm text-[#4F7156]"
           >
@@ -370,6 +425,8 @@ function SpendingPage({ owner, canContinue, guardDraftError }: HouseholdPageProp
         )}
         {!formOpen && errorMessage && (
           <div
+            tabIndex={-1}
+            ref={focusRemovalResult}
             role="alert"
             className="mb-4 rounded-lg bg-[#FFF5F1] px-3 py-2 text-sm text-[#9B4E35]"
           >
@@ -506,7 +563,35 @@ function SpendingPage({ owner, canContinue, guardDraftError }: HouseholdPageProp
           )}
         </section>
 
-        {formOpen && (
+        {formOpen && confirmingRemoval && editing && (
+          <section aria-labelledby="remove-expense-title" className="mb-5 rounded-2xl border border-[#ECD8CF] bg-white p-4 sm:p-5">
+            <h2 id="remove-expense-title" className="font-comfortaa font-bold text-[#315B42]">
+              {tx("Delete this expense?")}
+            </h2>
+            <p className="mt-2 break-words text-sm font-bold text-[#315B42]">
+              {editing.merchant || editing.description || tx(categoryLabels[editing.category])}
+              {" · "}{editing.spend_date}{" · "}{currency(editing.amount)} CAD
+            </p>
+            <p className="mt-2 text-sm leading-6 text-[#704737]">
+              {editing.receipt_url
+                ? tx("This permanently removes the expense and its attached receipt from your history.")
+                : tx("This permanently removes the expense from your history.")}
+              {" "}{tx("It won’t cancel an order or issue a refund.")}
+            </p>
+            <div className="mt-4 flex flex-wrap items-center gap-3">
+              <button type="button" ref={keepExpenseRef} disabled={isSaving}
+                onClick={() => setConfirmingRemoval(false)}
+                className="min-h-11 rounded-lg border border-[#B7CFBC] px-4 text-sm font-bold text-[#315B42]">
+                {tx("Keep expense")}
+              </button>
+              <button type="button" disabled={isSaving} onClick={() => void removeExpense()}
+                className="min-h-11 rounded-lg bg-[#914637] px-4 py-2 text-sm font-bold text-white disabled:opacity-60">
+                {isSaving ? tx("Deleting…") : tx("Permanently delete expense")}
+              </button>
+            </div>
+          </section>
+        )}
+        {formOpen && !confirmingRemoval && (
           <form
             ref={formRef}
             key={editing?.id ?? "new"}
@@ -647,6 +732,17 @@ function SpendingPage({ owner, canContinue, guardDraftError }: HouseholdPageProp
                     </span>
                   )}
                 </>
+              )}
+              {editing?.revision?.trim() && (
+                <button type="button" disabled={isSaving}
+                  className="min-h-11 text-sm font-semibold text-[#914637] underline"
+                  onClick={() => {
+                    if (!canContinue()) return;
+                    setErrorMessage("");
+                    setConfirmingRemoval(true);
+                  }}>
+                  {tx("Delete expense")}
+                </button>
               )}
               <button
                 disabled={isSaving}

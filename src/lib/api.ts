@@ -4537,8 +4537,15 @@ export async function extractPetSpendReceipt(file: File, externalAiConsent: bool
   return response.data;
 }
 
-export async function deletePetSpend(spendId: number): Promise<{ ok: boolean }> {
-  const response = await http.delete<{ ok: boolean }>(`/api/companion/spending/${spendId}`);
+export async function deletePetSpend(spendId: number, revision: string): Promise<{ ok: boolean }> {
+  if (!Number.isSafeInteger(spendId) || spendId < 1 || !revision?.trim()) {
+    throw new Error("Missing purchase confirmation");
+  }
+  const response = await http.delete<{ ok: boolean }>(
+    `/api/companion/spending/${spendId}?revision=${encodeURIComponent(revision)}`,
+    { retry: 0, replayAfterRefresh: false },
+  );
+  if (response.data?.ok !== true) throw new Error("Unconfirmed purchase removal");
   return response.data;
 }
 
