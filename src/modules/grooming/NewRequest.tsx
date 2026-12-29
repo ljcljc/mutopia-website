@@ -42,6 +42,8 @@ export function NewRequest({
   const [only, favorites] = useState(false);
   const [target, pick] = useState(claim?.target ?? 0);
   const place = places.find((x) => x.id === target);
+  const [rejected, setRejected] = useState<Place>();
+  const stale = !!place && rejected?.id === place.id && rejected.revision === place.revision;
   const [petId, choose] = useState(
     claim?.pet ?? initialPet ?? data.pets[0]?.id
   );
@@ -209,7 +211,7 @@ export function NewRequest({
       className="space-y-5"
       onSubmit={(e) => {
         e.preventDefault();
-        if (expiredForVisit) return;
+        if (expiredForVisit || stale) return;
         const form = new FormData(e.currentTarget);
         const mode = String(form.get("mode")) as Mode;
         void run(async () => {
@@ -226,7 +228,11 @@ export function NewRequest({
             notes: form.get("notes"),
             consent: form.has("consent"),
             ...(visit
-              ? { target, claim: Number(form.get("claim")) || null }
+              ? {
+                  target,
+                  ...(place?.revision != null ? { target_revision: place.revision } : {}),
+                  claim: Number(form.get("claim")) || null,
+                }
               : {
                   area: Number(form.get("area")),
                   street: form.get("street"),
@@ -237,8 +243,22 @@ export function NewRequest({
           try {
             result = await submit<typeof result>("new", payload);
           } catch (error) {
-            const status = (error as { status?: number } | null)?.status;
-            if (!status || status === 409 || status >= 500) setCheckReceipt(true);
+            const { status, data } = (error ?? {}) as {
+              status?: number;
+              data?: { detail?: string };
+            };
+            // A rejected location was never booked. Other conflicts may be
+            // retries of a request already received on the server.
+            if (place && (
+              (status === 409 && data?.detail === "This location changed. Please review it before booking.") ||
+              (status === 422 && (data?.detail === "The selected location changed. Select it again." ||
+                data?.detail === "Select an available location."))
+            )) {
+              setRejected(place);
+              setCheckReceipt(false);
+            } else if (!status || status === 409 || status >= 500) {
+              setCheckReceipt(true);
+            }
             throw error;
           }
           if (result.replayed) {
@@ -260,6 +280,15 @@ export function NewRequest({
               <MapPin size={16} />
               {place.city}{" " + tx("· Pay at your visit")}
             </p>
+            {stale && (
+              <button
+                type="button"
+                className={plain + " mt-3"}
+                onClick={() => void run(async () => "Requests updated.", undefined, "refresh")}
+              >
+                {tx("Refresh location")}
+              </button>
+            )}
             {!claim && (
               <button
                 type="button"
@@ -453,7 +482,10 @@ export function NewRequest({
         </section>
       )}
       <label className="flex gap-3 items-start">
-        <input key={pet.id} type="checkbox" name="consent" required />
+        <input
+          key={place ? [pet.id, place.id, place.revision].join("-") : pet.id}
+          type="checkbox" name="consent" required disabled={stale}
+        />
         {tx("Share the pet details and notes above with")}{" "}
         {place ? place.name : tx("eligible groomers")}{" " + tx("for this request.")}
       </label>
@@ -466,7 +498,7 @@ export function NewRequest({
           {tx("before making changes. You can retry the same details safely.")}
         </p>
       )}
-      <button type="submit" className={action} disabled={expiredForVisit}>
+      <button type="submit" className={action} disabled={expiredForVisit || stale}>
         {place ? tx("Request appointment") : tx("Request quotes")}{" " + tx("· No payment now")}
       </button>
     </form>
