@@ -40,6 +40,7 @@ export type Provider = {
 };
 export type Place = {
   id: number;
+  revision?: number;
   name: string;
   city: string;
   favorite: boolean;

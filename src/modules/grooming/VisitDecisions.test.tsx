@@ -240,3 +240,84 @@ it.each(["zh", "fr"] as const)(
     expect(post).toHaveBeenCalledTimes(1);
   }
 );
+
+function startVisit(viaWallet: boolean) {
+  let salon = {
+    id: 2, revision: 7, city: "Burnaby", name: "Cedar Studio",
+    reviews: 0, favorite: true, rating: null, modes: ["studio"],
+  };
+  const listing = {
+    ...dashboard(), services: [{ id: 1, name: "Bath" }],
+    pets: [{ ...pet, weight_value: 12 }],
+    claims: [{ id: 5, target: 2, pet: 5, title: "Bath offer", expires: "2027-06-10T17:00:00Z" }],
+  };
+  get.mockImplementation(async (path: string) => {
+    if (offline) throw new Error("offline");
+    return { data: path.endsWith("/locations") ? [salon] : listing };
+  });
+  render(
+    <MemoryRouter initialEntries={["/grooming/requests?tab=visit" + (viaWallet ? "&claim=5" : "")]}>
+      <RequestsPage />
+    </MemoryRouter>
+  );
+  return () => {
+    salon = { ...salon, city: "Richmond", name: "Maple Studio", revision: 8 };
+  };
+}
+
+async function fillVisit() {
+  fireEvent.change(await screen.findByLabelText("Service"), { target: { value: "1" } });
+  fireEvent.change(screen.getByLabelText(/Preferred date/), { target: { value: "2027-03-22T10:30" } });
+  fireEvent.change(screen.getByLabelText("Special requests"), { target: { value: "Tidy paws" } });
+  fireEvent.click(screen.getByRole("checkbox"));
+  return screen.getByRole("button", { name: /Request appointment/ });
+}
+
+it("keeps the coupon and notes after a listing conflict but requires fresh consent", async () => {
+  const move = startVisit(true);
+  post.mockRejectedValueOnce(new HttpError("conflict", 409, "", {
+    detail: "This location changed. Please review it before booking.",
+  }));
+  const submit = await fillVisit();
+  fireEvent.click(submit);
+  const refresh = await screen.findByRole("button", { name: "Refresh location" });
+  expect(post.mock.calls[0][1]).toMatchObject({ target: 2, target_revision: 7, claim: 5 });
+  expect(screen.queryByText(/earlier request may/)).toBeNull();
+  expect(submit.hasAttribute("disabled")).toBe(true);
+  offline = true;
+  fireEvent.click(refresh);
+  await screen.findByText(/couldn’t load the latest/);
+  expect(submit.hasAttribute("disabled")).toBe(true);
+  offline = false;
+  move();
+  fireEvent.click(refresh);
+  await screen.findByRole("heading", { name: "Maple Studio" });
+  expect(screen.getByText(/Richmond/)).toBeTruthy();
+  expect(screen.getByDisplayValue("Tidy paws")).toBeTruthy();
+  expect(post).toHaveBeenCalledTimes(1);
+  expect((screen.getByRole("checkbox") as HTMLInputElement).checked).toBe(false);
+  fireEvent.click(screen.getByRole("checkbox"));
+  post.mockResolvedValueOnce({ data: { id: 99 } });
+  fireEvent.click(submit);
+  await screen.findByText(/#99 sent/);
+  expect(post.mock.calls[1][1]).toEqual({ ...post.mock.calls[0][1], target_revision: 8 });
+});
+
+it("renews consent after a manual directory refresh and keeps uncertain responses separate", async () => {
+  const move = startVisit(false);
+  fireEvent.click(await screen.findByRole("button", { name: "Book a visit" }));
+  const submit = await fillVisit();
+  move();
+  fireEvent.click(screen.getByRole("button", { name: "Refresh requests" }));
+  await screen.findByRole("heading", { name: "Maple Studio" });
+  expect((screen.getByRole("checkbox") as HTMLInputElement).checked).toBe(false);
+  expect(post).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("checkbox"));
+  post.mockRejectedValueOnce(new HttpError("conflict", 409, "", {
+    detail: "An earlier request was already sent.",
+  }));
+  fireEvent.click(submit);
+  await screen.findByText(/earlier request may/);
+  expect(post.mock.calls[0][1]).toMatchObject({ target: 2, target_revision: 8, claim: null });
+  expect(screen.queryByText("Refresh location")).toBeNull();
+});
