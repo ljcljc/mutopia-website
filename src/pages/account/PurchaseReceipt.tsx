@@ -26,7 +26,9 @@ export function PurchaseReceipt({
 }: Props) {
   const tx = useSiteText();
   const picker = useRef<HTMLInputElement>(null);
-  const [preview, setPreview] = useState<Blob>();
+  const [loaded, setPreview] = useState<{ id: number; revision?: string; image: Blob }>();
+  const preview = loaded?.id === expense.id && loaded.revision === expense.revision
+    ? loaded.image : undefined;
   const [file, setFile] = useState<File>();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -34,7 +36,7 @@ export function PurchaseReceipt({
   const [error, setError] = useState("");
   const attached = Boolean(expense.receipt_url);
 
-  async function perform(work: () => Promise<void>) {
+  async function perform(work: () => Promise<void>, viewing = false) {
     if (busy || disabled) return;
     setBusy(true);
     setNotice("");
@@ -42,11 +44,21 @@ export function PurchaseReceipt({
     try {
       await work();
     } catch (e) {
-      setError(
-        e instanceof Error && e.message
+      const status = (e as { status?: number } | null)?.status;
+      if (status === 409 || (viewing && status === 404)) {
+        setPreview(undefined);
+        setConfirmDelete(false);
+        setFile(undefined);
+        setError(status === 409
+          ? "This purchase changed. Refresh your history before trying again."
+          : "This receipt is no longer available. Refresh your history to check the purchase.");
+      } else if (viewing) {
+        setError("The receipt is temporarily unavailable. Try again in a moment.");
+      } else {
+        setError(e instanceof Error && e.message
           ? e.message
-          : tx("Couldn’t update this receipt. Refresh and try again.")
-      );
+          : "Couldn’t update this receipt. Refresh and try again.");
+      }
     } finally {
       setBusy(false);
     }
@@ -89,9 +101,11 @@ export function PurchaseReceipt({
               onClick={() => {
                 if (preview) setPreview(undefined);
                 else
-                  void perform(async () =>
-                    setPreview(await readPetSpendReceipt(expense.id))
-                  );
+                  void perform(async () => {
+                    const { id, revision } = expense;
+                    const image = await readPetSpendReceipt(id, revision);
+                    setPreview({ id, revision, image });
+                  }, true);
               }}
             >
               <ImageIcon aria-hidden className="size-4" />
