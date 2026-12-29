@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { create } from "zustand";
+import { useAuthStore } from "@/components/auth/authStore";
 import { getMessageUnreadSummary, type MessageScope } from "@/lib/api";
 
 type ScopeState = {
@@ -81,30 +82,57 @@ export const useMessageUnreadStore = create<MessageUnreadState>((set) => ({
   reset: () => set({ summaries: initialSummaries() }),
 }));
 
-const inFlightRequests = new Map<MessageScope, Promise<void>>();
+let inFlightRequests = new Map<MessageScope, Promise<void>>();
 const pollTimers = new Map<MessageScope, number>();
 const subscribers = new Map<MessageScope, number>();
 let visibilityListenerAttached = false;
 
+function resetInboxSession() {
+  // A late response, including one from an earlier sign-in to the same account,
+  // must neither overwrite counts nor clear the next session's pending request.
+  inFlightRequests = new Map();
+  useMessageUnreadStore.getState().reset();
+}
+
+useAuthStore.subscribe((state, previous) => {
+  if (state.userInfo?.id === previous.userInfo?.id) return;
+  resetInboxSession();
+  if (state.userInfo?.id) {
+    for (const scope of subscribers.keys()) void refreshUnreadSummary(scope);
+  }
+});
+
 async function refreshUnreadSummary(scope: MessageScope): Promise<void> {
-  const existingRequest = inFlightRequests.get(scope);
-  if (existingRequest) return existingRequest;
+  if (!useAuthStore.getState().userInfo?.id) return;
+  const pending = inFlightRequests;
+  const existing = pending.get(scope);
+  if (existing) return existing;
 
   const request = (async () => {
-    useMessageUnreadStore.getState().setLoading(scope, true);
+    const store = useMessageUnreadStore;
+    store.getState().setLoading(scope, true);
+    const before = store.getState().summaries[scope];
     try {
       const summary = await getMessageUnreadSummary({ channel: "in_app", scope });
-      useMessageUnreadStore.getState().applySummary(scope, summary.unread_count);
-    } catch (error) {
-      console.error(`Failed to load unread summary for ${scope}:`, error);
-      useMessageUnreadStore.getState().setLoading(scope, false);
+      if (pending !== inFlightRequests) return;
+      // A confirmed read or dismissal while polling is newer than this snapshot.
+      if (before === store.getState().summaries[scope] && summary.scope === scope) {
+        store.getState().applySummary(scope, summary.unread_count);
+      }
+    } catch {
+      // Keep the last confirmed value until the next poll.
     } finally {
-      inFlightRequests.delete(scope);
+      if (pending === inFlightRequests && store.getState().summaries[scope].isLoading)
+        store.getState().setLoading(scope, false);
     }
   })();
 
-  inFlightRequests.set(scope, request);
-  return request;
+  pending.set(scope, request);
+  try {
+    await request;
+  } finally {
+    pending.delete(scope);
+  }
 }
 
 function startPolling(scope: MessageScope) {
@@ -184,7 +212,6 @@ export function resetUnreadSummaries() {
   }
   pollTimers.clear();
   subscribers.clear();
-  inFlightRequests.clear();
   cleanupVisibilityListener();
-  useMessageUnreadStore.getState().reset();
+  resetInboxSession();
 }
