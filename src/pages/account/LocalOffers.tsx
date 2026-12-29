@@ -16,6 +16,29 @@ import CouponWallet from "./CouponWallet";
 import { useCurrentListings } from "./useCurrentListings";
 import { OfferInterestsPanel } from "./OfferInterests";
 
+// A response can be lost after the wallet has been charged. Only show a
+// definitive failure for a known rejection, and never retry a claim here.
+const claimRejections = new Map<string, string>([
+  ["The offer changed. Refresh and review the new terms before claiming.", "This offer changed. Review the updated terms before claiming. No points were deducted."],
+  ["This offer has reached its claim limit.", "All coupons have been claimed. No points were deducted."],
+  ["This offer is not available.", "This offer is no longer available. No points were deducted."],
+  ["This offer has already been redeemed.", "You’ve already used this coupon."],
+  ["Not enough Paw Points to redeem this offer.", "You don’t have enough Paw Points for this coupon."],
+  ["This offer does not match your saved pet details or account area.", "This coupon doesn’t match the current pet or area. No points were deducted."],
+  ["You cannot claim your own offer.", "You can’t claim your own shop’s coupon."],
+  ["Pet not found.", "This pet is no longer available. Choose another pet."],
+]);
+
+function describeClaimError(error: unknown) {
+  const knownStatus = error instanceof Error && "status" in error &&
+    (error.status === 400 || error.status === 404 || error.status === 409);
+  const reason = knownStatus ? claimRejections.get(error.message) : undefined;
+  return {
+    message: reason ?? "We couldn’t confirm your claim. Check My Coupons before trying again.",
+    checkWallet: !reason,
+  };
+}
+
 type OfferCategory = "all" | "services" | "products" | "events";
 type OfferView = "picks" | "discover" | "coupons";
 type LocalOffer = { id: string; promoted?: boolean; sponsored?: boolean; backendId?: number; updatedAt?: string; imageUrl?: string; claimLimit?: number | null; remainingClaims?: number | null; title: string; partner: string; category: Exclude<OfferCategory, "all">; discount: string; pointsCost?: number | null; audience: "dogs" | "cats" | "all"; region: string; expiry: string; details: string };
@@ -201,6 +224,7 @@ function PetOffers({ activePet, visiblePets, choosePet, previewMode, cycle, view
   const [walletBusy, setWalletBusy] = useState(false);
   const [walletError, setWalletError] = useState("");
   const [claimBusy, setClaimBusy] = useState(false);
+  const [claimIssue, setClaimIssue] = useState<ReturnType<typeof describeClaimError> | null>(null);
   const [walletVersion, setWalletVersion] = useState(0);
   const refreshWallet = useCallback(() => setWalletVersion(current => current + 1), []);
   const walletOpen = view === "coupons" && !previewMode;
@@ -333,6 +357,7 @@ function PetOffers({ activePet, visiblePets, choosePet, previewMode, cycle, view
   const claimCoupon = async (offer: LocalOffer) => {
     if (claimBusy || !offer.backendId) return;
     setClaimBusy(true);
+    setClaimIssue(null);
     setServerError("");
     setNotice("");
     setLastHidden("");
@@ -343,7 +368,11 @@ function PetOffers({ activePet, visiblePets, choosePet, previewMode, cycle, view
       setNotice(tx("{0} saved. Open My Coupons to show your code at checkout.", claim.offer_title));
       refreshWallet();
     } catch (err) {
-      setServerError(err instanceof Error ? err.message : "Could not claim this coupon.");
+      const issue = describeClaimError(err);
+      setClaimIssue(issue);
+      // Refresh the listing as well as the balance. A changed price or
+      // condition must be reviewed in a newly opened dialog.
+      if (!issue.checkWallet) setRefresh(version => version + 1);
       refreshWallet();
     } finally {
       setClaimBusy(false);
@@ -385,6 +414,7 @@ function PetOffers({ activePet, visiblePets, choosePet, previewMode, cycle, view
     setConfirmingRedemption(false);
   };
   const openOfferDetails = (offer: LocalOffer) => {
+    setClaimIssue(null);
     offerTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setConfirmingRedemption(false);
     setSelectedOffer(offer);
@@ -449,6 +479,19 @@ function PetOffers({ activePet, visiblePets, choosePet, previewMode, cycle, view
 
         {walletError && <p role="alert" className="mb-3 text-sm text-[#9B402F]">{tx(walletError)} <button className="underline" onClick={refreshWallet}>{tx("Retry")}</button></p>}
         {notice && <p role="status" className="mb-4 flex items-center gap-2 rounded-lg border border-[#D8E8D9] bg-[#F1F8F1] px-4 py-3 text-sm text-[#416B4A]"><Check className="size-4 shrink-0" />{tx(notice)}{lastHidden && <button disabled={feedbackBusy} className="underline" onClick={() => void feedback(lastHidden, "undo")}>{tx("Undo")}</button>}</p>}
+        {claimIssue && !previewMode && (
+          <div role="alert" className="mb-4 rounded-lg bg-[#FFF5F1] px-4 py-3 text-sm text-[#9B4E35]">
+            {tx(claimIssue.message)}
+            {claimIssue.checkWallet && (
+              <button type="button" className="ml-2 min-h-11 font-semibold underline" onClick={() => {
+                setClaimIssue(null);
+                setWalletUpdated(false);
+                setWalletPage(0);
+                setView("coupons");
+              }}>{tx("My Coupons")}</button>
+            )}
+          </div>
+        )}
         {serverError && !previewMode && <p role="alert" className="mb-4 rounded-lg bg-[#FFF5F1] px-4 py-3 text-sm text-[#9B4E35]">{tx(serverError)}{" "}
           <button type="button" disabled={loadingServerData} className="font-semibold underline"
             onClick={() => setRefresh(n => n + 1)}>{tx("Reload offers")}</button>
@@ -466,7 +509,7 @@ function PetOffers({ activePet, visiblePets, choosePet, previewMode, cycle, view
         </section>
 
         <nav className="mb-5 grid grid-cols-3 gap-1 border-b border-[#E3ECE3] pb-2" aria-label={tx("Offers and coupon wallet")}>
-          {viewLabels.map(({ id, label, icon: Icon }) => <button key={id} type="button" onClick={() => { setView(id); setWalletUpdated(false); setWalletPage(0); setNotice(""); setSearch(""); setExpandedCoupon(null); }} aria-pressed={view === id} className={`rounded-lg px-1 py-2.5 text-xs font-semibold sm:px-4 sm:text-sm ${view === id ? "bg-[#EAF4EA] text-[#3F7652]" : "text-[#66796A] hover:bg-[#F7FBF7]"}`}><Icon className="mr-2 hidden size-4 sm:inline" />{tx(label)}</button>)}
+          {viewLabels.map(({ id, label, icon: Icon }) => <button key={id} type="button" onClick={() => { setView(id); setClaimIssue(null); setWalletUpdated(false); setWalletPage(0); setNotice(""); setSearch(""); setExpandedCoupon(null); }} aria-pressed={view === id} className={`rounded-lg px-1 py-2.5 text-xs font-semibold sm:px-4 sm:text-sm ${view === id ? "bg-[#EAF4EA] text-[#3F7652]" : "text-[#66796A] hover:bg-[#F7FBF7]"}`}><Icon className="mr-2 hidden size-4 sm:inline" />{tx(label)}</button>)}
         </nav>
         {view === "picks" && <div className="mb-5">
           <h2 className="font-comfortaa text-lg font-bold text-[#315B42]">{cycle ? tx("Your two-week picks") : tx("Picked by Pet Companion")}</h2>
