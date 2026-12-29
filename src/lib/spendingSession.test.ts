@@ -23,7 +23,7 @@ it.each(["spending", "supplies"])("never replays a household %s draft under a re
     idempotency_key: "unacknowledged", expected_owner_id: "old",
   };
   const stock = {
-    name: "Wipes", category: "supplies" as const, quantity: 1, unit: "packs",
+    idempotency_key: "stock-offline-1", name: "Wipes", category: "supplies" as const, quantity: 1, unit: "packs",
     low_stock_at: 1, pet_id: null, remind_when_low: true,
   };
   const attempts: string[] = [];
