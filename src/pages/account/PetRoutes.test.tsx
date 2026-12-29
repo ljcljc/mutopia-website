@@ -1441,10 +1441,73 @@ describe("Pet identity across notifications and handoffs", () => {
       visit_date:"2024-02-29",reason:"Annual visit",clinic_name:"Fixture vet clinic",observed_signs:"Additional notes · Ask for a copy",
       clinic_findings:"Results pending",treatment:"Clinic instruction 1",follow_up:"Call next Tuesday",
     }));
-    expect(screen.getByText(/files didn’t upload/)).toBeTruthy();
+    expect(screen.getByText(/couldn’t confirm the upload of/)).toBeTruthy();
     expect(mocks.visitFile).toHaveBeenCalledWith(89,file);
     expect(mocks.save).not.toHaveBeenCalled();
     expect(mocks.spend).not.toHaveBeenCalled();
+  });
+
+  it("checks the actual clinic photo even on a retry with the same name and length", async () => {
+    const button = (name: string) => screen.getByRole("button", {name});
+    mocks.visitFile.mockReset();
+    mocks.createVisit.mockImplementation(async (pet_id, visit) => ({
+      ...visit, id: 89, pet_id, documents: [{ id: 777, filename: "image.png", size_bytes: 4 }],
+    }));
+    mocks.visitFile.mockResolvedValue({id: 778, filename: "image.png", size_bytes: 4});
+    openPage(<Companion/>, "?pet_id=2&scenario=medical");
+    const chat = await screen.findByLabelText("Message Pet Companion about Clover");
+    const send = (text: string) => {
+      fireEvent.change(chat, { target: { value: text } });
+      fireEvent.click(button("Send message"));
+    };
+    send("2024-02-29");
+    send("Visit");
+    for (let i = 0; i < 5; i++) fireEvent.click(button("Skip"));
+    const files = ["scan", "next"].map(text => new File([text], "image.png", {type: "image/png"}));
+    fireEvent.change(await screen.findByLabelText("Add clinic documents"), {target: {files}});
+    expect(button("Remove image.png (1/2)")).toBeTruthy();
+    expect(button("Remove image.png (2/2)")).toBeTruthy();
+    fireEvent.click(button("Continue"));
+    send("Two images");
+    fireEvent.click(button("Save visit"));
+    await screen.findByText("View visit →");
+    expect(mocks.visitFile).toHaveBeenCalledTimes(2);
+    expect(mocks.visitFile.mock.calls[0][1]).toBe(files[0]);
+    expect(mocks.visitFile.mock.calls[1][1]).toBe(files[1]);
+    expect(mocks.createVisit).toHaveBeenCalledTimes(1);
+  });
+
+  it("lists an acknowledged attachment once and distinguishes same-name files by position", async () => {
+    const button = (name: string) => screen.getByRole("button", {name});
+    mocks.visitFile.mockReset();
+    const doc = {id: 72, filename: "scan.pdf", size_bytes: 4, content_type: "application/pdf"};
+    const visit = {pet_id: 2, id: 28, reason: "Routine visit", summary: "Note", visit_date: "2025-01-01",
+      documents: [doc]};
+    mocks.medical.mockResolvedValueOnce({pet_id: 2, page: 1, total: 1, has_more: false, items: [visit]});
+    mocks.visitFile.mockResolvedValueOnce(doc).mockResolvedValueOnce({...doc, id: 73});
+    openPage(<CareReports/>, "?pet_id=2");
+    const add = async (contents: string) => {
+      const file = new File([contents], doc.filename, {type: doc.content_type});
+      fireEvent.change(await screen.findByLabelText("Choose clinic document"), { target: { files: [file] } });
+      fireEvent.click(button("Attach document"));
+    };
+    await add("scan");
+    await screen.findByText("This document is already attached to this visit.");
+    expect(screen.getAllByText(/Download · scan.pdf/)).toHaveLength(1);
+    await add("next");
+    await screen.findByText("Document added.");
+    expect(screen.getAllByText(/Download · scan.pdf/)).toHaveLength(2);
+    const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(true);
+    try {
+      mocks.removeFile.mockResolvedValueOnce(undefined);
+      fireEvent.click(button("Delete scan.pdf (2/2)"));
+      await screen.findByText("Document removed. Visit saved.");
+      expect(confirm.mock.calls[0][0]).toContain("scan.pdf (2/2)");
+      expect(mocks.removeFile).toHaveBeenCalledWith(73);
+      expect(screen.getAllByText(/Download · scan.pdf/)).toHaveLength(1);
+    } finally {
+      confirm.mockRestore();
+    }
   });
 
   it("finds a specific visit on a later page and retries one attachment without creating a visit",async()=>{

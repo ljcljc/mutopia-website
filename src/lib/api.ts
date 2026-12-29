@@ -4089,8 +4089,16 @@ export async function getMedicalVisits(petId: number, page = 1, pageVersion = ""
   return response.data;
 }
 
-export async function uploadMedicalVisitDocument(visitId: number, file: File): Promise<{ id: number; filename: string; content_type: string; size_bytes: number }> {
-  return uploadFileWithProgress(`/api/medical/visits/${visitId}/documents`, file);
+export async function uploadMedicalVisitDocument(visitId: number, file: File) {
+  const saved = await uploadFileWithProgress<MedicalVisitOut["documents"][number]>(
+    `/api/medical/visits/${visitId}/documents?deduplicate=true`,
+    file, undefined, undefined, undefined, false, 60000,
+  );
+  if (!Number.isSafeInteger(saved?.id) || saved.id < 1 || typeof saved.filename !== "string"
+    || !saved.filename || saved.size_bytes !== file.size || saved.content_type !== file.type) {
+    throw new Error("Invalid clinic document confirmation");
+  }
+  return saved;
 }
 
 export async function downloadMedicalVisitDocument(documentId: number, filename: string): Promise<void> {
