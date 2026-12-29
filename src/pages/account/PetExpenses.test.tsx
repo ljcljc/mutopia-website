@@ -287,6 +287,27 @@ describe("Household spending", () => {
     );
   });
 
+  it.each([409, 404, 503])("does not mix an old purchase with a different receipt after HTTP %i", async status => {
+    const item = { ...entry, receipt_url: "private" };
+    api.list.mockResolvedValueOnce({ ...month, items: [item] })
+      .mockResolvedValueOnce({ ...month, items: [{ ...item, revision: "r2", merchant: "Updated purchase" }] });
+    api.read.mockRejectedValueOnce(Object.assign(new Error("internal storage path"), { status }));
+    show();
+    fireEvent.click(await screen.findByText("View receipt"));
+    const refresh = await screen.findByRole("button", { name: "Refresh history" });
+    expect(api.read).toHaveBeenCalledWith(88, "r1");
+    expect(screen.queryByAltText("Original receipt")).toBeNull();
+    expect(screen.queryByText(/internal storage path/)).toBeNull();
+    expect(screen.getByRole("alert").textContent).toContain(
+      status === 503 ? "temporarily unavailable" : "Refresh your history"
+    );
+    fireEvent.click(refresh);
+    await screen.findByText("Updated purchase");
+    expect(api.read).toHaveBeenCalledTimes(1);
+    expect(api.attach).not.toHaveBeenCalled();
+    expect(api.remove).not.toHaveBeenCalled();
+  });
+
   it("uploads only the photo on retry and revokes the private preview on close", async () => {
     api.list.mockResolvedValueOnce(month);
     const receipt = new File(["fixture"], "receipt.png", { type: "image/png" });
@@ -315,6 +336,7 @@ describe("Household spending", () => {
     expect(
       (await screen.findByAltText("Original receipt")).getAttribute("src")
     ).toBe("blob:receipt");
+    expect(api.read).toHaveBeenCalledWith(88, "r2");
     click("Hide receipt");
     expect(revoke).toHaveBeenCalledWith("blob:receipt");
     click("Remove receipt");

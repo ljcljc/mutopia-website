@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { extractPetSpendReceipt } from "./api";
+import { extractPetSpendReceipt, readPetSpendReceipt } from "./api";
 import { http } from "./http";
 
 vi.mock("./encryption", () => ({
@@ -34,4 +34,24 @@ it("keeps ordinary requests working after a session refresh", async () => {
   const response = await http.get("/api/fixture");
   expect(response.data).toEqual({ ok: true });
   expect(send).toHaveBeenCalledTimes(3);
+});
+
+it("checks the displayed purchase revision and bypasses cached receipt bytes", async () => {
+  const send = vi.fn().mockResolvedValueOnce(
+    Response.json({ error: "Stale purchase" }, { status: 409 })
+  );
+  vi.stubGlobal("fetch", send);
+  const revision = "2026-12-22T09:30:03.228833+00:00";
+  await expect(readPetSpendReceipt(88, revision)).rejects.toMatchObject({ status: 409 });
+  expect(send).toHaveBeenCalledTimes(1);
+  const [path, options] = send.mock.calls[0];
+  expect(path).toContain("/spending/88/receipt?revision=" + encodeURIComponent(revision));
+  expect(options.cache).toBe("no-store");
+});
+
+it("keeps private image reads compatible with a listing without a revision", async () => {
+  const send = vi.fn().mockResolvedValueOnce(new Response("test", { headers: { "Content-Type": "image/png" } }));
+  vi.stubGlobal("fetch", send);
+  expect((await readPetSpendReceipt(88)).type).toBe("image/png");
+  expect(send.mock.calls[0][0]).toMatch(/spending\/88\/receipt$/);
 });

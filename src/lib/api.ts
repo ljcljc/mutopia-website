@@ -4483,8 +4483,8 @@ function spendReceiptUrl(spendId: number, revision?: string) {
     + (revision ? '?revision=' + encodeURIComponent(revision) : '');
 }
 
-export async function readPetSpendReceipt(spendId: number): Promise<Blob> {
-  const { data } = await http.get<Blob>(spendReceiptUrl(spendId));
+export async function readPetSpendReceipt(spendId: number, revision?: string): Promise<Blob> {
+  const { data } = await http.get<Blob>(spendReceiptUrl(spendId, revision), { cache: "no-store" });
   if (!["image/jpeg", "image/png", "image/webp"].includes(data.type)) {
     throw new Error("This receipt could not be opened.");
   }
