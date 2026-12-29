@@ -91,6 +91,8 @@ function SupplyPage({ owner, canContinue, guardDraftError }: HouseholdPageProps)
   const [comparison, setComparison] = useState<{ id: number; draft: string; latest: string } | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [form, setForm] = useState<PetSupplyItemIn>(emptyForm);
+  const [draftKey, setDraftKey] = useState("");
+  const [saveState, setSaveState] = useState<"new" | "uncertain" | "conflict">("new");
   const [editingId, setEditingId] = useState<number | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -175,7 +177,17 @@ function SupplyPage({ owner, canContinue, guardDraftError }: HouseholdPageProps)
     }
   };
 
+  const closeForm = () => {
+    setFormOpen(false);
+    setError("");
+    // A lost response can hide an item already on the server.
+    if (saveState !== "new") void loadItems();
+  };
   const openNewForm = () => {
+    setDraftKey(typeof crypto !== "undefined" && "randomUUID" in crypto
+      ? crypto.randomUUID()
+      : "stock-" + Date.now() + "-" + Math.random().toString(36).slice(2));
+    setSaveState("new");
     setRemoving(null);
     setEditingId(null);
     setComparison(null);
@@ -185,6 +197,7 @@ function SupplyPage({ owner, canContinue, guardDraftError }: HouseholdPageProps)
     setFormOpen(true);
   };
   const editItem = (item: PetSupplyItemOut) => {
+    setSaveState("new");
     setRemoving(null);
     setEditingId(item.id);
     if (comparison?.id !== item.id) setComparison(null);
@@ -204,7 +217,7 @@ function SupplyPage({ owner, canContinue, guardDraftError }: HouseholdPageProps)
 
   const saveItem = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (saving || !canContinue()) return;
+    if (saving || !canContinue() || saveState === "conflict") return;
     const payload = { ...form, name: form.name.trim(), unit: form.unit.trim() };
     if (!payload.name || !payload.unit || !Number.isFinite(payload.quantity) || payload.quantity < 0 || !Number.isFinite(payload.low_stock_at) || payload.low_stock_at < 0) {
       setError(tx("Add a name, unit, and valid non-negative quantity and low-stock amount."));
@@ -220,11 +233,19 @@ function SupplyPage({ owner, canContinue, guardDraftError }: HouseholdPageProps)
         return;
       }
       if (original && !await recheck(original, draft)) return;
-      const saved = original ? await updatePetSupplyItem(original.id, payload, original.updated_at) : await createPetSupplyItem(payload, owner);
+      const saved = original
+        ? await updatePetSupplyItem(original.id, payload, original.updated_at)
+        : await createPetSupplyItem({ ...payload, idempotency_key: draftKey }, owner);
+      if (!original && (!Number.isSafeInteger(saved?.id) || saved.id <= 0)) {
+        throw new Error("Invalid supply response");
+      }
       // Keep the acknowledgement in this owner's hidden view while a same-account
       // refresh is pending. Changing owners unmounts the entire keyed view.
       setComparison(null);
-      setItems(current => editingId ? current.map(entry => entry.id === saved.id ? saved : entry) : [saved, ...current]);
+      setItems(current => current.some(entry => entry.id === saved.id)
+        ? current.map(entry => entry.id === saved.id ? saved : entry)
+        : [saved, ...current]);
+      setSaveState("new");
       setFormOpen(false);
       setNotice(editingId ? tx("Supply details updated.") : tx("Supply added to your list."));
       setEditingId(null);
@@ -232,7 +253,18 @@ function SupplyPage({ owner, canContinue, guardDraftError }: HouseholdPageProps)
     } catch (saveError) {
       if (original) await handleWriteError(saveError, original, draft);
       else if (guardDraftError(saveError)) setError(tx("Your sign-in was refreshed. Check the details and save again."));
-      else setError(saveError instanceof Error ? saveError.message : tx("Could not save this supply."));
+      else {
+        const failure = saveError as { status?: number; data?: { code?: string } } | null;
+        if (failure?.status === 409 && failure.data?.code === "idempotency_conflict") {
+          setSaveState("conflict");
+          setError(tx("An earlier version was saved. Check your list before adding this item again."));
+        } else if (!failure?.status || failure.status === 408 || failure.status >= 500) {
+          setSaveState("uncertain");
+          setError(tx("We couldn’t confirm the save. Retry here or check your list."));
+        } else {
+          setError(saveError instanceof Error ? saveError.message : tx("Could not save this supply."));
+        }
+      }
     } finally {
       setSaving(false);
     }
@@ -288,7 +320,7 @@ function SupplyPage({ owner, canContinue, guardDraftError }: HouseholdPageProps)
         )}
         {formOpen && <form onSubmit={saveItem} className="mb-5 rounded-2xl border border-[#CFE0D0] bg-white p-4 shadow-sm sm:p-5">
           <fieldset disabled={saving} className="min-w-0">
-          <div className="mb-4 flex items-center justify-between gap-3"><div><h2 className="font-comfortaa text-base font-bold text-[#315B42]">{editingId ? tx("Update supply") : tx("Add a supply")}</h2><p className="mt-1 text-xs text-[#718174]">{tx("You can change the amount whenever you restock or use an item.")}</p></div><button type="button" onClick={() => setFormOpen(false)} aria-label={tx("Close supply form")} className="rounded-full p-2 text-[#748579] hover:bg-[#F2F8F2]"><X className="size-4" /></button></div>
+          <div className="mb-4 flex items-center justify-between gap-3"><div><h2 className="font-comfortaa text-base font-bold text-[#315B42]">{editingId ? tx("Update supply") : tx("Add a supply")}</h2><p className="mt-1 text-xs text-[#718174]">{tx("You can change the amount whenever you restock or use an item.")}</p></div><button type="button" onClick={closeForm} aria-label={tx("Close supply form")} className="rounded-full p-2 text-[#748579] hover:bg-[#F2F8F2]"><X className="size-4" /></button></div>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             <label className="text-xs font-semibold text-[#58715D]">{tx("Item name")}<input required maxLength={120} value={form.name} onChange={(event) => setForm((current) => ({ ...current, name: event.target.value }))} placeholder={tx("e.g. kibble")} className="mt-1.5 w-full rounded-lg border border-[#D8E8D9] px-3 py-2.5 text-sm font-normal text-[#3D5142]" /></label>
             <label className="text-xs font-semibold text-[#58715D]">{tx("Category")}<select value={form.category} onChange={(event) => setForm((current) => ({ ...current, category: event.target.value as PetSupplyCategory }))} className="mt-1.5 w-full rounded-lg border border-[#D8E8D9] bg-white px-3 py-2.5 text-sm font-normal text-[#3D5142]">{categories.map((category) => <option key={category.value} value={category.value}>{tx(category.label)}</option>)}</select></label>
@@ -299,7 +331,14 @@ function SupplyPage({ owner, canContinue, guardDraftError }: HouseholdPageProps)
           </div>
           <label className="mt-4 inline-flex items-center gap-2 text-sm text-[#526B57]"><input type="checkbox" checked={form.remind_when_low} onChange={(event) => setForm((current) => ({ ...current, remind_when_low: event.target.checked }))} className="size-4 accent-[#3F7652]" />{tx("Send a weekly low-stock reminder")}</label>
           {error && <p role="alert" className="mt-3 rounded-lg bg-[#FFF5F1] px-3 py-2 text-sm text-[#9B4E35]">{tx(error)}</p>}
-          <div className="mt-4 flex justify-end gap-2"><button type="button" onClick={() => setFormOpen(false)} className="rounded-lg border border-[#D8E8D9] px-4 py-2.5 text-sm font-semibold text-[#58715D]">{tx("Cancel")}</button><button disabled={saving} type="submit" className="rounded-lg bg-[#3F7652] px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60">{saving ? tx("Saving…") : editingId ? tx("Save changes") : tx("Add to list")}</button></div>
+          <div className="mt-4 flex flex-wrap justify-end gap-2">
+            <button type="button" onClick={closeForm} className="min-h-11 rounded-lg border border-[#D8E8D9] px-4 py-2.5 text-sm font-semibold text-[#58715D]">
+              {saveState === "new" ? tx("Cancel") : tx("Review supply list")}
+            </button>
+            {saveState !== "conflict" && <button disabled={saving} type="submit" className="min-h-11 rounded-lg bg-[#3F7652] px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60">
+              {saving ? tx("Saving…") : editingId ? tx("Save changes") : saveState === "uncertain" ? tx("Retry save") : tx("Add to list")}
+            </button>}
+          </div>
           </fieldset>
         </form>}
 

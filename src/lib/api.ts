@@ -4539,7 +4539,7 @@ export async function getPetSupplyItems(): Promise<PetSupplyItemOut[]> {
   return response.data.items;
 }
 
-export async function createPetSupplyItem(data: PetSupplyItemIn, owner: string): Promise<PetSupplyItemOut> {
+export async function createPetSupplyItem(data: PetSupplyItemIn & { idempotency_key: string }, owner: string): Promise<PetSupplyItemOut> {
   const response = await http.post<PetSupplyItemOut>(
     "/api/companion/supplies", { ...data, expected_owner_id: owner }, { retry: 0, replayAfterRefresh: false },
   );

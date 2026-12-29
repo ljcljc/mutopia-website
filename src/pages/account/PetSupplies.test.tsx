@@ -218,6 +218,48 @@ describe("New household supply account scope", () => {
     fireEvent.change(screen.getByLabelText("Item name"), { target: { value: "Household wipes" } });
   }
 
+  it("retries the same supply after a lost response but gives a deliberate second item a new key", async () => {
+    const saved = { ...item, id: 81, pet_id: null, name: "Household wipes" };
+    api.create.mockRejectedValueOnce(new Error("Connection lost"))
+      .mockResolvedValueOnce(saved).mockResolvedValueOnce({ ...saved, id: 82 });
+    await draft();
+    fireEvent.click(byName("Add to list"));
+    await screen.findByText(/couldn’t confirm the save/i);
+    expect(api.create).toHaveBeenCalledTimes(1);
+    const first = api.create.mock.calls[0][0].idempotency_key;
+    expect(first).toMatch(/^[a-z0-9-]{8,64}$/i);
+    fireEvent.click(byName("Retry save"));
+    await screen.findByText("Supply added to your list.");
+    expect(api.create.mock.calls[1]).toEqual(api.create.mock.calls[0]);
+    fireEvent.click(byName("Add an item"));
+    fireEvent.change(screen.getByLabelText("Item name"), {target: {value: saved.name}});
+    fireEvent.click(byName("Add to list"));
+    await screen.findByText("Supply added to your list.");
+    expect(api.create.mock.calls[2][0].idempotency_key).toBeTruthy();
+    expect(api.create.mock.calls[2][0].idempotency_key).not.toBe(first);
+  });
+
+  it("does not silently add a changed draft or re-create a removed item after a lost reply", async () => {
+    api.create.mockRejectedValueOnce({status: 504}).mockRejectedValueOnce({
+      status: 409, data: { code: "idempotency_conflict" },
+    });
+    await draft();
+    fireEvent.click(byName("Add to list"));
+    await screen.findByText(/couldn’t confirm the save/i);
+    const field = screen.getByLabelText("Item name");
+    fireEvent.change(field, { target: { value: "Changed wipes" } });
+    fireEvent.click(byName("Retry save"));
+    expect(await screen.findByText(/check your list before adding/i)).toBeVisible();
+    expect(api.create.mock.calls[1][0].idempotency_key).toBe(api.create.mock.calls[0][0].idempotency_key);
+    expect(field).toHaveValue("Changed wipes");
+    fireEvent.submit(field.closest("form")!);
+    expect(api.create).toHaveBeenCalledTimes(2);
+    fireEvent.click(byName("Review supply list"));
+    await waitFor(() => expect(screen.queryByLabelText("Item name")).toBeNull());
+    expect(api.load).toHaveBeenCalledTimes(2);
+    expect(api.save).not.toHaveBeenCalled();
+  });
+
   it("binds an unassigned draft to the current account and still saves it", async () => {
     api.create.mockResolvedValue({ ...item, id: 90, pet_id: null, name: "Household wipes" });
     await draft();
