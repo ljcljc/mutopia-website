@@ -3872,15 +3872,22 @@ export async function createPartnerOffer(data: PartnerOfferCreateIn): Promise<Lo
   return response.data;
 }
 
-export async function uploadPartnerOfferImage(offerId: number, file: File): Promise<LocalOfferOut> {
-  return uploadFileWithProgress<LocalOfferOut>(`/api/local-offers/partner/${offerId}/image`, file);
-}
-
 type OfferVersion = Pick<LocalOfferOut, "id" | "updated_at">;
 
 function offerRevision(offer: OfferVersion) {
   if (!offer.updated_at) throw new Error("This offer changed. Refresh the page and reopen the offer before trying again.");
   return offer.updated_at;
+}
+
+export async function uploadPartnerOfferImage(offer: OfferVersion, file: File): Promise<LocalOfferOut> {
+  const form = new FormData();
+  form.append("revision", offerRevision(offer));
+  form.append("file", file);
+  const response = await http.post<LocalOfferOut>(`/api/local-offers/partner/${offer.id}/image`, form, {
+    retry: 0,
+    timeout: 60000,
+  });
+  return response.data;
 }
 
 export async function updatePartnerOffer(offer: OfferVersion, data: PartnerOfferCreateIn): Promise<LocalOfferOut> {
