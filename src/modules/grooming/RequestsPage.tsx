@@ -77,10 +77,10 @@ function Workspace({ owner }: { owner: string }) {
     say("");
     try {
       // A competing device can win, or the reply can be lost after commit.
-      // Re-read the list once without repeating a visit decision.
+      // Read back once without repeating a quote or booking action.
       let problem = "";
       const message = await task().catch((e: unknown) => {
-        if (kind !== "visit-decision") throw e;
+        if (kind !== "request-action") throw e;
         problem = e instanceof HttpError && [403, 404, 409, 422].includes(e.status)
           ? issue(e)
           : "We couldn’t verify your action. Check the latest status before trying again.";
@@ -98,7 +98,7 @@ function Workspace({ owner }: { owner: string }) {
       }
     } catch (e) {
       if (!current()) return;
-      if (kind === "visit-decision") {
+      if (kind === "request-action") {
         set(null);
         show([]);
       }
