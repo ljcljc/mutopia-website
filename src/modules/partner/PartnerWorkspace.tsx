@@ -5,7 +5,7 @@ import { OfferResults, PromotionSummary } from "@/modules/partner/PromotionResul
 import { useSalonRecords } from "./useSalonRecords";
 import { SalonReport } from "./SalonReport";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { ArrowRight, Copy, Gift, Megaphone, PawPrint, Plus, Search, Store, Users } from "lucide-react";
+import { ArrowRight, Copy, Gift, Megaphone, PawPrint, Plus, Search, Store, Users, X } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useAuthStore } from "@/components/auth/authStore";
 import { LoginModal } from "@/components/auth/LoginModal";
@@ -125,6 +125,7 @@ function AccountWorkspace() {
   const [profile, setProfile] = useState<PartnerProfileOut | null>(null);
   const [boost, setBoost] = useState<PartnerBoostBalanceOut | null>(null);
   const [search, setSearch] = useState("");
+  const searchField = useRef<HTMLInputElement>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -337,10 +338,44 @@ function AccountWorkspace() {
         )}
         {loading ? <p className="rounded-xl bg-white p-8 text-center text-sm text-[#718174]">{tx("Loading your workspace…")}</p> : <>
           {isSalonPartner && tab === "pets" && (
-            <div className="mb-4 flex flex-wrap items-center gap-3">
-              <label className="relative block min-w-0 max-w-md flex-1 basis-64"><Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#7A9080]" /><input type="search" aria-label={tx("Search a pet, owner or email")} value={search} onChange={(event) => setSearch(event.target.value)} placeholder={tx("Search a pet, owner or email")} className="w-full rounded-lg border border-[#D8E8D9] py-2.5 pl-9 pr-3 text-sm" /></label>
+            <div className="mb-4 flex flex-wrap items-end gap-3">
+              <div className="min-w-0 max-w-md flex-1 basis-64">
+                <label htmlFor="salon-record-search" className="mb-1.5 block text-sm font-semibold text-[#315B42]">
+                  {tx("Search a pet, owner or email")}
+                </label>
+                <div className="relative">
+                  <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#7A9080]" />
+                  <input
+                    id="salon-record-search"
+                    ref={searchField}
+                    type="search"
+                    enterKeyHint="search"
+                    autoComplete="off"
+                    value={search}
+                    onChange={(event) => setSearch(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter" && !event.nativeEvent.isComposing) event.currentTarget.blur();
+                    }}
+                    placeholder={tx("Search")}
+                    className="h-12 w-full rounded-lg border border-[#D8E8D9] bg-white pl-9 pr-12 text-base lg:text-sm [&::-webkit-search-cancel-button]:hidden"
+                  />
+                  {search && (
+                    <button
+                      type="button"
+                      className="absolute inset-y-0 right-0 flex size-12 items-center justify-center rounded-lg text-[#315B42] hover:bg-[#EAF4EA]"
+                      aria-label={tx("Clear search")}
+                      onClick={() => {
+                        setSearch("");
+                        searchField.current?.focus();
+                      }}
+                    >
+                      <X className="size-5" aria-hidden="true" />
+                    </button>
+                  )}
+                </div>
+              </div>
               <button type="button" disabled={loadingRecords} onClick={refreshRecords}
-                className="min-h-10 rounded-lg border border-[#CFE0D0] bg-white px-3 text-xs font-bold text-[#315B42] disabled:opacity-60">
+                className="min-h-12 rounded-lg border border-[#CFE0D0] bg-white px-3 text-sm font-bold text-[#315B42] disabled:opacity-60">
                 {tx("Refresh records")}
               </button>
             </div>

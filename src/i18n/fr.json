@@ -2946,7 +2946,7 @@
   "Scroll up to load more": "Faites défiler jusqu'à charger plus",
   "Seafood": "Produits de la mer",
   "Search": "Rechercher",
-  "Search a pet, owner or email": "Rechercher un animal de compagnie, un propriétaire ou un courriel",
+  "Search a pet, owner or email": "Animal, propriétaire ou courriel",
   "Search breeds": "Recherche de races",
   "Search by name or city": "Nom ou ville",
   "Search clinic, medication or notes": "Rechercher une clinique, un médicament ou une note",
@@ -4210,5 +4210,6 @@
   "• You recorded changes in appetite, stool or mood. Keep the date and details together; ask your veterinarian if you have concerns.": "• Vous avez enregistré des changements d'appétit, de selles ou d'humeur. Conservez la date et les détails ensemble; demandez à votre vétérinaire si vous avez des préoccupations.",
   "✓ Captured:": "✓ Captured:",
   "Ad credits": "Crédits",
-  "Promos": "Promos"
+  "Promos": "Promos",
+  "Clear search": "Effacer la recherche"
 }

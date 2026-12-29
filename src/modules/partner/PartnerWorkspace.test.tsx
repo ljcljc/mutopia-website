@@ -98,7 +98,7 @@ const sharedNote = () =>
 const press = (name: string | RegExp) =>
   fireEvent.click(screen.getByRole("button", { name }));
 const search = () =>
-  screen.getByPlaceholderText("Search a pet, owner or email");
+  screen.getByRole("searchbox", { name: "Search a pet, owner or email" });
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -282,6 +282,26 @@ describe("Salon records", () => {
       press("Open Coat and skin photo 1");
       expect(screen.getByRole("dialog")).toHaveTextContent("Coat brushed");
     } finally { vi.useRealTimers(); }
+  });
+
+  it("clears a salon lookup, restores all pets and returns focus without switching tabs", async () => {
+    start();
+    await screen.findByText("Maple");
+    const field = search() as HTMLInputElement;
+    mocks.records.mockResolvedValueOnce(page("Plum", false));
+    fireEvent.change(field, { target: { value: "Plum" } });
+    await screen.findByText("Plum");
+    field.focus();
+    fireEvent.keyDown(field, { key: "Enter", isComposing: true });
+    expect(document.activeElement).toBe(field);
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect(document.activeElement).not.toBe(field);
+    press("Clear search");
+    expect(field.value).toBe("");
+    expect(document.activeElement).toBe(field);
+    await screen.findByText("Maple");
+    expect(mocks.records).toHaveBeenLastCalledWith("", 1, 25, undefined);
+    expect(screen.queryByRole("button", { name: "Clear search" })).toBeNull();
   });
 
   it("keeps search focused and does not reload offers and credits per keystroke", async () => {

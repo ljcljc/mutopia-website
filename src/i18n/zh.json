@@ -2946,7 +2946,7 @@
   "Scroll up to load more": "向上滚动加载更多",
   "Seafood": "海产食品",
   "Search": "搜索",
-  "Search a pet, owner or email": "搜索宠物、主人或电子邮件",
+  "Search a pet, owner or email": "按宠物名、主人姓名或邮箱搜索",
   "Search breeds": "搜索品种",
   "Search by name or city": "按名称或城市搜索",
   "Search clinic, medication or notes": "搜索诊所、药物或备注",
@@ -4210,5 +4210,6 @@
   "• You recorded changes in appetite, stool or mood. Keep the date and details together; ask your veterinarian if you have concerns.": "· 记录胃口、肠道运动或情绪的变化，保留日期和详细情况;如果有顾虑，请询问兽医。",
   "✓ Captured:": "被俘虏:",
   "Ad credits": "推广额度",
-  "Promos": "优惠"
+  "Promos": "优惠",
+  "Clear search": "清除搜索"
 }
