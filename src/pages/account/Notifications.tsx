@@ -1,3 +1,4 @@
+import { Ellipsis } from "lucide-react";
 import { useAuthStore } from "@/components/auth/authStore";
 import { localizeDigest } from "./digestMessage";
 import { useSiteText, uiText } from "@/i18n/language";
@@ -177,7 +178,10 @@ interface NotificationsProps {
 
 export default function Notifications(props: NotificationsProps) {
   const owner = useAuthStore((state) => state.userInfo?.id);
-  return <Inbox key={owner} session={currentInbox} {...props} />;
+  const resolving = useAuthStore((state) => !state.userInfo?.id && !!state.initialUserInfoRequest);
+  const tx = useSiteText();
+  if (resolving) return <p role="status" className="p-5 text-sm">{tx("Loading notifications...")}</p>;
+  return <Inbox key={JSON.stringify([owner, props.scope ?? "user"])} session={currentInbox} {...props} />;
 }
 
 function Inbox({
@@ -188,20 +192,21 @@ function Inbox({
   const { cache: notificationsCache, pending: notificationsInFlight } = session;
   const tx = useSiteText();
   const [messages, setMessages] = useState<MessageOut[]>([]);
-  const [isInitialLoading, setIsInitialLoading] = useState(false);
+  const [isInitialLoading, setIsInitialLoading] = useState(true);
+  const [failedPage, setFailedPage] = useState<"first" | "older" | null>(null);
+  const [retry, setRetry] = useState(0);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [hasMore, setHasMore] = useState(true);
-  const [nextPage, setNextPage] = useState(1);
   const [totalCount, setTotalCount] = useState(0);
   const [deletingId, setDeletingId] = useState<number | null>(null);
-  const [swipedId, setSwipedId] = useState<number | null>(null);
+  const [expandedId, setExpandedId] = useState<number | null>(null);
+  const mobileActions = useRef<HTMLDivElement>(null);
   const touchStartXRef = useRef(0);
   const touchStartYRef = useRef(0);
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const loadMoreSentinelRef = useRef<HTMLDivElement | null>(null);
   const isLoadingMoreRef = useRef(false);
-  const nextPageRef = useRef(1);
-  const hasMoreRef = useRef(true);
+  const pausePaging = useRef(false);
   const hasFetchedInitialPageRef = useRef(false);
   const hasAutoFilledRef = useRef(false);
   const hasUserScrolledRef = useRef(false);
@@ -214,6 +219,11 @@ function Inbox({
     isGroomerVariant ? "text-white/85" : "text-[#9CA3AF]"
   );
 
+  useEffect(() => {
+    // Keep the open controls above the fixed mobile navigation, including on shorter screens.
+    if (expandedId !== null) mobileActions.current?.scrollIntoView?.({ block: "nearest" });
+  }, [expandedId]);
+
   const syncCache = useCallback((items: MessageOut[], total: number, upcomingPage: number, more: boolean) => {
     notificationsCache[scope] = {
       items,
@@ -223,11 +233,6 @@ function Inbox({
       lastFetchedAt: Date.now(),
     };
   }, [notificationsCache, scope]);
-
-  useEffect(() => {
-    nextPageRef.current = nextPage;
-    hasMoreRef.current = hasMore;
-  }, [nextPage, hasMore]);
 
   useEffect(() => onNotificationRead(({ id, scope: eventScope }) => {
     if (eventScope !== scope) return;
@@ -246,9 +251,9 @@ function Inbox({
     const now = Date.now();
     if (now - cache.lastFetchedAt < NOTIFICATIONS_MAX_AGE_MS && (cache.items.length > 0 || cache.total === 0)) {
       hasFetchedInitialPageRef.current = true;
+      setIsInitialLoading(false);
       setMessages(cache.items);
       setTotalCount(cache.total);
-      setNextPage(cache.nextPage);
       setHasMore(cache.hasMore);
       return () => {
         isMounted = false;
@@ -264,7 +269,6 @@ function Inbox({
           if (isMounted) {
             setMessages(response.items);
             setTotalCount(response.total);
-            setNextPage(response.page + 1);
             setHasMore(response.page * response.page_size < response.total);
           }
           return;
@@ -278,15 +282,13 @@ function Inbox({
         if (isMounted) {
           setMessages(response.items);
           setTotalCount(response.total);
-          setNextPage(response.page + 1);
           setHasMore(response.page * response.page_size < response.total);
         }
-      } catch (error) {
-        console.error("Failed to load messages:", error);
+      } catch {
         if (isMounted) {
+          setFailedPage("first");
           setMessages([]);
           setTotalCount(0);
-          setNextPage(1);
           setHasMore(false);
         }
       } finally {
@@ -298,30 +300,38 @@ function Inbox({
     return () => {
       isMounted = false;
     };
-  }, [cache.hasMore, cache.items, cache.lastFetchedAt, cache.nextPage, cache.total, notificationsInFlight, scope, scopeParam, syncCache]);
+  }, [retry, cache.hasMore, cache.items, cache.lastFetchedAt, cache.nextPage, cache.total, notificationsInFlight, scope, scopeParam, syncCache]);
 
   const loadOlderMessages = useCallback(async () => {
-    if (isLoadingMoreRef.current || !hasMoreRef.current) return;
+    const before = notificationsCache[scope];
+    if (isLoadingMoreRef.current || !before.hasMore) return;
     isLoadingMoreRef.current = true;
+    pausePaging.current = false;
+    setFailedPage(null);
     setIsLoadingMore(true);
     try {
       const response = await getMessages({
-        page: nextPageRef.current,
+        page: before.nextPage,
         page_size: NOTIFICATIONS_PAGE_SIZE,
         channel,
         scope: scopeParam,
       });
-      const nextItems = response.items;
-      const mergedItems = [...notificationsCache[scope].items, ...nextItems];
+      // A dismissal moves page boundaries. Ignore responses for the old list.
+      if (before !== notificationsCache[scope]) return;
+      const known = new Set(before.items.map((item) => item.id));
+      const mergedItems = [...before.items, ...response.items.filter((item) => !known.has(item.id))];
       const upcomingPage = response.page + 1;
       const more = response.page * response.page_size < response.total;
       setMessages(mergedItems);
       setTotalCount(response.total);
-      setNextPage(upcomingPage);
       setHasMore(more);
       syncCache(mergedItems, response.total, upcomingPage, more);
-    } catch (error) {
-      console.error("Failed to load older messages:", error);
+    } catch {
+      if (before === notificationsCache[scope]) {
+        // Momentum scroll events can arrive before React renders the retry button.
+        pausePaging.current = true;
+        setFailedPage("older");
+      }
     } finally {
       isLoadingMoreRef.current = false;
       setIsLoadingMore(false);
@@ -329,7 +339,7 @@ function Inbox({
   }, [notificationsCache, scope, scopeParam, syncCache]);
 
   const maybeLoadOlderMessages = useCallback((requireUserScroll: boolean) => {
-    if (isInitialLoading || isLoadingMoreRef.current || !hasMoreRef.current) return;
+    if (pausePaging.current || isInitialLoading || isLoadingMoreRef.current || !hasMore) return;
     if (requireUserScroll && !hasUserScrolledRef.current) return;
 
     const sentinel = loadMoreSentinelRef.current;
@@ -339,7 +349,7 @@ function Inbox({
     if (top > window.innerHeight + 120) return;
 
     void loadOlderMessages();
-  }, [isInitialLoading, loadOlderMessages]);
+  }, [hasMore, isInitialLoading, loadOlderMessages]);
 
   useEffect(() => {
     const handleScrollActivity = () => {
@@ -387,6 +397,30 @@ function Inbox({
     };
   });
 
+  const retryButton = (
+    <div className="flex shrink-0 flex-col items-center gap-2 rounded-xl border bg-white px-3 py-4 text-center text-sm text-[#234732]">
+      <p role="alert">
+        {failedPage === "first" ? tx("Couldn’t load notifications.") : tx("Couldn’t load older notifications.")}
+      </p>
+      <button
+        type="button"
+        className="min-h-11 scroll-my-28 rounded-xl bg-[#316443] px-5 font-semibold text-white hover:bg-[#245237]"
+        onClick={() => {
+          if (failedPage === "older") {
+            void loadOlderMessages();
+            return;
+          }
+          hasFetchedInitialPageRef.current = false;
+          setFailedPage(null);
+          setIsInitialLoading(true);
+          setRetry((count) => count + 1);
+        }}
+      >
+        {tx("Retry")}
+      </button>
+    </div>
+  );
+
   const handleMarkAllAsRead = () => {
     markAllMessagesRead({ channel, scope: scopeParam }).then(({ ok }) => {
       if (!ok || session !== currentInbox) return;
@@ -401,7 +435,7 @@ function Inbox({
   };
 
   function handleMarkRead(id: number) {
-    setSwipedId(null);
+    setExpandedId(null);
     if (notificationsCache[scope].items.find((item) => item.id === id)?.is_read) return;
     markMessageRead(id).then(({ ok }) => {
       if (!ok || session !== currentInbox) return;
@@ -416,7 +450,7 @@ function Inbox({
 
   const handleDelete = async (id: number) => {
     if (deletingId === id) return;
-    setSwipedId(null);
+    setExpandedId(null);
     setDeletingId(id);
     try {
       const result = await deleteMessage(id);
@@ -427,7 +461,9 @@ function Inbox({
         const nextItems = current.items.filter((item) => item.id !== id);
         const nextTotal = Math.max(0, current.total - 1);
         const more = nextItems.length < nextTotal;
-        syncCache(nextItems, nextTotal, current.nextPage, more);
+        // Reload the last incomplete page so its newly shifted final row is not skipped.
+        const upcomingPage = more ? Math.floor(nextItems.length / NOTIFICATIONS_PAGE_SIZE) + 1 : current.nextPage;
+        syncCache(nextItems, nextTotal, upcomingPage, more);
         if (!target.is_read) adjustUnreadCount(scope, -1);
         setMessages(nextItems);
         setTotalCount(nextTotal);
@@ -459,7 +495,7 @@ function Inbox({
       >
         <div
           className={cn(
-            "mb-5 flex shrink-0 items-center justify-between",
+            "mb-3 flex shrink-0 flex-wrap items-center justify-between gap-x-2",
             isGroomerVariant && "sticky top-0 z-10 bg-[#633479]"
           )}
         >
@@ -474,7 +510,7 @@ function Inbox({
                 type="button"
                 onClick={handleMarkAllAsRead}
                 className={cn(
-                  "group flex cursor-pointer items-center gap-1.5 rounded-xl border border-transparent px-3 py-1 text-[#00A63E] hover:border-[#00A63E]",
+                  "group flex min-h-11 cursor-pointer items-center gap-1.5 rounded-xl border border-transparent px-3 py-1 text-[#00A63E] hover:border-[#00A63E]",
                   isGroomerVariant && "text-[#6CC04A] hover:border-[#6CC04A]"
                 )}
               >
@@ -494,7 +530,9 @@ function Inbox({
           >
             {isInitialLoading ? (
               <div className={cn("text-[#4A3C2A] text-sm py-4", isGroomerVariant && "text-white")}>{tx("Loading notifications...")}</div>
-            ) : notifications.length === 0 ? (
+            ) : failedPage === "first" ? (
+              retryButton
+            ) : notifications.length === 0 && !hasMore ? (
               <div className={cn(
                 "w-full rounded-xl border border-[rgba(0,0,0,0.10)] bg-[rgba(255,255,255,0.7)] px-[21px] py-[21px] shadow-[0px_1px_3px_0px_rgba(0,0,0,0.10),0px_1px_2px_-1px_rgba(0,0,0,0.10)]",
                 isGroomerVariant && "border-[rgba(255,255,255,0.18)] bg-white"
@@ -507,9 +545,9 @@ function Inbox({
                 const isRead = messages.find((m) => m.id === item.id)?.is_read ?? true;
                 const showReadAction = item.showCheck && !isRead;
                 const showDeleteAction = item.showClose;
-                const actionWidth = showReadAction || showDeleteAction ? 56 : 0;
+                const expanded = expandedId === item.id;
                 return (
-                  <div key={item.id} className="w-full">
+                  <div key={item.id} className="w-full shrink-0 [overflow-wrap:anywhere]">
                     <div className="hidden rounded-xl border border-[rgba(0,0,0,0.1)] bg-white px-[21px] py-[21px] shadow-[0px_1px_3px_0px_rgba(0,0,0,0.1),0px_1px_2px_0px_rgba(0,0,0,0.1)] sm:block">
                       <div className="flex gap-3.5">
                         <div className="relative size-10">
@@ -526,9 +564,9 @@ function Inbox({
                             />
                           )}
                         </div>
-                          <div className="flex-1">
-                            <div className="flex items-start justify-between">
-                              <div>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0">
                                 <h2 className="font-comfortaa font-bold text-[14px] leading-[17.5px] text-[#4A3C2A]">
                                   {item.title}
                                 </h2>
@@ -536,12 +574,12 @@ function Inbox({
                                   {tx(item.body)}
                                 </p>
                               </div>
-                              <div className="flex items-center gap-1.5">
+                              <div className="flex shrink-0 items-center gap-1">
                               {item.showCheck && (
                                 <button
                                   type="button"
                                   onClick={() => handleMarkRead(item.id)}
-                                  className="size-4 cursor-pointer text-[#00A63E] hover:text-[#008A2E]"
+                                  className="inline-flex size-11 cursor-pointer items-center justify-center rounded-lg text-[#00A63E] hover:text-[#008A2E]"
                                   aria-label={tx("Mark as read")}
                                 >
                                   <Icon
@@ -556,7 +594,7 @@ function Inbox({
                                   type="button"
                                   onClick={() => handleDelete(item.id)}
                                   disabled={deletingId === item.id}
-                                  className="size-4 cursor-pointer text-[#EF4444] hover:text-[#D1202B]"
+                                  className="inline-flex size-11 cursor-pointer items-center justify-center rounded-lg text-[#EF4444] hover:text-[#D1202B]"
                                   aria-label={tx("Dismiss")}
                                 >
                                   <Icon
@@ -589,57 +627,16 @@ function Inbox({
                         const deltaX = touchStartXRef.current - endX;
                         const deltaY = Math.abs(touchStartYRef.current - endY);
                         if (deltaX > 30 && deltaX > deltaY) {
-                          setSwipedId(item.id);
+                          setExpandedId(item.id);
                           return;
                         }
-                        if (deltaX < -20) {
-                          setSwipedId(null);
+                        if (deltaX < -20 && -deltaX > deltaY) {
+                          setExpandedId(null);
                         }
                       }}
                     >
-                      {actionWidth ? (
-                        <div
-                          className={`absolute right-0 top-2 bottom-2 flex flex-col gap-2 transition-opacity duration-200 ${
-                            swipedId === item.id ? "opacity-100" : "opacity-0 pointer-events-none"
-                          }`}
-                          style={{ width: `${actionWidth}px` }}
-                        >
-                          {showReadAction ? (
-                            <button
-                              type="button"
-                              onClick={() => handleMarkRead(item.id)}
-                              className="flex flex-1 flex-col items-center justify-center gap-1 rounded-lg bg-[#16A34A] text-[11px] font-semibold text-white"
-                            >
-                              <Icon name="check-green" size={16} className="text-white" />
-                              <span>{tx("Read")}</span>
-                            </button>
-                          ) : null}
-                          {showDeleteAction ? (
-                            <button
-                              type="button"
-                              onClick={() => handleDelete(item.id)}
-                              disabled={deletingId === item.id}
-                              className="flex flex-1 flex-col items-center justify-center gap-1 rounded-lg bg-[#EF4444] text-[11px] font-semibold text-white"
-                            >
-                              <Icon name="trash" size={16} className="text-white" />
-                              <span>{tx("Delete")}</span>
-                            </button>
-                          ) : null}
-                        </div>
-                      ) : null}
-                      <div
-                        className="relative z-10 overflow-hidden rounded-[14px] border border-[rgba(0,0,0,0.08)] bg-white px-2 shadow-[0px_2px_8px_rgba(0,0,0,0.08)] transition-transform duration-200 ease-out"
-                        style={{
-                          transform:
-                            swipedId === item.id && actionWidth
-                              ? `translateX(-${actionWidth + 8}px)`
-                              : "translateX(0px)",
-                        }}
-                        onClick={() => {
-                          if (swipedId === item.id) setSwipedId(null);
-                        }}
-                      >
-                        <div className="flex gap-3 px-2 py-3.5">
+                      <div className="rounded-[14px] border border-[rgba(0,0,0,0.08)] bg-white px-3 shadow-[0px_2px_8px_rgba(0,0,0,0.08)]">
+                        <div className="flex gap-3 pt-3">
                           <div className="relative size-9">
                             <div
                               className="flex size-9 items-center justify-center rounded-full"
@@ -654,31 +651,76 @@ function Inbox({
                               />
                             )}
                           </div>
-                          <div className="flex-1">
+                          <div className="min-w-0 flex-1">
                             <h2 className="font-comfortaa font-bold text-[14px] leading-[18px] text-[#4A3C2A]">
                               {item.title}
                             </h2>
                             <p className="mt-[3px] font-comfortaa text-[12px] leading-[16px] text-[#6A7282]">
                               {tx(item.body)}
                             </p>
-                            <div className="mt-1.5">
+                            <div className="flex items-center justify-between gap-1">
                               <TimeStamp text={item.time} />
+                              <button
+                                type="button"
+                                aria-label={tx("Notification actions")}
+                                aria-expanded={expanded}
+                                onClick={() => setExpandedId(expanded ? null : item.id)}
+                                className="inline-flex size-11 shrink-0 items-center justify-center rounded-xl text-[#316443] aria-expanded:bg-[#EEF7EF]"
+                              >
+                                <Ellipsis size={20} aria-hidden="true" />
+                              </button>
                             </div>
                           </div>
                         </div>
+                        {expanded && (
+                          <div
+                            ref={mobileActions}
+                            className="flex scroll-mt-20 scroll-mb-[calc(100px+env(safe-area-inset-bottom))] flex-wrap justify-end gap-x-2 border-t py-1 text-xs font-semibold"
+                          >
+                            {showReadAction && (
+                              <button
+                                type="button"
+                                onClick={() => handleMarkRead(item.id)}
+                                className="inline-flex min-h-11 items-center gap-1 rounded-lg px-2 text-[#316443]"
+                              >
+                                <Icon name="check-green" size={16} />
+                                {tx("Mark as read")}
+                              </button>
+                            )}
+                            {showDeleteAction && (
+                              <button
+                                type="button"
+                                onClick={() => handleDelete(item.id)}
+                                disabled={deletingId === item.id}
+                                className="inline-flex min-h-11 items-center gap-1 rounded-lg px-2 text-[#B42318]"
+                              >
+                                <Icon name="trash" size={16} />
+                                {tx("Delete")}
+                              </button>
+                            )}
+                          </div>
+                        )}
                       </div>
                     </div>
                   </div>
                 );
               })}
-                <div className="flex min-h-8 w-full items-center justify-center">
+                <div className="flex min-h-8 w-full shrink-0 items-center justify-center">
                   {isLoadingMore ? (
                     <div className={cn(loadMoreStatusClassName, "flex items-center justify-center gap-2")}>
                       <Spinner size={16} color="#DE6A07" showTrack trackOpacity={0.18} />
                       <div>{tx("Loading more notifications...")}</div>
                     </div>
+                  ) : failedPage === "older" ? (
+                    retryButton
                   ) : hasMore ? (
-                    <div className={loadMoreStatusClassName}>{tx("Scroll up to load more")}</div>
+                    <button
+                      type="button"
+                      className="min-h-11 rounded-xl border border-[#CFDFD3] bg-white px-4 text-sm font-semibold text-[#316443] hover:bg-[#F6FAF5]"
+                      onClick={() => void loadOlderMessages()}
+                    >
+                      {tx("Load older notifications")}
+                    </button>
                   ) : (
                     <div className={loadMoreStatusClassName}>{tx("No more notifications")}</div>
                   )}

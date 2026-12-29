@@ -34,7 +34,7 @@ describe("Notifications", () => {
     useMessageUnreadStore.getState().reset();
     now += 20_000;
     vi.spyOn(Date, "now").mockImplementation(() => now);
-    vi.mocked(getMessages).mockResolvedValue({
+    vi.mocked(getMessages).mockReset().mockResolvedValue({
       items: [],
       total: 0,
       page: 1,
@@ -108,6 +108,95 @@ describe("Notifications", () => {
     expect(screen.queryAllByText(care.title)).toHaveLength(0);
     second.unmount();
     switchOwner("");
+  });
+
+  it("waits for the current household before loading the initial page", async () => {
+    useAuthStore.setState({ initialUserInfoRequest: Promise.resolve(), userInfo: null });
+    vi.mocked(getMessages).mockResolvedValueOnce(page(care));
+    const view = render(<MemoryRouter><Notifications /></MemoryRouter>);
+    try {
+      expect(getMessages).not.toHaveBeenCalled();
+      switchOwner("test-current");
+      await screen.findAllByText(care.title);
+      expect(getMessages).toHaveBeenCalledTimes(1);
+    } finally {
+      view.unmount();
+      useAuthStore.setState({ initialUserInfoRequest: undefined, userInfo: null });
+    }
+  });
+
+  it("offers a translated retry instead of an empty inbox after a network error", async () => {
+    vi.mocked(getMessages).mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce(page(care));
+    render(<MemoryRouter><Notifications /></MemoryRouter>);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Couldn’t load notifications.");
+    expect(screen.queryByText("No notifications")).not.toBeInTheDocument();
+    try {
+      act(() => setLanguage("fr"));
+      expect(screen.getByRole("alert")).toHaveTextContent("Impossible de charger les notifications.");
+      act(() => setLanguage("zh"));
+      fireEvent.click(screen.getByRole("button", { name: "重试" }));
+      expect((await screen.findAllByRole("link"))[0]).toHaveAttribute("href", care.link_uri);
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+      expect(vi.mocked(getMessages).mock.calls.map(([opts]) => opts?.page)).toEqual([1, 1]);
+    } finally {
+      act(() => setLanguage("en"));
+    }
+  });
+
+  const firstPage = Array.from({ length: 20 }, (_, n) => ({ ...care, id: n + 1, title: "Notice " + n }));
+
+  it("keeps loaded notices, pauses automatic paging and retries the failed older page once", async () => {
+    vi.mocked(getMessages)
+      .mockResolvedValueOnce({ ...page(...firstPage), total: 21 })
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce({ ...page(offers), total: 21, page: 2 });
+    render(<MemoryRouter><Notifications /></MemoryRouter>);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Couldn’t load older notifications.");
+    expect(screen.getAllByText("Notice 0")).toHaveLength(2);
+    fireEvent.scroll(document);
+    expect(getMessages).toHaveBeenCalledTimes(2);
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    await screen.findAllByText(offers.title);
+    expect(screen.getAllByText("Notice 0")).toHaveLength(2);
+    expect(vi.mocked(getMessages).mock.calls.map(([opts]) => opts?.page)).toEqual([1, 2, 2]);
+  });
+
+  it("fills the gap after a dismissal without losing an older digest or duplicating a card", async () => {
+    vi.mocked(getMessages)
+      .mockResolvedValueOnce({ ...page(...firstPage), total: 21 })
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce(page(...firstPage.slice(1), offers));
+    vi.mocked(deleteMessage).mockResolvedValue({ ok: true });
+    render(<MemoryRouter><Notifications /></MemoryRouter>);
+    await screen.findByRole("alert");
+    fireEvent.click(screen.getAllByRole("button", { name: "Dismiss" })[0]);
+    await waitFor(() => expect(screen.queryAllByText("Notice 0")).toHaveLength(0));
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    await screen.findAllByText(offers.title);
+    expect(screen.getAllByText("Notice 1")).toHaveLength(2);
+    expect(vi.mocked(getMessages).mock.calls.map(([opts]) => opts?.page)).toEqual([1, 2, 1]);
+  });
+
+  it("exposes mobile actions by tap or horizontal swipe and keeps vertical scrolling intact", async () => {
+    vi.mocked(getMessages).mockResolvedValueOnce(page(offers, care));
+    render(<MemoryRouter><Notifications /></MemoryRouter>);
+    const [first, second] = await screen.findAllByRole("button", { name: "Notification actions" });
+    expect(screen.queryByRole("button", { name: "Delete" })).toBeNull();
+    fireEvent.click(first);
+    expect(first).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("button", { name: "Delete" })).toBeInTheDocument();
+    const swipe = (target: HTMLElement, clientX: number, clientY: number) => {
+      fireEvent.touchStart(target, { touches: [{ clientX: 100, clientY: 100 }] });
+      fireEvent.touchEnd(target, { changedTouches: [{ clientX, clientY }] });
+    };
+    swipe(first, 132, 200);
+    expect(first).toHaveAttribute("aria-expanded", "true");
+    swipe(second, 30, 98);
+    expect(first).toHaveAttribute("aria-expanded", "false");
+    expect(second).toHaveAttribute("aria-expanded", "true");
+    swipe(second, 161, 99);
+    expect(screen.queryByRole("button", { name: "Delete" })).toBeNull();
+    expect(deleteMessage).not.toHaveBeenCalled();
   });
 
   it("renders the empty customer notifications state", async () => {
