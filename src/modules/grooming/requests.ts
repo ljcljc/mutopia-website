@@ -114,7 +114,7 @@ export type Dashboard = {
 export type Act = (
   task: () => Promise<string>,
   next?: string,
-  kind?: "visit-decision" | "refresh"
+  kind?: "request-action" | "refresh"
 ) => Promise<void>;
 export const base = "/api/grooming-requests/";
 export const fetchData = async <T>(path: string) =>

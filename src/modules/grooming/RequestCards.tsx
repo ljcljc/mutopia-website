@@ -79,7 +79,7 @@ function Reply({
                 return x === "confirm"
                   ? "Visit confirmed. Collect payment in person."
                   : "Request declined.";
-              }, undefined, "visit-decision")
+              }, undefined, "request-action")
             }
           >
             {x === "confirm" ? tx("Confirm this time") : tx("Decline")}
@@ -120,7 +120,7 @@ function Reply({
             confirmed: true,
           });
           return "Quote sent. The appointment is only confirmed after payment.";
-        });
+        }, undefined, "request-action");
       }}
     >
       <p>
@@ -278,7 +278,7 @@ function Compare({ job, run, pets }: { job: Job; run: Act; pets: Dashboard["pets
                         terms: true,
                       });
                       return "Quote selected. Continue to payment to confirm this appointment.";
-                    });
+                    }, undefined, "request-action");
                   }}
                 >
                   <label className="flex gap-2 items-start">
@@ -299,7 +299,7 @@ function Compare({ job, run, pets }: { job: Job; run: Act; pets: Dashboard["pets
                     });
                     pick(null);
                     return "Previous quotes skipped. New quotes will appear here.";
-                  })
+                  }, undefined, "request-action")
                 }
               >
                 {job.waiting
@@ -321,7 +321,7 @@ function Compare({ job, run, pets }: { job: Job; run: Act; pets: Dashboard["pets
           void run(async () => {
             await submit(job.id + "/decision", { action: "withdraw" });
             return "Request withdrawn.";
-          }, undefined, job.location ? "visit-decision" : undefined)
+          }, undefined, "request-action")
         }
       >
         {tx("Withdraw request")}
@@ -418,7 +418,8 @@ export function RequestCards({
             )}
           </div>
           {inbox ? (
-            <Reply data={data} job={j} run={run} go={go} />
+            // Add-on indices are only meaningful for one price-list revision.
+            <Reply key={data.provider?.revision} data={data} job={j} run={run} go={go} />
           ) : j.location && !j.details.name ? null : (
             <Compare job={j} run={run} pets={data.pets} />
           )}
