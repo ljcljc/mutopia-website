@@ -6,6 +6,7 @@ import LocalOffers from "./LocalOffers";
 
 const fixture = vi.hoisted(() => ({
   account: { pets: [{ id: 4, name: "Maple", pet_type: "dog" }], fetchPets: vi.fn() },
+  feed: vi.fn(),
   wallet: vi.fn().mockResolvedValue({items:[],balance:15}),
   coupon: {
     id: 8, promoted: false, title: "Salon discount", partner_name: "Test salon", category: "grooming",
@@ -17,14 +18,14 @@ vi.mock("@/components/account/accountStore", () => ({ useAccountStore: () => fix
 vi.mock("@/components/auth/authStore", () => ({ useAuthStore: () => "fixture" }));
 vi.mock("@/lib/api", () => ({
   getMyOfferClaims: fixture.wallet,
-  getDiscoveryFeed: async () => ({
+  getDiscoveryFeed: async () => (await fixture.feed()) ?? ({
     offers: [fixture.coupon], picks: [], listings: [], preferences: { saved_keys: [], hidden_keys: [] },
   }),
   claimLocalOffer: vi.fn().mockResolvedValue({ id: 9, offer_title: fixture.coupon.title }),
   recordLocalOfferReach: vi.fn().mockResolvedValue({ counted: false }),
 }));
 
-afterEach(() => { cleanup(); vi.clearAllMocks(); });
+afterEach(() => { cleanup(); fixture.feed.mockReset(); vi.clearAllMocks(); });
 
 async function openCoupon() {
   const { container } = render(
@@ -62,6 +63,63 @@ it("only sends the reviewed cost and version after explicit confirmation", async
   expect(await screen.findByText(/Salon discount saved/)).toBeTruthy();
   expect(claimLocalOffer).toHaveBeenCalledExactlyOnceWith(8, 4, 5, fixture.coupon.updated_at);
   expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+async function confirmFivePoints(dialog: HTMLElement) {
+  fireEvent.click(within(dialog).getByText("Claim · 5 points"));
+  fireEvent.click(within(dialog).getByText("Confirm claim"));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+}
+
+it("refreshes a changed offer without accepting the new price on the owner’s behalf", async () => {
+  const { dialog } = await openCoupon();
+  const updated = { ...fixture.coupon, points_cost: 8, updated_at: "2026-12-02T12:00:00Z" };
+  fixture.feed.mockResolvedValueOnce({
+    offers: [updated], picks: [], listings: [], preferences: { saved_keys: [], hidden_keys: [] },
+  });
+  vi.mocked(claimLocalOffer).mockRejectedValueOnce(Object.assign(
+    new Error("The offer changed. Refresh and review the new terms before claiming."), { status: 409 },
+  ));
+  await confirmFivePoints(dialog);
+  const fresh = await screen.findByRole("button", { name: "Claim · 8 pts" });
+  expect(screen.getByRole("alert").textContent).toContain("Review the updated terms");
+  expect(claimLocalOffer).toHaveBeenCalledTimes(1);
+  fireEvent.click(fresh);
+  const next = within(await screen.findByRole("dialog"));
+  fireEvent.click(next.getByText("Claim · 8 points"));
+  expect(claimLocalOffer).toHaveBeenCalledTimes(1);
+  fireEvent.click(next.getByText("Confirm claim"));
+  expect(await screen.findByText(/Salon discount saved/)).toBeTruthy();
+  expect(claimLocalOffer).toHaveBeenLastCalledWith(8, 4, 8, updated.updated_at);
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it.each([
+  [409, "This offer has reached its claim limit.", "All coupons have been claimed"],
+  [404, "This offer is not available.", "no longer available"],
+])("removes a stale card after a %s rejection and keeps the reason visible", async (status, reason, expected) => {
+  const { dialog } = await openCoupon();
+  fixture.feed.mockResolvedValueOnce({
+    offers: [], picks: [], listings: [], preferences: { saved_keys: [], hidden_keys: [] },
+  });
+  vi.mocked(claimLocalOffer).mockRejectedValueOnce(Object.assign(new Error(String(reason)), { status }));
+  await confirmFivePoints(dialog);
+  await waitFor(() => expect(fixture.feed).toHaveBeenCalledTimes(2));
+  expect(screen.queryByText(fixture.coupon.title)).toBeNull();
+  expect(screen.getByRole("alert").textContent).toContain(expected);
+  expect(claimLocalOffer).toHaveBeenCalledTimes(1);
+});
+
+it("sends owners to their wallet after an ambiguous response without retrying the claim", async () => {
+  const { dialog } = await openCoupon();
+  vi.mocked(claimLocalOffer).mockRejectedValueOnce(new Error("network interrupted"));
+  await confirmFivePoints(dialog);
+  const alert = screen.getByRole("alert");
+  expect(alert.textContent).toContain("couldn’t confirm");
+  expect(alert.textContent).not.toContain("network interrupted");
+  fireEvent.click(within(alert).getByRole("button", { name: "My Coupons" }));
+  await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+  expect(claimLocalOffer).toHaveBeenCalledTimes(1);
 });
 
 describe("Partner coupon visibility", () => {
