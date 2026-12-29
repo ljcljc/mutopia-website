@@ -1,5 +1,5 @@
-import { siteLocale, uiText } from "@/i18n/language";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { siteLocale, useLanguage } from "@/i18n/language";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 interface Recognition {
   lang: string;
@@ -28,13 +28,14 @@ function errorNotice(code?: string) {
     case "no-speech":
       return "I didn’t catch that. Tap Voice to try again or type your message.";
     case "network":
-      return "Voice input lost its connection. Try again or type your message.";
+      return "Voice input lost its connection. Check your draft, then reconnect and try again or type your message.";
     default:
       return "Voice input stopped. Tap Voice to try again or type your message.";
   }
 }
 
 export function useCompanionVoice(input: string, setInput: (text: string) => void) {
+  const language = useLanguage();
   const current = useRef<Recognition | null>(null);
   const [listening, setListening] = useState(false);
   const [voiceNotice, setVoiceNotice] = useState("");
@@ -52,6 +53,19 @@ export function useCompanionVoice(input: string, setInput: (text: string) => voi
     }
   }, []);
 
+  // stop() can leave final words in flight even after the button is idle.
+  // Detach those callbacks before aborting. Keep the visible draft unchanged.
+  const interrupt = useCallback((notice: string) => {
+    if (!current.current) return;
+    release();
+    setListening(false);
+    setVoiceNotice(notice);
+  }, [release]);
+
+  useLayoutEffect(() => {
+    interrupt("Language changed. Tap Voice to continue in the new language.");
+  }, [language, interrupt]);
+
   const cancelVoice = useCallback(() => {
     release();
     setListening(false);
@@ -59,15 +73,18 @@ export function useCompanionVoice(input: string, setInput: (text: string) => voi
   }, [release]);
 
   useEffect(() => {
+    const disconnect = () => interrupt(errorNotice("network"));
     const hide = () => { if (document.hidden) cancelVoice(); };
     document.addEventListener("visibilitychange", hide);
     window.addEventListener("pagehide", cancelVoice);
+    window.addEventListener("offline", disconnect);
     return () => {
       document.removeEventListener("visibilitychange", hide);
       window.removeEventListener("pagehide", cancelVoice);
+      window.removeEventListener("offline", disconnect);
       release();
     };
-  }, [cancelVoice, release]);
+  }, [cancelVoice, interrupt, release]);
 
   function toggleVoice() {
     if (listening) {
@@ -81,7 +98,7 @@ export function useCompanionVoice(input: string, setInput: (text: string) => voi
     const browser = window as RecognitionWindow;
     const Speech = browser.SpeechRecognition ?? browser.webkitSpeechRecognition;
     if (!Speech) {
-      setVoiceNotice(uiText("Voice input isn’t supported here. Type your message or use device dictation."));
+      setVoiceNotice("Voice input isn’t supported here. Type your message or use device dictation.");
       return;
     }
     try {
@@ -109,11 +126,11 @@ export function useCompanionVoice(input: string, setInput: (text: string) => voi
       rec.onerror = event => finish(errorNotice(event?.error));
       rec.onend = () => finish(hasWords ? "" : errorNotice("no-speech"));
       setListening(true);
-      setVoiceNotice(uiText("Listening… tap again to stop."));
+      setVoiceNotice("Listening… tap again to stop.");
       rec.start();
     } catch {
       cancelVoice();
-      setVoiceNotice(uiText("Couldn’t start voice input. Tap Voice to try again or type your message."));
+      setVoiceNotice("Couldn’t start voice input. Tap Voice to try again or type your message.");
     }
   }
 

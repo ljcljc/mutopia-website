@@ -4,6 +4,7 @@ import { MemoryRouter, Routes, Route as Page, useLocation } from "react-router-d
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SubmissionConflict } from "@/lib/ownerSubmission";
 import { http, HttpError } from "@/lib/http";
+import { setLanguage, uiText } from "@/i18n/language";
 import { STORAGE_KEYS } from "@/lib/storageKeys";
 import CareReports from "./CareReports";
 import { careDateLabel, careToday } from "./carePeriod";
@@ -244,6 +245,7 @@ describe("Pet identity across notifications and handoffs", () => {
     type RecognitionResult = {results: {transcript: string}[][]};
     const sessions: Recognition[] = [];
     class Recognition {
+      lang = "";
       onresult: ((event: RecognitionResult) => void) | null = null;
       onerror: ((event: {error: string}) => void) | null = null;
       onend: (() => void) | null = null;
@@ -262,6 +264,70 @@ describe("Pet identity across notifications and handoffs", () => {
       await screen.findByLabelText("Message Pet Companion about Clover");
     });
     afterEach(() => { vi.unstubAllGlobals(); });
+
+    it.each(["listening", "waiting for final words"])("keeps the draft on disconnect while %s", state => {
+      fireEvent.change(box(), {target: {value: "Food:"}});
+      voice();
+      const rec = sessions[0], late = rec.onresult!, end = rec.onend!;
+      act(() => rec.onresult?.(speak("$17")));
+      if (state === "waiting for final words") fireEvent.click(screen.getByRole("button", {name:"Listening…"}));
+      fireEvent(window, new Event("offline"));
+      act(() => { late(speak("$70")); end(); });
+      expect(box().value).toBe("Food: $17");
+      expect(rec.abort).toHaveBeenCalledOnce();
+      expect(screen.getByText(/lost its connection/i)).toBeTruthy();
+      fireEvent(window, new Event("online"));
+      expect(sessions).toHaveLength(1);
+      expect(mocks.chat).not.toHaveBeenCalled();
+      expect(mocks.spend).not.toHaveBeenCalled();
+      voice();
+      act(() => sessions[1].onresult?.(speak("today")));
+      expect(box().value).toBe("Food: $17 today");
+    });
+
+    it("ignores a disconnect after recognition has finished", () => {
+      voice();
+      act(() => { sessions[0].onresult?.(speak("Food $17")); sessions[0].onend?.(); });
+      fireEvent(window, new Event("offline"));
+      expect(screen.queryByText(/lost its connection/i)).toBeNull();
+      expect(box().value).toBe("Food $17");
+    });
+
+    it.each([["zh", "zh-CN"], ["fr", "fr-CA"]])("restarts only by request in %s and ignores the previous locale", (language, locale) => {
+      voice();
+      const rec = sessions[0], late = rec.onresult!;
+      act(() => rec.onresult?.(speak("Food $17")));
+      try {
+        act(() => setLanguage(language));
+        act(() => late(speak("Food $70")));
+        const composer = screen.getByLabelText(uiText("Message Pet Companion about {0}", "Clover")) as HTMLTextAreaElement;
+        expect(composer.value).toBe("Food $17");
+        expect(rec.abort).toHaveBeenCalledOnce();
+        expect(sessions).toHaveLength(1);
+        expect(screen.getByText(uiText("Language changed. Tap Voice to continue in the new language."))).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", {name:uiText("Voice")}));
+        expect(sessions[1].lang).toBe(locale);
+        act(() => sessions[1].onend?.());
+        expect(screen.getByText(uiText("I didn’t catch that. Tap Voice to try again or type your message."))).toBeTruthy();
+        expect(screen.queryByText(/didn’t catch that/i)).toBeNull();
+        expect(mocks.spend).not.toHaveBeenCalled();
+      } finally {
+        act(() => setLanguage("en"));
+      }
+    });
+
+    it("translates a visible fallback if the owner changes language", () => {
+      vi.stubGlobal("SpeechRecognition", undefined);
+      vi.stubGlobal("webkitSpeechRecognition", undefined);
+      try {
+        act(() => setLanguage("fr"));
+        fireEvent.click(screen.getByRole("button", {name:uiText("Voice")}));
+        act(() => setLanguage("zh"));
+        expect(screen.getByText(uiText("Voice input isn’t supported here. Type your message or use device dictation."))).toBeTruthy();
+      } finally {
+        act(() => setLanguage("en"));
+      }
+    });
 
     it("stops dictation while another tab triggers an account check", async () => {
       const get = vi.spyOn(http, "get").mockRejectedValueOnce(new Error("offline"));
