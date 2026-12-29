@@ -3665,7 +3665,10 @@ export interface PartnerBoostBalanceOut {
   unit: string;
   checkout_enabled: boolean;
   packs: Array<{ id: number; name: string; credits: number; price: string; currency: string }>;
-  items: Array<{ id: number; event_type: string; credits_delta: number; description: string; created_at: string }>;
+  items: Array<{
+    id: number; event_type: string; credits_delta: number; description: string; created_at: string;
+    credit_source?: "reward" | "purchase";
+  }>;
 }
 
 export async function getPartnerBoostBalance(beforeId?: number): Promise<PartnerBoostBalanceOut> {
