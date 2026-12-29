@@ -1,3 +1,4 @@
+import { clinicDocumentLabels } from "./clinicDocumentLabels";
 import { useSiteText } from "@/i18n/language";
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
@@ -310,13 +311,14 @@ function VisitDocuments({
       setBusy(false);
     }
   }
+  const labels = clinicDocumentLabels(visit.documents.map(doc => doc.filename));
   return (
     <fieldset
       disabled={busy}
       className="mt-3 min-w-0 border-t border-[#DCEADF] pt-2"
     >
       <legend className="sr-only">{tx("Clinic documents")}</legend>
-      {visit.documents.map((doc) => (
+      {visit.documents.map((doc, index) => (
         <div key={doc.id} className="flex items-center justify-between gap-2">
           <button
             type="button"
@@ -327,20 +329,16 @@ function VisitDocuments({
               )
             }
           >
-            {tx("Download ·") + " "}{doc.filename}
+            {tx("Download ·") + " "}{labels[index]}
           </button>
           <button
             type="button"
             className="flex size-10 shrink-0 items-center justify-center text-[#885048]"
-            aria-label={(tx("Delete") + " ") + doc.filename}
+            aria-label={tx("Delete") + " " + labels[index]}
             onClick={() => {
               if (
                 window.confirm(
-                  "Remove " +
-                    doc.filename +
-                    "? The visit notes stay in " +
-                    petName +
-                    "’s history."
+                  tx("Remove {0}? {1}’s visit notes will stay in their history.", labels[index], petName)
                 )
               )
                 void work(async () => {
@@ -418,10 +416,18 @@ function VisitDocuments({
             className={action}
             onClick={() =>
               void work(async () => {
-                const saved = await uploadMedicalVisitDocument(visit.id, file);
-                update([...visit.documents, saved]);
-                setFile(undefined);
-                setNotice(tx("Document added."));
+                try {
+                  const saved = await uploadMedicalVisitDocument(visit.id, file);
+                  if (visit.documents.some(doc => doc.id === saved.id)) {
+                    setNotice(tx("This document is already attached to this visit."));
+                  } else {
+                    update([...visit.documents, saved]);
+                    setNotice(tx("Document added."));
+                  }
+                  setFile(undefined);
+                } catch {
+                  setError(tx("We couldn’t confirm the upload. Try attaching the same file again."));
+                }
               })
             }
           >

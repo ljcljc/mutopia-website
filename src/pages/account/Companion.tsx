@@ -1,3 +1,4 @@
+import { clinicDocumentLabels } from "./clinicDocumentLabels";
 import { useSiteText, uiText } from "@/i18n/language";
 import { prepareReceiptPhoto, receiptPhotoTypes } from "@/lib/receiptPhoto";
 import { useCompanionVoice } from "./useCompanionVoice";
@@ -354,6 +355,7 @@ function PetSession({ activePet, draftOwner, guardDraftError, pets, choosePet, r
     };
   }, []);
   const [medicalFiles, setMedicalFiles] = useState<File[]>([]);
+  const medicalLabels = clinicDocumentLabels(medicalFiles.map(file => file.name));
 
   // Captured structured records
   const [captured, setCaptured] = useState<CapturedDaily>(EMPTY_CAPTURED);
@@ -975,12 +977,15 @@ function PetSession({ activePet, draftOwner, guardDraftError, pets, choosePet, r
           cost_amount: null,
           idempotency_key: medicalKeyRef.current || (medicalKeyRef.current = makeIdempotencyKey("medical")),
         });
-        const missed:string[]=[];
-        for (const file of medicalFiles) {
-          if(visit.documents.some(doc=>doc.filename===file.name && doc.size_bytes===file.size))continue;
-          if (!petSessionActive.current || !canContinue()) { missed.push(file.name); continue; }
-          try { await uploadMedicalVisitDocument(visit.id,file); }
-          catch {missed.push(file.name);}
+        const missed: string[] = [];
+        // Only the server can compare the bytes with a previously saved scan.
+        for (const [index, file] of medicalFiles.entries()) {
+          if (!petSessionActive.current || !canContinue()) {
+            missed.push(medicalLabels[index]);
+            continue;
+          }
+          try { await uploadMedicalVisitDocument(visit.id, file); }
+          catch { missed.push(medicalLabels[index]); }
         }
         setSavedVisit({date:visit.visit_date, link:"/account/reports?pet_id="+activePet.id+"#medical-visit-"+activePet.id+"-"+visit.id,missed});
       }
@@ -2397,7 +2402,7 @@ function PetSession({ activePet, draftOwner, guardDraftError, pets, choosePet, r
                           </div>
                           <p className="text-xs text-[#546741] mt-1 leading-relaxed">{savedBannerSummary}</p>
                            {savedVisit && savedVisit.missed.length>0 && <p role="alert" className="mt-2 break-all text-sm">
-                            {tx("Saved the visit. These files didn’t upload:") + " "}{savedVisit.missed.join(", ")}{tx(". Open the visit to attach them.")}
+                            {tx("Visit saved. We couldn’t confirm the upload of {0}. Open the visit to check and retry.", savedVisit.missed.join(", "))}
                           </p>}
                           {savedExpense?.keptReceipt && (
                             <p role="status" className="mt-2 text-sm">{tx("This purchase already has a receipt. Open the purchase to review it before replacing it.")}</p>
@@ -2463,7 +2468,7 @@ function PetSession({ activePet, draftOwner, guardDraftError, pets, choosePet, r
                     {visitStep==="review" && <button type="button" className={visitAction} onClick={()=>askVisit("visitDate",medicalDraft)}>{tx("Edit answers")}</button>}
                     {visitStep!=="documents" && visitStep!=="review" && !!medicalDraft[visitStep] && visitStep!=="visitDate" &&
                       <button type="button" className={visitAction} onClick={()=>answerVisit(medicalDraft[visitStep]||"")}>{tx("Keep answer")}</button>}
-                    {visitStep==="documents" && medicalFiles.length>0 && <div className="flex max-h-24 w-full flex-wrap gap-1 overflow-y-auto">{medicalFiles.map((file,i)=><button key={i} type="button" className={visitAction+" max-w-full break-all"} onClick={()=>setMedicalFiles(files=>files.filter((_,n)=>n!==i))}>{tx("Remove") + " "}{file.name}</button>)}</div>}
+                    {visitStep==="documents" && medicalFiles.length>0 && <div className="flex max-h-24 w-full flex-wrap gap-1 overflow-y-auto">{medicalLabels.map((label,i)=><button key={i} type="button" className={visitAction+" max-w-full break-all"} onClick={()=>setMedicalFiles(files=>files.filter((_,n)=>n!==i))}>{tx("Remove") + " "}{label}</button>)}</div>}
                   </fieldset>}
                   {!visitStep && quickReplies.length > 0 && (
                     <div className="flex flex-wrap items-center gap-2">
@@ -2989,7 +2994,7 @@ function PetSession({ activePet, draftOwner, guardDraftError, pets, choosePet, r
                       {medicalFiles.length > 0 && (
                         <p className="text-[11px] text-[#7C5A21] flex items-center gap-1">
                           <Paperclip className="w-3 h-3" aria-hidden="true" />
-                          <span>{medicalFiles.map((f) => f.name).join(" · ")}</span>
+                          <span>{medicalLabels.join(" · ")}</span>
                         </p>
                       )}
                     </div>
