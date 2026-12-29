@@ -101,15 +101,15 @@ function SalonPhoto({ url, alt, label, className, imageClass, onOpen, children }
 
 function SignedPhoto({ url, alt, label, className, imageClass, refresh, onOpen, children }: PhotoButtonProps) {
   const tx = useSiteText();
-  const [source, setSource] = useState(url);
+  // Keep successful and in-flight images stable. After a failure, follow the
+  // next link returned by Refresh reports, even without a per-photo retry.
+  const [source, setSource] = useState<string | null>(url);
   const [failed, setFailed] = useState<string | null>(null);
-  const [retrying, setRetrying] = useState(false);
-  const current = retrying ? url : source;
+  const current = source ?? url;
   if (failed === current) return (
     <button type="button" className={`${className} border border-[#D8E8D9] bg-[#F2F7F0] text-xs font-semibold leading-4 text-[#315B42]`}
       aria-label={tx("Retry {0}", label.replace(/^Open /, ""))} onClick={() => {
         setFailed(null);
-        setRetrying(true);
         refresh();
       }}>
       {tx("Retry photo")}
@@ -118,10 +118,10 @@ function SignedPhoto({ url, alt, label, className, imageClass, refresh, onOpen, 
   return (
     <button type="button" aria-label={label} onClick={onOpen} className={className}>
       <img alt={alt} loading="lazy" src={current} className={imageClass} onLoad={() => {
-        if (retrying) { setSource(current); setRetrying(false); }
+        if (source === null) { setSource(current); setFailed(null); }
       }} onError={() => {
-        if (current !== url) setSource(url);
-        else setFailed(current);
+        setSource(null);
+        setFailed(current);
       }} />
       {children}
     </button>
