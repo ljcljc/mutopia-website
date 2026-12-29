@@ -19,6 +19,7 @@ const api = vi.hoisted(() => ({
   attach: vi.fn(),
   read: vi.fn(),
   remove: vi.fn(),
+  erase: vi.fn(),
   account: { petsOwnerId: "home-a", fetchPets: vi.fn(), pets: [{ id: 7, name: "Maple" }] },
 }));
 vi.mock("@/lib/http", () => ({ http: { get: api.me } }));
@@ -40,6 +41,7 @@ vi.mock("@/lib/api", () => ({
   uploadPetSpendReceipt: api.attach,
   readPetSpendReceipt: api.read,
   deletePetSpendReceipt: api.remove,
+  deletePetSpend: api.erase,
 }));
 
 const entry = {
@@ -365,5 +367,119 @@ describe("Household spending", () => {
     await waitFor(() => expect(api.list).toHaveBeenCalledTimes(3));
     expect(screen.queryByText("Sample Market")).toBeNull();
     expect(screen.getByText("Retry")).toBeTruthy();
+  });
+});
+
+describe("Removing a household expense", () => {
+  const withReceipt = { ...month, items: [{ ...entry, receipt_url: "private" }] };
+  const empty = { ...month, items: [], total_amount: "0.00", category_totals: [], total_count: 0 };
+  async function review() {
+    show();
+    fireEvent.click(await screen.findByText("Edit purchase"));
+    click("Delete expense");
+  }
+  it("shows the saved entry, warns about its receipt, and can return to the unsaved draft", async () => {
+    api.list.mockResolvedValueOnce(withReceipt);
+    show();
+    fireEvent.click(await screen.findByText("Edit purchase"));
+    change("Amount", "9.00");
+    click("Delete expense");
+    const panel = screen.getByRole("region", {name:"Delete this expense?"});
+    expect(panel).toHaveTextContent("Sample Market");
+    expect(panel).toHaveTextContent("2026-12-04");
+    expect(panel).toHaveTextContent("$24.40");
+    expect(panel).toHaveTextContent(/attached receipt/);
+    click("Keep expense");
+    expect(screen.getByLabelText("Amount")).toHaveValue(9);
+    expect(api.erase).not.toHaveBeenCalled();
+    expect(api.remove).not.toHaveBeenCalled();
+    expect(api.change).not.toHaveBeenCalled();
+  });
+
+  it("removes a single confirmed record once and reloads the complete month", async () => {
+    let acknowledge!: (value: {ok:boolean}) => void;
+    api.list.mockResolvedValueOnce(withReceipt).mockResolvedValueOnce(empty);
+    api.erase.mockReturnValueOnce(new Promise(done => {acknowledge = done;}));
+    await review();
+    const submit = screen.getByRole("button",{name:"Permanently delete expense"});
+    fireEvent.click(submit);
+    fireEvent.click(submit);
+    expect(api.erase).toHaveBeenCalledExactlyOnceWith(88, "r1");
+    expect(screen.getByRole("button",{name:"Keep expense"})).toBeDisabled();
+    expect(api.list).toHaveBeenCalledTimes(1);
+    await act(async()=>{acknowledge({ok:true});});
+    expect(await screen.findByText("Expense deleted.")).toHaveFocus();
+    expect(api.list).toHaveBeenCalledTimes(2);
+    expect(api.list).toHaveBeenLastCalledWith({month:"2026-12"});
+    expect(screen.getByTestId("path")).toHaveTextContent("?month=2026-12");
+    expect(screen.getByTestId("path")).not.toHaveTextContent("expense=");
+    expect(screen.queryByText("Sample Market")).toBeNull();
+    expect(screen.queryByText(/24.40/)).toBeNull();
+    expect(api.remove).not.toHaveBeenCalled();
+    expect(api.change).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [409, "This expense changed. Review the latest record before deleting it."],
+    [404, "This expense is no longer available."],
+    [503, "We couldn’t confirm deletion. Check the refreshed history before trying again."],
+  ] as const)("reloads on status %i without replay or exposing internal details", async (status, message) => {
+    api.list.mockResolvedValueOnce(month).mockResolvedValueOnce({
+      ...month, items: [{ ...entry, revision:"r2", merchant:"Corrected record" }],
+    });
+    api.erase.mockRejectedValueOnce(Object.assign(new Error("internal file path"), {status}));
+    await review();
+    expect(screen.queryByText(/attached receipt/)).toBeNull();
+    click("Permanently delete expense");
+    await screen.findByText(message);
+    await screen.findByText("Corrected record");
+    expect(screen.queryByText(/internal file path|Expense deleted/)).toBeNull();
+    expect(api.erase).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("button",{name:"Permanently delete expense"})).toBeNull();
+  });
+
+  it("does not repeat a deletion when the subsequent month reload fails", async () => {
+    api.list.mockResolvedValueOnce(month).mockRejectedValueOnce(new Error("outage")).mockResolvedValueOnce(empty);
+    api.erase.mockResolvedValueOnce({ok:true});
+    await review();
+    click("Permanently delete expense");
+    await screen.findByText(/Couldn’t load the complete month/);
+    click("Retry");
+    await screen.findAllByText("No spending recorded for this month yet.");
+    expect(api.erase).toHaveBeenCalledTimes(1);
+    expect(api.list).toHaveBeenCalledTimes(3);
+  });
+
+  it("requires a fresh decision when a deletion triggers authentication", async () => {
+    api.list.mockResolvedValueOnce(month);
+    api.me.mockResolvedValueOnce({data:{id:"home-a"}});
+    api.erase.mockRejectedValueOnce({status:401});
+    await review();
+    click("Permanently delete expense");
+    await screen.findByText(/Your sign-in was refreshed. Refresh your history/);
+    expect(api.me).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("button",{name:"Permanently delete expense"})).toBeNull();
+    expect(api.erase).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not offer deletion on an unversioned list", async () => {
+    api.list.mockResolvedValueOnce({...month, items:[{...entry,revision:undefined}]});
+    show();
+    fireEvent.click(await screen.findByText("Edit purchase"));
+    expect(screen.queryByRole("button",{name:"Delete expense"})).toBeNull();
+  });
+
+  it("never sends a queued confirmation when another household signs in", async () => {
+    api.list.mockResolvedValueOnce(month);
+    let identify!: (value: unknown) => void;
+    api.me.mockReturnValueOnce(new Promise(done=>{identify=done;}));
+    await review();
+    const confirm = screen.getByRole("button",{name:"Permanently delete expense"});
+    fireEvent(window, new StorageEvent("storage", {key:STORAGE_KEYS.ACCESS_TOKEN, newValue:"rotated"}));
+    fireEvent.click(confirm);
+    expect(api.erase).not.toHaveBeenCalled();
+    await act(async()=>{identify({data:{id:"home-b"}});});
+    expect(screen.queryByText("Sample Market")).toBeNull();
+    expect(api.erase).not.toHaveBeenCalled();
   });
 });

@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { extractPetSpendReceipt, readPetSpendReceipt } from "./api";
+import { deletePetSpend, extractPetSpendReceipt, readPetSpendReceipt } from "./api";
 import { http } from "./http";
 
 vi.mock("./encryption", () => ({
@@ -54,4 +54,25 @@ it("keeps private image reads compatible with a listing without a revision", asy
   vi.stubGlobal("fetch", send);
   expect((await readPetSpendReceipt(88)).type).toBe("image/png");
   expect(send.mock.calls[0][0]).toMatch(/spending\/88\/receipt$/);
+});
+
+it("sends only the acknowledged expense revision and never replays a delete on refresh", async () => {
+  const send = expireOnce();
+  const revision = "2026-12-29T13:10:31.250+00:00";
+  await expect(deletePetSpend(88, revision)).rejects.toMatchObject({ status: 401 });
+  expect(send).toHaveBeenCalledTimes(2);
+  const [path, options] = send.mock.calls[0];
+  expect(options.method).toBe("DELETE");
+  expect(path).toContain("/spending/88?revision=" + encodeURIComponent(revision));
+  expect(send.mock.calls[1][0]).toContain("/api/auth/refresh");
+});
+
+it("requires a version and a positive confirmation for a whole expense removal", async () => {
+  const send = vi.fn().mockResolvedValueOnce(Response.json({ok:false})).mockResolvedValueOnce(Response.json({ok:true}));
+  vi.stubGlobal("fetch", send);
+  await expect(deletePetSpend(88, " ")).rejects.toThrow();
+  expect(send).not.toHaveBeenCalled();
+  await expect(deletePetSpend(88, "r1")).rejects.toThrow();
+  await expect(deletePetSpend(88, "r2")).resolves.toEqual({ok:true});
+  expect(send).toHaveBeenCalledTimes(2);
 });
