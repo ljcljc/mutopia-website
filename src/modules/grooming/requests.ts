@@ -68,7 +68,7 @@ export type Job = {
   closes: string;
   city: string;
   state: string;
-  // Confirmed visits retain their time when the pet details are no longer shared.
+  // Visits retain their time when the pet details are no longer shared.
   details: Partial<{
     name: string;
     pet_type: string;
@@ -109,7 +109,11 @@ export type Dashboard = {
     expires: string;
   }[];
 };
-export type Act = (task: () => Promise<string>, next?: string) => Promise<void>;
+export type Act = (
+  task: () => Promise<string>,
+  next?: string,
+  kind?: "visit-decision" | "refresh"
+) => Promise<void>;
 export const base = "/api/grooming-requests/";
 export const fetchData = async <T>(path: string) =>
   (await http.get<T>(base + path, { cache: "no-store" })).data;

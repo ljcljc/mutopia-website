@@ -1,4 +1,5 @@
 import { useSiteText } from "@/i18n/language";
+import { HttpError } from "@/lib/http";
 import {
   useState,
   useEffect,
@@ -57,13 +58,17 @@ function Workspace({ owner }: { owner: string }) {
   }, [owner]);
   useEffect(() => {
     mounted.current = true;
-    void refresh().catch((e) => fail(issue(e)));
+    let disposed = false;
+    void refresh().catch((e) => {
+      if (!disposed && useAuthStore.getState().userInfo?.id === owner) fail(issue(e));
+    });
     return () => {
+      disposed = true;
       mounted.current = false;
-      rev.current++;
     };
-  }, [refresh]);
-  const run: Act = async (task, next) => {
+  }, [owner, refresh]);
+  const run: Act = async (task, next, kind) => {
+    const current = () => mounted.current && useAuthStore.getState().userInfo?.id === owner;
     if (saving.current || useAuthStore.getState().userInfo?.id !== owner)
       return;
     saving.current = true;
@@ -71,14 +76,33 @@ function Workspace({ owner }: { owner: string }) {
     fail("");
     say("");
     try {
-      const message = await task();
-      if (!mounted.current || useAuthStore.getState().userInfo?.id !== owner)
-        return;
-      say(message);
+      // A competing device can win, or the reply can be lost after commit.
+      // Re-read the list once without repeating a visit decision.
+      let problem = "";
+      const message = await task().catch((e: unknown) => {
+        if (kind !== "visit-decision") throw e;
+        problem = e instanceof HttpError && [403, 404, 409, 422].includes(e.status)
+          ? issue(e)
+          : "We couldn’t verify your action. Check the latest status before trying again.";
+        return "";
+      });
+      if (!current()) return;
+      if (kind !== "refresh") say(message);
       if (next) go(next);
       await refresh();
+      if (!current()) return;
+      if (kind === "refresh") say(message);
+      if (problem) {
+        fail(problem);
+        window.scrollTo(0, 0);
+      }
     } catch (e) {
-      fail(issue(e));
+      if (!current()) return;
+      if (kind === "visit-decision") {
+        set(null);
+        show([]);
+      }
+      fail(kind ? "We couldn’t load the latest requests. Refresh the list to check the status." : issue(e));
       window.scrollTo(0, 0);
     } finally {
       working(false);
@@ -117,9 +141,10 @@ function Workspace({ owner }: { owner: string }) {
             className={plain}
             disabled={busy}
             aria-label={tx("Refresh requests")}
-            onClick={() => void run(async () => "Requests updated.")}
+            onClick={() => void run(async () => "Requests updated.", undefined, "refresh")}
           >
             <RefreshCw size={17} />
+            {!data && error && tx("Refresh requests")}
           </button>
         </div>
         {error && (
