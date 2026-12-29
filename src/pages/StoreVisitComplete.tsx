@@ -50,9 +50,13 @@ function VisitReceipt({ token }: { token: string }) {
   const [error, setError] = useState("");
   const [partnerMessage, setPartnerMessage] = useState("");
   const [inviteSending, setInviteSending] = useState(false);
-  const [inviteSentTo, setInviteSentTo] = useState("");
-  const [inviteError, setInviteError] = useState("");
-  const [inviteLimitReached, setInviteLimitReached] = useState(false);
+  const [inviteSent, setInviteSent] = useState(false);
+  const inviteTarget = useRef({ email: "" });
+  const [inviteError, setInviteError] = useState<{
+    text: string;
+    scope: "recipient" | "cooldown" | "limit";
+  } | null>(null);
+  const inviteLimitReached = inviteError?.scope === "limit";
   const [refreshing, setRefreshing] = useState(false);
   const [retryMessage, setRetryMessage] = useState("");
   const [expired, setExpired] = useState(false);
@@ -72,6 +76,13 @@ function VisitReceipt({ token }: { token: string }) {
       const latest = await getStoreVisit(token, read.signal);
       if (currentRead.current !== read) return;
       canLink.current = latest.status === "submitted" && !latest.partner_claimed;
+      const email = latest.store_email?.trim().toLowerCase() || "";
+      if (inviteTarget.current.email !== email) {
+        // Invalidate pending acknowledgements even if the address later changes back.
+        inviteTarget.current = { email };
+        setInviteSent(false);
+        setInviteError(current => current?.scope === "recipient" ? null : current);
+      }
       setVisit(latest);
       setError("");
       setExpired(false);
@@ -200,20 +211,28 @@ function VisitReceipt({ token }: { token: string }) {
   };
 
   const sendOwnerInvite = async () => {
-    if (!token || connecting || inviteSending || inviteSentTo || inviteLimitReached || !canLink.current) return;
+    if (!token || connecting || inviteSending || inviteSent || inviteLimitReached || !canLink.current) return;
+    const target = inviteTarget.current;
+    if (target.email !== (visit?.store_email?.trim().toLowerCase() || "")) return;
     setInviteSending(true);
-    setInviteError("");
+    setInviteError(null);
     try {
       const result = await sendStoreVisitPartnerInvite(token);
-      const recipient = visit?.store_email?.trim().toLowerCase();
+      if (target !== inviteTarget.current) return;
+      const recipient = target.email;
       if (result?.sent === true && recipient && typeof result.email === "string" && result.email.trim().toLowerCase() === recipient) {
-        setInviteSentTo(result.email);
-      } else setInviteError("We could not confirm delivery. Check the salon inbox before trying again.");
+        setInviteSent(true);
+      } else {
+        setInviteError({ text: "We could not confirm delivery. Check the salon inbox before trying again.", scope: "recipient" });
+      }
     } catch (requestError) {
-      setInviteError(invitationNotice(requestError));
-      if (requestError instanceof HttpError && requestError.status === 429
-        && (requestError.data as { code?: string } | null)?.code === "salon_invite_limit") {
-        setInviteLimitReached(true);
+      // Quotas belong to the report. Other failures describe only the attempted inbox.
+      const code = requestError instanceof HttpError && requestError.status === 429
+        ? (requestError.data as { code?: string } | null)?.code : undefined;
+      const scope = code === "salon_invite_limit" ? "limit"
+        : code === "salon_invite_cooldown" ? "cooldown" : "recipient";
+      if (scope !== "recipient" || target === inviteTarget.current) {
+        setInviteError({ text: invitationNotice(requestError), scope });
       }
       await refresh(true);
     } finally {
@@ -296,11 +315,11 @@ function VisitReceipt({ token }: { token: string }) {
               <div className="mt-4 border-t border-[#D8E8D9] pt-4">
                 <h3 className="text-sm font-semibold text-[#315B42]">{tx("Working on behalf of the salon owner?")}</h3>
                 <p className="mt-1 break-words text-xs leading-5 text-[#526B57]">{tx("Send a one-time setup link to") + " "}{visit.store_email}{tx(". It expires in 14 days.")}</p>
-                <button type="button" onClick={() => void sendOwnerInvite()} disabled={connecting || inviteSending || inviteLimitReached || Boolean(inviteSentTo)} className="mt-2 min-h-11 rounded-lg border border-[#BDD4C0] bg-white px-3 text-sm font-bold text-[#315B42] disabled:opacity-60">
-                  {inviteSending ? tx("Sending…") : inviteSentTo ? tx("Link sent") : tx("Email the salon owner")}
+                <button type="button" onClick={() => void sendOwnerInvite()} disabled={connecting || inviteSending || inviteLimitReached || inviteSent} className="mt-2 min-h-11 rounded-lg border border-[#BDD4C0] bg-white px-3 text-sm font-bold text-[#315B42] disabled:opacity-60">
+                  {inviteSending ? tx("Sending…") : inviteSent ? tx("Link sent") : tx("Email the salon owner")}
                 </button>
-                {inviteSentTo && <p role="status" className="mt-2 text-xs text-[#416B4A]">{tx("The salon owner can finish setup by email.")}</p>}
-                {inviteError && <p role="alert" className="mt-2 text-xs text-[#9B4E35]">{tx(inviteError)}</p>}
+                {inviteSent && <p role="status" className="mt-2 text-xs text-[#416B4A]">{tx("The salon owner can finish setup by email.")}</p>}
+                {inviteError && <p role="alert" className="mt-2 text-xs text-[#9B4E35]">{tx(inviteError.text)}</p>}
               </div>
             )}
           </>

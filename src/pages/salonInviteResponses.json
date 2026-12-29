@@ -1,0 +1,65 @@
+[
+  {
+    "status": 400,
+    "body": {
+      "code": "salon_invite_invalid_email",
+      "error": "A valid salon contact email is required before sending an invitation."
+    }
+  },
+  {
+    "status": 404,
+    "body": {
+      "code": "salon_invite_invalid_link",
+      "error": "This submitted visit link is invalid or expired."
+    }
+  },
+  {
+    "status": 409,
+    "body": {
+      "code": "salon_invite_already_linked",
+      "error": "This visit is already linked to a salon account."
+    }
+  },
+  {
+    "status": 409,
+    "body": {
+      "code": "salon_invite_changed",
+      "error": "The report or invitation changed while sending. Refresh the report before continuing."
+    }
+  },
+  {
+    "status": 429,
+    "body": {
+      "code": "salon_invite_cooldown",
+      "error": "Wait one minute before requesting another invitation."
+    }
+  },
+  {
+    "status": 429,
+    "body": {
+      "code": "salon_invite_limit",
+      "error": "This report has reached its email limit. Use the last confirmed invitation or contact support."
+    }
+  },
+  {
+    "status": 503,
+    "body": {
+      "code": "salon_invite_unavailable",
+      "error": "Salon email delivery is not configured in this environment."
+    }
+  },
+  {
+    "status": 503,
+    "body": {
+      "code": "salon_invite_unconfirmed",
+      "error": "We couldn’t confirm this email. Its link is inactive. Use a previous confirmed invitation or try again later."
+    }
+  },
+  {
+    "status": 503,
+    "body": {
+      "code": "salon_invite_rejected",
+      "error": "The email service did not accept this message. Use a previous confirmed invitation or try again later."
+    }
+  }
+]
