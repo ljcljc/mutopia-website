@@ -11,6 +11,7 @@ import {
   X,
 } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
+import HouseholdSession, { type HouseholdPageProps } from "./HouseholdSession";
 import { useAccountStore } from "@/components/account/accountStore";
 import AccountContentContainer from "@/components/layout/AccountContentContainer";
 import {
@@ -66,7 +67,16 @@ const newSpendingSubmissionKey = () =>
 
 export default function PetExpenses() {
   const tx = useSiteText();
-  const { pets, fetchPets } = useAccountStore();
+  return <HouseholdSession page={SpendingPage} path="/account/expenses" label={tx("Reopen Pet Spending")} />;
+}
+
+function SpendingPage({ owner, canContinue, guardDraftError }: HouseholdPageProps) {
+  const tx = useSiteText();
+  const { pets: householdPets, petsOwnerId, fetchPets } = useAccountStore();
+  const pets = useMemo(
+    () => petsOwnerId === owner ? householdPets : [],
+    [petsOwnerId, owner, householdPets]
+  );
   const [searchParams, setSearchParams] = useSearchParams();
   const [expenses, setExpenses] = useState<PetSpendOut[]>([]);
   const [summary, setSummary] = useState<{
@@ -254,7 +264,7 @@ export default function PetExpenses() {
   const saveExpense = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const numericAmount = Number(amount);
-    if (isSaving) return;
+    if (isSaving || !canContinue()) return;
     if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
       setErrorMessage(tx("Enter a valid amount."));
       return;
@@ -278,11 +288,13 @@ export default function PetExpenses() {
           })
         : await createPetSpend({
             ...data,
+            expected_owner_id: owner,
             pet_id,
             idempotency_key:
               spendingSubmissionKeyRef.current ||
               (spendingSubmissionKeyRef.current = newSpendingSubmissionKey()),
           });
+      if (!canContinue()) return;
       let receiptFailed = false;
       const keptReceipt = Boolean(receipt && !editing && saved.receipt_url);
       if (receipt && !editing && !keptReceipt) {
@@ -292,6 +304,7 @@ export default function PetExpenses() {
           receiptFailed = true;
         }
       }
+      if (!canContinue()) return;
       openMonth(saved.spend_date.slice(0, 7), saved.id);
       setSavedMessage(
         keptReceipt ? tx("This purchase already has a receipt. Review it below before replacing it.") :
@@ -306,6 +319,10 @@ export default function PetExpenses() {
       setEditing(null);
       setReceipt(null);
     } catch (error) {
+      if (!editing && guardDraftError(error)) {
+        setErrorMessage(tx("Your sign-in was refreshed. Check the details and save again."));
+        return;
+      }
       setRecordConflict(!editing && error instanceof SubmissionConflict ? error : null);
       setErrorMessage(
         error instanceof Error ? error.message : tx("Could not save this expense.")

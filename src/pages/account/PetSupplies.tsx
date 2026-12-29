@@ -2,6 +2,7 @@ import { useSiteText, uiText } from "@/i18n/language";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { AlertTriangle, Bell, Check, Package, Plus, Trash2, X } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
+import HouseholdSession, { type HouseholdPageProps } from "./HouseholdSession";
 import { supplyLink } from "./companionDaily";
 import { useAccountStore } from "@/components/account/accountStore";
 import AccountContentContainer from "@/components/layout/AccountContentContainer";
@@ -73,7 +74,13 @@ function StockCheck({ item, petId, saving, onSave }: {
 
 export default function PetSupplies() {
   const tx = useSiteText();
-  const { pets, fetchPets } = useAccountStore();
+  return <HouseholdSession page={SupplyPage} path="/account/supplies" label={tx("Reopen supplies")} />;
+}
+
+function SupplyPage({ owner, canContinue, guardDraftError }: HouseholdPageProps) {
+  const tx = useSiteText();
+  const { pets: householdPets, petsOwnerId, fetchPets } = useAccountStore();
+  const pets = petsOwnerId === owner ? householdPets : [];
   const [items, setItems] = useState<PetSupplyItemOut[]>([]);
   const [query, setQuery] = useSearchParams();
   const linkedItem = positiveId(query, "item");
@@ -113,6 +120,7 @@ export default function PetSupplies() {
   // The server also checks the original revision inside the write transaction.
   const recheck = async (item: PetSupplyItemOut, draft: string | null) => {
     const latest = await getPetSupplyItems();
+    if (!canContinue()) return false;
     const current = latest.find(entry => entry.id === item.id);
     setItems(latest);
     if (current && current.updated_at === item.updated_at) return true;
@@ -148,7 +156,7 @@ export default function PetSupplies() {
   };
 
   const saveAmount = async (item: PetSupplyItemOut, quantity: number) => {
-    if (saving) return;
+    if (saving || !canContinue()) return;
     setSaving(true);
     setError("");
     setNotice("");
@@ -196,7 +204,7 @@ export default function PetSupplies() {
 
   const saveItem = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (saving) return;
+    if (saving || !canContinue()) return;
     const payload = { ...form, name: form.name.trim(), unit: form.unit.trim() };
     if (!payload.name || !payload.unit || !Number.isFinite(payload.quantity) || payload.quantity < 0 || !Number.isFinite(payload.low_stock_at) || payload.low_stock_at < 0) {
       setError(tx("Add a name, unit, and valid non-negative quantity and low-stock amount."));
@@ -212,7 +220,8 @@ export default function PetSupplies() {
         return;
       }
       if (original && !await recheck(original, draft)) return;
-      const saved = original ? await updatePetSupplyItem(original.id, payload, original.updated_at) : await createPetSupplyItem(payload);
+      const saved = original ? await updatePetSupplyItem(original.id, payload, original.updated_at) : await createPetSupplyItem(payload, owner);
+      if (!canContinue()) return;
       setComparison(null);
       setItems(current => editingId ? current.map(entry => entry.id === saved.id ? saved : entry) : [saved, ...current]);
       setFormOpen(false);
@@ -221,6 +230,7 @@ export default function PetSupplies() {
       setForm({ ...emptyForm });
     } catch (saveError) {
       if (original) await handleWriteError(saveError, original, draft);
+      else if (guardDraftError(saveError)) setError(tx("Your sign-in was refreshed. Check the details and save again."));
       else setError(saveError instanceof Error ? saveError.message : tx("Could not save this supply."));
     } finally {
       setSaving(false);
@@ -228,7 +238,7 @@ export default function PetSupplies() {
   };
 
   const removeItem = async (item: PetSupplyItemOut) => {
-    if (saving || removing?.id !== item.id) return;
+    if (saving || !canContinue() || removing?.id !== item.id) return;
     setNotice("");
     setComparison(null);
     setError("");
@@ -236,6 +246,7 @@ export default function PetSupplies() {
     try {
       if (!await recheck(item, null)) return;
       await archivePetSupplyItem(item.id, item.updated_at);
+      if (!canContinue()) return;
       setRemoving(null);
       if (linkedItem === item.id) setQuery({}, { replace: true });
       setItems((current) => current.filter((entry) => entry.id !== item.id));
