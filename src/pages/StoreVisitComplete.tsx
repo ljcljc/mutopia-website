@@ -10,6 +10,29 @@ import { claimStoreVisitAsPartner, getMyPartnerProfile, getStoreVisit, retryStor
 
 import { completedSalonChecks, AREA_LABELS, salonNeedsReview } from "@/lib/salonReport";
 
+function invitationNotice(error: unknown): string {
+  if (!(error instanceof HttpError)) return "We couldn’t confirm this invitation. Check the report and the salon inbox before trying again.";
+  const code = (error.data as { code?: string } | null)?.code;
+  switch (error.status) {
+    case 400:
+      return "Check the salon email address. If it’s incorrect, contact support to correct the submitted report.";
+    case 403:
+    case 404:
+    case 409:
+    case 410:
+      return "This invitation is no longer available. Check the latest report status.";
+    case 429:
+      if (code === "salon_invite_limit") return "This report has reached its limit of three email requests. Use the last confirmed link or contact support.";
+      if (code === "salon_invite_cooldown") return "Wait one minute between invitations. Check the salon inbox before sending another link.";
+      break;
+    case 503:
+      if (code === "salon_invite_unavailable") return "Email invitations are unavailable. You can still link a salon account on this page.";
+      if (code === "salon_invite_unconfirmed") return "This new link is inactive. Use a previously confirmed link or try again later.";
+      if (code === "salon_invite_rejected") return "The email service declined this invitation. Use a previously confirmed link or try again later.";
+  }
+  return "We couldn’t confirm this invitation. Check the report and the salon inbox before trying again.";
+}
+
 export default function StoreVisitComplete() {
   const [searchParams] = useSearchParams();
   const token = searchParams.get("token")?.trim() || "";
@@ -29,6 +52,7 @@ function VisitReceipt({ token }: { token: string }) {
   const [inviteSending, setInviteSending] = useState(false);
   const [inviteSentTo, setInviteSentTo] = useState("");
   const [inviteError, setInviteError] = useState("");
+  const [inviteLimitReached, setInviteLimitReached] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [retryMessage, setRetryMessage] = useState("");
   const [expired, setExpired] = useState(false);
@@ -176,15 +200,21 @@ function VisitReceipt({ token }: { token: string }) {
   };
 
   const sendOwnerInvite = async () => {
-    if (!token || connecting || inviteSending || inviteSentTo || !canLink.current) return;
+    if (!token || connecting || inviteSending || inviteSentTo || inviteLimitReached || !canLink.current) return;
     setInviteSending(true);
     setInviteError("");
     try {
       const result = await sendStoreVisitPartnerInvite(token);
-      if (result.sent && result.email) setInviteSentTo(result.email);
-      else setInviteError(tx("We could not confirm delivery. Check the salon inbox before trying again."));
+      const recipient = visit?.store_email?.trim().toLowerCase();
+      if (result?.sent === true && recipient && typeof result.email === "string" && result.email.trim().toLowerCase() === recipient) {
+        setInviteSentTo(result.email);
+      } else setInviteError("We could not confirm delivery. Check the salon inbox before trying again.");
     } catch (requestError) {
-      setInviteError(requestError instanceof HttpError ? requestError.message : tx("We could not confirm delivery. Check the salon inbox before trying again."));
+      setInviteError(invitationNotice(requestError));
+      if (requestError instanceof HttpError && requestError.status === 429
+        && (requestError.data as { code?: string } | null)?.code === "salon_invite_limit") {
+        setInviteLimitReached(true);
+      }
       await refresh(true);
     } finally {
       setInviteSending(false);
@@ -266,11 +296,11 @@ function VisitReceipt({ token }: { token: string }) {
               <div className="mt-4 border-t border-[#D8E8D9] pt-4">
                 <h3 className="text-sm font-semibold text-[#315B42]">{tx("Working on behalf of the salon owner?")}</h3>
                 <p className="mt-1 break-words text-xs leading-5 text-[#526B57]">{tx("Send a one-time setup link to") + " "}{visit.store_email}{tx(". It expires in 14 days.")}</p>
-                <button type="button" onClick={() => void sendOwnerInvite()} disabled={connecting || inviteSending || Boolean(inviteSentTo)} className="mt-2 min-h-11 rounded-lg border border-[#BDD4C0] bg-white px-3 text-sm font-bold text-[#315B42] disabled:opacity-60">
+                <button type="button" onClick={() => void sendOwnerInvite()} disabled={connecting || inviteSending || inviteLimitReached || Boolean(inviteSentTo)} className="mt-2 min-h-11 rounded-lg border border-[#BDD4C0] bg-white px-3 text-sm font-bold text-[#315B42] disabled:opacity-60">
                   {inviteSending ? tx("Sending…") : inviteSentTo ? tx("Link sent") : tx("Email the salon owner")}
                 </button>
                 {inviteSentTo && <p role="status" className="mt-2 text-xs text-[#416B4A]">{tx("The salon owner can finish setup by email.")}</p>}
-                {inviteError && <p role="alert" className="mt-2 text-xs text-[#9B4E35]">{inviteError}</p>}
+                {inviteError && <p role="alert" className="mt-2 text-xs text-[#9B4E35]">{tx(inviteError)}</p>}
               </div>
             )}
           </>
