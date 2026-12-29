@@ -112,6 +112,28 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("Salon records", () => {
+  it("keeps a single section control per destination with its full accessible name", async () => {
+    render(<MemoryRouter><PartnerWorkspace /></MemoryRouter>);
+    await screen.findByText("Maple");
+    const sections = screen.getByRole("navigation", { name: "Partner workspace sections" });
+    expect(sections.querySelectorAll("button")).toHaveLength(4);
+    const records = screen.getByRole("button", { name: "Grooming records" });
+    expect(records.getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(records);
+    expect(records.getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("button", { name: "Pets & owners" }).getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("only shows promotion and balance shortcuts for a non-salon partner", async () => {
+    mocks.profile.mockResolvedValue({ ...profile, partner_type: "pet_retail" });
+    render(<MemoryRouter><PartnerWorkspace /></MemoryRouter>);
+    const sections = await screen.findByRole("navigation", { name: "Partner workspace sections" });
+    expect(sections.querySelectorAll("button")).toHaveLength(2);
+    expect(screen.getByRole("button", { name: "Promotions" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("button", { name: "Boost Credits" })).toBeTruthy();
+    expect(mocks.records).not.toHaveBeenCalled();
+  });
+
   it("does not use a remembered account until login has been verified", async () => {
     session.isResolvingUserInfo = true;
     const workspace = () => <MemoryRouter><PartnerWorkspace /></MemoryRouter>;

@@ -4,7 +4,7 @@ import BoostHistory from "@/modules/partner/BoostHistory";
 import { OfferResults, PromotionSummary } from "@/modules/partner/PromotionResults";
 import { useSalonRecords } from "./useSalonRecords";
 import { SalonReport } from "./SalonReport";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ArrowRight, Copy, Gift, Megaphone, PawPrint, Plus, Search, Store, Users } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useAuthStore } from "@/components/auth/authStore";
@@ -39,11 +39,11 @@ const defaultOfferCategory: Record<PartnerProfileOut["partner_type"], string> = 
   activity: "activity",
   other_service: "service",
 };
-const tabItems: Array<{ id: Tab; title: string; icon: typeof PawPrint }> = [
-  { id: "pets", title: "Pets & owners", icon: PawPrint },
-  { id: "visits", title: "Grooming records", icon: Users },
-  { id: "offers", title: "Promotions", icon: Megaphone },
-  { id: "credits", title: "Boost Credits", icon: Gift },
+const tabItems: Array<{ id: Tab; title: string; short: string; icon: typeof PawPrint }> = [
+  { id: "pets", title: "Pets & owners", short: "Pets", icon: PawPrint },
+  { id: "visits", title: "Grooming records", short: "Visits", icon: Users },
+  { id: "offers", title: "Promotions", short: "Promos", icon: Megaphone },
+  { id: "credits", title: "Boost Credits", short: "Ad credits", icon: Gift },
 ];
 
 function localDateTime(value: string) {
@@ -113,7 +113,13 @@ function AccountWorkspace() {
   const requestedTab = searchParams.get("tab");
   const reportParam = Number(searchParams.get("visit_id"));
   const focusId = requestedTab === "visits" && Number.isSafeInteger(reportParam) && reportParam > 0 ? reportParam : undefined;
+  const sectionStart = useRef<HTMLDivElement>(null);
   const showTab = (next: Tab) => {
+    // On small screens the tab bar stays in view even at the end of a long form.
+    // Move to the new section, keeping alerts below the sticky header visible.
+    if (window.matchMedia?.("(max-width: 1023px)").matches) {
+      sectionStart.current?.scrollIntoView?.({ block: "start", behavior: "instant" });
+    }
     setSearchParams({ tab: next }, { replace: true });
   };
   const [profile, setProfile] = useState<PartnerProfileOut | null>(null);
@@ -294,19 +300,41 @@ function AccountWorkspace() {
 
 
   return (
-    <div className="pet-care-theme min-h-full w-full">
+    <div className="pet-care-theme min-h-full w-full [overflow-wrap:anywhere]">
       <AccountContentContainer className="px-5 pb-10 pt-6 sm:px-6">
-        <header className="mb-6 flex flex-wrap items-start justify-between gap-3">
+        <header className="mb-3 flex flex-wrap items-start justify-between gap-3 lg:mb-6">
           <div><p className="mb-2 flex items-center gap-2 font-comfortaa text-xs font-bold uppercase tracking-[.13em] text-[#4E8060]"><Store className="size-4" /> {profile ? tx(partnerTypeLabels[profile.partner_type]) : tx("Partner workspace")}</p><h1 className="font-comfortaa text-2xl font-bold text-[#315B42] sm:text-3xl">{profile?.business_name || tx("Your partner account")}</h1><p className="mt-2 text-sm leading-6 text-[#66796A]">{isSalonPartner ? tx("Pet profiles, grooming handoff records and local offers are managed in this salon workspace.") : tx("Publish local offers and use Partner Boost Credits to reach nearby pet families.")}</p>{isSalonPartner && <p className="mt-2 max-w-3xl text-xs leading-5 text-[#718174]">{tx("To record a visit, ask the pet parent to open their pet handoff QR and scan it with this device. Signed-in salon accounts link the report to this workspace automatically.")}</p>}</div>
           <div className="flex flex-wrap gap-2"><Link to="/account/dashboard" className="inline-flex items-center gap-2 rounded-lg border border-[#CFE0D0] bg-white px-3 py-2 text-xs font-bold text-[#3F7652]">{tx("Pet-parent account")}</Link>{profile && profile.partner_type !== "independent_groomer" && <Link to={`/partner/setup?partner_type=${profile.partner_type}`} className="inline-flex items-center gap-2 rounded-lg border border-[#CFE0D0] bg-white px-3 py-2 text-xs font-bold text-[#3F7652]">{tx("Edit business profile")}</Link>}</div>
         </header>
-        {isSalonPartner && <nav className="mb-5 flex gap-4 flex-wrap text-sm font-bold text-[#356845]">
+        {isSalonPartner && <nav className="mb-3 flex flex-wrap gap-x-4 text-sm font-bold text-[#356845] [&>a]:inline-flex [&>a]:min-h-11 [&>a]:items-center">
           <Link to="/grooming/requests?tab=inbox">{tx("Appointment requests")}</Link>
           <Link to="/grooming/requests?tab=rates">{tx("Salon, studio & at-your-door settings")}</Link>
         </nav>}
+        <div ref={sectionStart} />
         {notice && <p role="status" className="mb-4 rounded-lg bg-[#F1F8F1] px-4 py-3 text-sm text-[#416B4A]">{tx(notice)}</p>}
         {error && <div className="mb-4 rounded-lg bg-[#FFF5F1] px-4 py-3 text-sm text-[#9B4E35]"><p role="alert">{tx(error)}</p>{error.toLowerCase().includes("partner profile") && <Link to="/partner/join" className="mt-2 inline-flex font-bold text-[#3F7652]">{tx("Set up a partner account") + " "}<ArrowRight className="ml-1 size-4" /></Link>}</div>}
-        <nav className="mb-5 flex gap-2 overflow-x-auto border-b border-[#E3ECE3] pb-2" aria-label={tx("Partner workspace sections")}>{tabItems.filter((item) => isSalonPartner || (item.id === "offers" || item.id === "credits")).map(({ id, title, icon: Icon }) => <button key={id} type="button" onClick={() => showTab(id)} aria-pressed={tab === id} className={`inline-flex shrink-0 items-center gap-2 rounded-lg px-3 py-2.5 text-sm font-semibold ${tab === id ? "bg-[#EAF4EA] text-[#315B42]" : "text-[#66796A] hover:bg-[#F7FBF7]"}`}><Icon className="size-4" />{tx(title)}</button>)}</nav>
+        {profile && (
+          <nav
+            className="fixed inset-x-0 bottom-0 z-40 flex gap-1 border-t border-[#E3ECE3] bg-white px-1 pt-1 pb-[calc(4px+env(safe-area-inset-bottom))] shadow-[0_-4px_14px_#315B420D] lg:static lg:mb-5 lg:flex-wrap lg:gap-2 lg:border-t-0 lg:border-b lg:bg-transparent lg:px-0 lg:pt-0 lg:pb-2 lg:shadow-none"
+            aria-label={tx("Partner workspace sections")}
+          >
+            {tabItems.filter(({ id }) => isSalonPartner || id === "offers" || id === "credits")
+              .map(({ id, title, short, icon: Icon }) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => showTab(id)}
+                  aria-label={tx(title)}
+                  aria-pressed={tab === id}
+                  className={`inline-flex min-h-14 min-w-0 flex-1 touch-manipulation flex-col items-center justify-center gap-1 rounded-lg px-0.5 py-1 text-xs font-semibold lg:min-h-11 lg:flex-none lg:flex-row lg:gap-2 lg:px-3 lg:py-2.5 lg:text-sm ${tab === id ? "bg-[#EAF4EA] text-[#315B42]" : "text-[#526B57] hover:bg-[#F7FBF7]"}`}
+                >
+                  <Icon className="size-5 shrink-0 lg:size-4" aria-hidden="true" />
+                  <span className="lg:hidden">{tx(short)}</span>
+                  <span className="hidden lg:inline">{tx(title)}</span>
+                </button>
+              ))}
+          </nav>
+        )}
         {loading ? <p className="rounded-xl bg-white p-8 text-center text-sm text-[#718174]">{tx("Loading your workspace…")}</p> : <>
           {isSalonPartner && tab === "pets" && (
             <div className="mb-4 flex flex-wrap items-center gap-3">

@@ -30,10 +30,10 @@ export default function AccountLayout() {
       sidebar={<AccountSidebar className="hidden lg:block" />}
       header={<HeaderApp compactMobile={compactMobile} />}
       footer={<Footer />}
-      footerClassName="hidden md:block"
+      footerClassName="hidden lg:block"
       bottomNav={<AccountBottomNav />}
       bottomNavClassName="lg:hidden"
-      insetClassName="bg-[#FFFBEB] pb-[96px] lg:pb-0"
+      insetClassName="bg-[#FFFBEB] pb-[calc(96px+env(safe-area-inset-bottom))] lg:pb-0"
     />
   );
 }
