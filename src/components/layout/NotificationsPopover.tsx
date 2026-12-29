@@ -1,3 +1,5 @@
+import { useAuthStore } from "@/components/auth/authStore";
+import { digestPreview } from "@/pages/account/digestMessage";
 import { useSiteText } from "@/i18n/language";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -16,7 +18,12 @@ interface NotificationsPopoverProps {
   iconClassName?: string;
 }
 
-export default function NotificationsPopover({
+export default function NotificationsPopover(props: NotificationsPopoverProps) {
+  const owner = useAuthStore((state) => state.userInfo?.id);
+  return <NotificationBell key={JSON.stringify([owner, props.scope ?? "user"])} {...props} />;
+}
+
+function NotificationBell({
   scope = "user",
   navigateTo = "/account/notifications",
   triggerClassName,
@@ -28,30 +35,26 @@ export default function NotificationsPopover({
   const [items, setItems] = useState<MessageOut[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const { hasUnread } = useUnreadSummary(scope);
-  const isMobileViewport = typeof window !== "undefined" && window.innerWidth < 640;
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
-  const handleNotificationClick = (item: MessageOut) => {
+  const handleNotificationClick = (item: MessageOut, target: string) => {
     if (!item.is_read) {
-      setItems((currentItems) => currentItems.map((currentItem) => (
-        currentItem.id === item.id ? { ...currentItem, is_read: true } : currentItem
-      )));
-      adjustUnreadCount(scope, -1);
-      emitNotificationRead({ id: item.id, scope });
-      void markMessageRead(item.id).catch((error) => {
-        console.error("Failed to mark popover notification as read:", error);
-        adjustUnreadCount(scope, 1);
-        setItems((currentItems) => currentItems.map((currentItem) => (
-          currentItem.id === item.id ? { ...currentItem, is_read: false } : currentItem
-        )));
+      const owner = useAuthStore.getState().userInfo?.id;
+      void markMessageRead(item.id).then(({ ok }) => {
+        if (!ok || useAuthStore.getState().userInfo?.id !== owner) return;
+        adjustUnreadCount(scope, -1);
+        emitNotificationRead({ id: item.id, scope });
+      }).catch(() => {
+        // Keep the unread flag until a later refresh confirms the server state.
       });
     }
-
     setOpen(false);
-    navigate(navigateTo);
+    navigate(target);
   };
 
   const handleTriggerClick = () => {
-    if (!isMobileViewport) return;
+    if (window.innerWidth >= 640) return;
     setOpen(false);
     navigate(navigateTo);
   };
@@ -64,9 +67,8 @@ export default function NotificationsPopover({
       try {
         const response = await getMessages({ page: 1, page_size: 2, channel: "in_app", scope });
         if (isMounted) setItems(response.items || []);
-      } catch (error) {
-        console.error("Failed to load notifications:", error);
-        if (isMounted) setItems([]);
+      } catch {
+        if (isMounted) setFailed(true);
       } finally {
         if (isMounted) setIsLoading(false);
       }
@@ -75,15 +77,19 @@ export default function NotificationsPopover({
     return () => {
       isMounted = false;
     };
-  }, [open, scope]);
+  }, [open, scope, attempt]);
 
   return (
     <Popover
       open={open}
       onOpenChange={(nextOpen) => {
-        if (isMobileViewport) {
+        if (window.innerWidth < 640) {
           setOpen(false);
           return;
+        }
+        if (nextOpen) {
+          setFailed(false);
+          setIsLoading(true);
         }
         setOpen(nextOpen);
       }}
@@ -91,7 +97,7 @@ export default function NotificationsPopover({
       <PopoverTrigger asChild>
         <button
           className={cn(
-            "relative shrink-0 size-[20px] cursor-pointer hover:opacity-80 transition-opacity",
+            "relative shrink-0 size-[20px] cursor-pointer before:absolute before:-inset-y-3 before:-inset-x-2 hover:opacity-80 transition-opacity",
             triggerClassName
           )}
           aria-label={tx("Notifications")}
@@ -124,7 +130,7 @@ export default function NotificationsPopover({
             <div className="relative flex items-center mb-3">
               <button
                 type="button"
-                className="opacity-70 hover:opacity-100 transition-opacity cursor-pointer z-10"
+                className="inline-flex size-11 items-center justify-center rounded-lg opacity-70 hover:opacity-100 transition-opacity cursor-pointer z-10"
                 aria-label={tx("Close notifications panel")}
                 onClick={() => setOpen(false)}
               >
@@ -139,29 +145,57 @@ export default function NotificationsPopover({
           <div className="min-h-0 overflow-y-auto pt-[8px] w-full">
             {isLoading ? (
               <div className="px-[16px] py-[12px] text-[#64748B] text-[12px]">{tx("Loading...")}</div>
+            ) : failed ? (
+              <div className="px-4 py-2 text-center text-sm text-[#234732]">
+                <p role="alert">{tx("Couldn’t load notifications.")}</p>
+                <button
+                  type="button"
+                  className="mt-2 min-h-11 rounded-xl bg-[#316443] px-5 font-semibold text-white"
+                  onClick={() => {
+                    setFailed(false);
+                    setIsLoading(true);
+                    setAttempt((count) => count + 1);
+                  }}
+                >
+                  {tx("Retry")}
+                </button>
+              </div>
             ) : items.length === 0 ? (
               <div className="px-[16px] py-[12px] text-[#64748B] text-[12px]">{tx("No notifications")}</div>
             ) : (
-              items.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  className="relative flex flex-col gap-[4px] min-h-[64px] py-[12px] pl-[30px] pr-[16px] w-full text-left hover:bg-[rgba(0,0,0,0.03)] transition-colors"
-                  onClick={() => handleNotificationClick(item)}
-                >
-                  {!item.is_read && (
-                    <span aria-hidden="true" className="absolute left-[16px] top-[17px] size-[10px] rounded-full border-2 border-white bg-[#EF4444]" />
-                  )}
-                  <p className="font-comfortaa font-bold text-[14px] leading-[20px] text-[#0F172B] [overflow-wrap:anywhere]">
-                    {item.title}
-                  </p>
-                  <p className="font-['Inter:Regular',sans-serif] font-normal text-[12px] leading-[16px] text-[#64748B]">
-                    {formatNotificationDateTime(item.sent_at)}
-                  </p>
-                </button>
-              ))
+              items.map((item) => {
+                const digest = scope === "user" ? digestPreview(item, tx) : null;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className="relative flex flex-col gap-[4px] min-h-[64px] py-[12px] pl-[30px] pr-[16px] w-full text-left hover:bg-[rgba(0,0,0,0.03)] transition-colors"
+                    onClick={() => handleNotificationClick(item, digest?.link_uri ?? navigateTo)}
+                  >
+                    {!item.is_read && (
+                      <span aria-hidden="true" className="absolute left-[16px] top-[17px] size-[10px] rounded-full border-2 border-white bg-[#EF4444]" />
+                    )}
+                    <p className="font-comfortaa font-bold text-[14px] leading-[20px] text-[#0F172B] [overflow-wrap:anywhere]">
+                      {digest?.title ?? item.title}
+                    </p>
+                    <p className="font-['Inter:Regular',sans-serif] font-normal text-[12px] leading-[16px] text-[#64748B]">
+                      {formatNotificationDateTime(item.sent_at)}
+                    </p>
+                  </button>
+                );
+              })
             )}
           </div>
+          <button
+            type="button"
+            className="min-h-11 w-full shrink-0 border-t px-3 text-sm font-semibold text-[#316443] hover:bg-[#F6FAF5]"
+            onClick={() => {
+              setOpen(false);
+              navigate(navigateTo);
+            }}
+          >
+            {tx("View all notifications")}
+          </button>
         </div>
       </PopoverContent>
     </Popover>

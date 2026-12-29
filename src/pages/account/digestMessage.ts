@@ -4,7 +4,12 @@ import type { useSiteText } from "@/i18n/language";
 // Match the two server-generated templates only. Never translate a pet's name,
 // other senders' content, or the cached message that read/delete actions use.
 export function localizeDigest(message: MessageOut, tx: ReturnType<typeof useSiteText>): MessageOut {
-  if (message.channel !== "in_app" || message.type !== "benefit") return message;
+  return digestPreview(message, tx) ?? message;
+}
+
+// Only these two exact internal destinations are shortcuts from the notification bell.
+export function digestPreview(message: MessageOut, tx: ReturnType<typeof useSiteText>): MessageOut | null {
+  if (message.channel !== "in_app" || message.type !== "benefit") return null;
   const { title, content, link_uri: uri, link_text: link } = message;
   if (
     uri?.match(/^\/account\/offers\?cycle=\d{4}-\d{2}-\d{2}$/) &&
@@ -21,7 +26,7 @@ export function localizeDigest(message: MessageOut, tx: ReturnType<typeof useSit
   ) {
     const single = title.match(/^(.+)'s two-week Care Summary is ready$/);
     const family = title.match(/^Your two-week Care Summary is ready for (\d+) pets$/);
-    if (!single && !family) return message;
+    if (!single && !family) return null;
     return {
       ...message,
       title: single
@@ -31,5 +36,5 @@ export function localizeDigest(message: MessageOut, tx: ReturnType<typeof useSit
       link_text: tx(link),
     };
   }
-  return message;
+  return null;
 }
