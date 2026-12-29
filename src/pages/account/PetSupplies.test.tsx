@@ -1,12 +1,17 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import PetSupplies from "./PetSupplies";
+import { STORAGE_KEYS } from "@/lib/storageKeys";
 
 const api = vi.hoisted(() => ({
   load: vi.fn(), save: vi.fn(), archive: vi.fn(), create: vi.fn(),
-  account: { pets: [{ id: 1, name: "Maple" }, { id: 2, name: "Plum" }], fetchPets: vi.fn() },
+  account: { petsOwnerId: "fixture-owner", pets: [{ id: 1, name: "Maple" }, { id: 2, name: "Plum" }], fetchPets: vi.fn() },
+}));
+vi.mock("@/components/auth/authStore", () => ({
+  useAuthStore: (select: (state: { userInfo: { id: string } }) => unknown) =>
+    select({ userInfo: { id: "fixture-owner" } }),
 }));
 vi.mock("@/components/account/accountStore", () => ({ useAccountStore: () => api.account }));
 vi.mock("@/components/layout/AccountContentContainer", () => ({
@@ -201,5 +206,44 @@ describe("Companion low supply handoff", () => {
     fireEvent.click(byName("Confirm removal"));
     await screen.findByText(/removed from your supply list/);
     expect(api.archive.mock.calls).toEqual([[15, "v1"]]);
+  });
+});
+
+
+describe("New household supply account scope", () => {
+  async function draft() {
+    open("");
+    await waitFor(() => expect((byName("Add an item") as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(byName("Add an item"));
+    fireEvent.change(screen.getByLabelText("Item name"), { target: { value: "Household wipes" } });
+  }
+
+  it("binds an unassigned draft to the current account and still saves it", async () => {
+    api.create.mockResolvedValue({ ...item, id: 90, pet_id: null, name: "Household wipes" });
+    await draft();
+    fireEvent.click(byName("Add to list"));
+    await screen.findByText("Supply added to your list.");
+    expect(api.create).toHaveBeenCalledWith(expect.objectContaining({ pet_id: null }), "fixture-owner");
+  });
+
+  it("closes the old draft if the server detects a changed household without an event", async () => {
+    api.create.mockRejectedValueOnce({ status: 409, data: { code: "supply_account_changed" } });
+    await draft();
+    fireEvent.click(byName("Add to list"));
+    expect(await screen.findByRole("link", { name: "Reopen supplies" })).toHaveAttribute("href", "/account/supplies");
+    expect(screen.queryByLabelText("Item name")).toBeNull();
+    expect(api.create).toHaveBeenCalledTimes(1);
+  });
+
+  it("closes a household draft after another tab signs out", async () => {
+    await draft();
+    const save = byName("Add to list");
+    act(() => window.dispatchEvent(new StorageEvent("storage", {
+      key: STORAGE_KEYS.ACCESS_TOKEN, newValue: null, storageArea: localStorage,
+    })));
+    await screen.findByText("Your session changed");
+    fireEvent.click(save);
+    expect(api.create).not.toHaveBeenCalled();
+    expect(screen.queryByLabelText("Item name")).toBeNull();
   });
 });

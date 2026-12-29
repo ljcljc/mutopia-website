@@ -32,6 +32,28 @@ export function useCompanionSession(owner: string | undefined) {
     setStatus(current.current);
   }, [owner]);
 
+  const close = useCallback(() => {
+    pending.current?.abort();
+    current.current = "ended";
+    setStatus("ended");
+  }, []);
+
+  // A login refresh in this tab doesn't emit a storage event here. Never show
+  // the previous household's draft while validating an explicit retry.
+  const guardDraftError = useCallback((error: unknown) => {
+    if (typeof error !== "object" || !error || !("status" in error)) return false;
+    if (error.status === 401) {
+      void check();
+      return true;
+    }
+    if (error.status === 409 && "data" in error && error.data && typeof error.data === "object" &&
+        "code" in error.data && (error.data.code === "spending_account_changed" || error.data.code === "supply_account_changed")) {
+      close();
+      return true;
+    }
+    return false;
+  }, [check, close]);
+
   useEffect(() => {
     if (!owner) return;
     if (current.current === "checking") void check();
@@ -41,9 +63,7 @@ export function useCompanionSession(owner: string | undefined) {
       if (event.key !== null && event.key !== STORAGE_KEYS.ACCESS_TOKEN && event.key !== STORAGE_KEYS.USER_INFO) return;
       if (event.newValue === null) {
         // Never reopen this draft, even if an earlier identity check returns later.
-        pending.current?.abort();
-        current.current = "ended";
-        setStatus("ended");
+        close();
       } else {
         void check();
       }
@@ -56,7 +76,7 @@ export function useCompanionSession(owner: string | undefined) {
       window.removeEventListener("storage", onStorage);
       window.removeEventListener("pageshow", onRestore);
     };
-  }, [check, owner]);
+  }, [check, close, owner]);
 
-  return { status, check, canContinue };
+  return { status, check, canContinue, guardDraftError };
 }

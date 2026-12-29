@@ -199,11 +199,26 @@ describe("Pet identity across notifications and handoffs", () => {
     fireEvent.change(screen.getByLabelText("Purchase for"),{target:{value:""}});
     fireEvent.click(screen.getByRole("button",{name:"Save expense"}));
     expect((await screen.findByText("View purchase →")).getAttribute("href")).toBe("/account/expenses?month=2025-11&expense=90");
-    expect(mocks.spend).toHaveBeenCalledWith(expect.objectContaining({amount:25.15,category:"food",spend_date:"2025-11-04",pet_id:null}));
+    expect(mocks.spend).toHaveBeenCalledWith(expect.objectContaining({
+      expected_owner_id: "fixture", amount: 25.15, category: "food", spend_date: "2025-11-04", pet_id: null,
+    }));
     send("Paid $16 for a toy");
     fireEvent.click(await screen.findByRole("button",{name:"Save expense"}));
     await waitFor(()=>expect(mocks.spend).toHaveBeenCalledTimes(2));
     expect(mocks.spend.mock.calls[1][0].idempotency_key).not.toBe(mocks.spend.mock.calls[0][0].idempotency_key);
+  });
+
+  it("closes the Companion draft when the API detects a different household before a storage event", async () => {
+    mocks.spend.mockRejectedValueOnce(new HttpError("Conflict", 409, "Conflict", { code: "spending_account_changed" }));
+    openPage(<Companion/>, "?pet_id=2&scenario=spending");
+    const input = await screen.findByLabelText("Message Pet Companion about Clover");
+    fireEvent.change(input, {target: {value: "Bought food for $27.60"}});
+    fireEvent.click(screen.getByRole("button", {name: "Send message"}));
+    fireEvent.click(await screen.findByRole("button", {name: "Save expense"}));
+    expect(await screen.findByRole("link", {name: "Reopen Pet Companion"})).toBeTruthy();
+    expect(screen.queryByLabelText("Expense amount in CAD")).toBeNull();
+    expect(mocks.spend).toHaveBeenCalledTimes(1);
+    expect(mocks.uploadReceipt).not.toHaveBeenCalled();
   });
 
   it("asks for a missing price rather than treating the quantity as a charge",async()=>{

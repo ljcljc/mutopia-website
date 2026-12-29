@@ -1,4 +1,5 @@
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -8,15 +9,21 @@ import {
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import PetExpenses from "./PetExpenses";
+import { STORAGE_KEYS } from "@/lib/storageKeys";
 
 const api = vi.hoisted(() => ({
+  me: vi.fn(),
   list: vi.fn(),
   change: vi.fn(),
   create: vi.fn(),
   attach: vi.fn(),
   read: vi.fn(),
   remove: vi.fn(),
-  account: { fetchPets: vi.fn(), pets: [{ id: 7, name: "Maple" }] },
+  account: { petsOwnerId: "home-a", fetchPets: vi.fn(), pets: [{ id: 7, name: "Maple" }] },
+}));
+vi.mock("@/lib/http", () => ({ http: { get: api.me } }));
+vi.mock("@/components/auth/authStore", () => ({
+  useAuthStore: (selector: (state: object) => unknown) => selector({ userInfo: { id: "home-a" } }),
 }));
 vi.mock("@/components/account/accountStore", () => ({
   useAccountStore: () => api.account,
@@ -76,6 +83,111 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 describe("Household spending", () => {
+  it.each(["home-a", "home-b"])("pauses a queued save while another tab signs in as %s", async owner => {
+    api.list.mockResolvedValue(month);
+    let identify!: (state: unknown) => void;
+    api.me.mockReturnValueOnce(new Promise(done => { identify = done; }));
+    show("?month=2026-12&new=1");
+    const input = await screen.findByLabelText("Amount");
+    change("Amount", "18.05");
+    fireEvent(window, new StorageEvent("storage", { key: STORAGE_KEYS.ACCESS_TOKEN, newValue: "rotated" }));
+    expect(api.me).toHaveBeenCalledTimes(1);
+    expect(input).not.toBeVisible();
+    fireEvent.submit(input.closest("form")!);
+    expect(api.create).not.toHaveBeenCalled();
+    await act(async () => { identify({ data: { id: owner } }); });
+    if (owner === "home-a") {
+      expect(input).toBeVisible();
+      expect(input).toHaveValue(18.05);
+    } else {
+      expect(screen.queryByLabelText("Amount")).toBeNull();
+      expect(screen.queryByText(entry.merchant)).toBeNull();
+    }
+    expect(api.create).not.toHaveBeenCalled();
+    expect(api.attach).not.toHaveBeenCalled();
+  });
+
+  it("closes a mismatched household even if the storage event never arrives", async () => {
+    api.list.mockResolvedValue(month);
+    api.create.mockRejectedValueOnce({ status: 409, data: { code: "spending_account_changed" } });
+    show("?month=2026-12&new=1");
+    await screen.findByLabelText("Amount");
+    change("Amount", "18.05");
+    click("Save expense");
+    expect(await screen.findByRole("link", { name: "Reopen Pet Spending" })).toHaveAttribute("href", "/account/expenses");
+    expect(screen.queryByLabelText("Amount")).toBeNull();
+    expect(screen.queryByText(entry.merchant)).toBeNull();
+    expect(api.attach).not.toHaveBeenCalled();
+    expect(api.create).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["home-a", "home-b"])("verifies a refreshed login before permitting an explicit retry by %s", async owner => {
+    api.list.mockResolvedValue(month);
+    api.create.mockRejectedValueOnce({ status: 401 }).mockResolvedValueOnce(entry);
+    api.me.mockResolvedValueOnce({data: {id: owner}});
+    show("?month=2026-12&new=1");
+    await screen.findByLabelText("Amount");
+    change("Amount", "24.40");
+    click("Save expense");
+    await waitFor(() => expect(api.me).toHaveBeenCalledTimes(1));
+    expect(api.create).toHaveBeenCalledTimes(1);
+    if (owner === "home-a") {
+      expect(await screen.findByText("Your sign-in was refreshed. Check the details and save again.")).toBeVisible();
+      expect(screen.getByLabelText("Amount")).toHaveValue(24.40);
+      click("Save expense");
+      await waitFor(() => expect(api.create).toHaveBeenCalledTimes(2));
+      expect(api.create.mock.calls[1][0]).toEqual(api.create.mock.calls[0][0]);
+    } else {
+      expect(await screen.findByText("Your session changed")).toBeVisible();
+      expect(screen.queryByLabelText("Amount")).toBeNull();
+    }
+  });
+
+  it("keeps the household draft owner and retry key after a lost acknowledgement", async () => {
+    api.list.mockResolvedValue(month);
+    api.create.mockRejectedValueOnce(new Error("Offline")).mockResolvedValueOnce({
+      ...entry, pet_id: null, receipt_url: "already-there",
+    });
+    show("?month=2026-12&new=1");
+    await screen.findByLabelText("Amount");
+    change("Amount", "24.40");
+    change("Purchase date", entry.spend_date);
+    fireEvent.change(screen.getByLabelText("Choose a receipt photo"), {
+      target: { files: [new File(["stub"], "draft.png", { type: "image/png" })] },
+    });
+    click("Save expense");
+    await screen.findByText(/Offline/);
+    click("Save expense");
+    await screen.findByText(/already has a receipt/);
+    expect(api.create).toHaveBeenCalledTimes(2);
+    const [first, second] = api.create.mock.calls;
+    expect(first[0]).toMatchObject({ expected_owner_id: "home-a", pet_id: null });
+    expect(first[0].idempotency_key).toBeTruthy();
+    expect(second[0]).toEqual(first[0]);
+    expect(api.attach).not.toHaveBeenCalled();
+  });
+
+  it("does not upload a pending receipt or navigate after another tab signs out", async () => {
+    api.list.mockResolvedValue(month);
+    let finish!: (result: unknown) => void;
+    api.create.mockReturnValueOnce(new Promise(done => { finish = done; }));
+    show("?month=2026-12&new=1");
+    await screen.findByLabelText("Amount");
+    change("Amount", "24.40");
+    fireEvent.change(screen.getByLabelText("Choose a receipt photo"), {
+      target: { files: [new File(["stub"], "old.png", { type: "image/png" })] },
+    });
+    click("Save expense");
+    expect(api.create).toHaveBeenCalledTimes(1);
+    const path = screen.getByTestId("path").textContent;
+    fireEvent(window, new StorageEvent("storage", { key: null, newValue: null }));
+    await act(async () => { finish({ ...entry, pet_id: null }); });
+    expect(api.attach).not.toHaveBeenCalled();
+    expect(screen.getByTestId("path").textContent).toBe(path);
+    expect(screen.queryByText("old.png")).toBeNull();
+    expect(screen.getByText("Your session changed")).toBeTruthy();
+  });
+
   it("opens a purchase beyond the first page and filters without changing the month total", async () => {
     const other = {
       ...entry,

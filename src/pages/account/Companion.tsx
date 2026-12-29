@@ -249,7 +249,7 @@ export default function Companion({
       </>}
     </div>}
     <div style={{ display: session.status === "ready" ? "contents" : "none" }}>
-      <PetSession key={String(account) + ":" + `${activePet?.id}:${requestedScenario}:${linkedDay}`} linkedDay={linkedDay} returnEnd={searchParams.get("end_date")} activePet={activePet} pets={pets}
+      <PetSession key={String(account) + ":" + `${activePet?.id}:${requestedScenario}:${linkedDay}`} linkedDay={linkedDay} returnEnd={searchParams.get("end_date")} draftOwner={account} guardDraftError={session.guardDraftError} activePet={activePet} pets={pets}
         choosePet={choosePet} requestedScenario={requestedScenario} previewMode={previewMode} canContinue={session.canContinue}
         sessionReady={session.status === "ready"}
         isLoadingPets={!previewMode && isLoadingPets} hasCheckedPets={hasCheckedPets} />
@@ -257,8 +257,10 @@ export default function Companion({
   </>;
 }
 
-function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode, isLoadingPets, hasCheckedPets, linkedDay, returnEnd, canContinue, sessionReady }: {
+function PetSession({ activePet, draftOwner, guardDraftError, pets, choosePet, requestedScenario, previewMode, isLoadingPets, hasCheckedPets, linkedDay, returnEnd, canContinue, sessionReady }: {
   sessionReady: boolean;
+  draftOwner?: string;
+  guardDraftError: (error: unknown) => boolean;
   canContinue: () => boolean;
   linkedDay: string | null;
   returnEnd: string | null;
@@ -834,6 +836,8 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
   const saveSpendingToBackend = async () => {
     const spend = spendingDraft;
     if (!spend || spendingSaved || savingSpend.current || isSaving || receiptConsentOpen) return;
+    const validSession = () => petSessionActive.current && canContinue();
+    if (!previewMode && (!draftOwner || !validSession())) return;
     const amount = Number(spend.amount);
     if (!isCareDate(spend.spendDate, localDateString())) {
       setSaveError(tx("Choose a purchase date up to today."));
@@ -851,6 +855,7 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
     try {
       if (!previewMode) {
         const saved = await createPetSpend({
+          expected_owner_id: draftOwner,
           spend_date: spend.spendDate || localDateString(),
           category: spend.category,
           amount,
@@ -859,16 +864,17 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
           merchant: spend.merchant.trim(),
           description: spend.description.trim(),
         });
+        if (!validSession()) return;
         let missingReceipt = false;
         const keptReceipt = Boolean(receiptFile && saved.receipt_url);
         if (receiptFile && !keptReceipt) {
           try {
-            if (petSessionActive.current && canContinue()) await uploadPetSpendReceipt(saved.id, receiptFile, saved.revision);
-            else missingReceipt = true;
+            await uploadPetSpendReceipt(saved.id, receiptFile, saved.revision);
           } catch {
             missingReceipt = true;
           }
         }
+        if (!validSession()) return;
         setSavedExpense({
           date: saved.spend_date, missingReceipt, keptReceipt,
           link: '/account/expenses?month=' + saved.spend_date.slice(0, 7) + '&expense=' + saved.id,
@@ -884,6 +890,11 @@ function PetSession({ activePet, pets, choosePet, requestedScenario, previewMode
         'Expense saved · ' + (spend.description || spend.merchant || "Pet purchase") + ' ($' + amount.toFixed(2) + ' CAD)',
       );
     } catch (error) {
+      if (!petSessionActive.current) return;
+      if (guardDraftError(error)) {
+        setSaveError(tx("Your sign-in was refreshed. Check the details and save again."));
+        return;
+      }
       setRecordConflict(error instanceof SubmissionConflict ? error : null);
       setSaveError(error instanceof Error ? error.message : tx("Could not save this spending record."));
     } finally {

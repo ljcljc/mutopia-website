@@ -4343,6 +4343,7 @@ export interface PetSpendOut {
 }
 
 export interface PetSpendCreateIn {
+  expected_owner_id?: string;
   spend_date: string;
   category: PetSpendingCategory;
   amount: number;
@@ -4463,11 +4464,16 @@ export async function getPetSpending(params: {
 }
 
 export async function createPetSpend(data: PetSpendCreateIn): Promise<PetSpendOut> {
-  return confirmedPurchase(data, http.post<PetSpendOut>("/api/companion/spending", data, { retry: 0 }));
+  // A refresh may have switched households. Let the owner retry the same draft explicitly.
+  const request = http.post<PetSpendOut>("/api/companion/spending", data, {
+    retry: 0,
+    replayAfterRefresh: false,
+  });
+  return confirmedPurchase(data, request);
 }
 
 export async function updatePetSpend(
-  id: number, data: Partial<Omit<PetSpendCreateIn, "idempotency_key">> & { revision?: string }
+  id: number, data: Partial<Omit<PetSpendCreateIn, "idempotency_key" | "expected_owner_id">> & { revision?: string }
 ): Promise<PetSpendOut> {
   return (await http.put<PetSpendOut>('/api/companion/spending/' + id, data)).data;
 }
@@ -4533,8 +4539,10 @@ export async function getPetSupplyItems(): Promise<PetSupplyItemOut[]> {
   return response.data.items;
 }
 
-export async function createPetSupplyItem(data: PetSupplyItemIn): Promise<PetSupplyItemOut> {
-  const response = await http.post<PetSupplyItemOut>("/api/companion/supplies", data);
+export async function createPetSupplyItem(data: PetSupplyItemIn, owner: string): Promise<PetSupplyItemOut> {
+  const response = await http.post<PetSupplyItemOut>(
+    "/api/companion/supplies", { ...data, expected_owner_id: owner }, { retry: 0, replayAfterRefresh: false },
+  );
   return response.data;
 }
 
