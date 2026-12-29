@@ -325,4 +325,51 @@ describe("Paid reach receipts", () => {
     expect(recordLocalOfferReach).toHaveBeenCalledTimes(1);
     expect(claimLocalOffer).not.toHaveBeenCalled();
   });
+  it("keeps a paid receipt on resume, then drops it on revision without a second charge", async () => {
+    vi.mocked(recordLocalOfferReach).mockResolvedValueOnce({ counted: true, sponsored: true, charged_credit: true });
+    render(<MemoryRouter initialEntries={["/?view=discover&pet_id=4"]}><LocalOffers /></MemoryRouter>);
+    await screen.findByText("Promoted");
+    vi.useFakeTimers();
+    show();
+    await act(async () => { vi.advanceTimersByTime(1000); });
+    vi.useRealTimers();
+    expect(screen.getByText("Sponsored")).toBeTruthy();
+    await returnToOffers([fixture.coupon]);
+    expect(screen.getByText("Sponsored")).toBeTruthy();
+    await returnToOffers([{ ...fixture.coupon, updated_at: "2026-12-02T00:00:00Z" }]);
+    expect(screen.queryByText("Sponsored")).toBeNull();
+    expect(screen.getByText("Promoted")).toBeTruthy();
+    expect(recordLocalOfferReach).toHaveBeenCalledTimes(1);
+  });
+});
+
+async function returnToOffers(offers: object[], hidden: string[] = []) {
+  fixture.feed.mockResolvedValueOnce({
+    offers, picks: [], listings: [], preferences: { saved_keys: [], hidden_keys: hidden },
+  });
+  await act(async () => { document.dispatchEvent(new Event("visibilitychange")); });
+}
+
+it.each([
+  ["more points", [{ ...fixture.coupon, points_cost: 8, updated_at: "2026-12-02T01:00:00Z" }], [], "This offer changed"],
+  ["new terms", [{ ...fixture.coupon, description: "Sundays only", updated_at: "2026-12-02T01:00:00Z" }], [], "This offer changed"],
+  ["unavailable", [], [], "no longer available"],
+  ["hidden", [fixture.coupon], ["server-8"], "no longer available"],
+  ["sold out", [{ ...fixture.coupon, claim_limit: 1, remaining_claims: 0 }], [], "All coupons have been claimed"],
+] as const)("drops the old claim confirmation when returning to a %s listing", async (_, offers, hidden, warning) => {
+  const { dialog } = await openCoupon();
+  fireEvent.click(within(dialog).getByText("Claim · 5 points"));
+  expect(within(dialog).getByText("Confirm claim")).toBeTruthy();
+  await returnToOffers([...offers], [...hidden]);
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(screen.getByRole("alert").textContent).toContain(warning);
+  expect(claimLocalOffer).not.toHaveBeenCalled();
+});
+
+it("keeps an unchanged coupon open without claiming it on return", async () => {
+  const { dialog } = await openCoupon();
+  fireEvent.click(within(dialog).getByText("Claim · 5 points"));
+  await returnToOffers([fixture.coupon]);
+  expect(within(dialog).getByText("Confirm claim")).toBeTruthy();
+  expect(claimLocalOffer).not.toHaveBeenCalled();
 });

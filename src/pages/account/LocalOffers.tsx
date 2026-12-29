@@ -211,7 +211,7 @@ function PetOffers({ activePet, visiblePets, choosePet, previewMode, cycle, view
   const [preferences, setPreferences] = useState<OfferInterests>();
   const [feedbackBusy, setFeedbackBusy] = useState(false);
   const [expandedCoupon, setExpandedCoupon] = useState<string | null>(null);
-  const [selectedOffer, setSelectedOffer] = useState<LocalOffer | null>(null);
+  const [openedOffer, setSelectedOffer] = useState<LocalOffer | null>(null);
   const [savedIds, setSavedIds] = useState<string[]>(previewMode ? initialSavedIds : []);
   const [redeemedIds, setRedeemedIds] = useState<string[]>([]);
   const [samplePointsBalance, setSamplePointsBalance] = useState(previewMode ? 120 : 0);
@@ -222,7 +222,6 @@ function PetOffers({ activePet, visiblePets, choosePet, previewMode, cycle, view
       offer.backendId === id && offer.updatedAt === revision && offer.promoted && !offer.sponsored
         ? { ...offer, sponsored: true } : offer;
     setServerOffers(current => current.map(mark));
-    setSelectedOffer(current => current && mark(current));
   }, []);
   const [publicListings, setPublicListings] = useState<PublicDiscoveryListingOut[]>([]);
   const [serverClaims, setServerClaims] = useState<PartnerOfferClaimOut[]>([]);
@@ -324,7 +323,14 @@ function PetOffers({ activePet, visiblePets, choosePet, previewMode, cycle, view
         const feed = await getDiscoveryFeed(feedPetId, selectedCycle);
         if (!active) return;
         setServerError("");
-        setServerOffers(feed.offers.map(mapServerOffer));
+        const incoming = feed.offers.map(mapServerOffer);
+        setServerOffers(previous => {
+          // The feed has no per-view receipt. Keep a confirmed badge only
+          // while the same offer revision is still promoted for this owner.
+          const paid = new Map(previous.filter(item => item.sponsored).map(item => [item.id, item.updatedAt]));
+          return incoming.map(item => item.promoted && item.sponsored === undefined &&
+            item.updatedAt && paid.get(item.id) === item.updatedAt ? { ...item, sponsored: true } : item);
+        });
         setPublicListings(feed.listings);
         setPreferences(feed.preferences);
         setSkippedIds(feed.preferences.hidden_keys);
@@ -355,6 +361,23 @@ function PetOffers({ activePet, visiblePets, choosePet, previewMode, cycle, view
 
   const offers = useMemo(() => previewMode ? [...getSessionOffers(), ...sampleOffers] : serverOffers, [previewMode, serverOffers]);
   const pickIds = previewMode ? offers.slice(0, 3).map(offer => offer.id) : picks;
+  // Recheck open details when returning from another app or device.
+  // Never carry confirmation over to a new price or set of terms.
+  const refreshed = openedOffer && serverOffers.find(offer => offer.id === openedOffer.id);
+  const invalidOffer = !openedOffer || previewMode || claimBusy ? null
+    : !refreshed || skippedIds.includes(openedOffer.id) ? "This offer is no longer available. No points were deducted."
+    : refreshed.updatedAt !== openedOffer.updatedAt || refreshed.pointsCost !== openedOffer.pointsCost
+      ? "This offer changed. Review the updated terms before claiming. No points were deducted."
+    : refreshed.remainingClaims === 0 ? "All coupons have been claimed. No points were deducted."
+    : null;
+  const selectedOffer = invalidOffer ? null : previewMode || claimBusy ? openedOffer : refreshed;
+  useEffect(() => {
+    if (!invalidOffer) return;
+    setSelectedOffer(null);
+    setConfirmingRedemption(false);
+    setClaimIssue({ message: invalidOffer, checkWallet: false });
+  }, [invalidOffer]);
+
   const visibleOffers = (walletOpen ? [] : offers).filter(offer => {
     if (view === "coupons") return !previewMode || savedIds.includes(offer.id);
     if (skippedIds.includes(offer.id)) return false;
