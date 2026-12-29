@@ -3218,7 +3218,7 @@
   "The CAD total is left blank; convert it and confirm the amount before saving.": "Le total en dollars canadiens est vide. Faites la conversion et confirmez le montant avant d’enregistrer.",
   "The QR image couldn’t load. Copy the link to share this visit with your salon.": "L'image QR ne pouvait pas charger. Copiez le lien pour partager cette visite avec votre salon.",
   "The appointment can be confirmed using the link provided in the email.": "Le rendez-vous peut être confirmé en utilisant le lien fourni dans l'email.",
-  "The breed list could not load. You can still publish without a breed filter.": "La liste des races ne pouvait pas se charger. Vous pouvez toujours publier sans filtre de race.",
+  "We couldn’t load the breed list. Your selections are unchanged.": "Impossible de charger la liste des races. Vos sélections sont conservées.",
   "The clinic asked the owner to monitor the skin and call back if it worsens.": "La clinique a demandé au propriétaire de surveiller la peau et de rappeler si elle s'aggrave.",
   "The configured AI service is receiving too many requests. Your report and photos are saved; please retry shortly.": "Le service d’IA reçoit trop de demandes. Le rapport et les photos sont enregistrés. Réessayez sous peu.",
   "The configured AI service is temporarily unavailable. Your report and photos are saved; please retry in a few minutes.": "Le service d’IA est temporairement indisponible. Le rapport et les photos sont enregistrés. Réessayez dans quelques minutes.",

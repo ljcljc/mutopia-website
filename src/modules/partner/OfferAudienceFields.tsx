@@ -32,7 +32,8 @@ function toggleValue(values: string[], value: string, change: (next: string[]) =
 export default function OfferAudienceFields({ petType, onPetTypeChange, breeds, onBreedsChange, sizes: selectedSizes, onSizesChange, lifeStages: selectedStages, onLifeStagesChange, theme = "green" }: Props) {
   const tx = useSiteText();
   const [breedList, setBreedList] = useState<PetBreedOut[]>([]);
-  const [breedLoadFailed, setBreedLoadFailed] = useState(false);
+  const [breedState, setBreedState] = useState<"loading" | "ready" | "error">("loading");
+  const [breedAttempt, setBreedAttempt] = useState(0);
   const [breedSearch, setBreedSearch] = useState("");
   const isPurple = theme === "purple";
   const titleClass = isPurple ? "text-[#5F5264]" : "text-[#58715D]";
@@ -47,18 +48,27 @@ export default function OfferAudienceFields({ petType, onPetTypeChange, breeds, 
   }, [breedList, petType]);
   const filteredBreedOptions = useMemo(() => {
     const visibleMatches = selectedBreedOptions.filter((breed) => breed.toLowerCase().includes(breedSearch.trim().toLowerCase())).slice(0, 40);
-    return Array.from(new Set([...breeds.filter((breed) => selectedBreedOptions.includes(breed)), ...visibleMatches]));
+    return Array.from(new Set([...breeds, ...visibleMatches]));
   }, [breedSearch, breeds, selectedBreedOptions]);
 
   useEffect(() => {
     let active = true;
     getPetBreeds().then((items) => {
-      if (active) setBreedList(items);
+      if (!active) return;
+      if (!Array.isArray(items) || !items.every(item =>
+        typeof item?.breed === "string" && item.breed.trim() &&
+        typeof item.pet_type === "string" && item.pet_type.trim()
+      )) {
+        setBreedState("error");
+        return;
+      }
+      setBreedList(items);
+      setBreedState("ready");
     }).catch(() => {
-      if (active) setBreedLoadFailed(true);
+      if (active) setBreedState("error");
     });
     return () => { active = false; };
-  }, []);
+  }, [breedAttempt]);
 
   return (
     <div className="space-y-3 rounded-xl border border-dashed border-[#D8E8D9] bg-[#FAFCFA] p-3">
@@ -68,14 +78,22 @@ export default function OfferAudienceFields({ petType, onPetTypeChange, breeds, 
           <option value="all">{tx("All pets")}</option><option value="dog">{tx("Dogs")}</option><option value="cat">{tx("Cats")}</option><option value="other">{tx("Other pets")}</option>
         </select>
       </label>
-      <label className={`block text-xs font-semibold ${titleClass}`}>{tx("Breed (optional)")}
-        <input type="search" disabled={petType === "other"} value={breedSearch} onChange={(event) => setBreedSearch(event.target.value)} placeholder={petType === "other" ? tx("Not available for other pets") : tx("Search breeds")} className={`mt-1 block w-full rounded-lg border ${controlClass} bg-white px-3 py-2 text-sm font-normal disabled:bg-gray-100`} />
-        {petType !== "other" && <div className={`mt-1 max-h-36 overflow-y-auto rounded-lg border ${controlClass} bg-white p-1`}>
+      <div className={`block text-xs font-semibold ${titleClass}`}>
+        <label>{tx("Breed (optional)")}
+          <input type="search" disabled={petType === "other"} value={breedSearch} onChange={(event) => setBreedSearch(event.target.value)} placeholder={petType === "other" ? tx("Not available for other pets") : tx("Search breeds")} className={`mt-1 block w-full rounded-lg border ${controlClass} bg-white px-3 py-2 text-sm font-normal disabled:bg-gray-100`} />
+        </label>
+        {petType !== "other" && (breedState === "ready" || breeds.length > 0) && <div className={`mt-1 max-h-36 overflow-y-auto rounded-lg border ${controlClass} bg-white p-1`}>
           {filteredBreedOptions.length ? filteredBreedOptions.map((breed) => <label key={breed} className="flex min-h-9 items-center gap-2 rounded px-2 py-1 text-sm font-normal text-[#66796A] hover:bg-[#F7FBF7]"><input type="checkbox" checked={breeds.includes(breed)} onChange={() => toggleValue(breeds, breed, onBreedsChange)} />{breed}</label>) : <p className="px-2 py-2 text-xs font-normal text-[#829184]">{tx("No breeds match that search.")}</p>}
         </div>}
         <span className="mt-1 block font-normal text-[#7A887B]">{petType === "other" ? tx("Breed targeting is not available for other pets yet.") : tx("{0} selected from Mutopia’s saved list. Search to find other breeds.", breeds.length)}</span>
-        {breedLoadFailed && <span className="mt-1 block font-normal text-[#9B4E35]">{tx("The breed list could not load. You can still publish without a breed filter.")}</span>}
-      </label>
+        {petType !== "other" && breedState === "error" && <div role="status" className="mt-2 flex flex-wrap items-center gap-2 font-normal text-[#9B4E35]">
+          <span>{tx("We couldn’t load the breed list. Your selections are unchanged.")}</span>
+          <button type="button" className="min-h-10 px-2 font-semibold underline" onClick={() => {
+            setBreedState("loading");
+            setBreedAttempt(previous => previous + 1);
+          }}>{tx("Retry")}</button>
+        </div>}
+      </div>
       <fieldset>
         <legend className={`text-xs font-semibold ${titleClass}`}>{tx("Size (optional)")}</legend>
         <div className="mt-2 flex flex-wrap gap-2">{sizes.map((item) => <label key={item.id} className={`flex items-center gap-1.5 rounded-full border ${controlClass} bg-white px-2.5 py-1.5 text-xs text-[#66796A]`}><input type="checkbox" disabled={petType === "other"} checked={selectedSizes.includes(item.id)} onChange={() => toggleValue(selectedSizes, item.id, onSizesChange)} />{tx(item.label)}</label>)}</div>

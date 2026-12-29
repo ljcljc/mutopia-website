@@ -3218,7 +3218,7 @@
   "The CAD total is left blank; convert it and confirm the amount before saving.": "加元总额尚未填写，请换算并核对后保存。",
   "The QR image couldn’t load. Copy the link to share this visit with your salon.": "QR 图像无法加载。复制链接与你的宠物门店共享访问。",
   "The appointment can be confirmed using the link provided in the email.": "可通过电子邮件提供的链接确认预约。",
-  "The breed list could not load. You can still publish without a breed filter.": "物种列表无法加载。你仍然可以发布，不需要品种过滤器。",
+  "We couldn’t load the breed list. Your selections are unchanged.": "品种列表加载失败，已保留你选择的品种。",
   "The clinic asked the owner to monitor the skin and call back if it worsens.": "诊所要求店主监视皮肤，如果皮肤恶化，就回电。",
   "The configured AI service is receiving too many requests. Your report and photos are saved; please retry shortly.": "AI 服务收到的请求过多。报告和照片已保存，请稍后重试。",
   "The configured AI service is temporarily unavailable. Your report and photos are saved; please retry in a few minutes.": "AI 服务暂时不可用。报告和照片已保存，请过几分钟再试。",
