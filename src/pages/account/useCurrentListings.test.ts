@@ -36,6 +36,13 @@ describe("fresh public listings", () => {
     expect(result.current).toEqual([]);
   });
 
+  it.each(["focus", "pageshow"])("hides a started activity on %s after a suspended timer", event => {
+    const { result } = renderHook(() => useCurrentListings([walk]));
+    vi.setSystemTime(new Date(walk.starts_at!));
+    act(() => { window.dispatchEvent(new Event(event)); });
+    expect(result.current).toEqual([]);
+  });
+
   it("rejects malformed windows and cannot extend an expired deal", () => {
     const { result } = renderHook(() => useCurrentListings([
       { ...deal, ends_at: now, visible_until: walk.starts_at! },

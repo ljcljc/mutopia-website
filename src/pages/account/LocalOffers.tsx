@@ -13,7 +13,7 @@ import { buildImageUrl, claimLocalOffer, getDiscoveryFeed, getMyOfferClaims, get
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { pageChanged, WalletPages } from "./ownerRecordPages";
 import CouponWallet from "./CouponWallet";
-import { useBeforeCutoff, useCurrentListings } from "./useCurrentListings";
+import { listingExpiryGuard, useBeforeCutoff, useCurrentListings } from "./useCurrentListings";
 import { OfferInterestsPanel } from "./OfferInterests";
 
 // A response can be lost after the wallet has been charged. Only show a
@@ -521,7 +521,14 @@ function PetOffers({ activePet, visiblePets, choosePet, previewMode, cycle, view
       : Date.parse(b.verified_at) - Date.parse(a.verified_at));
     publicActivities.sort((a, b) => Date.parse(a.starts_at ?? "") - Date.parse(b.starts_at ?? ""));
   }
-  const renderPublicListingCards = (items: PublicDiscoveryListingOut[]) => items.map((listing) => <article key={`public-${listing.id}`} className="min-w-0 rounded-xl border border-[#D8E8D9] bg-white p-4 shadow-sm [overflow-wrap:anywhere]">
+  const renderPublicListingCards = (items: PublicDiscoveryListingOut[]) => items.map((listing) => <article
+    key={`public-${listing.id}`}
+    {...listingExpiryGuard(listing, () => {
+      setPublicListings(items => items.filter(item => item !== listing));
+      setLastHidden("");
+      setNotice("This listing is no longer current. Please choose another one.");
+    })}
+    className="min-w-0 rounded-xl border border-[#D8E8D9] bg-white p-4 shadow-sm [overflow-wrap:anywhere]">
     <div className="flex items-center justify-between gap-2">
       <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-[#EAF4EA] text-[#4F8060]">
         <BadgePercent className="size-4" aria-hidden />
