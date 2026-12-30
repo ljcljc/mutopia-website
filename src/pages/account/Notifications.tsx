@@ -196,6 +196,8 @@ function Inbox({
   const [failedPage, setFailedPage] = useState<"first" | "older" | "refresh" | null>(null);
   const [retry, setRetry] = useState(0);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
+  const [refreshingHead, setRefreshingHead] = useState(false);
+  const waitingForHead = refreshingHead || failedPage === "refresh";
   const [hasMore, setHasMore] = useState(true);
   const [totalCount, setTotalCount] = useState(0);
   const [deletingId, setDeletingId] = useState<number | null>(null);
@@ -243,6 +245,12 @@ function Inbox({
     // An unfinished read may predate a scheduled delivery. Supersede it
     // without clearing the cards the owner can already see.
     ++readVersion.current;
+    setRefreshingHead(true);
+    // The next page of the old list cannot supply rows for the new head.
+    // Release its loading state now, even if its request never finishes.
+    pausePaging.current = true;
+    isLoadingMoreRef.current = false;
+    setIsLoadingMore(false);
     notificationsInFlight[scope] = null;
     setRetry((count) => count + 1);
   }, [notificationsInFlight, scope]);
@@ -254,7 +262,11 @@ function Inbox({
     let deferred = false;
     const leave = () => { away = true; };
     const refreshAtTop = () => {
-      if (!deferred || away || document.hidden || (list && list.scrollTop > 0)) return;
+      if (!deferred || away || document.hidden) return;
+      // On mobile, the account page can scroll instead of the inbox itself.
+      for (let area: HTMLElement | null = list; area; area = area.parentElement) {
+        if (area.scrollTop > 0) return;
+      }
       deferred = false;
       reloadFirst();
     };
@@ -273,7 +285,7 @@ function Inbox({
     window.addEventListener("pageshow", resume);
     window.addEventListener("offline", leave);
     window.addEventListener("online", reconnect);
-    list?.addEventListener("scroll", refreshAtTop);
+    document.addEventListener("scroll", refreshAtTop, { passive: true, capture: true });
     return () => {
       document.removeEventListener("visibilitychange", resume);
       window.removeEventListener("blur", leave);
@@ -282,7 +294,7 @@ function Inbox({
       window.removeEventListener("pageshow", resume);
       window.removeEventListener("offline", leave);
       window.removeEventListener("online", reconnect);
-      list?.removeEventListener("scroll", refreshAtTop);
+      document.removeEventListener("scroll", refreshAtTop, true);
     };
   }, [isGroomerVariant, reloadFirst, scope]);
 
@@ -332,6 +344,7 @@ function Inbox({
         if (current()) {
           pausePaging.current = false;
           setIsInitialLoading(false);
+          setRefreshingHead(false);
         }
         if (notificationsInFlight[scope] === request) notificationsInFlight[scope] = null;
       }
@@ -342,7 +355,9 @@ function Inbox({
 
   const loadOlderMessages = useCallback(async () => {
     const before = notificationsCache[scope];
-    if (isLoadingMoreRef.current || !before.hasMore) return;
+    if (waitingForHead || isLoadingMoreRef.current || !before.hasMore) return;
+    const version = readVersion.current;
+    const current = () => version === readVersion.current && before === notificationsCache[scope];
     isLoadingMoreRef.current = true;
     pausePaging.current = false;
     setFailedPage(null);
@@ -354,8 +369,8 @@ function Inbox({
         channel,
         scope: scopeParam,
       });
-      // A dismissal moves page boundaries. Ignore responses for the old list.
-      if (before !== notificationsCache[scope]) return;
+      // Both a dismissal and a refresh can move page boundaries.
+      if (!current()) return;
       const known = new Set(before.items.map((item) => item.id));
       const mergedItems = [...before.items, ...response.items.filter((item) => !known.has(item.id))];
       const upcomingPage = response.page + 1;
@@ -365,16 +380,18 @@ function Inbox({
       setHasMore(more);
       syncCache(mergedItems, response.total, upcomingPage, more);
     } catch {
-      if (before === notificationsCache[scope]) {
+      if (current()) {
         // Momentum scroll events can arrive before React renders the retry button.
         pausePaging.current = true;
         setFailedPage("older");
       }
     } finally {
-      isLoadingMoreRef.current = false;
-      setIsLoadingMore(false);
+      if (version === readVersion.current) {
+        isLoadingMoreRef.current = false;
+        setIsLoadingMore(false);
+      }
     }
-  }, [notificationsCache, scope, scopeParam, syncCache]);
+  }, [notificationsCache, scope, scopeParam, syncCache, waitingForHead]);
 
   const maybeLoadOlderMessages = useCallback((requireUserScroll: boolean) => {
     if (pausePaging.current || isInitialLoading || isLoadingMoreRef.current || !hasMore) return;
@@ -752,7 +769,8 @@ function Inbox({
                   ) : hasMore ? (
                     <button
                       type="button"
-                      className="min-h-11 rounded-xl border border-[#CFDFD3] bg-white px-4 text-sm font-semibold text-[#316443] hover:bg-[#F6FAF5]"
+                      className="min-h-11 rounded-xl border border-[#CFDFD3] bg-white px-4 text-sm font-semibold text-[#316443] hover:bg-[#F6FAF5] disabled:cursor-wait disabled:opacity-50"
+                      disabled={waitingForHead}
                       onClick={() => void loadOlderMessages()}
                     >
                       {tx("Load older notifications")}

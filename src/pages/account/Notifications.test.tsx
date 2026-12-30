@@ -111,6 +111,94 @@ describe("Notifications", () => {
       }
     });
 
+    it.each(["resolve", "reject"] as const)("keeps the refreshed head when the old next page finishes first (%s)", async outcome => {
+      switchOwner("paging-" + outcome);
+      let endOlder!: () => void;
+      let endRefresh!: () => void;
+      const oldPage = new Promise<MessagePageOut>((resolve, reject) => {
+        endOlder = () => outcome === "reject"
+          ? reject(new Error("stale scroll")) : resolve({ ...page(offers), total: 21, page: 2 });
+      });
+      const refresh = new Promise<MessagePageOut>(resolve => {
+        endRefresh = () => resolve({ ...page(care, ...firstPage.slice(0, 19)), total: 22 });
+      });
+      vi.mocked(getMessages)
+        .mockResolvedValueOnce({ ...page(...firstPage), total: 21 })
+        .mockReturnValueOnce(oldPage)
+        .mockReturnValueOnce(refresh)
+        .mockResolvedValueOnce({ ...page(firstPage[19], offers), page: 2, total: 22 });
+      render(<MemoryRouter><Notifications /></MemoryRouter>);
+      await waitFor(() => expect(getMessages).toHaveBeenCalledTimes(2));
+      back();
+      expect(getMessages).toHaveBeenCalledTimes(3);
+      await act(async () => { endOlder(); await oldPage.catch(() => undefined); });
+      expect(screen.queryAllByText(offers.title)).toHaveLength(0);
+      expect(screen.queryByRole("alert")).toBeNull();
+      await act(async () => { endRefresh(); await refresh; });
+      await screen.findAllByText(care.title);
+      fireEvent.scroll(document);
+      await screen.findAllByText(offers.title);
+      expect(screen.getAllByText("Notice 19")).toHaveLength(2);
+      expect(vi.mocked(getMessages).mock.calls.map(([q]) => q?.page)).toEqual([1, 2, 1, 2]);
+      expect(markMessageRead).not.toHaveBeenCalled();
+    });
+
+    it("lets the fresh list page immediately and ignores the outdated request's cleanup", async () => {
+      switchOwner("refresh-before-page");
+      let finishOld!: (response: MessagePageOut) => void;
+      let finishNew!: (response: MessagePageOut) => void;
+      const oldPage = new Promise<MessagePageOut>(resolve => { finishOld = resolve; });
+      const newPage = new Promise<MessagePageOut>(resolve => { finishNew = resolve; });
+      vi.mocked(getMessages)
+        .mockResolvedValueOnce({ ...page(...firstPage), total: 21 })
+        .mockReturnValueOnce(oldPage)
+        .mockResolvedValueOnce({ ...page(care, ...firstPage.slice(0, 19)), total: 22 })
+        .mockReturnValueOnce(newPage);
+      render(<MemoryRouter><Notifications /></MemoryRouter>);
+      await waitFor(() => expect(getMessages).toHaveBeenCalledTimes(2));
+      back("offline", "online");
+      await screen.findAllByText(care.title);
+      fireEvent.scroll(document);
+      expect(getMessages).toHaveBeenCalledTimes(4);
+      await act(async () => { finishOld({ ...page(offers), page: 2, total: 21 }); await oldPage; });
+      fireEvent.scroll(document);
+      expect(getMessages).toHaveBeenCalledTimes(4);
+      expect(screen.queryAllByText(offers.title)).toHaveLength(0);
+      await act(async () => { finishNew({ ...page(firstPage[19], offers), page: 2, total: 22 }); await newPage; });
+      expect(screen.getAllByText(care.title)).toHaveLength(2);
+      expect(screen.getAllByText(offers.title)).toHaveLength(2);
+    });
+
+    it("prevents manual pagination from racing the refresh or clearing its retry", async () => {
+      switchOwner("manual-during-refresh");
+      let failRefresh!: () => void;
+      const refresh = new Promise<MessagePageOut>((_resolve, reject) => {
+        failRefresh = () => reject(new Error("offline"));
+      });
+      vi.mocked(getMessages)
+        .mockResolvedValueOnce({ ...page(...firstPage), total: 41 })
+        .mockResolvedValueOnce({ ...page(offers, ...firstPage.slice(1).map(row => ({ ...row, id: row.id + 30 }))), page: 2, total: 41 })
+        .mockReturnValueOnce(refresh)
+        .mockResolvedValueOnce(page(care));
+      render(<MemoryRouter><Notifications /></MemoryRouter>);
+      await screen.findAllByText(offers.title);
+      const older = () => screen.getByRole("button", { name: "Load older notifications" });
+      expect(older()).toBeEnabled();
+      back();
+      expect(older()).toBeDisabled();
+      fireEvent.click(older());
+      expect(getMessages).toHaveBeenCalledTimes(3);
+      await act(async () => { failRefresh(); await refresh.catch(() => undefined); });
+      expect(older()).toBeDisabled();
+      fireEvent.scroll(document);
+      expect(screen.getByRole("alert")).toHaveTextContent("Couldn’t load notifications.");
+      expect(getMessages).toHaveBeenCalledTimes(3);
+      fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+      await screen.findAllByText(care.title);
+      expect(screen.queryByRole("alert")).toBeNull();
+      expect(vi.mocked(getMessages).mock.calls.map(([q]) => q?.page)).toEqual([1, 2, 1, 1]);
+    });
+
     it("keeps visible cards on a failed refresh and retries only the inbox read", async () => {
       vi.mocked(getMessages).mockResolvedValueOnce(page(offers)).mockRejectedValueOnce(new Error("offline"))
         .mockResolvedValueOnce(page(care, offers));
@@ -140,6 +228,33 @@ describe("Notifications", () => {
       await act(async () => { resolve(page(care)); await delayed; });
       expect(screen.queryAllByText(care.title)).toHaveLength(0);
       expect(deleteMessage).toHaveBeenCalledTimes(1);
+    });
+
+    it("waits for the actual account scroll area, including nested scroll positions", async () => {
+      switchOwner("outer-scroll");
+      vi.mocked(getMessages).mockResolvedValueOnce(page(offers)).mockResolvedValueOnce(page(care, offers));
+      const { container } = render(
+        <MemoryRouter><main className="overflow-auto"><Notifications /></main></MemoryRouter>
+      );
+      await screen.findAllByText(offers.title);
+      const outer = container.querySelector("main")!;
+      const inner = container.querySelector<HTMLDivElement>(".overflow-y-auto")!;
+      outer.scrollTop = 300;
+      back();
+      expect(getMessages).toHaveBeenCalledTimes(1);
+      inner.scrollTop = 10;
+      outer.scrollTop = 0;
+      fireEvent.scroll(outer);
+      expect(getMessages).toHaveBeenCalledTimes(1);
+      outer.scrollTop = 300;
+      inner.scrollTop = 0;
+      fireEvent.scroll(inner);
+      expect(getMessages).toHaveBeenCalledTimes(1);
+      outer.scrollTop = 0;
+      fireEvent.scroll(outer);
+      fireEvent.scroll(document);
+      await screen.findAllByText(care.title);
+      expect(getMessages).toHaveBeenCalledTimes(2);
     });
 
     it("defers updating the head until the reader returns to the top", async () => {
