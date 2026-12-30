@@ -99,6 +99,40 @@ describe("Opening the owner handoff", () => {
     expect(screen.getByRole("combobox")).toHaveValue("2");
   });
 
+  it("still creates a QR for a saved pet if breed data is not a list", async () => {
+    mocks.breeds.mockResolvedValueOnce({ items: [] });
+    await issue();
+    expect(mocks.create).toHaveBeenCalledWith({ pet_id: 2 });
+  });
+
+  it("keeps usable dog breeds when one entry is damaged", async () => {
+    mocks.pets = [];
+    mocks.breeds.mockResolvedValueOnce([
+      null, { pet_type: "dog", breed: "Poodle" }, { pet_type: "cat", breed: "Siamese" },
+    ]);
+    open("/grooming/store-qr");
+    expect(await screen.findByRole("option", { name: "Poodle" })).toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: "Siamese" })).toBeNull();
+  });
+
+  it.each([
+    { response: { items: [] } },
+    { response: [null] },
+    { response: [{ pet_type: "dog", breed: { name: "Poodle" } }] },
+    { response: [{ pet_type: "dog", breed: "  " }] },
+  ])("keeps the quick profile editable after a malformed breed response ($#)", async ({ response }) => {
+    mocks.pets = [];
+    mocks.breeds.mockResolvedValueOnce(response).mockResolvedValueOnce([{ pet_type: "dog", breed: "Poodle" }]);
+    open("/grooming/store-qr");
+    fireEvent.change(screen.getByLabelText(/Pet name/), { target: { value: "Pip" } });
+    const retry = await screen.findByRole("button", { name: "Retry breed list" });
+    expect(screen.getByRole("button", { name: "Save pet and continue" })).toBeDisabled();
+    fireEvent.click(retry);
+    expect(await screen.findByRole("option", { name: "Poodle" })).toBeInTheDocument();
+    expect(screen.getByLabelText(/Pet name/)).toHaveValue("Pip");
+    expect(mocks.add).not.toHaveBeenCalled();
+  });
+
   it("keeps typed details when retrying an interrupted breed list", async () => {
     mocks.pets = [];
     mocks.breeds.mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce([{ pet_type: "dog", breed: "Poodle" }]);
