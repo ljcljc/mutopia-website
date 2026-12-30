@@ -193,7 +193,7 @@ function Inbox({
   const tx = useSiteText();
   const [messages, setMessages] = useState<MessageOut[]>([]);
   const [isInitialLoading, setIsInitialLoading] = useState(true);
-  const [failedPage, setFailedPage] = useState<"first" | "older" | null>(null);
+  const [failedPage, setFailedPage] = useState<"first" | "older" | "refresh" | null>(null);
   const [retry, setRetry] = useState(0);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [hasMore, setHasMore] = useState(true);
@@ -207,11 +207,9 @@ function Inbox({
   const loadMoreSentinelRef = useRef<HTMLDivElement | null>(null);
   const isLoadingMoreRef = useRef(false);
   const pausePaging = useRef(false);
-  const hasFetchedInitialPageRef = useRef(false);
   const hasAutoFilledRef = useRef(false);
   const hasUserScrolledRef = useRef(false);
   const channel = "in_app" as const;
-  const cache = notificationsCache[scope];
   const scopeParam = scope;
   const isGroomerVariant = variant === "groomer";
   const loadMoreStatusClassName = cn(
@@ -240,67 +238,107 @@ function Inbox({
     if (items) setMessages(items);
   }), [notificationsCache, scope]);
 
-  useEffect(() => {
-    hasFetchedInitialPageRef.current = false;
-    hasAutoFilledRef.current = false;
-    hasUserScrolledRef.current = false;
-  }, [scope]);
+  const readVersion = useRef(0);
+  const reloadFirst = useCallback(() => {
+    // An unfinished read may predate a scheduled delivery. Supersede it
+    // without clearing the cards the owner can already see.
+    ++readVersion.current;
+    notificationsInFlight[scope] = null;
+    setRetry((count) => count + 1);
+  }, [notificationsInFlight, scope]);
 
   useEffect(() => {
-    let isMounted = true;
-    const now = Date.now();
-    if (now - cache.lastFetchedAt < NOTIFICATIONS_MAX_AGE_MS && (cache.items.length > 0 || cache.total === 0)) {
-      hasFetchedInitialPageRef.current = true;
+    if (scope !== "user" || isGroomerVariant) return;
+    const list = scrollContainerRef.current;
+    let away = document.hidden;
+    let deferred = false;
+    const leave = () => { away = true; };
+    const refreshAtTop = () => {
+      if (!deferred || away || document.hidden || (list && list.scrollTop > 0)) return;
+      deferred = false;
+      reloadFirst();
+    };
+    const resume = () => {
+      if (document.hidden) return leave();
+      if (!away) return;
+      away = false;
+      deferred = true;
+      refreshAtTop();
+    };
+    const reconnect = () => { leave(); resume(); };
+    document.addEventListener("visibilitychange", resume);
+    window.addEventListener("blur", leave);
+    window.addEventListener("focus", resume);
+    window.addEventListener("pagehide", leave);
+    window.addEventListener("pageshow", resume);
+    window.addEventListener("offline", leave);
+    window.addEventListener("online", reconnect);
+    list?.addEventListener("scroll", refreshAtTop);
+    return () => {
+      document.removeEventListener("visibilitychange", resume);
+      window.removeEventListener("blur", leave);
+      window.removeEventListener("focus", resume);
+      window.removeEventListener("pagehide", leave);
+      window.removeEventListener("pageshow", resume);
+      window.removeEventListener("offline", leave);
+      window.removeEventListener("online", reconnect);
+      list?.removeEventListener("scroll", refreshAtTop);
+    };
+  }, [isGroomerVariant, reloadFirst, scope]);
+
+  useEffect(() => {
+    const before = notificationsCache[scope];
+    if (!retry && before.lastFetchedAt && Date.now() - before.lastFetchedAt < NOTIFICATIONS_MAX_AGE_MS) {
       setIsInitialLoading(false);
-      setMessages(cache.items);
-      setTotalCount(cache.total);
-      setHasMore(cache.hasMore);
-      return () => {
-        isMounted = false;
-      };
+      setMessages(before.items);
+      setTotalCount(before.total);
+      setHasMore(before.hasMore);
+      return;
     }
+    let mounted = true;
+    const refreshing = retry > 0 && before.items.length > 0;
+    if (!refreshing) setIsInitialLoading(true);
+    setFailedPage(null);
+    pausePaging.current = true;
+    const snapshot = before.items;
+    const request = notificationsInFlight[scope] ??= getMessages({
+      page: 1, page_size: NOTIFICATIONS_PAGE_SIZE, channel, scope: scopeParam,
+    });
+    const version = readVersion.current;
+    const current = () => mounted && version === readVersion.current;
     const loadMessages = async () => {
-      if (hasFetchedInitialPageRef.current) return;
-      hasFetchedInitialPageRef.current = true;
-      setIsInitialLoading(true);
       try {
-        if (notificationsInFlight[scope]) {
-          const response = await notificationsInFlight[scope];
-          if (isMounted) {
-            setMessages(response.items);
-            setTotalCount(response.total);
-            setHasMore(response.page * response.page_size < response.total);
-          }
-          return;
-        }
-        notificationsInFlight[scope] = (async () => {
-          const response = await getMessages({ page: 1, page_size: NOTIFICATIONS_PAGE_SIZE, channel, scope: scopeParam });
-          syncCache(response.items, response.total, response.page + 1, response.page * response.page_size < response.total);
-          return response;
-        })();
-        const response = await notificationsInFlight[scope];
-        if (isMounted) {
-          setMessages(response.items);
-          setTotalCount(response.total);
-          setHasMore(response.page * response.page_size < response.total);
-        }
+        const response = await request;
+        // A dismissal or a page append changes page boundaries. Read actions
+        // only replace the items, so keep those flags AND show newly delivered cards.
+        if (!current() || before !== notificationsCache[scope]) return;
+        const read = snapshot === before.items ? null
+          : new Set(before.items.filter((item) => item.is_read).map((item) => item.id));
+        const items = read?.size
+          ? response.items.map((item) => read.has(item.id) ? { ...item, is_read: true } : item)
+          : response.items;
+        const more = response.page * response.page_size < response.total;
+        syncCache(items, response.total, response.page + 1, more);
+        hasAutoFilledRef.current = false;
+        hasUserScrolledRef.current = false;
+        setMessages(items);
+        setTotalCount(response.total);
+        setHasMore(more);
       } catch {
-        if (isMounted) {
-          setFailedPage("first");
-          setMessages([]);
-          setTotalCount(0);
-          setHasMore(false);
-        }
+        if (!current() || before !== notificationsCache[scope]) return;
+        setFailedPage(refreshing ? "refresh" : "first");
+        if (!refreshing) setHasMore(false);
       } finally {
-        if (isMounted) setIsInitialLoading(false);
-        notificationsInFlight[scope] = null;
+        if (current()) {
+          pausePaging.current = false;
+          setIsInitialLoading(false);
+        }
+        if (notificationsInFlight[scope] === request) notificationsInFlight[scope] = null;
       }
     };
-    loadMessages();
-    return () => {
-      isMounted = false;
-    };
-  }, [retry, cache.hasMore, cache.items, cache.lastFetchedAt, cache.nextPage, cache.total, notificationsInFlight, scope, scopeParam, syncCache]);
+    void loadMessages();
+    return () => { mounted = false; };
+  }, [retry, notificationsCache, notificationsInFlight, scope, scopeParam, syncCache]);
 
   const loadOlderMessages = useCallback(async () => {
     const before = notificationsCache[scope];
@@ -400,7 +438,7 @@ function Inbox({
   const retryButton = (
     <div className="flex shrink-0 flex-col items-center gap-2 rounded-xl border bg-white px-3 py-4 text-center text-sm text-[#234732]">
       <p role="alert">
-        {failedPage === "first" ? tx("Couldn’t load notifications.") : tx("Couldn’t load older notifications.")}
+        {failedPage === "older" ? tx("Couldn’t load older notifications.") : tx("Couldn’t load notifications.")}
       </p>
       <button
         type="button"
@@ -410,10 +448,7 @@ function Inbox({
             void loadOlderMessages();
             return;
           }
-          hasFetchedInitialPageRef.current = false;
-          setFailedPage(null);
-          setIsInitialLoading(true);
-          setRetry((count) => count + 1);
+          reloadFirst();
         }}
       >
         {tx("Retry")}
@@ -528,6 +563,7 @@ function Inbox({
             ref={scrollContainerRef}
             className="flex min-h-0 flex-1 w-full flex-col gap-4 overflow-y-auto pr-1"
           >
+            {failedPage === "refresh" && retryButton}
             {isInitialLoading ? (
               <div className={cn("text-[#4A3C2A] text-sm py-4", isGroomerVariant && "text-white")}>{tx("Loading notifications...")}</div>
             ) : failedPage === "first" ? (

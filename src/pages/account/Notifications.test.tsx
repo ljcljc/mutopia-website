@@ -59,6 +59,146 @@ describe("Notifications", () => {
     useAuthStore.setState({ userInfo: id ? { id } as MeOut : null });
   });
 
+  describe("Inbox return", () => {
+    const back = (start = "pagehide", end = "pageshow") => act(() => {
+      window.dispatchEvent(new Event(start));
+      window.dispatchEvent(new Event(end));
+      window.dispatchEvent(new Event("focus"));
+      window.dispatchEvent(new Event("pageshow"));
+    });
+
+    it.each([["blur", "focus"], ["pagehide", "pageshow"], ["offline", "online"]])(
+      "finds the new digest after %s and %s even within the cache window",
+      async (leave, returnEvent) => {
+        vi.mocked(getMessages).mockResolvedValueOnce(page()).mockResolvedValueOnce(page(care));
+        const view = render(<MemoryRouter><Notifications /></MemoryRouter>);
+        await screen.findByText("No notifications");
+        back(leave, returnEvent);
+        expect(getMessages).toHaveBeenCalledTimes(2);
+        expect((await screen.findAllByRole("link"))[0]).toHaveAttribute("href", care.link_uri);
+        expect(markMessageRead).not.toHaveBeenCalled();
+        view.unmount();
+        back(leave, returnEvent);
+        expect(getMessages).toHaveBeenCalledTimes(2);
+      }
+    );
+
+    it.each([true, false])("ignores the old read on return, including a late failure (%s)", async failure => {
+      let finish!: () => void;
+      const delayed = new Promise<MessagePageOut>((resolve, reject) => {
+        finish = () => failure ? reject(new Error("previous request")) : resolve(page(care));
+      });
+      vi.mocked(getMessages).mockReturnValueOnce(delayed).mockResolvedValueOnce(page(offers));
+      const view = render(<MemoryRouter><Notifications /></MemoryRouter>);
+      const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+      try {
+        act(() => document.dispatchEvent(new Event("visibilitychange")));
+        back();
+        expect(getMessages).toHaveBeenCalledTimes(1);
+        hidden.mockReturnValue(false);
+        act(() => document.dispatchEvent(new Event("visibilitychange")));
+        expect(getMessages).toHaveBeenCalledTimes(2);
+        await screen.findAllByText(offers.title);
+        await act(async () => { finish(); await delayed.catch(() => undefined); });
+        expect(screen.queryByRole("alert")).toBeNull();
+        view.unmount();
+        render(<MemoryRouter><Notifications /></MemoryRouter>);
+        await screen.findAllByText(offers.title);
+        expect(screen.queryAllByText(care.title)).toHaveLength(0);
+        expect(getMessages).toHaveBeenCalledTimes(2);
+      } finally {
+        hidden.mockRestore();
+      }
+    });
+
+    it("keeps visible cards on a failed refresh and retries only the inbox read", async () => {
+      vi.mocked(getMessages).mockResolvedValueOnce(page(offers)).mockRejectedValueOnce(new Error("offline"))
+        .mockResolvedValueOnce(page(care, offers));
+      render(<MemoryRouter><Notifications /></MemoryRouter>);
+      await screen.findAllByText(offers.title);
+      back();
+      await screen.findByRole("alert");
+      expect(screen.getAllByText(offers.title)).toHaveLength(2);
+      fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+      await screen.findAllByText(care.title);
+      expect(screen.queryByRole("alert")).toBeNull();
+      expect(getMessages).toHaveBeenCalledTimes(3);
+      expect(markMessageRead).not.toHaveBeenCalled();
+    });
+
+    it("does not bring back a card dismissed while the new list was in flight", async () => {
+      let resolve!: (v: MessagePageOut) => void;
+      const delayed = new Promise<MessagePageOut>(done => { resolve = done; });
+      vi.mocked(getMessages).mockResolvedValueOnce(page(care)).mockReturnValueOnce(delayed);
+      vi.mocked(deleteMessage).mockResolvedValue({ ok: true });
+      render(<MemoryRouter><Notifications /></MemoryRouter>);
+      await screen.findAllByText(care.title);
+      back();
+      expect(getMessages).toHaveBeenCalledTimes(2);
+      fireEvent.click(screen.getAllByRole("button", { name: "Dismiss" })[0]);
+      await screen.findByText("No notifications");
+      await act(async () => { resolve(page(care)); await delayed; });
+      expect(screen.queryAllByText(care.title)).toHaveLength(0);
+      expect(deleteMessage).toHaveBeenCalledTimes(1);
+    });
+
+    it("defers updating the head until the reader returns to the top", async () => {
+      vi.mocked(getMessages).mockResolvedValueOnce(page(offers)).mockResolvedValueOnce(page(care, offers));
+      const { container } = render(<MemoryRouter><Notifications /></MemoryRouter>);
+      await screen.findAllByText(offers.title);
+      const scroller = container.querySelector<HTMLDivElement>(".overflow-y-auto")!;
+      scroller.scrollTop = 240;
+      back();
+      expect(getMessages).toHaveBeenCalledTimes(1);
+      scroller.scrollTop = 0;
+      fireEvent.scroll(scroller);
+      expect(getMessages).toHaveBeenCalledTimes(2);
+      await screen.findAllByText(care.title);
+    });
+
+    it("keeps an overlapping read while still adding the new notice", async () => {
+      let resolve!: (v: MessagePageOut) => void;
+      const delayed = new Promise<MessagePageOut>(done => { resolve = done; });
+      vi.mocked(getMessages).mockResolvedValueOnce(page(offers)).mockReturnValueOnce(delayed);
+      vi.mocked(markMessageRead).mockResolvedValue({ ok: true });
+      render(<MemoryRouter><Notifications /></MemoryRouter>);
+      const read = (await screen.findAllByRole("button", { name: "Mark as read" }))[0];
+      back();
+      fireEvent.click(read);
+      await waitFor(() => expect(screen.queryByRole("button", { name: "Mark as read" })).toBeNull());
+      await act(async () => { resolve(page(care, offers)); await delayed; });
+      expect(screen.getAllByText(care.title)).toHaveLength(2);
+      expect(screen.getAllByRole("button", { name: "Mark as read" })).toHaveLength(1);
+      expect(markMessageRead).toHaveBeenCalledExactlyOnceWith(offers.id);
+    });
+
+    it("never shows the old owner's pending return when the session changes", async () => {
+      let finish!: (v: MessagePageOut) => void;
+      const delayed = new Promise<MessagePageOut>(done => { finish = done; });
+      switchOwner("return-first");
+      vi.mocked(getMessages).mockResolvedValueOnce(page()).mockReturnValueOnce(delayed)
+        .mockResolvedValueOnce(page(offers));
+      const view = render(<MemoryRouter><Notifications /></MemoryRouter>);
+      await screen.findByText("No notifications");
+      back();
+      expect(getMessages).toHaveBeenCalledTimes(2);
+      switchOwner("return-second");
+      await screen.findAllByText(offers.title);
+      await act(async () => { finish(page(care)); await delayed; });
+      expect(screen.queryAllByText(care.title)).toHaveLength(0);
+      expect(screen.getAllByText(offers.title)).toHaveLength(2);
+      view.unmount();
+      switchOwner("");
+    });
+
+    it("leaves the groomer inbox alone", async () => {
+      render(<Notifications scope="groomer" variant="groomer" />);
+      await screen.findByText("No notifications");
+      back();
+      expect(getMessages).toHaveBeenCalledTimes(1);
+    });
+  });
+
   it("translates only digest templates while preserving names, targets and the original messages", async () => {
     const family = { ...care, id: 91, title: "Your two-week Care Summary is ready for 2 pets" };
     const other = { ...offers, id: 92, type: "updates", content: "Unrelated message" };
