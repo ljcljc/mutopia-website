@@ -42,17 +42,37 @@ export function checkinChoice(text: string) {
 }
 
 // Only accept an explicit total. Keep uncertain ranges and mixed descriptions as notes.
-export function movementTotals(input: string, allowBareMinutes = false) {
-  const raw = input.trim().toLowerCase().replace(/[。.!]$/, "");
-  const text = raw.replace(/^(?:(?:we |i )?(?:walked|played|ran|hiked)(?: for)? |(?:散步|走了|运动了?)\s*)/, "");
-  const match = text.match(/^(?:(\d{1,4})\s*(?:min(?:ute)?s?|分钟))?(?:\s*(?:and|,|，|·)?\s*(\d{1,4}(?:\.\d{1,2})?)\s*(?:km|kilomet(?:er|re)s?|公里|千米))?$/);
-  const minutes = match?.[1] ?? (allowBareMinutes && /^\d{1,4}$/.test(raw) ? raw : undefined);
-  const km = match?.[2];
-  if ((minutes && Number(minutes) > 1440) || (km && Number(km) > 9999.99)) return {};
-  return {
-    minutes: minutes ? Number(minutes) : undefined,
-    km: km ? Number(km) : undefined,
-  };
+export function movementTotals(input: string, allowBareMinutes = false): { minutes?: number; km?: number } {
+  const raw = input.trim().normalize("NFC").toLowerCase().replace(/’/g, "'")
+    .replace(/\s+/g, " ").replace(/[。.!！]$/, "").trim();
+  let text = raw.replace(/^(?:(?:we |i )?(?:walked|played|ran|hiked)(?: for)? |(?:j'ai |on a |nous avons )?marché(?: pendant)? |(?:散步了?|走了|运动了?)\s*)/, "");
+
+  // Extract the unit-qualified distance before looking for a duration. A comma
+  // can separate the two measures or be the decimal mark inside a distance.
+  const distance = text.match(/(\d{1,4}(?:[.,]\d{1,2})?)\s*(?:km|kilomet(?:er|re)s?|kilomètres?|公里|千米)$/);
+  const km = distance ? Number(distance[1].replace(",", ".")) : undefined;
+  if (distance) {
+    const before = text.slice(0, distance.index);
+    if (/\d[.,]?$/.test(before)) return {}; // Never split a longer numeric value.
+    text = before.trim().replace(/(?:and|et|,|，|·|和)?\s*(?:走了)?$/, "").trim();
+    if (before && !text) return {};
+  }
+
+  let minutes: number | undefined;
+  const mins = text.match(/^(\d{1,4})\s*(?:min(?:ute)?s?|分钟)$/);
+  const hours = text.match(/^(\d{1,2})\s*(hours?|hrs?|heures?|h|小时)(?:\s*(?:(?:and|et)\s+)?(\d{1,2})\s*(min(?:ute)?s?|分钟)?)?$/);
+  if (mins) minutes = Number(mins[1]);
+  else if (text === "半小时") minutes = 30;
+  else if (hours) {
+    const remainder = Number(hours[3] ?? 0);
+    // Only the compact "1 h 30" notation permits minutes without a unit.
+    if (remainder >= 60 || (hours[3] && !hours[4] && hours[2] !== "h")) return {};
+    minutes = Number(hours[1]) * 60 + remainder;
+  } else if (allowBareMinutes && /^\d{1,4}$/.test(raw)) minutes = Number(raw);
+  else if (text || km === undefined) return {};
+
+  if (minutes !== undefined && minutes > 1440) return {};
+  return { minutes, km };
 }
 
 function addNote(previous = "", next = "") {
