@@ -1,7 +1,8 @@
-import { useSiteText, uiText } from "@/i18n/language";
+import { siteLocale, useLanguage, useSiteText, uiText } from "@/i18n/language";
 import { MedicalHistory } from "./MedicalHistory";
 import { ChooseAvailablePet, usePetRoute } from "./usePetRoute";
-import { careDateLabel, careToday, dailyLink, isCareDate, shiftDay } from "./carePeriod";
+import { useCareDay } from "./useCareDay";
+import { careDateLabel, dailyLink, isCareDate, shiftDay } from "./carePeriod";
 import { CheckinCalendar, SummaryPeriod } from "./CheckinCalendar";
 import { CareReminders } from "./CareReminders";
 import { useEffect, useState } from "react";
@@ -20,8 +21,8 @@ function PetAvatar({ pet }: { pet: PetOut }) {
 }
 
 function statusLabel(status: string, normal: string, changed: string) {
-  if (status === "unrecorded") return "Not recorded";
-  return status === "normal" || status === "good" ? normal : changed;
+  if (status === "unrecorded") return uiText("Not recorded");
+  return uiText(status === "normal" || status === "good" ? normal : changed);
 }
 
 export default function CareReports() {
@@ -44,10 +45,41 @@ function PetReport({ activePet, pets, isLoadingPets, choosePet, requestedEndDate
   requestedEndDate: string | null;
 }) {
   const tx = useSiteText();
+  const language = useLanguage();
   const [searchParams] = useSearchParams();
   const activePetId = activePet?.id;
   const petName = activePet?.name ?? tx("your pet");
-  const periodEnd = requestedEndDate ?? careToday();
+  const { today } = useCareDay();
+  const periodEnd = requestedEndDate ?? today;
+  const [refresh, setRefresh] = useState(0);
+  useEffect(() => {
+    // A restored tab may hold an earlier version of a purchase or check-in.
+    // One return can fire both pageshow and visibilitychange in either order.
+    // Two side-by-side windows can switch focus without hiding the owner page.
+    let away = document.visibilityState === "hidden";
+    const leave = () => { away = true; };
+    const resume = () => {
+      if (document.visibilityState === "hidden") { leave(); return; }
+      if (!away) return;
+      away = false;
+      setRefresh(value => value + 1);
+    };
+    const reconnect = () => { leave(); resume(); };
+    window.addEventListener("blur", leave);
+    window.addEventListener("focus", resume);
+    window.addEventListener("pagehide", leave);
+    window.addEventListener("pageshow", resume);
+    document.addEventListener("visibilitychange", resume);
+    window.addEventListener("online", reconnect);
+    return () => {
+      window.removeEventListener("blur", leave);
+      window.removeEventListener("focus", resume);
+      window.removeEventListener("pagehide", leave);
+      window.removeEventListener("pageshow", resume);
+      document.removeEventListener("visibilitychange", resume);
+      window.removeEventListener("online", reconnect);
+    };
+  }, []);
   const [history, setHistory] = useState<PetDailyHistoryOut | null>(null);
   const [isLoadingHistory, setIsLoadingHistory] = useState(false);
   const [historyError, setHistoryError] = useState("");
@@ -59,6 +91,8 @@ function PetReport({ activePet, pets, isLoadingPets, choosePet, requestedEndDate
     target?.scrollIntoView?.({ block: "center" });
   }, [hash, history]);
   const [careSummary, setCareSummary] = useState<PetCareSummaryOut | null>(null);
+  const localized = language === "en" ? undefined : careSummary?.summary_translations?.[language];
+  const hasTranslation = typeof localized === "string" && localized.trim().length > 0;
   const [isLoadingSummary, setIsLoadingSummary] = useState(false);
   const [summaryError, setSummaryError] = useState("");
   useEffect(() => {
@@ -72,7 +106,7 @@ function PetReport({ activePet, pets, isLoadingPets, choosePet, requestedEndDate
       .catch((error) => { if (active) setHistoryError(error instanceof Error ? error.message : uiText("Could not load daily records.")); })
       .finally(() => { if (active) setIsLoadingHistory(false); });
     return () => { active = false; };
-  }, [activePetId, periodEnd]);
+  }, [activePetId, periodEnd, refresh]);
 
   useEffect(() => {
     if (!activePetId) { setCareSummary(null); return; }
@@ -85,7 +119,7 @@ function PetReport({ activePet, pets, isLoadingPets, choosePet, requestedEndDate
       .catch((error) => { if (active) setSummaryError(error instanceof Error ? error.message : uiText("Could not load this Care Summary.")); })
       .finally(() => { if (active) setIsLoadingSummary(false); });
     return () => { active = false; };
-  }, [activePetId, requestedEndDate]);
+  }, [activePetId, requestedEndDate, periodEnd, refresh]);
 
 
   // A direct visit link must not shift out of view as the longer care sections load.
@@ -119,7 +153,7 @@ function PetReport({ activePet, pets, isLoadingPets, choosePet, requestedEndDate
         {activePet && searchParams.get("reminders") === "1" && <CareReminders key={searchParams.get("grooming") === "1" ? navigationKey : "reminders"} pet={activePet} focus startGrooming={searchParams.get("grooming") === "1"} />}
         {activePet && <section className="mb-6 rounded-2xl border border-[#CFE0D0] bg-white p-5 shadow-sm" aria-labelledby="care-summary-title"><div className="flex flex-wrap items-start justify-between gap-3"><div><p className="mb-1 text-xs font-bold uppercase tracking-wide text-[#4E8060]">{tx("Two-week overview")}</p><h2 id="care-summary-title" className="font-comfortaa text-lg font-bold text-[#315B42]">{activePet.name}{tx("’s Care Summary")}</h2></div><span className="rounded-full bg-[#EDF6ED] px-3 py-1.5 text-[11px] font-semibold text-[#58715D]">{tx("From saved records")}</span></div>
           <SummaryPeriod petId={activePet.id} end={periodEnd} />
-          {summaryError && <p role="alert" className="mt-3 rounded-lg bg-[#FFF5F1] px-3 py-2 text-sm text-[#9B4E35]">{summaryError}</p>}{isLoadingSummary ? <p className="mt-4 rounded-xl bg-[#F7FBF7] p-4 text-center text-sm text-[#718174]">{tx("Preparing this 14-day summary…")}</p> : careSummary ? <><p className="mt-4 whitespace-pre-line text-sm leading-6 text-[#526B57]">{careSummary.summary}</p><div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4"><SummaryCount label={tx("Daily check-ins")} value={careSummary.source_counts.daily_check_ins} /><SummaryCount label={tx("Medical visits")} value={careSummary.source_counts.medical_visits} /><SummaryCount label={tx("Grooming reports")} value={careSummary.source_counts.grooming_visits} /><SummaryCount label={tx("Pet expenses")} value={careSummary.source_counts.pet_spending_records} /></div></> : null}</section>}
+          {summaryError && <p role="alert" className="mt-3 rounded-lg bg-[#FFF5F1] px-3 py-2 text-sm text-[#9B4E35]">{summaryError}</p>}{isLoadingSummary ? <p className="mt-4 rounded-xl bg-[#F7FBF7] p-4 text-center text-sm text-[#718174]">{tx("Preparing this 14-day summary…")}</p> : careSummary ? <><p lang={hasTranslation ? siteLocale() : "en-CA"} className="mt-4 whitespace-pre-line [overflow-wrap:anywhere] text-sm leading-6 text-[#526B57]">{hasTranslation ? localized : careSummary.summary}</p><div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4"><SummaryCount label={tx("Daily check-ins")} value={careSummary.source_counts.daily_check_ins} /><SummaryCount label={tx("Medical visits")} value={careSummary.source_counts.medical_visits} /><SummaryCount label={tx("Grooming reports")} value={careSummary.source_counts.grooming_visits} /><SummaryCount label={tx("Pet expenses")} value={careSummary.source_counts.pet_spending_records} /></div></> : null}</section>}
 
         {activePet && careSummary && <section className="mb-7 rounded-2xl border border-[#D8E8D9] bg-white p-4 shadow-sm sm:p-5" aria-labelledby="care-actions-title">
           <div className="mb-4"><p className="mb-1 flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-[#4E8060]"><Sparkles className="size-4" aria-hidden="true" />{" " + tx("Based on this summary")}</p><h2 id="care-actions-title" className="font-comfortaa text-lg font-bold text-[#315B42]">{tx("Next steps")}</h2><p className="mt-1 text-xs leading-5 text-[#66796A]">{tx("Based on your saved care notes for this period.")}</p></div>
@@ -137,7 +171,7 @@ function PetReport({ activePet, pets, isLoadingPets, choosePet, requestedEndDate
           {historyError && <p role="alert" className="mb-3 rounded-lg bg-[#FFF5F1] px-3 py-2 text-sm text-[#9B4E35]">{historyError}</p>}
           {activePet && history && !historyError && !isLoadingHistory &&
             <CheckinCalendar petId={activePet.id} end={periodEnd} items={history.items} />}
-          {isLoadingHistory ? <p className="rounded-xl bg-[#F7FBF7] p-6 text-center text-sm text-[#718174]">{tx("Loading saved check-ins…")}</p> : history?.items.length ? <div className="space-y-3">{history.items.map((log) => <article key={log.id} id={`check-in-${log.log_date}`} tabIndex={-1} className="scroll-mt-24 rounded-xl border border-[#E7EEE7] p-4"><div className="mb-3 flex flex-wrap items-center justify-between gap-2"><h3 className="font-comfortaa text-sm font-bold text-[#315B42]">{new Date(`${log.log_date}T12:00:00`).toLocaleDateString("en-CA", { weekday: "long", month: "short", day: "numeric", year: "numeric" })}</h3>{activePet && <Link className="text-xs font-semibold text-[#3F7652] underline" to={dailyLink(activePet.id, log.log_date, periodEnd)}>{tx("Update check-in")}</Link>}<span className="text-xs text-[#718174]">{log.activity_minutes == null ? tx("Activity not timed") : tx("{0} min activity", log.activity_minutes)}{log.activity_distance_km != null ? (" " + tx("· {0} km", log.activity_distance_km)) : ""}</span></div><div className="grid gap-2 sm:grid-cols-3"><p className="rounded-lg bg-[#F7FBF7] px-3 py-2 text-xs text-[#58715D]">{tx("Appetite:") + " "}<strong>{statusLabel(log.appetite_status, "Normal", "Changed")}</strong>{log.appetite_details ? ` · ${log.appetite_details}` : ""}</p><p className="rounded-lg bg-[#F7FBF7] px-3 py-2 text-xs text-[#58715D]">{tx("Stool:") + " "}<strong>{statusLabel(log.stool_status, "Normal", "Changed")}</strong>{log.stool_details ? ` · ${log.stool_details}` : ""}</p><p className="rounded-lg bg-[#F7FBF7] px-3 py-2 text-xs text-[#58715D]">{tx("Mood:") + " "}<strong>{statusLabel(log.mood_status, "Good", "Different")}</strong>{log.mood_details ? ` · ${log.mood_details}` : ""}</p></div>{(log.water_note || log.medication_note || log.notes) && <div className="mt-3 space-y-1 text-xs leading-5 text-[#66796A]">{log.water_note && <p><strong>{tx("Water:")}</strong> {log.water_note}</p>}{log.medication_note && <p><strong>{tx("Medication:")}</strong> {log.medication_note}</p>}{log.notes && <p className="whitespace-pre-wrap"><strong>{tx("Notes:")}</strong> {log.notes}</p>}</div>}</article>)}</div> : <div className="rounded-xl bg-[#F7FBF7] p-6 text-center"><HeartPulse className="mx-auto size-6 text-[#6B9573]" aria-hidden="true" /><p className="mt-2 text-sm font-semibold text-[#526B57]">{tx("No check-ins saved for these dates.")}</p><p className="mt-1 text-xs text-[#718174]">{tx("Daily notes you save in Pet Companion will appear here.")}</p><Link to={activePet ? dailyLink(activePet.id, periodEnd, periodEnd) : "/account/companion"} className="mt-3 inline-flex items-center gap-1 text-sm font-bold text-[#3F7652]">{tx("Record a check-in") + " "}<ArrowRight className="size-4" /></Link></div>}
+          {isLoadingHistory ? <p className="rounded-xl bg-[#F7FBF7] p-6 text-center text-sm text-[#718174]">{tx("Loading saved check-ins…")}</p> : history?.items.length ? <div className="space-y-3">{history.items.map((log) => <article key={log.id} id={`check-in-${log.log_date}`} tabIndex={-1} className="scroll-mt-24 rounded-xl border border-[#E7EEE7] p-4"><div className="mb-3 flex flex-wrap items-center justify-between gap-2"><h3 className="font-comfortaa text-sm font-bold text-[#315B42]">{new Date(`${log.log_date}T00:00:00Z`).toLocaleDateString(siteLocale(), { timeZone: "UTC", weekday: "long", month: "short", day: "numeric", year: "numeric" })}</h3>{activePet && <Link className="text-xs font-semibold text-[#3F7652] underline" to={dailyLink(activePet.id, log.log_date, periodEnd)}>{tx("Update check-in")}</Link>}<span className="text-xs text-[#718174]">{log.activity_minutes == null ? tx("Activity not timed") : tx("{0} min activity", log.activity_minutes)}{log.activity_distance_km != null ? (" " + tx("· {0} km", log.activity_distance_km)) : ""}</span></div><div className="grid gap-2 sm:grid-cols-3"><p className="rounded-lg bg-[#F7FBF7] px-3 py-2 text-xs text-[#58715D]">{tx("Appetite:") + " "}<strong>{statusLabel(log.appetite_status, "Normal", "Changed")}</strong>{log.appetite_details ? ` · ${log.appetite_details}` : ""}</p><p className="rounded-lg bg-[#F7FBF7] px-3 py-2 text-xs text-[#58715D]">{tx("Stool:") + " "}<strong>{statusLabel(log.stool_status, "Normal", "Changed")}</strong>{log.stool_details ? ` · ${log.stool_details}` : ""}</p><p className="rounded-lg bg-[#F7FBF7] px-3 py-2 text-xs text-[#58715D]">{tx("Mood:") + " "}<strong>{statusLabel(log.mood_status, "Good", "Different")}</strong>{log.mood_details ? ` · ${log.mood_details}` : ""}</p></div>{(log.water_note || log.medication_note || log.notes) && <div className="mt-3 space-y-1 text-xs leading-5 text-[#66796A]">{log.water_note && <p><strong>{tx("Water:")}</strong> {log.water_note}</p>}{log.medication_note && <p><strong>{tx("Medication:")}</strong> {log.medication_note}</p>}{log.notes && <p className="whitespace-pre-wrap"><strong>{tx("Notes:")}</strong> {log.notes}</p>}</div>}</article>)}</div> : <div className="rounded-xl bg-[#F7FBF7] p-6 text-center"><HeartPulse className="mx-auto size-6 text-[#6B9573]" aria-hidden="true" /><p className="mt-2 text-sm font-semibold text-[#526B57]">{tx("No check-ins saved for these dates.")}</p><p className="mt-1 text-xs text-[#718174]">{tx("Daily notes you save in Pet Companion will appear here.")}</p><Link to={activePet ? dailyLink(activePet.id, periodEnd, periodEnd) : "/account/companion"} className="mt-3 inline-flex items-center gap-1 text-sm font-bold text-[#3F7652]">{tx("Record a check-in") + " "}<ArrowRight className="size-4" /></Link></div>}
         </section>
 
         {activePet && searchParams.get("reminders") !== "1" && <CareReminders pet={activePet} focus={false} />}

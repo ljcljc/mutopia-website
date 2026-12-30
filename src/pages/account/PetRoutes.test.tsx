@@ -127,6 +127,132 @@ describe("Pet identity across notifications and handoffs", () => {
     expect((screen.getByRole("button", { name: "Next 14 days" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
+  describe("Care History resume", () => {
+    const report = (summary: string) => ({ pet_id: 2, summary, source_counts: { daily_check_ins: 1 } });
+    const period = "?pet_id=2&end_date=2027-01-03";
+    const view = async (query: string) => { await act(async () => { openPage(<CareReports />, query); }); };
+    beforeEach(() => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date("2027-01-05T06:59:59.500Z"));
+    });
+    afterEach(() => {
+      cleanup();
+      mocks.summary.mockReset().mockResolvedValue(null);
+      mocks.history.mockReset().mockResolvedValue({ items: [], summary: { log_count: 0 } });
+      vi.restoreAllMocks();
+      vi.useRealTimers();
+    });
+
+    it("updates a rolling period at Vancouver midnight while ignoring an older response", async () => {
+      let finishOld!: (v: unknown) => void;
+      mocks.summary.mockImplementationOnce(() => new Promise(resolve => { finishOld = resolve; }))
+        .mockResolvedValueOnce(report("Current period"));
+      await view("?pet_id=2");
+      expect(mocks.history).toHaveBeenLastCalledWith(expect.objectContaining({endDate: "2027-01-04"}));
+      await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+      expect(mocks.summary).toHaveBeenCalledTimes(2);
+      expect(mocks.history).toHaveBeenLastCalledWith(expect.objectContaining({endDate: "2027-01-05"}));
+      await act(async () => finishOld(report("Previous period")));
+      expect(screen.getByText("Current period")).toBeTruthy();
+      expect(screen.queryByText("Previous period")).toBeNull();
+    });
+
+    it("refreshes the same pet's summary and log when returning from another window without hiding the tab", async () => {
+      mocks.summary.mockResolvedValueOnce(report("Before salon handoff"))
+        .mockResolvedValueOnce(report("After salon handoff"));
+      await view(period);
+      await act(async () => { window.dispatchEvent(new Event("focus")); });
+      expect(mocks.summary).toHaveBeenCalledTimes(1);
+      await act(async () => { window.dispatchEvent(new Event("blur")); });
+      expect(mocks.history).toHaveBeenCalledTimes(1);
+      await act(async () => { window.dispatchEvent(new Event("focus")); });
+      expect(mocks.summary).toHaveBeenCalledTimes(2);
+      expect(mocks.summary).toHaveBeenLastCalledWith(2, "2027-01-03");
+      expect(mocks.history).toHaveBeenLastCalledWith(expect.objectContaining({ endDate: "2027-01-03" }));
+      expect(screen.getByText("After salon handoff")).toBeTruthy();
+      await act(async () => {
+        window.dispatchEvent(new Event("focus"));
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+      expect(mocks.summary).toHaveBeenCalledTimes(2);
+      expect(mocks.history).toHaveBeenCalledTimes(2);
+    });
+
+    it("keeps a notification date fixed across midnight and refreshes only once on return", async () => {
+      mocks.summary.mockResolvedValueOnce(report("Before correction")).mockResolvedValueOnce(report("After correction"));
+      await view(period);
+      await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+      expect(mocks.summary).toHaveBeenCalledTimes(1);
+      const visibility = vi.spyOn(document, "visibilityState", "get");
+      visibility.mockReturnValue("hidden");
+      fireEvent(document, new Event("visibilitychange"));
+      expect(mocks.summary).toHaveBeenCalledTimes(1);
+      visibility.mockReturnValue("visible");
+      await act(async () => {
+        document.dispatchEvent(new Event("visibilitychange"));
+        window.dispatchEvent(new PageTransitionEvent("pageshow", {persisted: true}));
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+      expect(screen.getByText("After correction")).toBeTruthy();
+      expect(screen.queryByText("Before correction")).toBeNull();
+      expect(mocks.summary.mock.calls).toEqual([[2, "2027-01-03"], [2, "2027-01-03"]]);
+      expect(mocks.history).toHaveBeenCalledTimes(2);
+      expect(screen.getByTestId("route").textContent).toEqual(period);
+    });
+
+    it("recovers both records after an offline return without changing the selected pet", async () => {
+      mocks.summary.mockRejectedValueOnce(new Error("Offline report")).mockResolvedValueOnce(report("Recovered"));
+      mocks.history.mockRejectedValueOnce(new Error("Offline entries"))
+        .mockResolvedValueOnce({ items: [], summary: {log_count: 0} });
+      await view(period);
+      expect(screen.getByText("Offline report")).toBeTruthy();
+      await act(async () => { window.dispatchEvent(new Event("online")); });
+      expect(mocks.summary).toHaveBeenLastCalledWith(2, "2027-01-03");
+      expect(screen.getByText("Recovered")).toBeTruthy();
+      expect(screen.queryByText("Offline entries")).toBeNull();
+      expect(screen.queryByText("Offline report")).toBeNull();
+    });
+  });
+
+  it("switches the summary, dates and daily labels without reloading or translating pet notes", async () => {
+    mocks.summary.mockResolvedValueOnce({
+      pet_id: 2, summary: "Original summary", source_counts: { daily_check_ins: 1 },
+      summary_translations: { zh: "两周护理总结", fr: "Bilan des deux semaines" },
+    });
+    mocks.history.mockResolvedValueOnce({ items: [{
+      id: 4, pet_id: 2, log_date: "2024-02-29", appetite_status: "unrecorded",
+      stool_status: "normal", mood_status: "different", notes: "Keep {0} unchanged",
+    }], summary: { log_count: 1 } });
+    openPage(<CareReports />, "?pet_id=2&end_date=2024-03-06");
+    expect(await screen.findByText("Original summary")).toBeTruthy();
+    try {
+      for (const [language, title, missing, different, locale] of [
+        ["zh", "两周护理总结", "未记录", "和平时不同", "zh-CN"],
+        ["fr", "Bilan des deux semaines", "Non enregistré", "Différent", "fr-CA"],
+        ["en", "Original summary", "Not recorded", "Different", "en-CA"],
+      ]) {
+        act(() => setLanguage(language));
+        expect(screen.getByText(title)).toBeTruthy();
+        expect(screen.getByText(missing)).toBeTruthy();
+        expect(screen.getByText(different)).toBeTruthy();
+        expect(screen.getByText(/Keep \{0\} unchanged/)).toBeTruthy();
+        expect(careDateLabel("2024-02-29")).toEqual(new Date("2024-02-29T00:00:00Z").toLocaleDateString(
+          locale, { timeZone: "UTC", month: "short", day: "numeric", year: "numeric" },
+        ));
+        expect(mocks.summary.mock.calls).toEqual([[2, "2024-03-06"]]);
+      }
+    } finally { act(() => setLanguage("en")); }
+  });
+
+  it("falls back to the original summary when only English is available", async () => {
+    mocks.summary.mockResolvedValueOnce({ pet_id: 2, summary: "Archived facts", source_counts: {} });
+    try {
+      setLanguage("fr");
+      openPage(<CareReports />, "?pet_id=2&end_date=2024-03-06");
+      expect(await screen.findByText("Archived facts")).toBeTruthy();
+    } finally { act(() => setLanguage("en")); }
+  });
+
   it("distinguishes an unrecorded question from a normal answer and links each day", async () => {
     mocks.history.mockResolvedValueOnce({ items: [{
       id: 4, pet_id: 2, log_date: "2024-02-29", appetite_status: "unrecorded", stool_status: "normal", mood_status: "good",
