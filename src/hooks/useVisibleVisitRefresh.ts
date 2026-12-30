@@ -1,9 +1,11 @@
-import { useEffect } from "react";
+import { useLayoutEffect } from "react";
 
 // Read only. Each caller also guards against a pending request so a focus
 // event and the timer cannot start two reads or repeat an AI retry.
 export function useVisibleVisitRefresh(read: (() => void) | null, delay: number | null) {
-  useEffect(() => {
+  // Subscribe before the first paint so a focus or pageshow event during
+  // restoration cannot slip between rendering the form and attaching listeners.
+  useLayoutEffect(() => {
     if (!read) return;
     let timer: number | undefined;
     const refresh = () => { if (!document.hidden) read(); };

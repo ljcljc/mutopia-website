@@ -1,3 +1,4 @@
+import { Profiler } from "react";
 import {
   act,
   cleanup,
@@ -65,6 +66,49 @@ afterEach(() => {
   auth.success = undefined;
 });
 describe("salon QR entry", () => {
+  it("checks a resume event as soon as the salon form appears", async () => {
+    api.getStoreVisit.mockResolvedValueOnce({ ...draft, id: 12, pet_id: 8 })
+      .mockRejectedValueOnce(new HttpError("Expired", 410, ""));
+    let resumed = false;
+    // Simulate a mobile browser restoring focus in the commit that reveals the form,
+    // before passive effects run. Do not wait for another focus event or the timer.
+    render(<Profiler id="qr" onRender={() => {
+      if (!resumed && screen.queryByDisplayValue(draft.store_email)) {
+        resumed = true;
+        window.dispatchEvent(new Event("focus"));
+      }
+    }}>{open()}</Profiler>);
+    await screen.findByText(/Ask the pet owner to create a new store visit QR code/i);
+    expect(resumed).toBe(true);
+    expect(api.getStoreVisit).toHaveBeenCalledTimes(2);
+    expect(screen.queryByDisplayValue(draft.store_email)).toBeNull();
+    expect(api.updateStoreVisit).not.toHaveBeenCalled();
+  });
+
+  it.each([403, 404, 410])("drops an invalid QR immediately on first open (%i)", async status => {
+    api.getStoreVisit.mockRejectedValueOnce(new HttpError("Unavailable", status, ""));
+    render(open());
+    await screen.findByText(/Ask the pet owner to create a new store visit QR code/i);
+    expect(screen.queryByText("Try again")).toBeNull();
+    expect(api.getStoreVisit).toHaveBeenCalledTimes(1);
+    expect(api.claimStoreVisitAsPartner).not.toHaveBeenCalled();
+  });
+
+  it("keeps edits through a transient connection failure and checks again on reconnect", async () => {
+    api.getStoreVisit.mockResolvedValueOnce({ ...draft, id: 12, pet_id: 8 })
+      .mockRejectedValueOnce(new HttpError("Unavailable", 503, ""))
+      .mockRejectedValueOnce(new HttpError("Expired", 410, ""));
+    render(open());
+    const email = await screen.findByDisplayValue(draft.store_email);
+    fireEvent.change(email, { target: { value: "new@example.invalid" } });
+    await act(async () => { window.dispatchEvent(new Event("focus")); });
+    expect(screen.getByDisplayValue("new@example.invalid")).toBeInTheDocument();
+    fireEvent(window, new Event("online"));
+    await screen.findByText(/Ask the pet owner to create a new store visit QR code/i);
+    expect(screen.queryByDisplayValue("new@example.invalid")).toBeNull();
+    expect(api.updateStoreVisit).not.toHaveBeenCalled();
+  });
+
   it("clears the open salon form on a definitive rejection after returning to the tab", async () => {
     api.getStoreVisit.mockResolvedValueOnce({ ...draft, id: 12, pet_id: 8 })
       .mockRejectedValueOnce(new HttpError("Gone", 404, ""));

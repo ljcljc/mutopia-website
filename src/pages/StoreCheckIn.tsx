@@ -62,8 +62,13 @@ function SalonEntry({ token }: { token: string }) {
       setStoreName(result.store_name || "");
       setStoreAddress(result.store_address || "");
       setStoreEmail(result.store_email || "");
-    }).catch(() => {
-      if (current) setVisit(null);
+    }).catch((error) => {
+      if (!current) return;
+      if (isVisitAccessDenied(error)) {
+        navigate("/grooming/check-in", { replace: true });
+        return;
+      }
+      setVisit(null);
     }).finally(() => {
       if (current) setLoading(false);
     });
