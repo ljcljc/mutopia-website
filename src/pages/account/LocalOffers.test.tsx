@@ -7,6 +7,7 @@ import LocalOffers from "./LocalOffers";
 const fixture = vi.hoisted(() => ({
   account: { pets: [{ id: 4, name: "Maple", pet_type: "dog" }], fetchPets: vi.fn() },
   feed: vi.fn(),
+  points: vi.fn(),
   wallet: vi.fn().mockResolvedValue({items:[],balance:15}),
   coupon: {
     id: 8, promoted: false, title: "Salon discount", partner_name: "Test salon", category: "grooming",
@@ -18,6 +19,7 @@ vi.mock("@/components/account/accountStore", () => ({ useAccountStore: () => fix
 vi.mock("@/components/auth/authStore", () => ({ useAuthStore: () => "fixture" }));
 vi.mock("@/lib/api", () => ({
   getMyOfferClaims: fixture.wallet,
+  getMyPoints: fixture.points,
   getDiscoveryFeed: async () => (await fixture.feed()) ?? ({
     offers: [fixture.coupon], picks: [], listings: [], preferences: { saved_keys: [], hidden_keys: [] },
   }),
@@ -201,6 +203,156 @@ const walletStart = { items: [walletEntry], balance: 10, has_more: true, page_ve
 function openWallet(){
   render(<MemoryRouter initialEntries={["/?view=coupons"]}><LocalOffers /></MemoryRouter>);
 }
+
+const spentWallet = {
+  ...walletStart,
+  items: [{ ...walletEntry, status: "redeemed", claim_code: "", redeemed_at: "2026-12-29T16:00:00Z" }],
+  page_version: "spent",
+};
+
+describe("Wallet on return to checkout", () => {
+  afterEach(() => {
+    fixture.wallet.mockReset().mockResolvedValue({ items: [], balance: 15 });
+    vi.restoreAllMocks();
+  });
+
+  it.each([["blur", "focus"], ["pagehide", "pageshow"]])(
+    "checks a partner's redemption on %s and %s even if visibility never changes",
+    async (leave, resume) => {
+      fixture.wallet.mockResolvedValueOnce(walletStart).mockResolvedValueOnce(spentWallet);
+      openWallet();
+      await screen.findByText("Ready to use");
+      act(() => {
+        window.dispatchEvent(new Event(leave));
+        window.dispatchEvent(new Event(resume));
+        window.dispatchEvent(new Event("focus"));
+        window.dispatchEvent(new Event("pageshow"));
+      });
+      expect(fixture.wallet).toHaveBeenCalledTimes(2);
+      expect(await screen.findByText("Used", { selector: "span" })).toBeVisible();
+      expect(screen.queryByText("Show code at checkout")).toBeNull();
+      expect(claimLocalOffer).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each(["late response", "late failure"])("ignores a %s from before the app was hidden", async outcome => {
+    let settle!: () => void;
+    const slow = new Promise((resolve, reject) => {
+      settle = () => outcome === "late failure" ? reject(new Error("old read")) : resolve(walletStart);
+    });
+    const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+    fixture.wallet.mockResolvedValueOnce(walletStart).mockReturnValueOnce(slow).mockResolvedValueOnce(spentWallet);
+    openWallet();
+    fireEvent.click(await screen.findByText("Show code at checkout"));
+    await screen.findByText("Checking this coupon…");
+    act(() => {
+      hidden.mockReturnValue(true);
+      document.dispatchEvent(new Event("visibilitychange"));
+      window.dispatchEvent(new Event("pagehide"));
+      window.dispatchEvent(new Event("pageshow"));
+    });
+    expect(fixture.wallet).toHaveBeenCalledTimes(2);
+    act(() => {
+      hidden.mockReturnValue(false);
+      document.dispatchEvent(new Event("visibilitychange"));
+      window.dispatchEvent(new Event("focus"));
+    });
+    expect(fixture.wallet).toHaveBeenCalledTimes(3);
+    expect(await screen.findByText("Used", { selector: "span" })).toBeVisible();
+    await act(async () => { settle(); await slow.catch(() => undefined); });
+    expect(screen.getByText("Used", { selector: "span" })).toBeVisible();
+    expect(screen.queryByText("EXAMPLE")).toBeNull();
+    expect(screen.queryByText("Retry")).toBeNull();
+    expect(claimLocalOffer).not.toHaveBeenCalled();
+  });
+
+  it("pauses open-code polling across a long blur until the current wallet is checked", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    try {
+      fixture.wallet.mockResolvedValueOnce(walletStart).mockResolvedValueOnce(walletStart)
+        .mockResolvedValueOnce(spentWallet);
+      openWallet();
+      fireEvent.click(await screen.findByText("Show code at checkout"));
+      expect(await screen.findByText("EXAMPLE")).toBeVisible();
+      act(() => { window.dispatchEvent(new Event("blur")); });
+      await act(async () => { await vi.advanceTimersByTimeAsync(16_000); });
+      expect(fixture.wallet).toHaveBeenCalledTimes(2);
+      expect(screen.queryByText("EXAMPLE")).toBeNull();
+      act(() => { window.dispatchEvent(new Event("focus")); });
+      expect(await screen.findByText("Used", { selector: "span" })).toBeVisible();
+      expect(fixture.wallet).toHaveBeenCalledTimes(3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("reads the actual returned balance after reconnect without replaying a claim", async () => {
+    const expired = {
+      ...walletEntry, claim_code: "", status: "expired", expires_at: "2026-06-01T10:00:00Z",
+      points_return_status: "returned",
+    };
+    fixture.wallet.mockResolvedValueOnce(walletStart).mockResolvedValueOnce(walletStart)
+      .mockResolvedValueOnce({ items: [expired], page_version: "refunded", balance: 15 });
+    openWallet();
+    fireEvent.click(await screen.findByText("Show code at checkout"));
+    expect(await screen.findByText("EXAMPLE")).toBeVisible();
+    act(() => { window.dispatchEvent(new Event("offline")); });
+    expect(screen.queryByText("EXAMPLE")).toBeNull();
+    expect(screen.queryByText("5 Paw Points returned")).toBeNull();
+    act(() => { window.dispatchEvent(new Event("online")); });
+    expect(fixture.wallet).toHaveBeenCalledTimes(3);
+    expect(await screen.findByText("5 Paw Points returned")).toBeVisible();
+    expect(screen.getByText(/^15$/)).toBeVisible();
+    expect(claimLocalOffer).not.toHaveBeenCalled();
+  });
+
+  it("invalidates a delayed points lookup on a legacy wallet read", async () => {
+    let settle!: (value: { balance: number }) => void;
+    const pending = new Promise<{ balance: number }>(resolve => { settle = resolve; });
+    fixture.points.mockReturnValueOnce(pending);
+    fixture.wallet.mockResolvedValueOnce({ ...walletStart, balance: undefined }).mockResolvedValueOnce(spentWallet);
+    openWallet();
+    await waitFor(() => expect(fixture.points).toHaveBeenCalledTimes(1));
+    act(() => {
+      window.dispatchEvent(new Event("pagehide"));
+      window.dispatchEvent(new Event("pageshow"));
+    });
+    await screen.findByText("Used", { selector: "span" });
+    await act(async () => { settle({ balance: 99 }); await pending; });
+    expect(screen.queryByText(/^99$/)).toBeNull();
+    expect(screen.getByText("Used", { selector: "span" })).toBeVisible();
+    expect(fixture.wallet).toHaveBeenCalledTimes(2);
+  });
+
+  it("replaces an unfinished first read if the wallet opened while offline", async () => {
+    let settle!: (value: typeof walletStart) => void;
+    const pending = new Promise<typeof walletStart>(resolve => { settle = resolve; });
+    fixture.wallet.mockReturnValueOnce(pending).mockResolvedValueOnce(spentWallet);
+    openWallet();
+    await waitFor(() => expect(fixture.wallet).toHaveBeenCalledTimes(1));
+    act(() => { window.dispatchEvent(new Event("online")); });
+    expect(fixture.wallet).toHaveBeenCalledTimes(2);
+    await screen.findByText("Used", { selector: "span" });
+    await act(async () => { settle(walletStart); await pending; });
+    expect(screen.queryByText("Show code at checkout")).toBeNull();
+  });
+
+  it("recovers after an initial offline read and stops listening after unmount", async () => {
+    fixture.wallet.mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce(walletStart);
+    openWallet();
+    await screen.findByText("Retry");
+    act(() => { window.dispatchEvent(new Event("online")); });
+    expect(fixture.wallet).toHaveBeenCalledTimes(2);
+    await screen.findByText("Ready to use");
+    cleanup();
+    act(() => {
+      window.dispatchEvent(new Event("online"));
+      window.dispatchEvent(new Event("blur"));
+      window.dispatchEvent(new Event("focus"));
+    });
+    expect(fixture.wallet).toHaveBeenCalledTimes(2);
+  });
+});
 
 it.each(["409","legacy overlap","missing version","version changed","empty later page"])(
   "shows a fresh first page and balance after a wallet change (%s)", async kind => {

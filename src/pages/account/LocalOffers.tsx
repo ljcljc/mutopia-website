@@ -275,10 +275,12 @@ function PetOffers({ activePet, visiblePets, choosePet, previewMode, cycle, view
   // A discovery-feed failure must not block the customer at checkout.
   useEffect(() => {
     if (previewMode) return;
-    let active = true;
+    let read = 0;
+    let away = document.hidden;
     let pending = false;
     const loadWallet = async () => {
-      if (document.hidden || pending) return;
+      if (document.hidden || pending || (walletOpen && away)) return;
+      const request = ++read;
       pending = true;
       setWalletBusy(true);
       try {
@@ -286,10 +288,10 @@ function PetOffers({ activePet, visiblePets, choosePet, previewMode, cycle, view
         const data = page > 0 && walletPages.current.version
           ? await getMyOfferClaims(page * 100, walletPages.current.version)
           : await getMyOfferClaims(page * 100);
-        if (!active) return;
-        walletPages.current.accept(page, data);
+        if (request !== read) return;
         const balance = data.balance ?? (await getMyPoints()).balance;
-        if (!active) return;
+        if (request !== read) return;
+        walletPages.current.accept(page, data);
         // Only the completed read of this page may unlock a code. The prior
         // snapshot may predate a redemption on the partner's device.
         setServerClaims(data.items);
@@ -302,7 +304,7 @@ function PetOffers({ activePet, visiblePets, choosePet, previewMode, cycle, view
         setSamplePointsBalance(balance);
         setWalletError("");
       } catch (error) {
-        if (active) {
+        if (request === read) {
           setServerClaims([]);
           setMoreClaims(false);
           if (walletOpen && walletPage > 0 && pageChanged(error)) {
@@ -314,17 +316,61 @@ function PetOffers({ activePet, visiblePets, choosePet, previewMode, cycle, view
           setWalletError("Could not check your coupons or points. Refresh to try again.");
         }
       } finally {
-        pending = false;
-        if (active) setWalletBusy(false);
+        if (request === read) {
+          pending = false;
+          setWalletBusy(false);
+        }
       }
+    };
+    // A checkout on another device may have used the coupon. Discard reads
+    // begun before leaving, including failures and a delayed points lookup.
+    const leave = () => {
+      away = true;
+      // Hide the code and pause its 15-second poll until the return read.
+      setWalletBusy(true);
+      ++read;
+      pending = false;
+    };
+    const resume = () => {
+      if (document.hidden) return leave();
+      if (!away) return;
+      away = false;
+      void loadWallet();
+    };
+    const offline = () => {
+      leave();
+      setServerClaims([]);
+      setMoreClaims(false);
+      setWalletBusy(false);
+      setWalletError("Could not check your coupons or points. Refresh to try again.");
+    };
+    const reconnect = () => {
+      // The app may have opened while offline, before any offline event.
+      leave();
+      resume();
     };
     void loadWallet();
     const timer = window.setInterval(loadWallet, 5 * 60 * 1000);
-    document.addEventListener("visibilitychange", loadWallet);
+    const onVisibility = walletOpen ? resume : loadWallet;
+    document.addEventListener("visibilitychange", onVisibility);
+    if (walletOpen) {
+      window.addEventListener("pagehide", leave);
+      window.addEventListener("pageshow", resume);
+      window.addEventListener("blur", leave);
+      window.addEventListener("focus", resume);
+      window.addEventListener("offline", offline);
+      window.addEventListener("online", reconnect);
+    }
     return () => {
-      active = false;
+      ++read;
       window.clearInterval(timer);
-      document.removeEventListener("visibilitychange", loadWallet);
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("pagehide", leave);
+      window.removeEventListener("pageshow", resume);
+      window.removeEventListener("blur", leave);
+      window.removeEventListener("focus", resume);
+      window.removeEventListener("offline", offline);
+      window.removeEventListener("online", reconnect);
     };
   }, [previewMode, walletOpen, walletPage, walletVersion]);
 
