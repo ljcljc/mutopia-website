@@ -3702,7 +3702,9 @@ export async function createPartnerBoostPurchase(packId: number, idempotencyKey:
 }
 
 export async function getPartnerBoostPurchase(purchaseId: number): Promise<{ id: number; status: string; credits: number; pack_name: string }> {
-  const response = await http.get<{ id: number; status: string; credits: number; pack_name: string }>(`/api/rewards/partner-boost/purchases/${purchaseId}`);
+  const response = await http.request<{ id: number; status: string; credits: number; pack_name: string }>(
+    `/api/rewards/partner-boost/purchases/${purchaseId}`, { method: "GET", cache: "no-store" },
+  );
   return response.data;
 }
 

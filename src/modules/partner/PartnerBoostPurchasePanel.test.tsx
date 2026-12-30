@@ -62,8 +62,10 @@ it("reuses an uncertain checkout across remounts, then rotates only after confir
   first.unmount();
   render(view());
   create.mockResolvedValueOnce(confirmed);
+  get.mockResolvedValueOnce({ id: 42, status: "paid", credits: 50 });
   fireEvent.click(start());
-  await screen.findByText("This purchase is already confirmed.");
+  await screen.findByText(/50 Boost Credits/);
+  expect(get).toHaveBeenCalledWith(42);
   expect(paid).toHaveBeenCalledOnce();
   await lostReply();
   expect(keyAt(0)).toBeTruthy();
@@ -183,6 +185,7 @@ it("does not start payment without durable storage, an account or an enabled off
 it("reports a confirmed payment even if the balance refresh fails", async () => {
   paid.mockRejectedValueOnce(new Error("network"));
   create.mockResolvedValueOnce(confirmed);
+  get.mockResolvedValueOnce({ id: 42, status: "paid", credits: 50 });
   render(view());
   fireEvent.click(start());
   await screen.findByText(/Refresh the page to update your balance/);
@@ -240,5 +243,44 @@ it("keeps the attempt if the verified result is for a different checkout", async
   fireEvent.click(start());
   await screen.findByText(/Checkout details changed/);
   expect(checkoutKey("a", 1)).toBe(key);
+  expect(paid).not.toHaveBeenCalled();
+});
+
+it("verifies a resumed purchase against the wallet before announcing credits", async () => {
+  create.mockResolvedValueOnce(confirmed);
+  get.mockResolvedValueOnce({ id: 42, status: "review", credits: 50 });
+  render(view());
+  fireEvent.click(start());
+  await screen.findByText(/needs review/);
+  expect(get).toHaveBeenCalledWith(42);
+  expect(paid).not.toHaveBeenCalled();
+  expect(checkoutKey("a", 1)).toBe(keyAt(0));
+  expect(screen.queryByText("Continue to secure checkout")).toBeNull();
+  get.mockResolvedValueOnce({ id: 42, status: "paid", credits: 50 });
+  fireEvent.click(screen.getByText("Check payment status"));
+  await screen.findByText(/50 Boost Credits/);
+  expect(paid).toHaveBeenCalledOnce();
+  expect(create).toHaveBeenCalledOnce();
+});
+
+it.each([0, -50, 1.5, "50", null, undefined])("keeps the original attempt when paid credits are invalid (%s)", async credits => {
+  const key = checkoutKey("a", 1);
+  recordCheckout("a", 1, key, 42);
+  get.mockResolvedValueOnce({ id: 42, status: "paid", credits });
+  render(view("&boost_purchase=42"));
+  await screen.findByText(/Could not verify this payment/);
+  expect(paid).not.toHaveBeenCalled();
+  expect(screen.getByTestId("query").textContent).toContain("boost_purchase=42");
+  expect(checkoutKey("a", 1)).toBe(key);
+  expect(screen.queryByText("Continue to secure checkout")).toBeNull();
+  expect(create).not.toHaveBeenCalled();
+});
+
+it("does not treat an unknown state as a pending payment", async () => {
+  get.mockResolvedValueOnce({ id: 42, status: "unverified", credits: 50 });
+  render(view("&boost_purchase=42"));
+  await screen.findByText(/Could not verify this payment/);
+  expect(get).toHaveBeenCalledOnce();
+  expect(create).not.toHaveBeenCalled();
   expect(paid).not.toHaveBeenCalled();
 });
