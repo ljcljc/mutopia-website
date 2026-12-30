@@ -78,7 +78,12 @@ function Checkout({ account, balance, onPaid }: Props & { account: string }) {
       try {
         const purchase = await getPartnerBoostPurchase(purchaseId);
         if (!active || !current()) return;
-        if (purchase.id !== purchaseId) throw new Error("Could not verify this purchase.");
+        if (purchase.id !== purchaseId ||
+            !["paid", "pending", "review", "expired", "failed"].includes(purchase.status) ||
+            (purchase.status === "paid" && (!Number.isSafeInteger(purchase.credits) || purchase.credits <= 0))) {
+          // Keep the return link and original attempt intact until a read can verify them.
+          throw new Error("Could not verify this purchase.");
+        }
         if (["paid", "expired", "failed"].includes(purchase.status)) {
           finishCheckout(account, purchaseId);
           setChecking(false);
@@ -147,11 +152,9 @@ function Checkout({ account, balance, onPaid }: Props & { account: string }) {
       });
       if (!current()) return;
       recordCheckout(account, selected, key, result.purchase_id);
-      if (result.status === "paid") {
-        finishCheckout(account, result.purchase_id);
-        setNotice(tx("This purchase is already confirmed."));
-        await refreshBalance();
-      } else if (result.status === "pending" && result.url) {
+      // A resumed checkout can already be paid. Let the account-scoped receipt
+      // confirm the wallet credit before clearing this attempt or refreshing.
+      if (result.status === "pending" && result.url) {
         window.location.assign(result.url);
       } else {
         trackPurchase(result.purchase_id);
