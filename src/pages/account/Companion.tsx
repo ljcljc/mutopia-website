@@ -1292,7 +1292,7 @@ function PetSession({ activePet, draftOwner, guardDraftError, pets, choosePet, r
       }
       appendMessage({
         role: "assistant",
-        text: tx("{0}Review {1}’s check-in below, then save when you’re ready.", !measure && lower !== "skip" ? tx("I kept that as a note without estimating minutes.") + " " : "", target.name),
+        text: tx("{0}Review {1}’s check-in below, then save when you’re ready.", !measure && !skip ? tx("I kept that as a note without estimating minutes.") + " " : "", target.name),
         capturedTags: activity ? [`Activity: ${activity.note || activity.status}`] : undefined,
       });
       setQuickReplies([
