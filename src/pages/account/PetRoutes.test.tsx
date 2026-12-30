@@ -1972,6 +1972,22 @@ describe("Pet identity across notifications and handoffs", () => {
     }
   });
 
+  it.each(["save", "open"])("checks the verification cutoff on a Companion pick before %s after a suspended timer", async action => {
+    const cutoff = Date.now() + 60000;
+    mocks.feed.mockResolvedValueOnce({ ...mixedFeed, picks: ["public-2"], offers: [],
+      listings: [{ ...publicPick, visible_until: new Date(cutoff).toISOString() }] });
+    await showPicks();
+    const target = action === "save" ? await screen.findByText("Save to My Coupons")
+      : await screen.findByRole("link", { name: "View deal at Example" });
+    const clock = vi.spyOn(Date, "now").mockReturnValue(cutoff);
+    try {
+      expect(fireEvent.click(target)).toBe(false);
+      expect(mocks.feedback).not.toHaveBeenCalled();
+      expect(screen.queryByText("Collar sale")).toBeNull();
+      expect(screen.getByText(/This listing is no longer current/)).toBeTruthy();
+    } finally { clock.mockRestore(); }
+  });
+
   it("keeps cross-source order and hides expired, unsafe and unwanted picks in Companion", async () => {
     mocks.feed.mockResolvedValueOnce(mixedFeed);
     await showPicks();

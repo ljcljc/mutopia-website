@@ -42,7 +42,7 @@ export function useCompanionPicks(petId: number | null, interestRevision: number
   const [failed, setFailed] = useState(false);
   const [revision, setRevision] = useState(0);
   const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState<"save" | "hide" | "error" | null>(null);
+  const [notice, setNotice] = useState<"save" | "hide" | "error" | "expired" | null>(null);
   const refresh = () => setRevision(n => n + 1);
 
   useEffect(() => {
@@ -86,5 +86,9 @@ export function useCompanionPicks(petId: number | null, interestRevision: number
     } catch { setNotice("error"); }
     finally { setBusy(false); }
   }
-  return { cards: useRankedCards(feed), failed, loading: !feed && !failed, refresh, busy, respond, notice };
+  function expire(listing: PublicDiscoveryListingOut) {
+    setFeed(current => current && { ...current, listings: current.listings.filter(item => item !== listing) });
+    setNotice("expired");
+  }
+  return { cards: useRankedCards(feed), failed, loading: !feed && !failed, refresh, busy, respond, expire, notice };
 }

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type MouseEvent } from "react";
 import type { PublicDiscoveryListingOut } from "@/lib/api";
 
 export type PublicWindow = Pick<PublicDiscoveryListingOut, "kind" | "starts_at" | "ends_at" | "visible_until">;
@@ -8,6 +8,18 @@ function deadline(listing: PublicWindow) {
   if (!cutoff) return 0;
   // An older server may omit its editorial deadline. Never extend a retailer's end date.
   return Math.min(Date.parse(cutoff), Date.parse(listing.visible_until ?? cutoff));
+}
+
+// Mobile timers may still be suspended on the first tap after returning.
+// Capture on the card before either an outbound link or a save can run.
+export function listingExpiryGuard(listing: PublicWindow, onExpired: () => void) {
+  function check(event: MouseEvent<HTMLElement>) {
+    if (deadline(listing) > Date.now()) return;
+    event.preventDefault();
+    event.stopPropagation();
+    onExpired();
+  }
+  return { onClickCapture: check, onAuxClickCapture: check, onContextMenuCapture: check };
 }
 
 /** Hide stale links on an open screen even if the next feed refresh is delayed. */
@@ -31,9 +43,13 @@ export function useBeforeCutoff<T>(listings: T[], cutoff: (item: T) => number) {
     const update = () => tick((value) => value + 1);
     const timer = window.setTimeout(update, Math.min(2_147_483_647, Math.max(0, next - Date.now())));
     document.addEventListener("visibilitychange", update);
+    window.addEventListener("pageshow", update);
+    window.addEventListener("focus", update);
     return () => {
       window.clearTimeout(timer);
       document.removeEventListener("visibilitychange", update);
+      window.removeEventListener("pageshow", update);
+      window.removeEventListener("focus", update);
     };
   }, [next, revision]);
   return current;

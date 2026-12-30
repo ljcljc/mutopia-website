@@ -10,6 +10,7 @@ import PetCareSharingSection from "./PetCareSharingSection";
 import { VetReminderEditor, careKind } from "./VetReminderEditor";
 import { CareReminderLink } from "./CareReminders";
 import { recordCareLabel } from "./preventiveCalendar";
+import { listingExpiryGuard } from "./useCurrentListings";
 import { useCompanionPicks } from "./useCompanionPicks";
 import { OfferInterestsPanel } from "./OfferInterests";
 import { useEffect, useRef, useState } from "react";
@@ -3210,6 +3211,7 @@ function PetSession({ activePet, draftOwner, guardDraftError, pets, choosePet, r
                         {picks.notice && <div role="status" className="text-[#315B42]">
                           {picks.notice === "save" ? <>{tx("Link saved to") + " "}<Link className="underline" to="/account/offers?view=coupons">{tx("My Coupons")}</Link>.</>
                             : picks.notice === "hide" ? tx("Hidden from your recommendations.")
+                            : picks.notice === "expired" ? tx("This listing is no longer current. Please choose another one.")
                             : tx("Couldn’t update your picks. Please try again.")}
                         </div>}
                         {picks.failed ? (
@@ -3219,7 +3221,7 @@ function PetSession({ activePet, draftOwner, guardDraftError, pets, choosePet, r
                           const { listing } = card;
                           const event = listing.kind === "activity";
                           const date = event ? listing.starts_at : listing.visible_until ?? listing.ends_at;
-                          return <article key={card.key} className="rounded-xl border border-[#D8E8D9] bg-[#F7FBF7] p-3 text-[#315B42] [overflow-wrap:anywhere]">
+                          return <article key={card.key} {...listingExpiryGuard(listing, () => picks.expire(listing))} className="rounded-xl border border-[#D8E8D9] bg-[#F7FBF7] p-3 text-[#315B42] [overflow-wrap:anywhere]">
                             <p className="text-[11px] font-semibold">{event ? tx("Local activity") : tx("Shopping deal")} · {listing.source_name}</p>
                             <h3 className="my-1 font-bold">{listing.title}</h3>
                             {listing.value_label && <p>{listing.value_label}</p>}

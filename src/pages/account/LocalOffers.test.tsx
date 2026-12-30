@@ -398,6 +398,22 @@ describe("Browse all offers", () => {
   }
   const titles = () => screen.getAllByRole("article").map(item => within(item).getByRole("heading").textContent);
 
+  it.each(["click", "auxclick", "contextmenu"])("blocks a stale public listing on %s after a suspended timer", async event => {
+    const now = Date.now();
+    await browse();
+    const link = screen.getByRole("link", { name: /View deal.*Boréal/ });
+    const clock = vi.spyOn(Date, "now").mockReturnValue(now + 25 * 3600000);
+    try {
+      const action = new MouseEvent(event, { bubbles: true, cancelable: true, button: event === "auxclick" ? 1 : 0 });
+      fireEvent(link, action);
+      expect(action.defaultPrevented).toBe(true);
+      expect(screen.queryByText("Boréal treats")).toBeNull();
+      expect(screen.getByText("Travel bowl")).toBeTruthy();
+      expect(screen.getByText(/This listing is no longer current/)).toBeTruthy();
+      expect(claimLocalOffer).not.toHaveBeenCalled();
+    } finally { clock.mockRestore(); }
+  });
+
   it("finds a store and product in either order without French accents", async () => {
     const input = await browse();
     fireEvent.change(input, { target: { value: "  BURNABY   boreal paw " } });
