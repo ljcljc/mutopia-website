@@ -55,6 +55,7 @@ function PetReport({ activePet, pets, isLoadingPets, choosePet, requestedEndDate
   useEffect(() => {
     // A restored tab may hold an earlier version of a purchase or check-in.
     // One return can fire both pageshow and visibilitychange in either order.
+    // Two side-by-side windows can switch focus without hiding the owner page.
     let away = document.visibilityState === "hidden";
     const leave = () => { away = true; };
     const resume = () => {
@@ -64,11 +65,15 @@ function PetReport({ activePet, pets, isLoadingPets, choosePet, requestedEndDate
       setRefresh(value => value + 1);
     };
     const reconnect = () => { leave(); resume(); };
+    window.addEventListener("blur", leave);
+    window.addEventListener("focus", resume);
     window.addEventListener("pagehide", leave);
     window.addEventListener("pageshow", resume);
     document.addEventListener("visibilitychange", resume);
     window.addEventListener("online", reconnect);
     return () => {
+      window.removeEventListener("blur", leave);
+      window.removeEventListener("focus", resume);
       window.removeEventListener("pagehide", leave);
       window.removeEventListener("pageshow", resume);
       document.removeEventListener("visibilitychange", resume);

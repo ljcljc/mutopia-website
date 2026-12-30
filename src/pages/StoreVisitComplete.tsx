@@ -33,6 +33,20 @@ function invitationNotice(error: unknown): string {
   return "We couldn’t confirm this invitation. Check the report and the salon inbox before trying again.";
 }
 
+type ReceiptIdentity = Pick<StoreVisitOut, "id" | "pet_id" | "status" | "partner_claimed">;
+
+function matchesReceipt(next: StoreVisitOut, token: string, previous: ReceiptIdentity | null) {
+  if (!next || !Number.isSafeInteger(next.id) || next.id < 1 || !Number.isSafeInteger(next.pet_id) || next.pet_id < 1
+    || (next.visit_token !== undefined && next.visit_token !== token)
+    || (next.status !== "draft" && next.status !== "submitted") || typeof next.partner_claimed !== "boolean"
+    || typeof next.store_email !== "string" || typeof next.store_name !== "string"
+    || (next.store_address !== undefined && typeof next.store_address !== "string")) return false;
+  // A reconnect must not switch pets or undo a completed handoff.
+  return !previous || (next.id === previous.id && next.pet_id === previous.pet_id
+    && (previous.status !== "submitted" || next.status === "submitted")
+    && (!previous.partner_claimed || next.partner_claimed));
+}
+
 export default function StoreVisitComplete() {
   const [searchParams] = useSearchParams();
   const token = searchParams.get("token")?.trim() || "";
@@ -61,7 +75,8 @@ function VisitReceipt({ token }: { token: string }) {
   const [retryMessage, setRetryMessage] = useState("");
   const [expired, setExpired] = useState(false);
   const active = useRef(false);
-  const canLink = useRef(false);
+  const identity = useRef<ReceiptIdentity | null>(null);
+  const linkTarget = useRef<Pick<StoreVisitOut, "store_name" | "store_address" | "store_email"> | null>(null);
   const currentRead = useRef<AbortController | null>(null);
 
   // Only user actions can supersede a read. Timers, focus and online events
@@ -72,10 +87,34 @@ function VisitReceipt({ token }: { token: string }) {
     const read = new AbortController();
     currentRead.current = read;
     setRefreshing(true);
+    const invalidate = (expiredLink: boolean) => {
+      linkTarget.current = null;
+      inviteTarget.current = { email: "" };
+      setVisit(null);
+      setExpired(expiredLink);
+      setError("");
+      setPartnerMessage("");
+      setRetryMessage("");
+      setInviteSent(false);
+      setInviteError(current => current?.scope === "recipient" ? null : current);
+    };
     try {
       const latest = await getStoreVisit(token, read.signal);
       if (currentRead.current !== read) return;
-      canLink.current = latest.status === "submitted" && !latest.partner_claimed;
+      if (!matchesReceipt(latest, token, identity.current)) {
+        invalidate(false);
+        return;
+      }
+      const { id, pet_id, status, partner_claimed, store_name, store_address, store_email } = latest;
+      identity.current = { id, pet_id, status, partner_claimed };
+      const target = linkTarget.current;
+      if (status !== "submitted" || partner_claimed) {
+        linkTarget.current = null;
+      } else if (!target || target.store_name !== store_name || target.store_address !== store_address || target.store_email !== store_email) {
+        // Ignore an in-flight account lookup if its salon details have changed.
+        linkTarget.current = { store_name, store_address, store_email };
+        setPartnerMessage("");
+      }
       const email = latest.store_email?.trim().toLowerCase() || "";
       if (inviteTarget.current.email !== email) {
         // Invalidate pending acknowledgements even if the address later changes back.
@@ -90,10 +129,7 @@ function VisitReceipt({ token }: { token: string }) {
     } catch (requestError) {
       if (currentRead.current !== read) return;
       if (requestError instanceof HttpError && [403, 404, 410].includes(requestError.status)) {
-        canLink.current = false;
-        setVisit(null);
-        setExpired(true);
-        setError("");
+        invalidate(true);
       } else {
         setError(uiText("We couldn’t refresh this visit. You’re seeing the last saved report. Check your connection and try again."));
       }
@@ -113,7 +149,7 @@ function VisitReceipt({ token }: { token: string }) {
       active.current = false;
       currentRead.current?.abort();
       currentRead.current = null;
-      canLink.current = false;
+      linkTarget.current = null;
     };
   }, [refresh]);
 
@@ -159,14 +195,15 @@ function VisitReceipt({ token }: { token: string }) {
   };
 
   const beginPartnerSetup = async () => {
-    if (!token || connecting || inviteSending || !canLink.current) return;
+    const target = linkTarget.current;
+    if (!token || connecting || inviteSending || !target) return;
     setConnecting(true);
     setPartnerMessage("");
     const reviewSalon = () => {
       const params = new URLSearchParams({ partner_type: "salon", store_visit_token: token });
       navigate(`/partner/setup?${params.toString()}`);
     };
-    const stillHere = () => active.current && canLink.current && userInfo?.id === useAuthStore.getState().userInfo?.id;
+    const stillHere = () => active.current && linkTarget.current === target && userInfo?.id === useAuthStore.getState().userInfo?.id;
     try {
       if (userInfo?.id) {
         const profile = await getMyPartnerProfile().catch((requestError: unknown) => {
@@ -179,7 +216,7 @@ function VisitReceipt({ token }: { token: string }) {
             setPartnerMessage(tx("This account is registered for another service. Sign in with a salon account or email the salon owner."));
             return;
           }
-          if (!visit || !profile.id || salonNeedsReview(visit, profile)) {
+          if (!profile.id || salonNeedsReview(target, profile)) {
             reviewSalon();
             return;
           }
@@ -190,7 +227,8 @@ function VisitReceipt({ token }: { token: string }) {
             await refresh(true);
             return;
           }
-          canLink.current = false;
+          linkTarget.current = null;
+          if (identity.current) identity.current = { ...identity.current, partner_claimed: true };
           currentRead.current?.abort();
           currentRead.current = null;
           setRefreshing(false);
@@ -211,7 +249,7 @@ function VisitReceipt({ token }: { token: string }) {
   };
 
   const sendOwnerInvite = async () => {
-    if (!token || connecting || inviteSending || inviteSent || inviteLimitReached || !canLink.current) return;
+    if (!token || connecting || inviteSending || inviteSent || inviteLimitReached || !linkTarget.current) return;
     const target = inviteTarget.current;
     if (target.email !== (visit?.store_email?.trim().toLowerCase() || "")) return;
     setInviteSending(true);

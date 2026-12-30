@@ -13,7 +13,7 @@ vi.mock("@/components/auth/authStore", () => ({
 vi.mock("@/components/common", () => ({ OrangeButton: () => null }));
 
 const sample = {
-  id: 31, status: "submitted", store_name: "Sample", pet_name: "Sample pet",
+  id: 31, pet_id: 5, partner_claimed: false, status: "submitted", store_name: "Sample", pet_name: "Sample pet",
   store_email: "desk@fixture.invalid", analysis_status: "succeeded", analysis_results: {},
 };
 const notices: Record<string, string> = {

@@ -26,7 +26,7 @@ function open(search = "?token=fixture") {
   render(<MemoryRouter initialEntries={["/grooming/check-in/complete" + search]}><StoreVisitComplete /><Path /></MemoryRouter>);
 }
 const report = {
-  id: 42, status: "submitted", pet_name: "Clover", store_name: "Fixture Salon", store_email: "test@example.invalid",
+  id: 42, pet_id: 6, partner_claimed: false, status: "submitted", pet_name: "Clover", store_name: "Fixture Salon", store_email: "test@example.invalid",
   analysis_status: "succeeded", analysis_summary: "Brushing complete.", analysis_results: {},
 };
 const profile = { id: 77, partner_type: "salon", business_name: "Fixture Salon", contact_email: "TEST@example.invalid", address: "" };
@@ -95,6 +95,85 @@ describe("QR handoff", () => {
     await screen.findByText(report.analysis_summary);
     expect(getVisit).toHaveBeenCalledTimes(2);
     expect(retryAnalysis).not.toHaveBeenCalled();
+  });
+  it.each([
+    { id: 43 }, { pet_id: 7 }, { visit_token: "other" }, { status: "draft" },
+    { store_email: 1 }, { partner_claimed: undefined },
+  ])("blocks an inconsistent receipt on reconnect and allows rechecking the original %j", async change => {
+    getVisit.mockResolvedValueOnce(report)
+      .mockResolvedValueOnce({ ...report, ...change, analysis_summary: "Unverified summary" })
+      .mockResolvedValueOnce({ ...report, visit_token: "fixture" });
+    open();
+    await screen.findByText(report.analysis_summary);
+    await act(async () => { window.dispatchEvent(new Event("online")); });
+    expect(screen.queryByText("Unverified summary")).toBeNull();
+    expect(screen.queryByText("Email the salon owner")).toBeNull();
+    expect(screen.queryByText("Continue grooming check")).toBeNull();
+    expect(screen.queryByText("Register or sign in to link this report")).toBeNull();
+    fireEvent.click(screen.getByText("Check again"));
+    await screen.findByText(report.analysis_summary);
+    expect(sendInvite).not.toHaveBeenCalled();
+    expect(claim).not.toHaveBeenCalled();
+  });
+  it("does not reopen linking when a later refresh loses the confirmed claim", async () => {
+    const linked = { ...report, partner_claimed: true };
+    getVisit.mockResolvedValueOnce(linked).mockResolvedValueOnce(report).mockResolvedValueOnce(linked);
+    open();
+    await screen.findByText("Open salon report");
+    await act(async () => { window.dispatchEvent(new Event("focus")); });
+    expect(screen.queryByText("Email the salon owner")).toBeNull();
+    fireEvent.click(screen.getByText("Check again"));
+    await screen.findByText("Open salon report");
+  });
+  it.each([
+    { store_email: "corrected@fixture.invalid" }, { store_name: "Other Salon" }, { store_address: "Other branch" },
+  ])("requires a new confirmation after salon details change during profile lookup %j", async change => {
+    auth.userInfo = { id: 3 };
+    getVisit.mockResolvedValueOnce(report).mockResolvedValueOnce({ ...report, ...change });
+    let finish!: (value: unknown) => void;
+    getProfile.mockReturnValueOnce(new Promise(resolve => { finish = resolve; })).mockResolvedValueOnce(profile);
+    open();
+    fireEvent.click(await screen.findByText("Link to my salon"));
+    await act(async () => { window.dispatchEvent(new Event("online")); });
+    await act(async () => { finish(profile); });
+    expect(claim).not.toHaveBeenCalled();
+    expect(screen.queryByText(/partner\/setup/)).toBeNull();
+    fireEvent.click(screen.getByText("Link to my salon"));
+    await screen.findByText("/partner/setup?partner_type=salon&store_visit_token=fixture");
+    expect(claim).not.toHaveBeenCalled();
+  });
+  it("preserves an in-flight confirmation on an AI-only refresh and never undoes the new claim", async () => {
+    auth.userInfo = { id: 3 };
+    getVisit.mockResolvedValueOnce(report)
+      .mockResolvedValueOnce({ ...report, analysis_summary: "Updated summary" })
+      .mockResolvedValueOnce(report)
+      .mockResolvedValueOnce({ ...report, partner_claimed: true });
+    let finish!: (value: unknown) => void;
+    getProfile.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+    claim.mockResolvedValueOnce({ ok: true, partner: profile });
+    open();
+    fireEvent.click(await screen.findByText("Link to my salon"));
+    fireEvent.focus(window);
+    await screen.findByText("Updated summary");
+    await act(async () => { finish(profile); });
+    expect(screen.getByText("Open salon report")).toBeTruthy();
+    fireEvent.click(screen.getByText("Refresh report"));
+    await screen.findByText("Report unavailable");
+    expect(screen.queryByText("Link to my salon")).toBeNull();
+    fireEvent.click(screen.getByText("Check again"));
+    await screen.findByText("Open salon report");
+    expect(claim).toHaveBeenCalledTimes(1);
+  });
+  it("does not accept a different pet on retry after a mismatched read", async () => {
+    const wrongPet = { ...report, pet_id: 7, analysis_summary: "Other pet" };
+    getVisit.mockResolvedValueOnce(report).mockResolvedValueOnce(wrongPet)
+      .mockResolvedValueOnce(wrongPet).mockResolvedValueOnce(report);
+    open();
+    fireEvent.click(await screen.findByText("Refresh report"));
+    fireEvent.click(await screen.findByText("Check again"));
+    fireEvent.click(await screen.findByText("Check again"));
+    await screen.findByText(report.analysis_summary);
+    expect(getVisit).toHaveBeenCalledTimes(4);
   });
   it("keeps the last receipt offline, then clears it if its QR link has expired", async () => {
     getVisit.mockResolvedValueOnce(report)

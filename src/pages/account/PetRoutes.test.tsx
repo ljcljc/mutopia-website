@@ -157,6 +157,27 @@ describe("Pet identity across notifications and handoffs", () => {
       expect(screen.queryByText("Previous period")).toBeNull();
     });
 
+    it("refreshes the same pet's summary and log when returning from another window without hiding the tab", async () => {
+      mocks.summary.mockResolvedValueOnce(report("Before salon handoff"))
+        .mockResolvedValueOnce(report("After salon handoff"));
+      await view(period);
+      await act(async () => { window.dispatchEvent(new Event("focus")); });
+      expect(mocks.summary).toHaveBeenCalledTimes(1);
+      await act(async () => { window.dispatchEvent(new Event("blur")); });
+      expect(mocks.history).toHaveBeenCalledTimes(1);
+      await act(async () => { window.dispatchEvent(new Event("focus")); });
+      expect(mocks.summary).toHaveBeenCalledTimes(2);
+      expect(mocks.summary).toHaveBeenLastCalledWith(2, "2027-01-03");
+      expect(mocks.history).toHaveBeenLastCalledWith(expect.objectContaining({ endDate: "2027-01-03" }));
+      expect(screen.getByText("After salon handoff")).toBeTruthy();
+      await act(async () => {
+        window.dispatchEvent(new Event("focus"));
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+      expect(mocks.summary).toHaveBeenCalledTimes(2);
+      expect(mocks.history).toHaveBeenCalledTimes(2);
+    });
+
     it("keeps a notification date fixed across midnight and refreshes only once on return", async () => {
       mocks.summary.mockResolvedValueOnce(report("Before correction")).mockResolvedValueOnce(report("After correction"));
       await view(period);
