@@ -144,3 +144,43 @@ it("rejects a different Vancouver day and malformed cursors without displaying t
   await screen.findByText("Retry history");
   expect(screen.queryByText("Terms 8")).toBeNull();
 });
+
+it.each([
+  { redeemed_at: null }, { redeemed_at: "not a date" }, { redeemed_at: "2026-02-30T18:00:00Z" },
+  { redeemed_at: original.expires_at }, { discount_label: "90% off" }, { minimum_spend: "600.00" },
+])("requires matching proof on the direct response and recovers without a second redemption %o", async override => {
+  api.redeemPartnerOfferCode.mockResolvedValueOnce({ ...used, ...override });
+  api.getPartnerClaimStatus.mockResolvedValueOnce(used);
+  await loseReply();
+  click("Check status");
+  await screen.findByText("Coupon redeemed");
+  expect(refresh).toHaveBeenCalledTimes(1);
+  expect(api.redeemPartnerOfferCode).toHaveBeenCalledTimes(1);
+  expect(api.getPartnerClaimStatus).toHaveBeenCalledExactlyOnceWith("FAKE11", 11);
+});
+
+it.each([
+  { ...used, redeemed_at: original.expires_at },
+  { ...used, partner_name: "Other business" },
+  { ...original, discount_label: "90% off" },
+])("does not use changed terms or a late receipt to clear an uncertain bill %o", async result => {
+  await loseReply();
+  api.getPartnerClaimStatus.mockResolvedValueOnce(result);
+  await act(async () => { click("Check status"); });
+  expect(screen.getByText("Redemption not confirmed")).toBeTruthy();
+  expect(screen.queryByText(/Discount applied/)).toBeNull();
+  expect(refresh).not.toHaveBeenCalled();
+  expect(api.redeemPartnerOfferCode).toHaveBeenCalledTimes(1);
+});
+
+it.each([{ id: -1 }, { redeemed_at: used.redeemed_at }, { discount_label: "" }])(
+  "does not offer to redeem incomplete or contradictory code checks %o", async override => {
+    api.checkPartnerOfferCode.mockResolvedValueOnce({ ...original, ...override });
+    render(<PartnerCouponCheckout canCheckStatus onRedeemed={refresh} />);
+    fireEvent.change(screen.getByLabelText("Customer coupon code"), { target: { value: " fake 11 " } });
+    await act(async () => { click("Check code"); });
+    expect(screen.getByRole("alert")).toBeTruthy();
+    expect(screen.queryByText(/Discount applied/)).toBeNull();
+    expect(api.redeemPartnerOfferCode).not.toHaveBeenCalled();
+  },
+);

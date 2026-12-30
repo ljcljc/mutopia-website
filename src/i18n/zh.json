@@ -2623,7 +2623,7 @@
   "Redeem coupon": "核销优惠券",
   "Redeem with": "重装",
   "Redemption history": "救赎历史",
-  "Redemption not confirmed": "救赎未确认",
+  "Redemption not confirmed": "核销结果待确认",
   "Redirecting to payment...": "正在跳转至付款页…",
   "Redness": "红色",
   "Redness/Cloudiness": "红色/ 白度",
@@ -3198,7 +3198,7 @@
   "Starting on day 3, the first daily record earns one extra point. Daily care is capped at 4 points per account per day.": "从连续打卡第 3 天起，每天首次记录额外奖励 1 分。每个账号每天日常护理最多得 4 分。",
   "Starts": "开始",
   "Starts on *": "开始于 *",
-  "Status is still unclear. Check the bill before continuing.": "状态还不清楚，在继续前请检查法案。",
+  "Status is still unclear. Check the bill before continuing.": "仍无法确认核销结果。请先核对账单。",
   "Step": "步骤",
   "Step 1": "步骤1",
   "Step 1 of 6": "第 1 步，共 6 步",
@@ -4223,5 +4223,10 @@
   "Ending soonest": "即将到期优先",
   "External website": "外部网站",
   "More local store sales": "更多本地商店优惠",
-  "Check each store’s website for prices, stock and delivery.": "价格、库存和配送范围请以各商店官网为准。"
+  "Check each store’s website for prices, stock and delivery.": "价格、库存和配送范围请以各商店官网为准。",
+  "The coupon could not be matched. Verify the bill before continuing.": "优惠券信息不一致。请先核对账单。",
+  "This coupon is no longer available.": "这张优惠券目前无法使用。",
+  "This coupon has expired.": "这张优惠券已过期。",
+  "This coupon has already been used.": "这张优惠券已使用。",
+  "Check the code and make sure this coupon is for your business.": "请核对券码，并确认这张券适用于您的门店。"
 }
