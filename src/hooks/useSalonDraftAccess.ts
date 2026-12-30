@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useLayoutEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { getStoreVisit, type StoreVisitOut } from "@/lib/api";
 import { isVisitAccessDenied } from "@/lib/salonReport";
@@ -38,7 +38,8 @@ export function useSalonDraftAccess(token: string | null, visit: StoreVisitOut |
     }
   }, [id, petId, navigate, token]);
 
-  useEffect(() => () => {
+  // Cancel the previous visit before installing the next resume listener.
+  useLayoutEffect(() => () => {
     pending.current?.abort();
     pending.current = null;
   }, [active, check]);
