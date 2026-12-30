@@ -1,4 +1,4 @@
-import { useSiteText } from "@/i18n/language";
+import { siteLocale, useSiteText } from "@/i18n/language";
 import { Check, ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
 import type { PetDailyLogOut } from "@/lib/api";
@@ -54,7 +54,7 @@ export function CheckinCalendar({ petId, end, items }: { petId: number; end: str
           const day = shiftDay(end, index - 13);
           const label = careDateLabel(day);
           const recorded = saved.has(day);
-          const weekday = new Date(day + "T00:00:00Z").toLocaleDateString("en-CA", { timeZone: "UTC", weekday: "short" });
+          const weekday = new Date(day + "T00:00:00Z").toLocaleDateString(siteLocale(), { timeZone: "UTC", weekday: "short" });
           const classes = "flex min-h-16 min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl border text-xs focus-visible:outline-2 " +
             (recorded ? "border-[#3F7652] bg-[#3F7652] text-white hover:bg-[#315B42]" : "border-[#D8E8D9] bg-[#F7FBF7] text-[#3F7652] hover:border-[#3F7652]") +
             (day === today ? " ring-2 ring-[#92B68F] ring-offset-1" : "");

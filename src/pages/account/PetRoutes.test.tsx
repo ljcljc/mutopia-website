@@ -127,6 +127,45 @@ describe("Pet identity across notifications and handoffs", () => {
     expect((screen.getByRole("button", { name: "Next 14 days" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
+  it("switches the summary, dates and daily labels without reloading or translating pet notes", async () => {
+    mocks.summary.mockResolvedValueOnce({
+      pet_id: 2, summary: "Original summary", source_counts: { daily_check_ins: 1 },
+      summary_translations: { zh: "两周护理总结", fr: "Bilan des deux semaines" },
+    });
+    mocks.history.mockResolvedValueOnce({ items: [{
+      id: 4, pet_id: 2, log_date: "2024-02-29", appetite_status: "unrecorded",
+      stool_status: "normal", mood_status: "different", notes: "Keep {0} unchanged",
+    }], summary: { log_count: 1 } });
+    openPage(<CareReports />, "?pet_id=2&end_date=2024-03-06");
+    expect(await screen.findByText("Original summary")).toBeTruthy();
+    try {
+      for (const [language, title, missing, different, locale] of [
+        ["zh", "两周护理总结", "未记录", "和平时不同", "zh-CN"],
+        ["fr", "Bilan des deux semaines", "Non enregistré", "Différent", "fr-CA"],
+        ["en", "Original summary", "Not recorded", "Different", "en-CA"],
+      ]) {
+        act(() => setLanguage(language));
+        expect(screen.getByText(title)).toBeTruthy();
+        expect(screen.getByText(missing)).toBeTruthy();
+        expect(screen.getByText(different)).toBeTruthy();
+        expect(screen.getByText(/Keep \{0\} unchanged/)).toBeTruthy();
+        expect(careDateLabel("2024-02-29")).toEqual(new Date("2024-02-29T00:00:00Z").toLocaleDateString(
+          locale, { timeZone: "UTC", month: "short", day: "numeric", year: "numeric" },
+        ));
+        expect(mocks.summary.mock.calls).toEqual([[2, "2024-03-06"]]);
+      }
+    } finally { act(() => setLanguage("en")); }
+  });
+
+  it("falls back to the original summary when only English is available", async () => {
+    mocks.summary.mockResolvedValueOnce({ pet_id: 2, summary: "Archived facts", source_counts: {} });
+    try {
+      setLanguage("fr");
+      openPage(<CareReports />, "?pet_id=2&end_date=2024-03-06");
+      expect(await screen.findByText("Archived facts")).toBeTruthy();
+    } finally { act(() => setLanguage("en")); }
+  });
+
   it("distinguishes an unrecorded question from a normal answer and links each day", async () => {
     mocks.history.mockResolvedValueOnce({ items: [{
       id: 4, pet_id: 2, log_date: "2024-02-29", appetite_status: "unrecorded", stool_status: "normal", mood_status: "good",

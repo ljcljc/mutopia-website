@@ -1,3 +1,5 @@
+import { siteLocale } from "@/i18n/language";
+
 // Dates here are calendar days in the service region, independent of the device time zone.
 export function careToday() {
   const now = new Date();
@@ -22,7 +24,7 @@ export function shiftDay(day: string, days: number) {
 }
 
 export function careDateLabel(day: string, year = true) {
-  return new Date(day + "T00:00:00Z").toLocaleDateString("en-CA", {
+  return new Date(day + "T00:00:00Z").toLocaleDateString(siteLocale(), {
     timeZone: "UTC", month: "short", day: "numeric", year: year ? "numeric" : undefined,
   });
 }

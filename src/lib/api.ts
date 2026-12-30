@@ -4316,6 +4316,7 @@ export interface PetCareSummaryOut {
   start_date: string;
   end_date: string;
   summary: string;
+  summary_translations?: Partial<Record<"zh" | "fr", string>>;
   summary_type: "owner_record_summary";
   generated_at: string;
   last_grooming_date: string | null;
