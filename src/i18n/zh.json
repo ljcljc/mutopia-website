@@ -1740,6 +1740,8 @@
   "Loading transactions...": "正在加载交易记录…",
   "Loading user information...": "正在装入用户信息...",
   "Loading vaccination records…": "正在加载疫苗接种记录…",
+  "Loading salons and studios…": "正在加载门店和工作室…",
+  "We couldn’t load the salon and studio list. Try again to see available locations.": "暂时无法加载门店和工作室列表。请重试，查看可预约的地点。",
   "Loading your grooming information…": "正在加载美容服务信息…",
   "Loading your performance benefits...": "正在装入你的性能惠益...",
   "Loading your personal invite link…": "正在装入你的个人邀请链接...",

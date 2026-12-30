@@ -25,11 +25,67 @@ import { RequestCards } from "./RequestCards";
 import { NewRequest } from "./NewRequest";
 import { PriceBook } from "./PriceBook";
 
+type Snapshot = { data: Dashboard };
+
+function SalonRequest({ snapshot, owner, run, claimId, initialPet }: {
+  snapshot: Snapshot;
+  owner: string;
+  run: Act;
+  claimId: number;
+  initialPet?: number;
+}) {
+  const tx = useSiteText();
+  const [directory, setDirectory] = useState<{
+    snapshot: Snapshot;
+    places?: Place[];
+    failed: boolean;
+  }>();
+  // A directory outage must not block existing bookings, quotes or provider setup.
+  useEffect(() => {
+    let active = true;
+    const current = () => active && useAuthStore.getState().userInfo?.id === owner;
+    void fetchData<Place[]>("locations")
+      .then((places) => {
+        if (!Array.isArray(places)) throw new Error("Invalid location list");
+        if (current()) setDirectory({ snapshot, places, failed: false });
+      })
+      .catch(() => {
+        if (current()) setDirectory((old) => ({ snapshot, places: old?.places, failed: true }));
+      });
+    return () => { active = false; };
+  }, [snapshot, owner]);
+
+  const pending = !directory || directory.snapshot !== snapshot;
+  const blocked = pending || directory.failed;
+  return (
+    <>
+      {pending ? (
+        <p role="status">{tx("Loading salons and studios…")}</p>
+      ) : directory.failed && (
+        <section className={card} role="alert">
+          <p>{tx("We couldn’t load the salon and studio list. Try again to see available locations.")}</p>
+          <button type="button" className={plain}
+            onClick={() => void run(async () => "", undefined, "refresh")}>
+            {tx("Try again")}
+          </button>
+        </section>
+      )}
+      {/* Retain an in-progress visit but never submit against a stale directory. */}
+      {directory?.places && (
+        <fieldset className="min-w-0" hidden={blocked} disabled={blocked}>
+          <NewRequest data={snapshot.data} places={directory.places} run={run}
+            visit initialPet={initialPet} claimId={claimId} />
+        </fieldset>
+      )}
+    </>
+  );
+}
+
 function Workspace({ owner }: { owner: string }) {
   const tx = useSiteText();
   const [params, setParams] = useSearchParams();
-  const [data, set] = useState<Dashboard | null>(null);
-  const [places, show] = useState<Place[]>([]);
+  const [snapshot, set] = useState<Snapshot | null>(null);
+  const data = snapshot?.data;
   const [busy, working] = useState(false);
   const [error, fail] = useState("");
   const [status, say] = useState("");
@@ -42,17 +98,13 @@ function Workspace({ owner }: { owner: string }) {
   };
   const refresh = useCallback(async () => {
     const current = ++rev.current;
-    const [d, list] = await Promise.all([
-      fetchData<Dashboard>("dashboard"),
-      fetchData<Place[]>("locations"),
-    ]);
+    const d = await fetchData<Dashboard>("dashboard");
     if (
       mounted.current &&
       rev.current === current &&
       useAuthStore.getState().userInfo?.id === owner
     ) {
-      set(d);
-      show(list);
+      set({ data: d });
       fail("");
     }
   }, [owner]);
@@ -91,7 +143,7 @@ function Workspace({ owner }: { owner: string }) {
       if (next) go(next);
       await refresh();
       if (!current()) return;
-      if (kind === "refresh") say(message);
+      if (kind === "refresh" && !visit) say(message);
       if (problem) {
         fail(problem);
         window.scrollTo(0, 0);
@@ -100,7 +152,6 @@ function Workspace({ owner }: { owner: string }) {
       if (!current()) return;
       if (kind === "request-action") {
         set(null);
-        show([]);
       }
       fail(kind ? "We couldn’t load the latest requests. Refresh the list to check the status." : issue(e));
       window.scrollTo(0, 0);
@@ -191,16 +242,14 @@ function Workspace({ owner }: { owner: string }) {
               disabled={busy}
               className="space-y-5 min-w-0 [&_label]:font-medium [&_label]:text-sm [&_label]:min-w-0 [&_label:not(.flex,.inline-flex)]:block [&_input:not([type=checkbox],[type=file])]:block [&_input:not([type=checkbox],[type=file])]:w-full [&_input:not([type=checkbox],[type=file])]:min-w-0 [&_input:not([type=checkbox],[type=file])]:mt-1 [&_input:not([type=checkbox],[type=file])]:rounded-lg [&_input:not([type=checkbox],[type=file])]:bg-white [&_input:not([type=checkbox],[type=file])]:border [&_input:not([type=checkbox],[type=file])]:p-3 [&_select]:block [&_select]:w-full [&_select]:mt-1 [&_select]:rounded-lg [&_select]:border [&_select]:bg-white [&_select]:p-3 [&_textarea]:block [&_textarea]:w-full [&_textarea]:mt-1 [&_textarea]:rounded-lg [&_textarea]:border [&_textarea]:p-3 [&_input]:accent-[var(--accent)]"
             >
-              {(tab === "home" || visit) && (
-                <NewRequest
-                  key={tab + params.toString()}
-                  data={data}
-                  places={places}
-                  run={run}
-                  visit={visit}
-                  initialPet={Number(params.get("pet")) || undefined}
-                  claimId={Number(params.get("claim"))}
-                />
+              {visit && snapshot && (
+                <SalonRequest key={params.toString()} snapshot={snapshot} owner={owner}
+                  run={run} initialPet={Number(params.get("pet")) || undefined}
+                  claimId={Number(params.get("claim"))} />
+              )}
+              {tab === "home" && (
+                <NewRequest key={tab + params.toString()} data={data} places={[]} run={run}
+                  visit={false} initialPet={Number(params.get("pet")) || undefined} claimId={0} />
               )}
               {tab === "rates" && (
                 <PriceBook
