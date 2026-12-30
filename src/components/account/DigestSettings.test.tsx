@@ -58,6 +58,75 @@ describe("Owner digest settings", () => {
     vi.mocked(http.get).mockResolvedValue(result(initial));
   });
 
+  it.each(["marketing", "schedule", "uncertain"])(
+    "waits for an earlier %s write on reopen and re-reads without replaying it",
+    async kind => {
+      const next = {
+        ...initial,
+        revision: 1,
+        ...(kind === "schedule" ? { care_weeks: 4 } : { marketing_allowed: false }),
+      };
+      let complete!: () => void;
+      const request = new Promise<ReturnType<typeof result>>((resolve, reject) => {
+        complete = () => kind === "uncertain" ? reject(new Error("response lost")) : resolve(result(next));
+      });
+      vi.mocked(http.put).mockReturnValueOnce(request);
+      open();
+      if (kind === "schedule") {
+        fireEvent.change(await screen.findByLabelText("Care Summary frequency"), { target: { value: "4" } });
+        fireEvent.click(screen.getByRole("button", { name: "Save preferences" }));
+      } else {
+        fireEvent.click(await screen.findByRole("button", { name: "Manage marketing messages" }));
+        fireEvent.click(screen.getByRole("button", { name: "Stop marketing messages" }));
+      }
+      fireEvent.click(screen.getByRole("button", { name: "Close" }));
+      fireEvent.click(screen.getByRole("button", { name: "Notification settings" }));
+      const requestsWhileSaving = vi.mocked(http.get).mock.calls.length;
+      vi.mocked(http.get).mockResolvedValue(result(next));
+      await act(async () => { complete(); await request.catch(() => undefined); });
+      expect(requestsWhileSaving).toBe(1);
+      const offers = await screen.findByRole("switch", { name: "For You" });
+      expect(offers).toHaveProperty("disabled", !next.marketing_allowed);
+      expect(screen.getByLabelText("Care Summary frequency")).toHaveValue(String(next.care_weeks));
+      expect(http.get).toHaveBeenCalledTimes(2);
+      expect(http.put).toHaveBeenCalledTimes(1);
+    }
+  );
+
+  it("does not issue an abandoned settings read or hold another owner behind the previous write", async () => {
+    let finish!: () => void;
+    const request = new Promise<ReturnType<typeof result>>(resolve => {
+      finish = () => resolve(result({ ...initial, revision: 1, marketing_allowed: false }));
+    });
+    vi.mocked(http.put).mockReturnValueOnce(request);
+    open();
+    fireEvent.click(await screen.findByRole("button", { name: "Manage marketing messages" }));
+    fireEvent.click(screen.getByRole("button", { name: "Stop marketing messages" }));
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    fireEvent.click(screen.getByRole("button", { name: "Notification settings" }));
+    act(() => useAuthStore.setState({ userInfo: { id: "test-b" } as MeOut }));
+    vi.mocked(http.get).mockResolvedValueOnce(result({ ...initial, owner_id: "test-b", care_weeks: 4 }));
+    fireEvent.click(screen.getByRole("button", { name: "Notification settings" }));
+    const newOwner = await screen.findByLabelText("Care Summary frequency");
+    expect(newOwner).toHaveValue("4");
+    await act(async () => { finish(); await request; });
+    expect(http.get).toHaveBeenCalledTimes(2);
+    expect(newOwner).toHaveValue("4");
+    expect(screen.getByRole("switch", { name: "For You" })).toBeEnabled();
+    expect(http.put).toHaveBeenCalledTimes(1);
+  });
+
+  it("can dismiss marketing confirmation without writing and localizes the close control", async () => {
+    open();
+    fireEvent.click(await screen.findByRole("button", { name: "Manage marketing messages" }));
+    act(() => setLanguage("fr"));
+    expect(screen.getByRole("button", { name: "Fermer" })).toBeEnabled();
+    act(() => setLanguage("zh"));
+    fireEvent.click(screen.getByRole("button", { name: "关闭" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(http.put).not.toHaveBeenCalled();
+  });
+
   it("saves independent frequencies and time without changing marketing consent", async () => {
     const next = { ...initial, care_weeks: 0, offer_weeks: 4, start_hour: 18 };
     vi.mocked(http.put).mockResolvedValue(result({ ...next, revision: 1 }));

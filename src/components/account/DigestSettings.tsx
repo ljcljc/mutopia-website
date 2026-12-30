@@ -1,10 +1,11 @@
 import { useSiteText } from "@/i18n/language";
 import { useEffect, useRef, useState } from "react";
-import { BellRing, CalendarHeart, SlidersHorizontal, Tags } from "lucide-react";
+import { BellRing, CalendarHeart, SlidersHorizontal, Tags, X } from "lucide-react";
 import { toast } from "sonner";
 import { useAuthStore } from "@/components/auth/authStore";
 import {
   Dialog,
+  DialogClose,
   DialogContent,
   DialogDescription,
   DialogTitle,
@@ -14,6 +15,10 @@ import { Switch } from "@/components/ui/switch";
 import { http, HttpError } from "@/lib/http";
 
 const endpoint = "/api/messages/digest-preferences";
+// Both entry points can reopen while an earlier save is still in flight.
+// Wait only for this owner, then ask the server for the authoritative state.
+const pendingSaves = new Map<string, Promise<unknown>>();
+
 type Options = {
   owner_id: string;
   revision: number;
@@ -68,7 +73,6 @@ function DigestForm({ owner, close }: { owner: string; close: () => void }) {
   const [reload, setReload] = useState(0);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
-  const sending = useRef(false);
   const previous = useRef({ care_weeks: 2, offer_weeks: 2 });
   const active = useRef(false);
 
@@ -85,9 +89,13 @@ function DigestForm({ owner, close }: { owner: string; close: () => void }) {
     setOptions(null);
     setStored(null);
     setManaging(false);
-    void http
-      .get<Options>(endpoint, { signal: ctrl.signal })
-      .then(({ data }) => {
+    async function load() {
+      const pending = pendingSaves.get(owner);
+      // A lost response can still mean the write was committed. Never replay it.
+      if (pending) await pending.catch(() => undefined);
+      if (ctrl.signal.aborted) return;
+      try {
+        const { data } = await http.get<Options>(endpoint, { signal: ctrl.signal, cache: "no-store" });
         if (ctrl.signal.aborted) return;
         const saved = verified(data, owner);
         previous.current = {
@@ -96,11 +104,12 @@ function DigestForm({ owner, close }: { owner: string; close: () => void }) {
         };
         setStored(saved);
         setOptions(saved);
-      })
-      .catch(() => {
+      } catch {
         if (!ctrl.signal.aborted)
           setError("We couldn’t load your settings. Try again.");
-      });
+      }
+    }
+    void load();
     return () => {
       active.current = false;
       ctrl.abort();
@@ -108,15 +117,14 @@ function DigestForm({ owner, close }: { owner: string; close: () => void }) {
   }, [owner, reload]);
 
   async function save(kind: "schedule" | "marketing") {
-    if (!options || !stored || sending.current) return;
-    sending.current = true;
+    if (!options || !stored || pendingSaves.has(owner)) return;
     setSaving(true);
     const marketing = kind === "marketing";
     const expected = marketing
       ? { ...stored, marketing_allowed: !stored.marketing_allowed }
       : options;
     try {
-      const { data } = await http.put<Options>(
+      const request = http.put<Options>(
         marketing ? "/api/messages/marketing-consent" : endpoint,
         marketing
           ? {
@@ -127,6 +135,8 @@ function DigestForm({ owner, close }: { owner: string; close: () => void }) {
           : options,
         { retry: 0, replayAfterRefresh: false }
       );
+      pendingSaves.set(owner, request);
+      const { data } = await request;
       if (!active.current) return;
       const saved = verified(data, owner);
       if (
@@ -162,7 +172,7 @@ function DigestForm({ owner, close }: { owner: string; close: () => void }) {
           : "We couldn’t confirm your changes. Reload to check what was saved."
       );
     } finally {
-      sending.current = false;
+      pendingSaves.delete(owner);
       if (active.current) setSaving(false);
     }
   }
@@ -364,14 +374,27 @@ function DigestDialog({ owner, compact }: { owner: string; compact: boolean }) {
           {!compact && <SlidersHorizontal size={18} aria-hidden="true" />}
         </button>
       </DialogTrigger>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto rounded-3xl bg-white p-5 font-comfortaa text-[#224A33] sm:max-w-[440px] sm:p-6">
-        <DialogTitle className="pr-6 text-xl font-bold">
-          {tx("Notification settings")}
-        </DialogTitle>
-        <DialogDescription className="text-sm leading-5 text-[#506557]">
-          {tx("Choose what appears in your Mutopia inbox. Care and offers arrive on alternate Mondays.")}
-        </DialogDescription>
-        <DigestForm owner={owner} close={() => setOpen(false)} />
+      <DialogContent
+        showCloseButton={false}
+        className="flex max-h-[90dvh] flex-col gap-2 overflow-hidden rounded-3xl bg-white p-0 font-comfortaa text-[#224A33] sm:max-w-[440px]"
+      >
+        <div className="flex shrink-0 items-center justify-between gap-2 pl-5 pr-3 pt-3 sm:pl-6">
+          <DialogTitle className="min-w-0 text-xl font-bold">
+            {tx("Notification settings")}
+          </DialogTitle>
+          <DialogClose
+            aria-label={tx("Close")}
+            className="flex size-11 shrink-0 items-center justify-center rounded-full hover:bg-[#F6FAF5] focus-visible:outline-[#377651]"
+          >
+            <X size={20} aria-hidden="true" />
+          </DialogClose>
+        </div>
+        <div className="min-h-0 space-y-4 overflow-y-auto overscroll-contain px-5 pb-5 sm:px-6 sm:pb-6">
+          <DialogDescription className="text-sm leading-5 text-[#506557]">
+            {tx("Choose what appears in your Mutopia inbox. Care and offers arrive on alternate Mondays.")}
+          </DialogDescription>
+          {open && <DigestForm owner={owner} close={() => setOpen(false)} />}
+        </div>
       </DialogContent>
     </Dialog>
   );
