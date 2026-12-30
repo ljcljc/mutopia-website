@@ -241,6 +241,81 @@ describe("Pet identity across notifications and handoffs", () => {
         spend_date:date,category:"supplies",pet_id:null}));
   });
 
+  describe("Daily answers in the owner's words", () => {
+    const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+    const send = (value: string) => {
+      fireEvent.change(screen.getByLabelText("Message Pet Companion about Clover"), { target: { value } });
+      click("Send message");
+    };
+    const finish = async () => {
+      click("15 min");
+      expect(mocks.save).not.toHaveBeenCalled();
+      fireEvent.click(screen.getAllByRole("button", {name: "Save to Clover’s record"})[0]);
+      await waitFor(() => expect(mocks.save).toHaveBeenCalledTimes(1));
+    };
+    beforeEach(async () => {
+      openPage(<Companion />, "?pet_id=2&scenario=daily");
+      await screen.findByRole("button", { name: "Eating normally" });
+    });
+
+    it("asks for details on spoken changes in all three fields", async () => {
+      send("有变化。");
+      expect(screen.getByRole("button", {name: "Skipped a meal"})).toBeTruthy();
+      send("只吃了一半");
+      send("Différent !");
+      expect(screen.getByRole("button", {name: "Harder than usual"})).toBeTruthy();
+      send("Selles molles après la marche");
+      send("Changed.");
+      expect(screen.getByRole("button", {name: "Quieter than usual"})).toBeTruthy();
+      send("Hid behind the door");
+      await finish();
+      expect(mocks.save).toHaveBeenCalledWith(2, expect.objectContaining({
+        appetite_status: "changed", appetite_details: "只吃了一半",
+        stool_status: "changed", stool_details: "Selles molles après la marche",
+        mood_status: "different", mood_details: "Hid behind the door",
+      }));
+    });
+
+    it("does not turn explicit no-change answers into a change", async () => {
+      send("没有变化。");
+      send("No change.");
+      send("Pas de changement.");
+      await finish();
+      expect(mocks.save).toHaveBeenCalledWith(2, expect.objectContaining({
+        appetite_status: "normal", stool_status: "normal", mood_status: "good",
+        appetite_details: "", stool_details: "", mood_details: "",
+      }));
+    });
+
+    it("checks unclear descriptions instead of marking them normal and keeps the confirmed words", async () => {
+      send("只舔了两口");
+      click("A change");
+      send("下雨时会这样");
+      click("As usual");
+      send("Reste près de la porte");
+      send("有变化");
+      await finish();
+      expect(mocks.save).toHaveBeenCalledWith(2, expect.objectContaining({
+        appetite_status: "changed", appetite_details: "只舔了两口",
+        stool_status: "normal", stool_details: "下雨时会这样",
+        mood_status: "different", mood_details: "Reste près de la porte",
+      }));
+    });
+
+    it("skips the pending observation and never reuses it for the next question", async () => {
+      send("I didn't see breakfast");
+      send("跳过。");
+      send("有变化");
+      click("Softer than usual");
+      send("Comme d’habitude.");
+      await finish();
+      expect(mocks.save).toHaveBeenCalledWith(2, expect.objectContaining({
+        appetite_status: "unrecorded", appetite_details: "", stool_status: "changed",
+        stool_details: "Softer than usual", mood_status: "good", mood_details: "",
+      }));
+    });
+  });
+
   describe("Medical conversation input", () => {
     const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
     const composer = () => screen.getByLabelText("Message Pet Companion about Clover") as HTMLTextAreaElement;

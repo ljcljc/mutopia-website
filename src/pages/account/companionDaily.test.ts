@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PetDailyLogOut, PetReminders, PetSupplyItemOut } from "@/lib/api";
-import { dailyMatches, dailyReplacements, dailyUpdate, movementTotals, nextCareStep, type CapturedDaily } from "./companionDaily";
+import { checkinChoice, dailyMatches, dailyReplacements, dailyUpdate, movementTotals, nextCareStep, type CapturedDaily } from "./companionDaily";
 
 const day = "2026-12-24";
 const pet = { id: 7, name: "Clover" };
@@ -82,4 +82,15 @@ describe("Companion daily records", () => {
     expect(dailyUpdate(entry, day, { ...old, ...combined })).toEqual(combined);
     expect(dailyUpdate(entry, "2026-12-23", old).stool_details).toBe("");
   });
+});
+
+describe("spoken check-in answers", () => {
+  it.each(["没有变化。", "No changes!", "Comme d’habitude.", "pas de changement"])(
+    "recognizes only a clear usual answer: %s", text => expect(checkinChoice(text)).toBe("usual"));
+  it.each(["Différent !", "有变化。", "A change", "not normal", "changed."])(
+    "requests details for %s", text => expect(checkinChoice(text)).toBe("change"));
+  it.each(["No change except lunch", "没变化但是睡得晚", "Selles plus claires", "Normal?", "not sure"])(
+    "does not guess what %s means", text => expect(checkinChoice(text)).toBe("description"));
+  it.each(["Passer.", "跳过。", "skip!"])(
+    "allows skipping by voice: %s", text => expect(checkinChoice(text)).toBe("skip"));
 });

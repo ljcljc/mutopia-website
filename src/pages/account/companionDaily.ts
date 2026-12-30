@@ -16,6 +16,31 @@ export interface CapturedDaily {
   extra: string | null;
 }
 
+// A dictation may include a final period or a typographic apostrophe. Match
+// whole answers only: "no change" and "normal except..." need different paths.
+export function checkinChoice(text: string) {
+  const reply = text.trim().toLowerCase().replace(/’/g, "'").replace(/\s+/g, " ")
+    .replace(/\s*[.!。！]+$/, "").trim();
+  if (["skip", "skip this", "passer", "跳过"].includes(reply)) return "skip";
+  if ([
+    "normal", "usual", "same", "as usual", "no change", "no changes", "unchanged",
+    "not changed", "not different", "same as usual", "eating normally", "happy as usual", "good",
+    "comme d'habitude", "normale", "aucun changement", "pas de changement", "rien de changé",
+    "appétit normal", "heureux comme d'habitude", "bien",
+    "正常", "没变", "没变化", "没有变化", "没有改变", "没什么变化", "没什么不同", "和平时一样",
+    "跟平时一样", "一切正常", "食欲正常", "排便正常", "便便正常", "心情很好", "很好", "和往常一样",
+  ].includes(reply)) return "usual";
+  if ([
+    "changed", "different", "a change", "different today", "ate less / changed", "softer / changed",
+    "not normal", "not as usual", "différent", "différente", "différent aujourd'hui",
+    "changement", "ça a changé", "inhabituel", "inhabituelle", "mange moins ou différemment",
+    "selles molles ou inhabituelles", "有变化", "有变化了", "变化了", "变了", "有点变化",
+    "不正常", "异常", "不一样", "不一样了", "今天不一样了", "和平时不同", "跟平时不一样",
+    "吃得少或有变化", "偏软或有变化",
+  ].includes(reply)) return "change";
+  return "description";
+}
+
 // Only accept an explicit total. Keep uncertain ranges and mixed descriptions as notes.
 export function movementTotals(input: string, allowBareMinutes = false) {
   const raw = input.trim().toLowerCase().replace(/[。.!]$/, "");

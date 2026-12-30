@@ -64,7 +64,7 @@ import {
 } from "@/lib/api";
 import type { CompanionScenario } from "./CompanionConversation";
 import { careDateLabel, careToday, isCareDate, shiftDay } from "./carePeriod";
-import { checkDailyRecord, dailyMatches, dailyReplacements, dailyUpdate, movementTotals, nextCareStep, supplyLink, type CapturedDaily, type CapturedField } from "./companionDaily";
+import { checkinChoice, checkDailyRecord, dailyMatches, dailyReplacements, dailyUpdate, movementTotals, nextCareStep, supplyLink, type CapturedDaily, type CapturedField } from "./companionDaily";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { useCareFocus } from "./useCareFocus";
 import { useCareDay } from "./useCareDay";
@@ -303,6 +303,7 @@ function PetSession({ activePet, draftOwner, guardDraftError, pets, choosePet, r
   const [started, setStarted] = useState(false);
   const [mode, setMode] = useState<"free" | "checkin">("free");
   const [checkinStep, setCheckinStep] = useState(0);
+  const pendingObservation = useRef("");
   const [calendarDraft, setCalendarDraft] = useState<{ petId: number; initial: VetDate; index?: number; advance: boolean }>();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [quickReplies, setQuickReplies] = useState<QuickReply[]>([]);
@@ -680,6 +681,7 @@ function PetSession({ activePet, draftOwner, guardDraftError, pets, choosePet, r
     setSavedVisit(null);
     cancelVoice();
     setStarted(false);
+    pendingObservation.current = "";
     setMode("free");
     setCheckinStep(0);
     setMessages([]);
@@ -929,6 +931,7 @@ function PetSession({ activePet, draftOwner, guardDraftError, pets, choosePet, r
     // The paperclip can start a visit midway through a daily check-in.
     // Keep the recorded daily answers, but route new replies to the visit.
     cancelVoice();
+    pendingObservation.current = "";
     setMode("free");
     setCheckinStep(0);
     if (!visitStep) visitText.current = {};
@@ -1172,6 +1175,7 @@ function PetSession({ activePet, draftOwner, guardDraftError, pets, choosePet, r
     pinDailyDate();
     setStarted(true);
     dismissAiPrompt();
+    pendingObservation.current = "";
     setMode("checkin");
     setCheckinStep(1);
     setSavedBannerSummary(null);
@@ -1205,112 +1209,75 @@ function PetSession({ activePet, draftOwner, guardDraftError, pets, choosePet, r
     if (!target) return;
     const step = stepOverride ?? checkinStep;
     const base = currentCaptured ?? captured;
-    const normalized = answer.trim().toLowerCase();
-    const lower = /^(?:跳过|passer)$/.test(normalized) ? "skip" : normalized;
+    const choice = checkinChoice(answer);
+    const skip = choice === "skip";
+    setInputText("");
+    appendMessage({ role: "user", text: stepOverride ? tx(answer) : answer });
 
-    appendMessage({ role: "user", text: answer });
+    if (step !== 4) {
+      const field = step === 1 || step === 11 ? "appetite" : step === 2 || step === 21 ? "stool" : "mood";
+      const needsDetail = step === 11 || step === 21 || step === 31;
+      const replies = (labels: string[], nextStep: number, draft = base) => {
+        setQuickReplies(labels.map(label => ({
+          id: "daily-" + nextStep + "-" + label, label,
+          onSelect: () => handleCheckinReply(label, nextStep, draft, target),
+        })));
+      };
 
-    if (step === 1) {
-      const changed =
-        !/\b(?:no change|unchanged|not changed)\b/.test(lower)
-        && /less|change|skip|not|refused|more than|moins|refus|pas mangé|食欲变|变化|吃得少|不吃|没吃|食欲差/.test(lower);
-      const nextAppetite: CapturedField | null = lower === "skip" ? null : changed ? { status: "Changed", note: answer } : { status: "Normal" };
-      const nextCaptured: CapturedDaily = { ...base, appetite: nextAppetite };
-      setCaptured(nextCaptured);
+      // Keep free text out of the record until the owner tells us how to
+      // classify it. A detail supplied after an explicit change needs no extra tap.
+      if (!needsDetail && choice === "description") {
+        pendingObservation.current = answer;
+        appendMessage({ role: "assistant", text: tx("Is that usual for {0}, or is it a change?", target.name) });
+        replies(["As usual", "A change", "Skip"], step);
+        return;
+      }
+      if (choice === "change" && !pendingObservation.current) {
+        const detailStep = field === "appetite" ? 11 : field === "stool" ? 21 : 31;
+        setCheckinStep(detailStep);
+        const question = field === "appetite" ? "What changed with {0}’s eating? A few words is enough."
+          : field === "stool" ? "What was different about {0}’s stool? You can describe it in your own words."
+          : "What did you notice about {0}’s mood?";
+        appendMessage({ role: "assistant", text: tx(question, target.name) });
+        replies(field === "appetite" ? ["Skipped a meal", "Ate less than usual", "Skip"]
+          : field === "stool" ? ["Softer than usual", "Harder than usual", "Skip"]
+          : ["Quieter than usual", "More restless", "Skip"], detailStep);
+        return;
+      }
+
+      const usual = choice === "usual";
+      const status = field === "mood" ? (usual ? "Good" : "Different") : (usual ? "Normal" : "Changed");
+      const note = pendingObservation.current || (needsDetail && !usual ? (stepOverride ? tx(answer) : answer) : "");
+      pendingObservation.current = "";
+      const observation = skip ? null : { status, note };
+      const next = { ...base, [field]: observation };
+      setCaptured(next);
       setDailySavedInSession(false);
+      const label = { appetite: "Appetite", stool: "Stool", mood: "Mood" }[field];
+      const capturedTags = observation ? [tx(label + ": " + status)] : undefined;
 
-      if (changed && /^(ate less \/ changed|changed)$/i.test(answer)) {
-        setCheckinStep(11);
-        appendMessage({
-          role: "assistant",
-          text: tx("What changed with {0}’s eating? A few words is enough.", target.name),
-          capturedTags: ["Appetite: Changed"],
-        });
-        setQuickReplies([
-          { id: "qr-app-d1", label: "Skipped a meal", onSelect: () => handleCheckinReply("Skipped a meal", 11, nextCaptured, target) },
-          { id: "qr-app-d2", label: "Ate less than usual", onSelect: () => handleCheckinReply("Ate less than usual", 11, nextCaptured, target) },
-        ]);
-        return;
+      if (field === "appetite") {
+        setCheckinStep(2);
+        appendMessage({ role: "assistant", capturedTags,
+          text: tx("Got it. How was {0}’s stool{1}?", target.name, earlier ? tx(" that day") : tx(" today")) });
+        replies(["Normal", "Softer / changed", "Skip"], 2, next);
+      } else if (field === "stool") {
+        setCheckinStep(3);
+        appendMessage({ role: "assistant", capturedTags, text: tx("How was {0}’s mood?", target.name) });
+        replies(["Happy as usual", earlier ? "Different" : "Different today", "Skip"], 3, next);
+      } else {
+        setCheckinStep(4);
+        appendMessage({ role: "assistant", capturedTags,
+          text: tx("About how much time did {0} spend walking or playing? You can say “30 minutes” or “30 min, 2 km”, or skip this.", target.name) });
+        replies(["0 min", "15 min", "30 min", "60 min", "Skip"], 4, next);
       }
-
-      setCheckinStep(2);
-      appendMessage({
-        role: "assistant",
-        text: tx("Got it. How was {0}’s stool{1}?", target.name, earlier ? tx(" that day") : tx(" today")),
-        capturedTags: nextAppetite ? [`Appetite: ${nextAppetite.status}`] : undefined,
-      });
-      setQuickReplies([
-        { id: "qr-stool-normal", label: "Normal", onSelect: () => handleCheckinReply("Normal", 2, nextCaptured, target) },
-        { id: "qr-stool-soft", label: "Softer / changed", onSelect: () => handleCheckinReply("Softer / changed", 2, nextCaptured, target) },
-        { id: "qr-stool-skip", label: "Skip", onSelect: () => handleCheckinReply("Skip", 2, nextCaptured, target) },
-      ]);
-      return;
-    }
-
-    if (step === 11) {
-      const nextCaptured: CapturedDaily = { ...base, appetite: lower === "skip" ? null : { status: "Changed", note: answer } };
-      setCaptured(nextCaptured);
-      setCheckinStep(2);
-      appendMessage({
-        role: "assistant",
-        text: tx("Noted. How was {0}’s stool{1}?", target.name, earlier ? tx(" that day") : tx(" today")),
-      });
-      setQuickReplies([
-        { id: "qr-stool-normal", label: "Normal", onSelect: () => handleCheckinReply("Normal", 2, nextCaptured, target) },
-        { id: "qr-stool-soft", label: "Softer / changed", onSelect: () => handleCheckinReply("Softer / changed", 2, nextCaptured, target) },
-        { id: "qr-stool-skip", label: "Skip", onSelect: () => handleCheckinReply("Skip", 2, nextCaptured, target) },
-      ]);
-      return;
-    }
-
-    if (step === 2 || step === 21) {
-      if (step === 2 && /^(softer \/ changed|changed|different)$/i.test(answer)) {
-        setCheckinStep(21);
-        appendMessage({ role: "assistant", text: tx("What was different about {0}’s stool? You can describe it in your own words.", target.name) });
-        setQuickReplies(["Softer than usual", "Harder than usual", "Skip"].map(label => ({
-          id: "stool-" + label, label, onSelect: () => handleCheckinReply(label, 21, base, target),
-        })));
-        return;
-      }
-      const changed = step === 21 || /soft|change|loose|hard|different|diarr|blood|molles?|dures?|inhabituel|异样|异常|软便|腹泻|偏软|偏硬/i.test(answer);
-      const stool = lower === "skip" ? null : changed ? { status: "Changed", note: answer } : { status: "Normal" };
-      const next = { ...base, stool };
-      setCaptured(next);
-      setCheckinStep(3);
-      appendMessage({ role: "assistant", text: tx("How was {0}’s mood?", target.name),
-        capturedTags: stool ? [`Stool: ${stool.status}`] : undefined });
-      setQuickReplies(["Happy as usual", earlier ? "Different" : "Different today", "Skip"].map(label => ({
-        id: "mood-" + label, label, onSelect: () => handleCheckinReply(label, 3, next, target),
-      })));
-      return;
-    }
-
-    if (step === 3 || step === 31) {
-      if (step === 3 && /^(different( today)?|changed)$/i.test(answer)) {
-        setCheckinStep(31);
-        appendMessage({ role: "assistant", text: tx("What did you notice about {0}’s mood?", target.name) });
-        setQuickReplies(["Quieter than usual", "More restless", "Skip"].map(label => ({
-          id: "mood-detail-" + label, label, onSelect: () => handleCheckinReply(label, 31, base, target),
-        })));
-        return;
-      }
-      const different = step === 31 || /quiet|less|tired|anxious|restless|different|low|sad|fatigu|triste|anxie|inhabituel|没精神|焦虑|低落/i.test(answer);
-      const mood = lower === "skip" ? null : different ? { status: "Different", note: answer } : { status: "Good" };
-      const next = { ...base, mood };
-      setCaptured(next);
-      setCheckinStep(4);
-      appendMessage({ role: "assistant", text: tx("About how much time did {0} spend walking or playing? You can say “30 minutes” or “30 min, 2 km”, or skip this.", target.name),
-        capturedTags: mood ? [`Mood: ${mood.status}`] : undefined });
-      setQuickReplies(["0 min", "15 min", "30 min", "60 min", "Skip"].map(label => ({
-        id: "movement-" + label, label, onSelect: () => handleCheckinReply(label, 4, next, target),
-      })));
       return;
     }
 
     if (step === 4) {
       const { minutes, km } = movementTotals(answer, true);
       const measure = [minutes != null ? minutes + " min" : "", km != null ? km + " km" : ""].filter(Boolean).join(", ");
-      const activity = lower === "skip" ? base.activity : { status: measure ? "Movement" : "Activity note", note: measure || answer };
+      const activity = skip ? base.activity : { status: measure ? "Movement" : "Activity note", note: measure || answer };
       const nextCaptured: CapturedDaily = { ...base, activity };
       setCaptured(nextCaptured);
       setDailySavedInSession(false);
