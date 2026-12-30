@@ -241,6 +241,104 @@ describe("Pet identity across notifications and handoffs", () => {
         spend_date:date,category:"supplies",pet_id:null}));
   });
 
+  describe("Medical conversation input", () => {
+    const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+    const composer = () => screen.getByLabelText("Message Pet Companion about Clover") as HTMLTextAreaElement;
+    const type = (value: string) => fireEvent.change(composer(), { target: { value } });
+    const send = (value: string) => { type(value); click("Send message"); };
+    const open = async (scenario = "medical") => {
+      openPage(<Companion />, "?pet_id=2&scenario=" + scenario);
+      await screen.findByLabelText("Message Pet Companion about Clover");
+    };
+    afterEach(() => { vi.unstubAllGlobals(); });
+
+    it("routes answers to the clinic visit after adding a document during check-in", async () => {
+      await open("daily");
+      click("Add receipt photo or clinic document");
+      const picker = document.querySelector<HTMLInputElement>('input[type="file"][accept*="application/pdf"]')!;
+      fireEvent.change(picker, { target: { files: [new File(["fixture"], "note.pdf", { type: "application/pdf" })] } });
+      click("Today");
+      send("Routine visit");
+      click("Review now");
+      expect(screen.getByRole("button", {name: "Save visit"})).toBeTruthy();
+      expect(mocks.save).not.toHaveBeenCalled();
+      expect(mocks.createVisit).not.toHaveBeenCalled();
+      expect(mocks.visitFile).not.toHaveBeenCalled();
+    });
+
+    it("isolates unfinished text when going back and clears it on a new visit", async () => {
+      await open();
+      click("Today");
+      type("Unsent question");
+      click("Back");
+      expect(composer().value).toBe("");
+      click("Yesterday");
+      expect(composer().value).toBe("Unsent question");
+      send("Checkup");
+      type("Unsent clinic");
+      click("Review now");
+      expect(composer().value).toBe("");
+      expect(composer().disabled).toBe(true);
+      expect(screen.queryByText(/Unsent clinic/)).toBeNull();
+      click("Edit answers");
+      click("Today");
+      expect(composer().value).toBe("");
+      click("Keep answer");
+      expect(composer().value).toBe("Unsent clinic");
+      click("Back");
+      fireEvent.click(screen.getAllByRole("button", {name: "New chat"})[0]);
+      expect(composer().value).toBe("");
+      expect(mocks.createVisit).not.toHaveBeenCalled();
+    });
+
+    it.each(["date", "clinic"])("keeps an invalid %s in the composer for correction", async field => {
+      await open();
+      if (field === "clinic") {
+        click("Today");
+        send("Follow-up");
+      }
+      const text = field === "date" ? "2025-02-29" : "x".repeat(181);
+      send(text);
+      expect(composer().value).toBe(text);
+      send(field === "date" ? "2024-02-29" : "Fixture clinic");
+      expect(composer().value).toBe("");
+    });
+
+    it("does not send the candidate while the input method is confirming Chinese text", async () => {
+      await open();
+      click("Today");
+      type("复查");
+      for (const state of [{ isComposing: true }, { isComposing: false, keyCode: 229 }, { shiftKey: true }]) {
+        fireEvent.keyDown(composer(), { key: "Enter", ...state });
+        expect(composer().value).toBe("复查");
+      }
+      fireEvent.keyDown(composer(), { key: "Enter", keyCode: 13 });
+      expect(composer().value).toBe("");
+      expect(screen.getByRole("button", { name: "Review now" })).toBeTruthy();
+    });
+
+    it.each(["Today", "Back", "Skip", "Review now", "Add clinic documents"])(
+      "retires delayed dictation on %s before the next prompt or file picker", async action => {
+        const abort = vi.fn();
+        const device = { start: vi.fn(), stop: vi.fn(), abort, onresult: null as null | ((event: unknown) => void) };
+        vi.stubGlobal("SpeechRecognition", class { constructor() { return device; } });
+        await open();
+        if (action !== "Today") click("Today");
+        if (action !== "Today" && action !== "Back") send("Checkup");
+        if (action === "Add clinic documents") for (let i = 0; i < 5; i++) click("Skip");
+        click("Voice");
+        const delayed = device.onresult!;
+        if (action === "Skip") click("Listening…");
+        if (action === "Add clinic documents") fireEvent.click(screen.getByLabelText(action));
+        else click(action);
+        act(() => delayed({ results: [[{ transcript: "wrong question" }]] }));
+        expect(composer().value).toBe("");
+        expect(abort).toHaveBeenCalledTimes(1);
+        expect(mocks.createVisit).not.toHaveBeenCalled();
+      },
+    );
+  });
+
   describe("Voice dictation", () => {
     type RecognitionResult = {results: {transcript: string}[][]};
     const sessions: Recognition[] = [];
