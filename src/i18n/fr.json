@@ -2623,7 +2623,7 @@
   "Redeem coupon": "Valider le coupon",
   "Redeem with": "Rembourser avec",
   "Redemption history": "Historique de la révocation",
-  "Redemption not confirmed": "Remboursement non confirmé",
+  "Redemption not confirmed": "Utilisation du coupon à confirmer",
   "Redirecting to payment...": "Redirection vers le paiement…",
   "Redness": "Rougeur",
   "Redness/Cloudiness": "Rougeur/Cloudité",
@@ -3198,7 +3198,7 @@
   "Starting on day 3, the first daily record earns one extra point. Daily care is capped at 4 points per account per day.": "À partir du 3e jour consécutif, le premier bilan de la journée donne 1 point de plus. Maximum de 4 points de soins par compte et par jour.",
   "Starts": "Début",
   "Starts on *": "Commence par *",
-  "Status is still unclear. Check the bill before continuing.": "La situation n'est toujours pas claire. Vérifiez le projet de loi avant de poursuivre.",
+  "Status is still unclear. Check the bill before continuing.": "L’utilisation du coupon reste à confirmer. Vérifiez la facture avant de continuer.",
   "Step": "Étape",
   "Step 1": "Étape 1",
   "Step 1 of 6": "Étape 1 sur 6",
@@ -4223,5 +4223,10 @@
   "Ending soonest": "Fin la plus proche",
   "External website": "Site externe",
   "More local store sales": "Autres rabais en magasin",
-  "Check each store’s website for prices, stock and delivery.": "Consultez le site de chaque magasin pour connaître les prix, les stocks et les options de livraison."
+  "Check each store’s website for prices, stock and delivery.": "Consultez le site de chaque magasin pour connaître les prix, les stocks et les options de livraison.",
+  "The coupon could not be matched. Verify the bill before continuing.": "Les détails du coupon ne correspondent pas. Vérifiez la facture avant de continuer.",
+  "This coupon is no longer available.": "Ce coupon n’est plus disponible.",
+  "This coupon has expired.": "Ce coupon a expiré.",
+  "This coupon has already been used.": "Ce coupon a déjà été utilisé.",
+  "Check the code and make sure this coupon is for your business.": "Vérifiez le code et assurez-vous que ce coupon est valable dans votre établissement."
 }

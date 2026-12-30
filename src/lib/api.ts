@@ -1,6 +1,6 @@
 // API utility functions
 import { confirmedPurchase, confirmedVisit } from "./ownerSubmission";
-import { checkedDiscovery, checkedInterests } from "./offerResponses";
+import { checkedDiscovery, checkedInterests, checkedOwnerClaim } from "./offerResponses";
 import {
   http,
   HttpError,
@@ -3944,7 +3944,7 @@ export async function getPartnerRedemptions(day: string, beforeId?: number) {
 
 export async function redeemPartnerOfferCode(code: string, claimId: number): Promise<PartnerCouponReview> {
   const response = await http.post<PartnerCouponReview>("/api/local-offers/partner/claims/redeem",
-    { code, claim_id: claimId }, { retry: 0 });
+    { code, claim_id: claimId }, { retry: 0, replayAfterRefresh: false });
   return response.data;
 }
 
@@ -4031,8 +4031,8 @@ export async function recordLocalOfferReach(
 export async function claimLocalOffer(offerId: number, petId: number | undefined, cost: number, updatedAt?: string): Promise<PartnerOfferClaimOut> {
   const response = await http.post<PartnerOfferClaimOut>(`/api/local-offers/${offerId}/claim`, {
     pet_id: petId ?? null, expected_points_cost: cost, offer_updated_at: updatedAt,
-  }, { retry: 0 });
-  return response.data;
+  }, { retry: 0, replayAfterRefresh: false });
+  return checkedOwnerClaim(response.data, offerId, petId, cost);
 }
 
 export interface CouponWalletOut {

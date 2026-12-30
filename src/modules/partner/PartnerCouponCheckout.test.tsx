@@ -117,7 +117,7 @@ describe("Partner coupon checkout", () => {
       act(() => vi.advanceTimersByTime(1100));
       expect(screen.getByText("Confirming…")).toBeVisible();
       expect(screen.queryByRole("alert")).toBeNull();
-      await act(async () => complete({ ...expiring, status: "redeemed" }));
+      await act(async () => complete({ ...expiring, status: "redeemed", redeemed_at: now.toISOString() }));
       expect(screen.getByText("Coupon redeemed")).toBeVisible();
       expect(done).toHaveBeenCalledTimes(1);
     });
@@ -150,9 +150,12 @@ describe("Partner coupon checkout", () => {
     expect(onRedeemed).not.toHaveBeenCalled();
   });
   it("confirms the checked coupon once and updates partner totals", async () => {
+    const snapshot = { ...review, expires_at: new Date(Date.now() + 86400000).toISOString() };
+    vi.mocked(checkPartnerOfferCode).mockResolvedValueOnce(snapshot);
     vi.mocked(redeemPartnerOfferCode).mockResolvedValue({
-      ...review,
+      ...snapshot,
       status: "redeemed",
+      redeemed_at: new Date().toISOString(),
     });
     const onRedeemed = start();
     const confirm = await screen.findByText("Discount applied · mark used");

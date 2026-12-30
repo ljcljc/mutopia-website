@@ -1,4 +1,5 @@
-import { useSiteText } from "@/i18n/language";
+import { confirmedPartnerCoupon, matchesCheckedCoupon, validActiveCoupon } from "@/lib/offerResponses";
+import { siteLocale, useSiteText } from "@/i18n/language";
 import DailyRedemptions from "./DailyRedemptions";
 import { useState, type FormEvent } from "react";
 import { useCouponClock } from "@/hooks/useCouponClock";
@@ -16,7 +17,8 @@ const secondary =
   "min-h-11 rounded-xl border border-[#CFE0D0] px-4 py-2 text-sm font-semibold text-[#315B42]";
 
 function localTime(value: string) {
-  return new Date(value).toLocaleString("en-CA", {
+  return new Date(value).toLocaleString(siteLocale(), {
+    timeZone: "America/Vancouver",
     month: "short",
     day: "numeric",
     year: "numeric",
@@ -62,7 +64,7 @@ export default function PartnerCouponCheckout({
     setError("");
     try {
       const result = await checkPartnerOfferCode(code);
-      if (result.status !== "active")
+      if (!validActiveCoupon(result))
         throw new Error("This coupon is no longer available.");
       setReview(result);
     } catch (err) {
@@ -95,17 +97,16 @@ export default function PartnerCouponCheckout({
       const result = canCheckStatus
         ? await getPartnerClaimStatus(code, review.id)
         : await checkPartnerOfferCode(code);
-      if (result.id !== review.id || result.offer_id !== review.offer_id) {
+      if (!matchesCheckedCoupon(result, review)) {
         throw new Error("The coupon could not be matched. Verify the bill before continuing.");
       }
-      if (canCheckStatus && result.status === "redeemed" && result.redeemed_at &&
-          Number.isFinite(Date.parse(result.redeemed_at))) {
+      if (canCheckStatus && confirmedPartnerCoupon(result, review)) {
         confirmed(result);
-      } else if (result.status === "active" && !result.redeemed_at && Date.parse(result.expires_at) > Date.now()) {
+      } else if (validActiveCoupon(result) && Date.parse(result.expires_at) > Date.now()) {
         setReview(result);
         setUncertain(false);
         setError(tx("Still active. Check that the discount was applied only once before marking it used."));
-      } else if (result.status === "expired") {
+      } else if (result.status === "expired" && result.redeemed_at === null) {
         clear();
         setError(tx("This coupon has expired. Check the bill before continuing."));
       } else {
@@ -130,14 +131,9 @@ export default function PartnerCouponCheckout({
     setError("");
     try {
       const result = await redeemPartnerOfferCode(code, review.id);
-      if (
-        result.status !== "redeemed" ||
-        result.id !== review.id ||
-        result.offer_id !== review.offer_id
-      )
-        throw new Error(
-          "Check this coupon again before applying the discount."
-        );
+      if (!confirmedPartnerCoupon(result, review)) {
+        throw new Error("Status is still unclear. Check the bill before continuing.");
+      }
       confirmed(result);
     } catch (err) {
       setUncertain(true);

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { DiscoveryFeed, OfferInterests } from "./api";
+import type { DiscoveryFeed, OfferInterests, PartnerCouponReview, PartnerOfferClaimOut } from "./api";
 
 const keys = z.array(z.string());
 const preferences = z.object({
@@ -46,4 +46,52 @@ export function checkedDiscovery(feed: DiscoveryFeed) {
     throw new Error("Couldn’t verify local offers.");
   }
   return { ...feed, offers, listings };
+}
+
+// Django returns timezone-aware timestamps, including fractional seconds.
+// Date.parse alone also accepts invalid calendar dates and rolls them forward.
+const receiptTime = z.iso.datetime({ offset: true });
+const receiptId = z.number().int().positive();
+const label = z.string().trim().min(1);
+const receipt = z.object({
+  id: receiptId, offer_id: receiptId, offer_title: label, partner_name: label,
+  discount_label: label, minimum_spend: z.string().regex(/^\d+(?:\.\d{1,2})?$/).nullable(),
+  expires_at: receiptTime,
+});
+const activeCoupon = receipt.extend({ status: z.literal("active"), redeemed_at: z.null() });
+const ownerCoupon = activeCoupon.extend({
+  pet_id: receiptId.nullable(), claim_code: label, claimed_at: receiptTime,
+  points_charged: z.number().int().nonnegative(),
+});
+
+export function checkedOwnerClaim(
+  value: PartnerOfferClaimOut, offerId: number, petId: number | undefined, cost: number,
+) {
+  // The server may return an existing household claim. Don't attribute it
+  // to another pet or report a new debit at a different price.
+  if (!ownerCoupon.safeParse(value).success || value.offer_id !== offerId ||
+      value.pet_id !== (petId ?? null) || value.points_charged !== cost ||
+      Date.parse(value.claimed_at) >= Date.parse(value.expires_at)) {
+    throw new Error("Check your coupon wallet before trying again.");
+  }
+  return value;
+}
+
+export function validActiveCoupon(value: PartnerCouponReview) {
+  return activeCoupon.safeParse(value).success;
+}
+
+export function matchesCheckedCoupon(value: PartnerCouponReview, checked: PartnerCouponReview) {
+  return receipt.safeParse(value).success &&
+    value.id === checked.id && value.offer_id === checked.offer_id &&
+    value.partner_name === checked.partner_name && value.offer_title === checked.offer_title &&
+    value.description === checked.description && value.discount_label === checked.discount_label &&
+    value.minimum_spend === checked.minimum_spend && value.expires_at === checked.expires_at;
+}
+
+export function confirmedPartnerCoupon(value: PartnerCouponReview, checked: PartnerCouponReview) {
+  // A valid confirmation can arrive after expiry. Use the server's redemption time.
+  return matchesCheckedCoupon(value, checked) && value.status === "redeemed" &&
+    typeof value.redeemed_at === "string" && receiptTime.safeParse(value.redeemed_at).success &&
+    Date.parse(value.redeemed_at) < Date.parse(checked.expires_at);
 }
