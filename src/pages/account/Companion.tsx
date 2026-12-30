@@ -401,6 +401,7 @@ function PetSession({ activePet, draftOwner, guardDraftError, pets, choosePet, r
   const [savedExpense, setSavedExpense] = useState<{ link: string; date: string; missingReceipt: boolean; keptReceipt: boolean } | null>(null);
   const savingSpend = useRef(false);
   const [visitStep,setVisitStep] = useState<VisitStep|null>(null);
+  const visitText = useRef<Partial<Record<VisitStep, string>>>({});
   const savingMedical=useRef(false);
   const [savedVisit,setSavedVisit]=useState<{date:string;link:string;missed:string[]}|null>(null);
   const [medicalDraft, setMedicalDraft] = useState<MedicalDraft | null>(null);
@@ -674,6 +675,7 @@ function PetSession({ activePet, draftOwner, guardDraftError, pets, choosePet, r
     spendKeyRef.current = "";
     setSavedExpense(null);
     medicalKeyRef.current = "";
+    visitText.current = {};
     setVisitStep(null);
     setSavedVisit(null);
     cancelVoice();
@@ -924,6 +926,13 @@ function PetSession({ activePet, draftOwner, guardDraftError, pets, choosePet, r
 
   // Save medical visit summary + optional clinic documents to backend (with graceful fallback)
   function askVisit(step: VisitStep, draft:MedicalDraft, files=medicalFiles) {
+    // The paperclip can start a visit midway through a daily check-in.
+    // Keep the recorded daily answers, but route new replies to the visit.
+    cancelVoice();
+    setMode("free");
+    setCheckinStep(0);
+    if (!visitStep) visitText.current = {};
+    if (step !== visitStep) setInputText(visitText.current[step] ?? "");
     dismissAiPrompt();
     setVisitStep(step);
     setMedicalDraft(draft);
@@ -935,6 +944,13 @@ function PetSession({ activePet, draftOwner, guardDraftError, pets, choosePet, r
     setQuickReplies([]);
     appendMessage({ role:"assistant", text:visitPrompt(step, activePet?.name ?? "your pet")
       + (step === "review" ? "\n\n" + visitSummary(draft,files) : "") });
+  }
+
+  function navigateVisit(step: VisitStep) {
+    if (!visitStep || !medicalDraft) return;
+    // Keep unsent edits on their own question when moving back or reviewing.
+    visitText.current[visitStep] = inputText;
+    askVisit(step, medicalDraft);
   }
 
   function answerVisit(text:string, skip=false){
@@ -952,6 +968,7 @@ function PetSession({ activePet, draftOwner, guardDraftError, pets, choosePet, r
     }
     if(current==="documents" && !skip){
       appendMessage({role:"user",text:answer});
+      delete visitText.current[current];
       askVisit("review",{...medicalDraft,extra:answer});
       return;
     }
@@ -967,6 +984,7 @@ function PetSession({ activePet, draftOwner, guardDraftError, pets, choosePet, r
       next[current]=skip?"":answer;
     }
     appendMessage({role:"user",text:skip?(current==="documents"?"Continue":"Skip"):answer});
+    delete visitText.current[current];
     askVisit(visitSteps[visitSteps.indexOf(current)+1],next);
   }
 
@@ -1008,6 +1026,7 @@ function PetSession({ activePet, draftOwner, guardDraftError, pets, choosePet, r
       }
       medicalKeyRef.current="";
       setMedicalFiles([]);
+      visitText.current = {};
       setVisitStep(null);
       setSavedExpense(null);
       setMedicalSaved(true);
@@ -1562,7 +1581,8 @@ function PetSession({ activePet, draftOwner, guardDraftError, pets, choosePet, r
   const submitComposer = () => {
     const val = inputText.trim();
     if (!val || isSendingAi || receiptConsentOpen || calendarDraft) return;
-    setInputText("");
+    // Keep rejected visit answers editable until the prompt advances.
+    if (!visitStep) setInputText("");
     handleFreeInput(val);
   };
 
@@ -1627,6 +1647,7 @@ function PetSession({ activePet, draftOwner, guardDraftError, pets, choosePet, r
       return;
     }
     if (field === "medical") {
+      visitText.current = {};
       setVisitStep(null);
       medicalKeyRef.current="";
       setMedicalDraft(null);
@@ -1680,10 +1701,12 @@ function PetSession({ activePet, draftOwner, guardDraftError, pets, choosePet, r
         <textarea
           ref={inputRef}
           rows={started ? 1 : 2}
+          disabled={visitStep === "review"}
           value={inputText}
           onChange={(e) => { cancelVoice(); setInputText(e.target.value); }}
           onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+            // Some keyboards signal candidate selection only with key code 229.
+            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) {
               e.preventDefault();
               submitComposer();
             }
@@ -1792,7 +1815,7 @@ function PetSession({ activePet, draftOwner, guardDraftError, pets, choosePet, r
             <button
               type="button"
               onClick={() => { setAttachMenuOpen(false); toggleVoice(); }}
-              disabled={voicePaused}
+              disabled={voicePaused || visitStep === "review"}
               aria-pressed={listening}
               className={`inline-flex items-center gap-1.5 min-h-11 lg:min-h-9 px-2 lg:px-3 rounded-full border text-xs font-medium transition-all cursor-pointer ${
                 listening
@@ -1808,7 +1831,7 @@ function PetSession({ activePet, draftOwner, guardDraftError, pets, choosePet, r
           <button
             type="button"
             onClick={submitComposer}
-            disabled={!inputText.trim() || isSendingAi || receiptConsentOpen || !!calendarDraft}
+            disabled={!inputText.trim() || isSendingAi || receiptConsentOpen || !!calendarDraft || visitStep === "review"}
             aria-label={tx("Send message")}
             className="size-11 lg:size-9 shrink-0 rounded-full bg-[#587538] hover:bg-[#47602C] disabled:opacity-40 text-white flex items-center justify-center shadow-xs transition-all cursor-pointer disabled:cursor-not-allowed"
           >
@@ -2472,7 +2495,7 @@ function PetSession({ activePet, draftOwner, guardDraftError, pets, choosePet, r
                     </>}
                     {visitStep==="documents" && <>
                       <label className={visitAction}>{tx("Add clinic documents")}
-                        <input className="sr-only" type="file" multiple aria-label={tx("Add clinic documents")} accept="application/pdf,image/jpeg,image/png,image/webp"
+                        <input className="sr-only" type="file" multiple aria-label={tx("Add clinic documents")} onClick={cancelVoice} accept="application/pdf,image/jpeg,image/png,image/webp"
                           onChange={e=>{handleMedicalDocsSelected(e.target.files);e.target.value=""}}/>
                       </label>
                       <button type="button" className={visitAction} onClick={()=>answerVisit("",true)}>{medicalFiles.length?tx("Continue"):tx("No documents")}</button>
@@ -2480,11 +2503,11 @@ function PetSession({ activePet, draftOwner, guardDraftError, pets, choosePet, r
                     {visitStep==="review" && <button type="button" className="min-h-11 rounded-full bg-[#315B42] px-4 text-sm font-bold text-white" onClick={()=>void saveMedicalToBackend()}>
                       {isSaving?tx("Saving…"):tx("Save visit")}</button>}
                     {visitStep!=="visitDate" && <button type="button" className={visitAction}
-                      onClick={()=>askVisit(visitSteps[visitSteps.indexOf(visitStep)-1],medicalDraft)}>{tx("Back")}</button>}
+                      onClick={()=>navigateVisit(visitSteps[visitSteps.indexOf(visitStep)-1])}>{tx("Back")}</button>}
                     {visitStep!=="visitDate" && visitStep!=="reason" && visitStep!=="documents" && visitStep!=="review" &&
                       <button type="button" className={visitAction} onClick={()=>answerVisit("",true)}>{visitStep==="extra"?tx("Nothing else"):tx("Skip")}</button>}
-                    {visitStep!=="review" && visitStep!=="visitDate" && medicalDraft.reason && <button className={visitAction} type="button" onClick={()=>askVisit("review",medicalDraft)}>{tx("Review now")}</button>}
-                    {visitStep==="review" && <button type="button" className={visitAction} onClick={()=>askVisit("visitDate",medicalDraft)}>{tx("Edit answers")}</button>}
+                    {visitStep!=="review" && visitStep!=="visitDate" && medicalDraft.reason && <button className={visitAction} type="button" onClick={()=>navigateVisit("review")}>{tx("Review now")}</button>}
+                    {visitStep==="review" && <button type="button" className={visitAction} onClick={()=>navigateVisit("visitDate")}>{tx("Edit answers")}</button>}
                     {visitStep!=="documents" && visitStep!=="review" && !!medicalDraft[visitStep] && visitStep!=="visitDate" &&
                       <button type="button" className={visitAction} onClick={()=>answerVisit(medicalDraft[visitStep]||"")}>{tx("Keep answer")}</button>}
                     {visitStep==="documents" && medicalFiles.length>0 && <div className="flex max-h-24 w-full flex-wrap gap-1 overflow-y-auto">{medicalLabels.map((label,i)=><button key={i} type="button" className={visitAction+" max-w-full break-all"} onClick={()=>setMedicalFiles(files=>files.filter((_,n)=>n!==i))}>{tx("Remove") + " "}{label}</button>)}</div>}
