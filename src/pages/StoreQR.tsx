@@ -126,10 +126,17 @@ function OwnerStoreQR({ ownerId }: { ownerId: string }) {
     setBreedLoadError(false);
     void getPetBreeds()
       .then((breeds) => {
-        if (!cancelled) {
-          setPetBreeds(breeds);
-          setBreedLoadError(false);
-        }
+        if (cancelled) return;
+        // The catalog is optional for a saved pet. A bad response must not
+        // take down the QR handoff or discard a new pet's draft.
+        const options = Array.isArray(breeds)
+          ? breeds.filter(row =>
+              typeof row?.pet_type === "string" && row.pet_type.trim() &&
+              typeof row.breed === "string" && row.breed.trim()
+            )
+          : [];
+        setPetBreeds(options);
+        setBreedLoadError(!Array.isArray(breeds) || (breeds.length > 0 && options.length === 0));
       })
       .catch(() => {
         if (!cancelled) setBreedLoadError(true);
@@ -264,7 +271,7 @@ function OwnerStoreQR({ ownerId }: { ownerId: string }) {
           )}
           {awaitingList && selectedPetId === recentPet.id && !showAddPet && !visit && (
             <div role="status" className="text-sm leading-6 text-[#315B42]">
-              {recentPet.name}{" " + tx("is saved. You can continue while My Pets updates.")}{" "}
+              {tx("{0} is saved. You can continue while My Pets updates.", recentPet.name)}{" "}
               <button type="button" className="font-semibold underline" disabled={isLoadingPets} onClick={() => void refreshPetList()}>{tx("Refresh My Pets")}</button>
             </div>
           )}
@@ -481,7 +488,7 @@ function OwnerVisitCode({ visit, replacing, createNew }: {
         {image ? <img src={image} alt={tx("Store visit QR code for {0}", visit.pet_name)} className="aspect-square h-auto w-full max-w-[280px]" />
           : qrError ? <p role="alert">{tx("The QR image couldn’t load. Copy the link to share this visit with your salon.")}</p>
           : <div className="aspect-square w-full max-w-[280px] animate-pulse rounded-lg bg-[#F4F2EC]" />}
-        <p>{tx("Show this code to") + " "}{visit.pet_name}{tx("’s groomer. It expires 24 hours after creation.")}</p>
+        <p>{tx("Show this code to {0}’s groomer. It expires 24 hours after creation.", visit.pet_name)}</p>
         <p role="status" className="text-xs">
           {state === "offline" ? tx("We couldn’t check for a report. Keep this code and check again when connected.")
             : state === "draft" ? tx("The salon hasn’t submitted this report yet.")
