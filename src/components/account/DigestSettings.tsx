@@ -60,6 +60,11 @@ const channels = [
 function DigestForm({ owner, close }: { owner: string; close: () => void }) {
   const tx = useSiteText();
   const [options, setOptions] = useState<Options | null>(null);
+  const [stored, setStored] = useState<Options | null>(null);
+  const [managing, setManaging] = useState(false);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const manageButton = useRef<HTMLButtonElement>(null);
+  const wasManaging = useRef(false);
   const [reload, setReload] = useState(0);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
@@ -68,10 +73,18 @@ function DigestForm({ owner, close }: { owner: string; close: () => void }) {
   const active = useRef(false);
 
   useEffect(() => {
+    if (managing) heading.current?.focus();
+    else if (wasManaging.current) manageButton.current?.focus();
+    wasManaging.current = managing;
+  }, [managing]);
+
+  useEffect(() => {
     const ctrl = new AbortController();
     active.current = true;
     setError("");
     setOptions(null);
+    setStored(null);
+    setManaging(false);
     void http
       .get<Options>(endpoint, { signal: ctrl.signal })
       .then(({ data }) => {
@@ -81,6 +94,7 @@ function DigestForm({ owner, close }: { owner: string; close: () => void }) {
           care_weeks: saved.care_weeks || 2,
           offer_weeks: saved.offer_weeks || 2,
         };
+        setStored(saved);
         setOptions(saved);
       })
       .catch(() => {
@@ -93,25 +107,51 @@ function DigestForm({ owner, close }: { owner: string; close: () => void }) {
     };
   }, [owner, reload]);
 
-  async function save() {
-    if (!options || sending.current) return;
+  async function save(kind: "schedule" | "marketing") {
+    if (!options || !stored || sending.current) return;
     sending.current = true;
     setSaving(true);
+    const marketing = kind === "marketing";
+    const expected = marketing
+      ? { ...stored, marketing_allowed: !stored.marketing_allowed }
+      : options;
     try {
-      const { data } = await http.put<Options>(endpoint, options, {
-        retry: 0,
-        replayAfterRefresh: false,
-      });
+      const { data } = await http.put<Options>(
+        marketing ? "/api/messages/marketing-consent" : endpoint,
+        marketing
+          ? {
+              owner_id: owner,
+              revision: stored.revision,
+              allow_marketing: expected.marketing_allowed,
+            }
+          : options,
+        { retry: 0, replayAfterRefresh: false }
+      );
       if (!active.current) return;
       const saved = verified(data, owner);
       if (
-        saved.revision !== options.revision + 1 ||
-        saved.care_weeks !== options.care_weeks ||
-        saved.offer_weeks !== options.offer_weeks ||
-        saved.start_hour !== options.start_hour ||
-        saved.marketing_allowed !== options.marketing_allowed
+        saved.revision !== expected.revision + 1 ||
+        saved.care_weeks !== expected.care_weeks ||
+        saved.offer_weeks !== expected.offer_weeks ||
+        saved.start_hour !== expected.start_hour ||
+        saved.marketing_allowed !== expected.marketing_allowed
       )
         throw new Error("Unconfirmed save");
+      if (marketing) {
+        // Keep pending schedule edits local. The separate consent request never
+        // sends them and a paused For You schedule stays paused.
+        setStored(saved);
+        setOptions({
+          ...options,
+          revision: saved.revision,
+          marketing_allowed: saved.marketing_allowed,
+          offer_weeks: !saved.marketing_allowed && options.offer_weeks > 0
+            ? saved.offer_weeks : options.offer_weeks,
+        });
+        setManaging(false);
+        toast.success(tx("Marketing preferences updated."));
+        return;
+      }
       toast.success(tx("Notification settings saved."));
       close();
     } catch (reason) {
@@ -146,6 +186,40 @@ function DigestForm({ owner, close }: { owner: string; close: () => void }) {
         {tx("Loading your preferences…")}
       </p>
     );
+  if (managing && stored) {
+    const stopping = stored.marketing_allowed;
+    const discardFrequency = stopping && options.offer_weeks > 0 && options.offer_weeks !== stored.offer_weeks;
+    const dirty = options.care_weeks !== stored.care_weeks ||
+      (!discardFrequency && options.offer_weeks !== stored.offer_weeks) || options.start_hour !== stored.start_hour;
+    return (
+      <section className="space-y-4 text-sm leading-6 text-[#365641]">
+        <h3 ref={heading} tabIndex={-1} className="font-bold text-[#245237] outline-none">
+          {tx("Manage marketing messages")}
+        </h3>
+        <p>{stopping
+          ? tx("This stops promotions from Mutopia by email and push notification, including For You picks in your inbox. You can still browse Local Offers.")
+          : tx("Allow Mutopia to send you promotions by email, push notification and in your inbox? You can opt out here anytime.")}</p>
+        {!stopping && <p>{stored.offer_weeks === 0
+          ? tx("For You will stay off until you turn it on.")
+          : stored.offer_weeks === 4
+            ? tx("You’ll be eligible for For You picks every 4 weeks.")
+            : tx("You’ll be eligible for For You picks every 2 weeks.")}</p>}
+        <p>{tx("Your Care Summary, reminders and booking updates won’t change.")}</p>
+        {discardFrequency && <p>{tx("Turning off marketing discards your unsaved For You frequency.")}</p>}
+        {dirty && <p>{tx("Save your schedule separately after this change.")}</p>}
+        <div className="grid gap-2">
+          <button type="button" disabled={saving} onClick={() => void save("marketing")}
+            className="min-h-12 rounded-xl bg-[#2F6947] px-4 py-3 font-bold text-white hover:bg-[#245237] disabled:opacity-60">
+            {saving ? tx("Saving…") : stopping ? tx("Stop marketing messages") : tx("Allow marketing messages")}
+          </button>
+          <button type="button" disabled={saving} onClick={() => setManaging(false)}
+            className="min-h-11 rounded-xl border border-[#CFDFD3] px-4 font-bold text-[#245237]">
+            {tx("Cancel")}
+          </button>
+        </div>
+      </section>
+    );
+  }
   const enabled =
     options.care_weeks > 0 ||
     (options.marketing_allowed && options.offer_weeks > 0);
@@ -154,7 +228,7 @@ function DigestForm({ owner, close }: { owner: string; close: () => void }) {
     <form
       onSubmit={(event) => {
         event.preventDefault();
-        void save();
+        void save("schedule");
       }}
       className="space-y-4"
     >
@@ -217,6 +291,14 @@ function DigestForm({ owner, close }: { owner: string; close: () => void }) {
             </div>
           );
         })}
+        <div className="flex flex-wrap items-center justify-between gap-x-3 text-[13px] text-[#506557]">
+          <span role="status">{options.marketing_allowed
+            ? tx("Marketing messages are on") : tx("Marketing messages are off")}</span>
+          <button type="button" ref={manageButton} onClick={() => setManaging(true)}
+            className="min-h-11 text-left font-bold text-[#316443] underline underline-offset-4">
+            {tx("Manage marketing messages")}
+          </button>
+        </div>
         {enabled && (
           <label className="block text-sm font-bold text-[#245237]">
             {tx("Monday delivery · Vancouver time")}

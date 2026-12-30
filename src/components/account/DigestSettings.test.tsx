@@ -141,4 +141,100 @@ describe("Owner digest settings", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(http.put).not.toHaveBeenCalled();
   });
+
+  it("warns before discarding an unsaved offer frequency and shows the saved one on re-entry", async () => {
+    const stopped = { ...initial, marketing_allowed: false, revision: 1 };
+    vi.mocked(http.put).mockResolvedValueOnce(result(stopped)).mockResolvedValueOnce(result({ ...initial, revision: 2 }));
+    open();
+    fireEvent.change(await screen.findByLabelText("For You frequency"), { target: { value: "4" } });
+    fireEvent.click(screen.getByRole("button", { name: "Manage marketing messages" }));
+    expect(screen.getByText(/discards your unsaved/)).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Stop marketing messages" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Manage marketing messages" }));
+    expect(screen.getByText(/every 2 weeks/)).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Allow marketing messages" }));
+    expect(await screen.findByLabelText("For You frequency")).toHaveValue("2");
+    expect(http.put).toHaveBeenCalledTimes(2);
+  });
+
+  it("turns off account marketing separately and keeps unsaved care edits in the dialog", async () => {
+    const stopped = { ...initial, marketing_allowed: false, revision: 1 };
+    vi.mocked(http.put).mockResolvedValueOnce(result(stopped));
+    open();
+    fireEvent.change(await screen.findByLabelText("Care Summary frequency"), { target: { value: "4" } });
+    fireEvent.click(screen.getByRole("button", { name: "Manage marketing messages" }));
+    expect(http.put).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "Save preferences" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Stop marketing messages" }));
+    expect(await screen.findByRole("switch", { name: "For You" })).toBeDisabled();
+    expect(screen.getByLabelText("Care Summary frequency")).toHaveValue("4");
+    expect(http.put).toHaveBeenCalledExactlyOnceWith(
+      "/api/messages/marketing-consent",
+      { owner_id: "test-a", revision: 0, allow_marketing: false },
+      { retry: 0, replayAfterRefresh: false }
+    );
+    vi.mocked(http.put).mockResolvedValueOnce(result({ ...stopped, care_weeks: 4, revision: 2 }));
+    fireEvent.click(screen.getByRole("button", { name: "Save preferences" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(http.put).toHaveBeenLastCalledWith("/api/messages/digest-preferences",
+      { ...stopped, care_weeks: 4 }, { retry: 0, replayAfterRefresh: false });
+  });
+
+  it("requires a separate choice to opt in and does not turn a paused For You back on", async () => {
+    const paused = { ...initial, offer_weeks: 0, marketing_allowed: false };
+    vi.mocked(http.get).mockResolvedValue(result(paused));
+    vi.mocked(http.put).mockResolvedValueOnce(result({ ...paused, marketing_allowed: true, revision: 1 }));
+    open();
+    fireEvent.click(await screen.findByRole("button", { name: "Manage marketing messages" }));
+    expect(screen.getByText("For You will stay off until you turn it on.")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(http.put).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Manage marketing messages" }));
+    act(() => setLanguage("fr"));
+    expect(screen.getByRole("button", { name: "Autoriser les messages promotionnels" })).toBeVisible();
+    act(() => setLanguage("zh"));
+    fireEvent.click(screen.getByRole("button", { name: "允许接收营销消息" }));
+    const control = await screen.findByRole("switch", { name: "为你精选" });
+    expect(control).not.toBeDisabled();
+    expect(control).not.toBeChecked();
+    expect(http.put).toHaveBeenCalledExactlyOnceWith("/api/messages/marketing-consent",
+      { owner_id: "test-a", revision: 0, allow_marketing: true },
+      { retry: 0, replayAfterRefresh: false });
+  });
+
+  it.each([2, 4])("shows the stored %i week For You schedule before allowing marketing", async weeks => {
+    vi.mocked(http.get).mockResolvedValue(result({ ...initial, marketing_allowed: false, offer_weeks: weeks }));
+    open();
+    fireEvent.click(await screen.findByRole("button", { name: "Manage marketing messages" }));
+    expect(screen.getByText(new RegExp("every " + weeks + " weeks"))).toBeVisible();
+    act(() => useAuthStore.setState({ userInfo: { id: "other" } as MeOut }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(http.put).not.toHaveBeenCalled();
+  });
+
+  it.each([{ owner_id: "other" }, { revision: 4 }, { marketing_allowed: true }, { offer_weeks: 0 }])(
+    "rejects an unconfirmed or mismatched marketing response %o", async change => {
+      vi.mocked(http.put).mockResolvedValueOnce(result({
+        ...initial, revision: 1, marketing_allowed: false, ...change,
+      }));
+      open();
+      fireEvent.click(await screen.findByRole("button", { name: "Manage marketing messages" }));
+      fireEvent.click(screen.getByRole("button", { name: "Stop marketing messages" }));
+      expect(await screen.findByRole("alert")).toHaveTextContent(/couldn’t confirm/);
+      expect(http.put).toHaveBeenCalledTimes(1);
+      expect(screen.queryByRole("switch")).toBeNull();
+    }
+  );
+
+  it("does not replay a marketing request when the other device changed the settings", async () => {
+    vi.mocked(http.put).mockRejectedValueOnce(new HttpError("conflict", 409, "Conflict"));
+    open();
+    fireEvent.click(await screen.findByRole("button", { name: "Manage marketing messages" }));
+    fireEvent.click(screen.getByRole("button", { name: "Stop marketing messages" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/elsewhere/);
+    vi.mocked(http.get).mockResolvedValueOnce(result({ ...initial, revision: 1, marketing_allowed: false }));
+    fireEvent.click(screen.getByRole("button", { name: "Reload settings" }));
+    expect(await screen.findByRole("switch", { name: "For You" })).toBeDisabled();
+    expect(http.put).toHaveBeenCalledTimes(1);
+  });
 });
