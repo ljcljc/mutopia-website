@@ -4227,6 +4227,8 @@
   "More local store sales": "更多本地商店优惠",
   "Check each store’s website for prices, stock and delivery.": "价格、库存和配送范围请以各商店官网为准。",
   "The coupon could not be matched. Verify the bill before continuing.": "优惠券信息不一致。请先核对账单。",
+  "Coupon unavailable": "优惠券已不可用",
+  "This coupon is no longer available. Choose “No coupon” or select another available coupon to continue.": "这张优惠券已不可用。请选择“不使用优惠券”或改选其他可用券，再继续预约。",
   "This coupon is no longer available.": "这张优惠券目前无法使用。",
   "This coupon has expired.": "这张优惠券已过期。",
   "This coupon has already been used.": "这张优惠券已使用。",

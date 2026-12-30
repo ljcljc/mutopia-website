@@ -201,8 +201,11 @@ export function NewRequest({
   const selected = coupons.find((c) => c.id === couponId);
   // The server requires expiry strictly after the visit. Compare the final
   // valid minute in Vancouver, independent of the phone's time zone.
+  // A refresh can remove the last coupon while the owner is editing.
+  // Keep the picker and an explicit unavailable option until they decide.
+  const missingCoupon = Boolean(visit && couponId && !selected);
   const expires = selected ? Date.parse(selected.expires) : NaN;
-  const expiredForVisit = Boolean(
+  const blockedCoupon = Boolean(
     visit && couponId && (!Number.isFinite(expires) ||
       (visitTime && visitTime > localInput(new Date(expires - 1).toISOString())))
   );
@@ -211,7 +214,7 @@ export function NewRequest({
       className="space-y-5"
       onSubmit={(e) => {
         e.preventDefault();
-        if (expiredForVisit || stale) return;
+        if (blockedCoupon || stale) return;
         const form = new FormData(e.currentTarget);
         const mode = String(form.get("mode")) as Mode;
         void run(async () => {
@@ -389,7 +392,7 @@ export function NewRequest({
             type="datetime-local"
             value={visitTime}
             onChange={(e) => setVisitTime(e.target.value)}
-            aria-describedby={expiredForVisit ? "coupon-time-warning" : undefined}
+            aria-describedby={blockedCoupon && !missingCoupon ? "coupon-time-warning" : undefined}
             required
           />
         </label>
@@ -410,14 +413,19 @@ export function NewRequest({
           <p>
             {tx("Only") + " "}{place.name}{" " + tx("receives this request. It expires after 48 hours or at the requested time, whichever comes first.")}
           </p>
-          {coupons.length > 0 && (
+          {(coupons.length > 0 || missingCoupon) && (
             <label>
               {tx("Link a coupon (optional)")}
               <select
                 name="claim"
+                aria-invalid={blockedCoupon || undefined}
+                aria-describedby={blockedCoupon ? "coupon-time-warning" : undefined}
                 value={couponId || ""}
                 onChange={(e) => setCouponId(Number(e.target.value))}
               >
+                {missingCoupon && (
+                  <option value={couponId} disabled>{tx("Coupon unavailable")}</option>
+                )}
                 <option value="">{tx("No coupon")}</option>
                 {coupons.map((c) => (
                   <option value={c.id} key={c.id}>
@@ -427,9 +435,11 @@ export function NewRequest({
               </select>
             </label>
           )}
-          {expiredForVisit && (
+          {blockedCoupon && (
             <p role="alert" id="coupon-time-warning" className="font-semibold text-red-800">
-              {tx("This coupon expires before or at your visit. Pick an earlier time or choose “No coupon” to book without it.")}
+              {missingCoupon
+                ? tx("This coupon is no longer available. Choose “No coupon” or select another available coupon to continue.")
+                : tx("This coupon expires before or at your visit. Pick an earlier time or choose “No coupon” to book without it.")}
             </p>
           )}
           <p>
@@ -498,7 +508,7 @@ export function NewRequest({
           {tx("before making changes. You can retry the same details safely.")}
         </p>
       )}
-      <button type="submit" className={action} disabled={expiredForVisit || stale}>
+      <button type="submit" className={action} disabled={blockedCoupon || stale}>
         {place ? tx("Request appointment") : tx("Request quotes")}{" " + tx("· No payment now")}
       </button>
     </form>

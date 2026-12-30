@@ -491,3 +491,38 @@ it("keeps a coupon tied to its original location even if no listing is available
   expect(screen.queryByRole("link", {name:"Open pet QR code"})).toBeNull();
   expect(send).not.toHaveBeenCalled();
 });
+it.each([null, 9])("requires an explicit decision if a manually linked coupon disappears (replacement %s)", async nextId => {
+  const coupon = { id: 5, pet: 1, target: 2, title: "Bath offer", expires: "2027-06-10T17:00:00Z" };
+  const visit = (claims: Dashboard["claims"]) => (
+    <MemoryRouter>
+      <NewRequest data={{ ...data, claims }}
+        places={[{ id: 2, modes: ["studio"], name: "Studio", city: "Richmond", reviews: 0, favorite: false, rating: null }]}
+        run={run} visit claimId={0} />
+    </MemoryRouter>
+  );
+  send.mockResolvedValue({ data: { id: 9 } });
+  const view = render(visit([coupon]));
+  fireEvent.click(screen.getByRole("button", { name: "Book a visit" }));
+  fireEvent.change(screen.getByLabelText("Service"), { target: { value: "1" } });
+  fireEvent.change(screen.getByLabelText(/Preferred date/), { target: { value: "2027-03-22T10:30" } });
+  fireEvent.change(screen.getByLabelText("Special requests"), { target: { value: "Tidy paws" } });
+  fireEvent.change(screen.getByLabelText(/Link a coupon/), { target: { value: "5" } });
+  fireEvent.click(screen.getByRole("checkbox"));
+  view.rerender(visit(nextId ? [{ ...coupon, id: nextId, title: "Second offer" }] : []));
+  const book = screen.getByRole("button", { name: /Request appointment/ });
+  expect(book.hasAttribute("disabled")).toBe(true);
+  fireEvent.submit(book.closest("form")!);
+  expect(send).not.toHaveBeenCalled();
+  expect(screen.getByRole("alert").textContent).toMatch(/no longer available/i);
+  const picker = screen.getByLabelText(/Link a coupon/) as HTMLSelectElement;
+  expect(picker.selectedOptions[0].disabled).toBe(true);
+  expect(picker.value).toBe("5");
+  fireEvent.change(picker, { target: { value: nextId ? String(nextId) : "" } });
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(book.hasAttribute("disabled")).toBe(false);
+  fireEvent.click(book);
+  await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+  expect(send.mock.calls[0][1]).toMatchObject({
+    target: 2, claim: nextId, notes: "Tidy paws", pet: 1, time: "2027-03-22T10:30",
+  });
+});
