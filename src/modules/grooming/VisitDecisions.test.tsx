@@ -76,6 +76,7 @@ function dashboard(state = "open", hidden = false) {
 }
 let current: ReturnType<typeof dashboard> | ReturnType<typeof homeDashboard> = dashboard();
 let offline = false;
+let directoryOffline = false;
 
 function open(tab: "mine" | "inbox" = "mine") {
   render(
@@ -88,6 +89,7 @@ function open(tab: "mine" | "inbox" = "mine") {
 beforeEach(() => {
   account.userInfo.id = "current";
   offline = false;
+  directoryOffline = false;
   current = dashboard();
   vi.stubGlobal("scrollTo", vi.fn());
   get.mockImplementation(async (path: string) => {
@@ -197,7 +199,7 @@ it("does not read a replacement account after a late failed decision", async () 
       false
     )
   );
-  expect(get).toHaveBeenCalledTimes(2);
+  expect(get.mock.calls.map(([url]) => url)).toEqual(["/api/grooming-requests/dashboard"]);
   expect(screen.queryByRole("alert")).toBeNull();
 });
 
@@ -216,7 +218,9 @@ it("retains the reason when a slot was taken and the salon can still decline", a
     /time was just taken/i
   );
   expect(screen.getByRole("button", { name: "Decline" })).toBeTruthy();
-  expect(get).toHaveBeenCalledTimes(4);
+  expect(get.mock.calls.map(([url]) => url)).toEqual([
+    "/api/grooming-requests/dashboard", "/api/grooming-requests/dashboard",
+  ]);
   expect(post).toHaveBeenCalledTimes(1);
 });
 
@@ -252,7 +256,7 @@ function startVisit(viaWallet: boolean) {
     claims: [{ id: 5, target: 2, pet: 5, title: "Bath offer", expires: "2027-06-10T17:00:00Z" }],
   };
   get.mockImplementation(async (path: string) => {
-    if (offline) throw new Error("offline");
+    if (offline || (directoryOffline && path.endsWith("/locations"))) throw new Error("offline");
     return { data: path.endsWith("/locations") ? [salon] : listing };
   });
   render(
@@ -428,4 +432,60 @@ it("resets the quoted amount and add-ons when another device changes the price l
   expect(next.checked).toBe(false);
   expect((screen.getByRole("spinbutton") as HTMLInputElement).value).toBe("30.00");
   expect(post).not.toHaveBeenCalled();
+});
+
+it.each([
+  ["mine", "Withdraw request"],
+  ["inbox", "Confirm this time"],
+  ["rates", "Where do you work?"],
+] as const)("keeps %s usable without fetching the salon directory", async (tab, text) => {
+  get.mockImplementation(async (path: string) => {
+    if (path.endsWith("/locations")) throw new Error("unavailable");
+    return { data: current };
+  });
+  render(<MemoryRouter initialEntries={["/grooming/requests?tab=" + tab]}><RequestsPage /></MemoryRouter>);
+  expect(await screen.findByText(text)).toBeTruthy();
+  expect(get.mock.calls.every(([path]) => path.endsWith("/dashboard"))).toBe(true);
+});
+
+it("keeps the linked coupon and draft while a directory refresh fails, then rechecks consent", async () => {
+  const move = startVisit(true);
+  await fillVisit();
+  directoryOffline = true;
+  fireEvent.click(screen.getByRole("button", { name: "Refresh requests" }));
+  const retry = await screen.findByRole("button", { name: "Try again" });
+  expect(screen.queryByRole("button", { name: /Request appointment/ })).toBeNull();
+  expect(screen.queryByText("Requests updated.")).toBeNull();
+  expect(screen.queryByText(/No salons or studios/)).toBeNull();
+  directoryOffline = false;
+  move();
+  fireEvent.click(retry);
+  await screen.findByRole("heading", { name: "Maple Studio" });
+  expect(screen.getByDisplayValue("Tidy paws")).toBeTruthy();
+  expect((screen.getByRole("checkbox") as HTMLInputElement).checked).toBe(false);
+  expect((screen.getByLabelText(/Link a coupon/) as HTMLSelectElement).value).toBe("5");
+  expect(post).not.toHaveBeenCalled();
+});
+
+it.each(["en", "zh", "fr"] as const)("does not report a directory failure as a missing coupon in %s", async lang => {
+  setLanguage(lang);
+  directoryOffline = true;
+  startVisit(true);
+  const alert = await screen.findByRole("alert");
+  expect(alert.textContent).toContain({ en: "couldn’t load the salon", zh: "暂时无法加载", fr: "Impossible de charger" }[lang]);
+  expect(screen.getByRole("navigation")).toBeTruthy();
+  expect(post).not.toHaveBeenCalled();
+});
+
+it("ignores a stale directory response after switching from the salon tab to the inbox", async () => {
+  let reply!: (result: {data: unknown}) => void;
+  get.mockImplementation(async (path: string) => path.endsWith("/locations")
+    ? new Promise(resolve => { reply = resolve; })
+    : {data: current});
+  render(<MemoryRouter initialEntries={["/grooming/requests?tab=visit"]}><RequestsPage /></MemoryRouter>);
+  fireEvent.click(await screen.findByRole("button", { name: /Incoming/ }));
+  reply({data: []});
+  await screen.findByRole("button", { name: "Confirm this time" });
+  expect(screen.queryByText(/No salons or studios/)).toBeNull();
+  expect(screen.queryByRole("alert")).toBeNull();
 });
