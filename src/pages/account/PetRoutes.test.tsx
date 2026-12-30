@@ -127,6 +127,72 @@ describe("Pet identity across notifications and handoffs", () => {
     expect((screen.getByRole("button", { name: "Next 14 days" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
+  describe("Care History resume", () => {
+    const report = (summary: string) => ({ pet_id: 2, summary, source_counts: { daily_check_ins: 1 } });
+    const period = "?pet_id=2&end_date=2027-01-03";
+    const view = async (query: string) => { await act(async () => { openPage(<CareReports />, query); }); };
+    beforeEach(() => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date("2027-01-05T06:59:59.500Z"));
+    });
+    afterEach(() => {
+      cleanup();
+      mocks.summary.mockReset().mockResolvedValue(null);
+      mocks.history.mockReset().mockResolvedValue({ items: [], summary: { log_count: 0 } });
+      vi.restoreAllMocks();
+      vi.useRealTimers();
+    });
+
+    it("updates a rolling period at Vancouver midnight while ignoring an older response", async () => {
+      let finishOld!: (v: unknown) => void;
+      mocks.summary.mockImplementationOnce(() => new Promise(resolve => { finishOld = resolve; }))
+        .mockResolvedValueOnce(report("Current period"));
+      await view("?pet_id=2");
+      expect(mocks.history).toHaveBeenLastCalledWith(expect.objectContaining({endDate: "2027-01-04"}));
+      await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+      expect(mocks.summary).toHaveBeenCalledTimes(2);
+      expect(mocks.history).toHaveBeenLastCalledWith(expect.objectContaining({endDate: "2027-01-05"}));
+      await act(async () => finishOld(report("Previous period")));
+      expect(screen.getByText("Current period")).toBeTruthy();
+      expect(screen.queryByText("Previous period")).toBeNull();
+    });
+
+    it("keeps a notification date fixed across midnight and refreshes only once on return", async () => {
+      mocks.summary.mockResolvedValueOnce(report("Before correction")).mockResolvedValueOnce(report("After correction"));
+      await view(period);
+      await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+      expect(mocks.summary).toHaveBeenCalledTimes(1);
+      const visibility = vi.spyOn(document, "visibilityState", "get");
+      visibility.mockReturnValue("hidden");
+      fireEvent(document, new Event("visibilitychange"));
+      expect(mocks.summary).toHaveBeenCalledTimes(1);
+      visibility.mockReturnValue("visible");
+      await act(async () => {
+        document.dispatchEvent(new Event("visibilitychange"));
+        window.dispatchEvent(new PageTransitionEvent("pageshow", {persisted: true}));
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+      expect(screen.getByText("After correction")).toBeTruthy();
+      expect(screen.queryByText("Before correction")).toBeNull();
+      expect(mocks.summary.mock.calls).toEqual([[2, "2027-01-03"], [2, "2027-01-03"]]);
+      expect(mocks.history).toHaveBeenCalledTimes(2);
+      expect(screen.getByTestId("route").textContent).toEqual(period);
+    });
+
+    it("recovers both records after an offline return without changing the selected pet", async () => {
+      mocks.summary.mockRejectedValueOnce(new Error("Offline report")).mockResolvedValueOnce(report("Recovered"));
+      mocks.history.mockRejectedValueOnce(new Error("Offline entries"))
+        .mockResolvedValueOnce({ items: [], summary: {log_count: 0} });
+      await view(period);
+      expect(screen.getByText("Offline report")).toBeTruthy();
+      await act(async () => { window.dispatchEvent(new Event("online")); });
+      expect(mocks.summary).toHaveBeenLastCalledWith(2, "2027-01-03");
+      expect(screen.getByText("Recovered")).toBeTruthy();
+      expect(screen.queryByText("Offline entries")).toBeNull();
+      expect(screen.queryByText("Offline report")).toBeNull();
+    });
+  });
+
   it("switches the summary, dates and daily labels without reloading or translating pet notes", async () => {
     mocks.summary.mockResolvedValueOnce({
       pet_id: 2, summary: "Original summary", source_counts: { daily_check_ins: 1 },

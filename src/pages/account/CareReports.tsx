@@ -1,7 +1,8 @@
 import { siteLocale, useLanguage, useSiteText, uiText } from "@/i18n/language";
 import { MedicalHistory } from "./MedicalHistory";
 import { ChooseAvailablePet, usePetRoute } from "./usePetRoute";
-import { careDateLabel, careToday, dailyLink, isCareDate, shiftDay } from "./carePeriod";
+import { useCareDay } from "./useCareDay";
+import { careDateLabel, dailyLink, isCareDate, shiftDay } from "./carePeriod";
 import { CheckinCalendar, SummaryPeriod } from "./CheckinCalendar";
 import { CareReminders } from "./CareReminders";
 import { useEffect, useState } from "react";
@@ -48,7 +49,32 @@ function PetReport({ activePet, pets, isLoadingPets, choosePet, requestedEndDate
   const [searchParams] = useSearchParams();
   const activePetId = activePet?.id;
   const petName = activePet?.name ?? tx("your pet");
-  const periodEnd = requestedEndDate ?? careToday();
+  const { today } = useCareDay();
+  const periodEnd = requestedEndDate ?? today;
+  const [refresh, setRefresh] = useState(0);
+  useEffect(() => {
+    // A restored tab may hold an earlier version of a purchase or check-in.
+    // One return can fire both pageshow and visibilitychange in either order.
+    let away = document.visibilityState === "hidden";
+    const leave = () => { away = true; };
+    const resume = () => {
+      if (document.visibilityState === "hidden") { leave(); return; }
+      if (!away) return;
+      away = false;
+      setRefresh(value => value + 1);
+    };
+    const reconnect = () => { leave(); resume(); };
+    window.addEventListener("pagehide", leave);
+    window.addEventListener("pageshow", resume);
+    document.addEventListener("visibilitychange", resume);
+    window.addEventListener("online", reconnect);
+    return () => {
+      window.removeEventListener("pagehide", leave);
+      window.removeEventListener("pageshow", resume);
+      document.removeEventListener("visibilitychange", resume);
+      window.removeEventListener("online", reconnect);
+    };
+  }, []);
   const [history, setHistory] = useState<PetDailyHistoryOut | null>(null);
   const [isLoadingHistory, setIsLoadingHistory] = useState(false);
   const [historyError, setHistoryError] = useState("");
@@ -75,7 +101,7 @@ function PetReport({ activePet, pets, isLoadingPets, choosePet, requestedEndDate
       .catch((error) => { if (active) setHistoryError(error instanceof Error ? error.message : uiText("Could not load daily records.")); })
       .finally(() => { if (active) setIsLoadingHistory(false); });
     return () => { active = false; };
-  }, [activePetId, periodEnd]);
+  }, [activePetId, periodEnd, refresh]);
 
   useEffect(() => {
     if (!activePetId) { setCareSummary(null); return; }
@@ -88,7 +114,7 @@ function PetReport({ activePet, pets, isLoadingPets, choosePet, requestedEndDate
       .catch((error) => { if (active) setSummaryError(error instanceof Error ? error.message : uiText("Could not load this Care Summary.")); })
       .finally(() => { if (active) setIsLoadingSummary(false); });
     return () => { active = false; };
-  }, [activePetId, requestedEndDate]);
+  }, [activePetId, requestedEndDate, periodEnd, refresh]);
 
 
   // A direct visit link must not shift out of view as the longer care sections load.
