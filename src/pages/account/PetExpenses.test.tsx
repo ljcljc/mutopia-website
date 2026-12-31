@@ -254,6 +254,34 @@ describe("Household spending", () => {
     await screen.findByText("Sample Market");
   });
 
+  it("uses distinct names in the spending filter and saves the chosen profile ID", async () => {
+    const original = api.account.pets;
+    const pair = [{ id: 7, name: "Maple", pet_type: "dog" }, { id: 8, name: "Maple", pet_type: "cat" }];
+    api.account.pets = pair;
+    try {
+      const moved = { ...entry, pet_id: 8 };
+      api.list.mockResolvedValueOnce(month).mockResolvedValue({ ...month, items: [moved] });
+      api.change.mockResolvedValueOnce(moved);
+      show();
+      fireEvent.click(await screen.findByText("Edit purchase"));
+      const filter = screen.getByLabelText("Filter by pet") as HTMLSelectElement;
+      const edit = screen.getByLabelText("Pet (optional)") as HTMLSelectElement;
+      for (const field of [filter, edit]) {
+        expect([...field.options].filter(option => option.text.startsWith("Maple"))
+          .map(option => [option.text, option.value])).toEqual([["Maple · Dog", "7"], ["Maple · Cat", "8"]]);
+      }
+      expect(edit.value).toBe("7");
+      change("Pet (optional)", "8");
+      click("Save changes");
+      await waitFor(() => expect(api.change).toHaveBeenCalledWith(88,
+        expect.objectContaining({ pet_id: 8, revision: "r1" })));
+      expect(api.create).not.toHaveBeenCalled();
+    } finally {
+      cleanup();
+      api.account.pets = original;
+    }
+  });
+
   it("moves an edited purchase to another month and keeps the same ID", async () => {
     const moved = {
       ...entry,

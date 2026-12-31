@@ -1,3 +1,4 @@
+import { petChoiceLabel } from "./account/petChoice";
 import { useSiteText } from "@/i18n/language";
 import { usePetRoute } from "./account/usePetRoute";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
@@ -271,7 +272,7 @@ function OwnerStoreQR({ ownerId }: { ownerId: string }) {
           )}
           {awaitingList && selectedPetId === recentPet.id && !showAddPet && !visit && (
             <div role="status" className="text-sm leading-6 text-[#315B42]">
-              {tx("{0} is saved. You can continue while My Pets updates.", recentPet.name)}{" "}
+              {tx("{0} is saved. You can continue while My Pets updates.", petChoiceLabel(recentPet, pets, tx))}{" "}
               <button type="button" className="font-semibold underline" disabled={isLoadingPets} onClick={() => void refreshPetList()}>{tx("Refresh My Pets")}</button>
             </div>
           )}
@@ -289,7 +290,7 @@ function OwnerStoreQR({ ownerId }: { ownerId: string }) {
                 >
                   {unavailable && <option value="" disabled>{tx("Choose another pet")}</option>}
                   {pets.map((pet) => (
-                    <option key={pet.id} value={pet.id}>{pet.name}</option>
+                    <option key={pet.id} value={pet.id}>{petChoiceLabel(pet, pets, tx)}</option>
                   ))}
                 </select>
               </label>
@@ -374,7 +375,9 @@ function OwnerStoreQR({ ownerId }: { ownerId: string }) {
               {tx("Create Store QR Code")}
             </OrangeButton>
           ) : pets.length > 0 && !showAddPet && !saveUncertain && visit ? (
-            <OwnerVisitCode key={visit.id} visit={visit} replacing={isCreating} createNew={() => void createVisitCode()} />
+            <OwnerVisitCode key={visit.id} visit={visit} replacing={isCreating}
+              petLabel={activePet ? petChoiceLabel(activePet, pets, tx) : visit.pet_name}
+              createNew={() => void createVisitCode()} />
           ) : null}
         </div>
       )}
@@ -382,7 +385,8 @@ function OwnerStoreQR({ ownerId }: { ownerId: string }) {
   );
 }
 
-function OwnerVisitCode({ visit, replacing, createNew }: {
+function OwnerVisitCode({ visit, petLabel, replacing, createNew }: {
+  petLabel: string;
   visit: StoreVisitOut;
   replacing: boolean;
   createNew: () => void;
@@ -478,17 +482,17 @@ function OwnerVisitCode({ visit, replacing, createNew }: {
   return <>
     <section className="flex max-w-full flex-col items-center gap-3 break-words rounded-2xl border border-[#D8E8D9] bg-white p-4 text-center text-sm leading-6 text-[#45634D] shadow-sm">
       {state === "submitted" ? <>
-        <h3 role="status" className="font-comfortaa text-lg font-bold text-[#315B42]">{tx("Report received for") + " "}{visit.pet_name}</h3>
+        <h3 role="status" className="font-comfortaa text-lg font-bold text-[#315B42]">{tx("Report received for") + " "}{petLabel}</h3>
         <p>{tx("The salon’s notes and photos are in Care History. You can view them while the AI summary is being prepared.")}</p>
         <Link to={`${history}#grooming-visit-${visit.id}`} className="rounded-lg bg-[#3F7652] px-4 py-3 font-semibold text-white">{tx("View grooming report")}</Link>
       </> : state === "inactive" ? <>
         <p role="alert">{tx("This code is no longer active. Check Care History before creating a new one.")}</p>
         <Link className="font-semibold underline" to={`${history}#grooming-history`}>{tx("Care History")}</Link>
       </> : <>
-        {image ? <img src={image} alt={tx("Store visit QR code for {0}", visit.pet_name)} className="aspect-square h-auto w-full max-w-[280px]" />
+        {image ? <img src={image} alt={tx("Store visit QR code for {0}", petLabel)} className="aspect-square h-auto w-full max-w-[280px]" />
           : qrError ? <p role="alert">{tx("The QR image couldn’t load. Copy the link to share this visit with your salon.")}</p>
           : <div className="aspect-square w-full max-w-[280px] animate-pulse rounded-lg bg-[#F4F2EC]" />}
-        <p>{tx("Show this code to {0}’s groomer. It expires 24 hours after creation.", visit.pet_name)}</p>
+        <p>{tx("Show this code to {0}’s groomer. It expires 24 hours after creation.", petLabel)}</p>
         <p role="status" className="text-xs">
           {state === "offline" ? tx("We couldn’t check for a report. Keep this code and check again when connected.")
             : state === "draft" ? tx("The salon hasn’t submitted this report yet.")

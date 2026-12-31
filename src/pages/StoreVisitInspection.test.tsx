@@ -49,6 +49,11 @@ vi.mock("@/modules/groomer/components/InspectionPhotoReview", () => ({
     activePhotoId !== null && (
       <div role="dialog">
         <span>Editing {activePhotoId}</span>
+        <button onClick={() => {
+          onChange(activePhotoId, "ai_scan", [], "First edit");
+          onChange(activePhotoId, "ai_scan", [], "Second edit");
+          onClose();
+        }}>Save twice</button>
         <button
           onClick={() => {
             onChange(activePhotoId, "ai_scan", [], "Brushed today");
@@ -317,6 +322,160 @@ async function advanceDraftClock(ms: number) {
     await vi.advanceTimersByTimeAsync(ms);
   });
 }
+
+describe("salon photo revisions", () => {
+  const revision = { ...versioned, photos: [...all, { ...photo("left_ear", 8, ""), photo_version: "p1" }] };
+
+  it("uses the acknowledged revision when saving another note and submitting", async () => {
+    api.getStoreVisit.mockResolvedValueOnce(revision);
+    api.updateStoreVisitPhoto.mockResolvedValueOnce({ id: 8, photo_version: "p2" })
+      .mockResolvedValueOnce({ id: 8, photo_version: "p3" });
+    api.submitStoreVisit.mockResolvedValueOnce({ success: true, visit_id: draft.id });
+    open();
+    await click("Review photo");
+    await click("Save twice");
+    await waitFor(() => expect(api.updateStoreVisitPhoto).toHaveBeenCalledTimes(2));
+    expect(api.updateStoreVisitPhoto.mock.calls.map(call => call[2].expected_photo_version)).toEqual(["p1", "p2"]);
+    await click("Back to notes");
+    await click(/Submit & Generate/);
+    expect(api.submitStoreVisit).toHaveBeenCalledWith("first", expect.objectContaining({
+      expected_draft_version: "visit-v1",
+      photos: expect.arrayContaining([expect.objectContaining({
+        id: 8, description: "Second edit", expected_photo_version: "p3",
+      })]),
+    }));
+  });
+
+  const noteReply = (description: string) => ({
+    ...revision,
+    photos: [...all, { ...photo("left_ear", 8, description), photo_version: "p2" }],
+  });
+
+  it("checks a lost note receipt before sending the next edit and preserves the latest text", async () => {
+    api.getStoreVisit.mockResolvedValueOnce(revision).mockResolvedValueOnce(noteReply("First edit"));
+    api.updateStoreVisitPhoto.mockRejectedValueOnce(new Error("reply lost"))
+      .mockResolvedValueOnce({ id: 8, photo_version: "p3" });
+    api.submitStoreVisit.mockResolvedValueOnce({ success: true, visit_id: draft.id });
+    open();
+    await click("Review photo");
+    await click("Save twice");
+    await waitFor(() => expect(api.updateStoreVisitPhoto).toHaveBeenCalledTimes(2));
+    expect(api.updateStoreVisitPhoto.mock.calls.map(call => call[2].expected_photo_version)).toEqual(["p1", "p2"]);
+    expect(api.getStoreVisit).toHaveBeenCalledTimes(2);
+    await click("Back to notes");
+    await click(/Submit & Generate/);
+    expect(await screen.findByText(report)).toBeInTheDocument();
+    expect(api.submitStoreVisit).toHaveBeenCalledWith("first", expect.objectContaining({
+      photos: expect.arrayContaining([expect.objectContaining({
+        id: 8, description: "Second edit", expected_photo_version: "p3",
+      })]),
+    }));
+  });
+
+  it.each([
+    ["other note", noteReply("Other screen")],
+    ["other tags", { ...revision, photos: [{ ...noteReply("First edit").photos[7], finding_hints: ["different"] }] }],
+    ["removed photo", { ...revision, photos: all }],
+    ["different area", { ...revision, photos: [{ ...noteReply("First edit").photos[7], area: "right_ear" }] }],
+  ])("stops queued changes on %s after a lost reply", async (_reason, current) => {
+    api.getStoreVisit.mockResolvedValueOnce(revision).mockResolvedValueOnce(current);
+    api.updateStoreVisitPhoto.mockRejectedValueOnce({ status: 504 });
+    open();
+    await click("Review photo");
+    await click("Save twice");
+    await screen.findByRole("button", { name: "Reload saved draft" });
+    expect(api.updateStoreVisitPhoto).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("Second edit")).toBeInTheDocument();
+    expect(api.submitStoreVisit).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { ...noteReply("First edit"), id: 99 },
+    { ...noteReply("First edit"), pet_id: 25 },
+  ])("does not reuse another visit or pet's saved note", async current => {
+    api.getStoreVisit.mockResolvedValueOnce(revision).mockResolvedValueOnce(current);
+    api.updateStoreVisitPhoto.mockRejectedValueOnce(new Error("lost reply"));
+    open();
+    await click("Review photo");
+    await click("Save twice");
+    await screen.findByRole("button", { name: "Check again" });
+    expect(api.updateStoreVisitPhoto).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("button", { name: "Next step" })).toBeDisabled();
+  });
+
+  it("holds the queue offline and only reads the saved note on reconnect", async () => {
+    api.getStoreVisit.mockResolvedValueOnce(revision).mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce(noteReply("First edit"));
+    api.updateStoreVisitPhoto.mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce({ id: 8, photo_version: "p3" });
+    open();
+    await click("Review photo");
+    await click("Save twice");
+    await screen.findByRole("button", { name: "Check again" });
+    expect(api.updateStoreVisitPhoto).toHaveBeenCalledTimes(1);
+    fireEvent(window, new Event("online"));
+    await waitFor(() => expect(api.updateStoreVisitPhoto).toHaveBeenCalledTimes(2));
+    expect(api.updateStoreVisitPhoto.mock.calls[1][2]).toMatchObject({
+      description: "Second edit", expected_photo_version: "p2",
+    });
+    expect(api.submitStoreVisit).not.toHaveBeenCalled();
+  });
+
+  it("opens the receipt without sending the next queued edit when another screen submitted", async () => {
+    api.getStoreVisit.mockResolvedValueOnce(revision).mockResolvedValueOnce({ ...revision, status: "submitted" });
+    api.updateStoreVisitPhoto.mockRejectedValueOnce({ status: 404 });
+    open();
+    await click("Review photo");
+    await click("Save twice");
+    await screen.findByText(report);
+    expect(api.updateStoreVisitPhoto).toHaveBeenCalledTimes(1);
+    expect(api.submitStoreVisit).not.toHaveBeenCalled();
+  });
+
+  it("ignores a late note read after scanning the next QR", async () => {
+    const check = deferred<typeof revision>();
+    api.getStoreVisit.mockResolvedValueOnce(revision).mockReturnValueOnce(check.promise)
+      .mockResolvedValueOnce({ ...draft, id: 13, overall_note: "Next visit" });
+    api.updateStoreVisitPhoto.mockRejectedValueOnce({ status: 502 });
+    open();
+    await click("Review photo");
+    await click("Save twice");
+    await waitFor(() => expect(api.getStoreVisit).toHaveBeenCalledTimes(2));
+    await click("Scan next QR");
+    await screen.findByDisplayValue("Next visit");
+    await act(async () => check.resolve({ ...revision, status: "submitted" }));
+    expect(api.updateStoreVisitPhoto).toHaveBeenCalledTimes(1);
+    expect(screen.getByDisplayValue("Next visit")).toBeInTheDocument();
+    expect(screen.queryByText(report)).toBeNull();
+  });
+
+  it("stops queued edits after another screen saves and keeps local text available to copy", async () => {
+    api.getStoreVisit.mockResolvedValueOnce(revision);
+    api.updateStoreVisitPhoto.mockRejectedValueOnce({ status: 409 });
+    open();
+    await click("Review photo");
+    await click("Save twice");
+    await screen.findByRole("button", { name: "Reload saved draft" });
+    expect(api.updateStoreVisitPhoto).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("Second edit")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Next step" })).toBeDisabled();
+    expect(api.submitStoreVisit).not.toHaveBeenCalled();
+  });
+
+  it("does not delete again or accept a changed photo after a conflict", async () => {
+    api.getStoreVisit.mockResolvedValueOnce({
+      ...versioned, photos: all.filter(p => p.id !== 3).map(p => ({ ...p, photo_version: "ear-1" })),
+    });
+    api.deleteStoreVisitPhoto.mockRejectedValueOnce({ status: 409 });
+    open();
+    await click("Remove photo");
+    await screen.findByRole("button", { name: "Reload saved draft" });
+    expect(api.deleteStoreVisitPhoto).toHaveBeenCalledWith("first", 2, "ear-1");
+    expect(api.getStoreVisit).toHaveBeenCalledTimes(1);
+    expect(api.deleteStoreVisitPhoto).toHaveBeenCalledTimes(1);
+    expect(api.submitStoreVisit).not.toHaveBeenCalled();
+  });
+});
 
 describe("salon final draft", () => {
   it("saves grade, notes and tags as a single edit and resumes on reload without submitting", async () => {

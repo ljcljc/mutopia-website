@@ -1,3 +1,4 @@
+import { petChoiceLabel } from "./petChoice";
 import { clinicDocumentLabels } from "./clinicDocumentLabels";
 import { useSiteText, uiText } from "@/i18n/language";
 import { prepareReceiptPhoto, receiptPhotoTypes } from "@/lib/receiptPhoto";
@@ -1911,7 +1912,7 @@ function PetSession({ activePet, draftOwner, guardDraftError, pets, choosePet, r
             >
               {activePet && <PetAvatar pet={activePet} size="sm" />}
               <span className="cmp-brand-font text-xs font-bold text-[#352D2A] truncate">
-                {activePet ? activePet.name : isLoadingPets ? tx("Loading…") : tx("Select pet")}
+                {activePet ? petChoiceLabel(activePet, pets, tx) : isLoadingPets ? tx("Loading…") : tx("Select pet")}
               </span>
               {activePet && (
                 <span
@@ -1956,6 +1957,7 @@ function PetSession({ activePet, draftOwner, guardDraftError, pets, choosePet, r
                 </div>
                 {pets.map((pet) => {
                   const selected = pet.id === activePetId;
+                  const label = petChoiceLabel(pet, pets, tx);
                   return (
                     <button
                       key={pet.id}
@@ -1971,10 +1973,10 @@ function PetSession({ activePet, draftOwner, guardDraftError, pets, choosePet, r
                       <div className="flex items-center gap-2.5 min-w-0">
                         <PetAvatar pet={pet} size="sm" />
                         <div className="min-w-0">
-                          <div className="text-xs font-semibold text-[#352D2A] truncate">{pet.name}</div>
-                          <div className="text-[11px] text-[#7B665D] truncate">
+                          <div className="text-xs font-semibold text-[#352D2A] [overflow-wrap:anywhere]">{label}</div>
+                          {label === pet.name && <div className="text-[11px] text-[#7B665D] truncate">
                             {[pet.breed, pet.pet_type].filter(Boolean).join(" · ") || tx("Pet profile")}
-                          </div>
+                          </div>}
                         </div>
                       </div>
                       {selected && <Check className="w-3.5 h-3.5 text-[#587538] shrink-0" aria-hidden="true" />}
@@ -2641,7 +2643,7 @@ function PetSession({ activePet, draftOwner, guardDraftError, pets, choosePet, r
                                    value={spendingDraft.petId ?? ""}
                                    onChange={e => setSpendingDraft({ ...spendingDraft, petId: Number(e.target.value) || null })}>
                                    <option value="">{tx("Household / multiple pets")}</option>
-                                   {pets.map(pet => <option key={pet.id} value={pet.id}>{pet.name}</option>)}
+                                   {pets.map(pet => <option key={pet.id} value={pet.id}>{petChoiceLabel(pet, pets, tx)}</option>)}
                                  </select>
                                 </div>
                               </div>

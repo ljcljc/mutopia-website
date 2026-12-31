@@ -1,3 +1,4 @@
+import { petChoiceLabel } from "./petChoice";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ComponentProps, ReactNode } from "react";
 import { MemoryRouter, Routes, Route as Page, useLocation } from "react-router-dom";
@@ -2254,6 +2255,51 @@ describe("Pet identity across notifications and handoffs", () => {
     openPage(<CareReports />, "?pet_id=2#grooming-visit-44");
     fireEvent.click(await screen.findByRole("button", { name: /Mochi/ }));
     expect(screen.getByTestId("route").textContent).toBe("?pet_id=1#grooming-history");
+  });
+
+  it("keeps same-name, same-breed labels stable after reordering or changing languages", () => {
+    const pets = [
+      { id: 12, name: "Maple", pet_type: "dog", breed: "Collie" },
+      { id: 4, name: " Maple ", pet_type: "Dog", breed: "collie" },
+      { id: 88, name: "Maple", pet_type: "dog", breed: "Pug" },
+      { id: 3, name: "Maple", pet_type: "cat" },
+      { id: 2, name: "Clover", pet_type: "cat" },
+    ];
+    const labels = () => pets.map(pet => petChoiceLabel(pet, [...pets].reverse(), uiText));
+    try {
+      setLanguage("zh");
+      expect(labels()).toEqual(["Maple · 狗 #12", "Maple · 狗 #4", "Maple · 狗 · Pug", "Maple · 猫", "Clover"]);
+      setLanguage("fr");
+      expect(labels()).toEqual(["Maple · Chien #12", "Maple · Chien #4", "Maple · Chien · Pug", "Maple · Chat", "Clover"]);
+    } finally {
+      setLanguage("en");
+    }
+  });
+
+  it("distinguishes same-name pets on a report, a stale link and a new QR without changing IDs", async () => {
+    const saved = mocks.account.pets;
+    mocks.account.pets = saved.map(pet => ({ ...pet, name: "Maple" }));
+    try {
+      await act(async () => { openPage(<CareReports />, "?pet_id=2&end_date=2024-02-29"); });
+      expect(screen.getByRole("button", { name: "Maple · Cat" }).getAttribute("aria-pressed")).toBe("true");
+      fireEvent.click(screen.getByRole("button", { name: "Maple · Dog" }));
+      expect(mocks.summary).toHaveBeenLastCalledWith(1, "2024-02-29");
+      cleanup();
+      await act(async () => { openPage(<CareReports />, "?pet_id=99"); });
+      fireEvent.click(screen.getByRole("button", { name: "Maple · Cat" }));
+      expect(mocks.summary).toHaveBeenLastCalledWith(2, null);
+      cleanup();
+      await act(async () => { openPage(<StoreQR />, "?pet_id=1"); });
+      const chosen = screen.getByRole("option", { name: "Maple · Cat" }) as HTMLOptionElement;
+      fireEvent.change(screen.getByRole("combobox"), { target: { value: chosen.value } });
+      mocks.visit.mockResolvedValueOnce({ id: 44, status: "draft", pet_id: 2, pet_name: "Maple", visit_token: "fixture" });
+      fireEvent.click(screen.getByText("Create Store QR Code"));
+      expect(mocks.visit).toHaveBeenCalledWith({ pet_id: 2 });
+      expect(await screen.findByAltText("Store visit QR code for Maple · Cat")).toBeTruthy();
+    } finally {
+      cleanup();
+      mocks.account.pets = saved;
+    }
   });
 
   it("blocks an unavailable QR target until a specific pet is chosen", async () => {
