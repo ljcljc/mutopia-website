@@ -3501,6 +3501,7 @@ export interface StoreVisitUpdateIn {
 
 export interface StoreVisitPhotoOut {
   id: number;
+  photo_version?: string;
   area: string;
   url: string;
   original_filename: string;
@@ -3520,6 +3521,7 @@ export interface StoreVisitSubmitIn {
   overall_professional_impression: "grade_a" | "grade_b" | "grade_c" | "grade_d";
   observation_tags: string[];
   photos: Array<{
+    expected_photo_version?: string;
     id: number;
     classification: InspectionPhotoClassification;
     finding_hints: string[];
@@ -4156,6 +4158,7 @@ export async function updateStoreVisitPhoto(
   visitToken: string,
   photoId: number,
   data: {
+    expected_photo_version?: string;
     classification: InspectionPhotoClassification;
     finding_hints: string[];
     description: string;
@@ -4174,10 +4177,12 @@ export async function updateStoreVisitPhoto(
  */
 export async function deleteStoreVisitPhoto(
   visitToken: string,
-  photoId: number
+  photoId: number,
+  expectedVersion?: string
 ): Promise<{ ok: boolean }> {
+  const query = expectedVersion === undefined ? "" : `?expected_photo_version=${encodeURIComponent(expectedVersion)}`;
   const response = await http.delete<{ ok: boolean }>(
-    `/api/store-visits/${visitToken}/photos/${photoId}`,
+    `/api/store-visits/${visitToken}/photos/${photoId}${query}`,
     { skipAuth: true }
   );
   return response.data;

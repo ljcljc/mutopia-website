@@ -1,3 +1,4 @@
+import { petChoiceLabel } from "./petChoice";
 import { siteLocale, useLanguage, useSiteText, uiText } from "@/i18n/language";
 import { MedicalHistory } from "./MedicalHistory";
 import { ChooseAvailablePet, usePetRoute } from "./usePetRoute";
@@ -145,7 +146,7 @@ function PetReport({ activePet, pets, isLoadingPets, choosePet, requestedEndDate
 
         <div className="mb-5 rounded-xl border border-[#D8E8D9] bg-[#F7FBF7] px-4 py-3 text-sm leading-6 text-[#58715D]">{tx("Daily check-ins, medical visit notes and salon reports are stored against the selected pet. This Care Summary covers") + " "}{requestedEndDate ? tx("the 14 days ending {0}", requestedEndDate) : tx("the past 14 days")}{tx(". It provides a record for you and your vet.")}</div>
 
-        {pets.length > 0 && <div className="mb-5 flex gap-2 overflow-x-auto pb-1" aria-label={tx("Choose a pet")}>{pets.map((pet) => { const selected = activePetId === pet.id; return <button key={pet.id} type="button" onClick={() => choosePet(pet.id)} aria-pressed={selected} className={`inline-flex shrink-0 items-center gap-2 rounded-full border px-3 py-2 text-sm font-semibold ${selected ? "border-[#77A581] bg-[#EAF4EA] text-[#315B42]" : "border-[#E1E8E1] bg-white text-[#6D7D70] hover:border-[#77A581]"}`}><PetAvatar pet={pet} /><span>{pet.name}</span></button>; })}</div>}
+        {pets.length > 0 && <div className="mb-5 flex gap-2 overflow-x-auto pb-1" aria-label={tx("Choose a pet")}>{pets.map((pet) => { const selected = activePetId === pet.id; return <button key={pet.id} type="button" onClick={() => choosePet(pet.id)} aria-pressed={selected} className={`inline-flex shrink-0 items-center gap-2 rounded-full border px-3 py-2 text-sm font-semibold ${selected ? "border-[#77A581] bg-[#EAF4EA] text-[#315B42]" : "border-[#E1E8E1] bg-white text-[#6D7D70] hover:border-[#77A581]"}`}><PetAvatar pet={pet} /><span className="max-w-[65vw] whitespace-normal [overflow-wrap:anywhere]">{petChoiceLabel(pet, pets, tx)}</span></button>; })}</div>}
 
         {!activePet && !isLoadingPets && <div className="mb-5 rounded-xl border border-dashed border-[#C8DCCB] bg-white p-4 text-sm text-[#66796A]">{tx("Add a pet profile to keep care history organized by animal.")}</div>}
 

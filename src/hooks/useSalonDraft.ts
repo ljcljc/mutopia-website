@@ -97,7 +97,8 @@ export function useSalonDraft(token: string | null) {
             observations: { observation_tags },
             expected_draft_version: version.current,
           });
-          if (!mounted.current) return false;
+          // A photo conflict can block this draft while a notes save is in flight.
+          if (!mounted.current || blocked.current) return false;
           if (!acknowledged(result, snapshot, visitId.current)) {
             setStatus("error");
             return false;
@@ -108,7 +109,7 @@ export function useSalonDraft(token: string | null) {
         if (mounted.current) setStatus("saved");
         return mounted.current;
       } catch (error) {
-        if (mounted.current && !handleConflict(error)) setStatus("error");
+        if (mounted.current && !blocked.current && !handleConflict(error)) setStatus("error");
         return false;
       }
     };
@@ -158,7 +159,7 @@ export function useSalonDraft(token: string | null) {
 
   const reload = () => {
     if (
-      dirty.current &&
+      (dirty.current || status === "conflict") &&
       !window.confirm(
         uiText("Reload the saved draft? This will discard your unsaved changes.")
       )
@@ -176,6 +177,7 @@ export function useSalonDraft(token: string | null) {
     flush,
     reload,
     handleConflict,
+    isBlocked: () => blocked.current,
     getVersion: () => version.current,
     readOnly: status === "conflict" || status === "closed",
   };

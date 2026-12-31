@@ -140,6 +140,14 @@ function InspectionDraft({ token, previewMode }: { token: string | null; preview
   const [reviewPhotoId, setReviewPhotoId] = useState<number | null>(null);
   const [savingPhoto, setSavingPhoto] = useState(false);
   const photoWrites = useRef(Promise.resolve());
+  const finishPhotoCheck = useRef<((result: StoreVisitOut | null) => void) | null>(null);
+  useEffect(() => {
+    if (draft.readOnly) finishPhotoCheck.current?.(null);
+  }, [draft.readOnly]);
+  // Queued edits can run before React renders the previous acknowledgment.
+  // Keep only the revision here, never replace newer text with a late reply.
+  const savedVersions = useRef(new Map<number, string>());
+  const photoVersion = (photo: StoreVisitPhotoOut) => savedVersions.current.get(photo.id) ?? photo.photo_version;
   const [submitting, setSubmitting] = useState(false);
   const [previewSubmitted, setPreviewSubmitted] = useState(false);
   const previewPhotoId = useRef(-1);
@@ -151,6 +159,7 @@ function InspectionDraft({ token, previewMode }: { token: string | null; preview
     const urls = previewObjectUrls.current;
     return () => {
       mounted.current = false;
+      finishPhotoCheck.current?.(null);
       urls.forEach((url) => URL.revokeObjectURL(url));
       urls.clear();
     };
@@ -181,6 +190,7 @@ function InspectionDraft({ token, previewMode }: { token: string | null; preview
         return;
       }
       setVisit(result);
+      savedVersions.current.clear();
       setPhotos(result.photos);
       restore(result);
       const firstIncompleteStep = STEP_NUMBERS.find((number) => photoIssue(number, result.photos));
@@ -346,10 +356,15 @@ function InspectionDraft({ token, previewMode }: { token: string | null; preview
     setNotice("");
     setRemovingPhoto(true);
     try {
-      await deleteStoreVisitPhoto(token, photoId);
+      const target = photos.find(p => p.id === photoId);
+      if (!target) return;
+      await deleteStoreVisitPhoto(token, photoId, photoVersion(target));
+      savedVersions.current.delete(photoId);
       setPhotos((current) => current.filter((photo) => photo.id !== photoId));
-    } catch {
-      reconcile({ kind: "remove", id: photoId });
+    } catch (error) {
+      if (!mounted.current) return;
+      if ((error as { status?: number } | null)?.status === 409) draft.handleConflict(error);
+      else reconcile({ kind: "remove", id: photoId });
     } finally {
       setRemovingPhoto(false);
     }
@@ -368,10 +383,61 @@ function InspectionDraft({ token, previewMode }: { token: string | null; preview
     if (previewMode || !token) return;
     setSavingPhoto(true);
     const write = photoWrites.current.then(async () => {
+      const target = photos.find(p => p.id === photoId);
+      if (!mounted.current || draft.isBlocked() || !target) return;
+      const expected = photoVersion(target);
+      const warnUnconfirmed = () => toast.error(tx("Could not save this photo’s notes. Your edits are still here. Check them before submitting."));
       try {
-        await updateStoreVisitPhoto(token, photoId, changes);
-      } catch {
-        toast.error(tx("Could not save this photo’s notes. Your edits are still here. Check them before submitting."));
+        const saved = await updateStoreVisitPhoto(token, photoId, {
+          ...changes,
+          expected_photo_version: expected,
+        });
+        if (saved?.id === photoId && saved.photo_version) {
+          savedVersions.current.set(photoId, saved.photo_version);
+          return;
+        }
+        if (!expected) return; // Older servers don't issue photo revisions.
+      } catch (error) {
+        if (!mounted.current) return;
+        const status = (error as { status?: number } | null)?.status;
+        if (status !== 404 && draft.handleConflict(error)) return;
+        const uncertain = !status || status === 404 || status === 408 || status >= 500;
+        if (!expected || !uncertain) {
+          warnUnconfirmed();
+          return;
+        }
+      }
+
+      // The PUT may already have committed. Keep the queue paused through
+      // reconnect, and never adopt a different groomer's newer revision.
+      if (!mounted.current || !visit || draft.isBlocked()) return;
+      setReviewPhotoId(null);
+      const current = await new Promise<StoreVisitOut | null>(resolve => {
+        finishPhotoCheck.current = resolve;
+        recovery.check(visit, resolve);
+      });
+      finishPhotoCheck.current = null;
+      if (!current || !mounted.current || draft.isBlocked()) return;
+      if (current.status === "submitted") {
+        draft.handleConflict({ status: 404 });
+        navigate(`/grooming/check-in/complete?token=${encodeURIComponent(token)}`, { replace: true });
+        return;
+      }
+      const saved = current.photos.find(p => p.id === photoId && p.area === target.area);
+      if (!saved?.photo_version) {
+        draft.handleConflict({ status: 409 });
+        return;
+      }
+      const forScan = classification === "ai_scan";
+      const matches = saved.classification === classification
+        && saved.description === (forScan ? description.trim() : "")
+        && JSON.stringify(saved.finding_hints) === JSON.stringify(forScan ? [...new Set(hints)] : []);
+      if (matches) {
+        savedVersions.current.set(photoId, saved.photo_version);
+      } else if (saved.photo_version !== expected) {
+        draft.handleConflict({ status: 409 });
+      } else {
+        warnUnconfirmed();
       }
     });
     photoWrites.current = write;
@@ -438,6 +504,7 @@ function InspectionDraft({ token, previewMode }: { token: string | null; preview
         observation_tags: observationTags,
         photos: photos.map((photo) => ({
           id: photo.id,
+          expected_photo_version: photoVersion(photo),
           classification: photo.classification ?? "normal",
           finding_hints: photo.finding_hints ?? [],
           description: photo.description ?? "",
@@ -543,6 +610,16 @@ function InspectionDraft({ token, previewMode }: { token: string | null; preview
           </div>
         )}
 
+        {draft.status === "conflict" && photos.some(p => p.description?.trim()) && (
+          <ul className="mt-3 space-y-2 rounded-xl bg-white p-4 text-sm" aria-label={tx("AI Scan description")}>
+            {photos.filter(p => p.description?.trim()).map(p => (
+              <li key={p.id}>
+                <strong>{tx(getConfigForArea(toInspectionArea(p.area))?.label ?? "AI Scan description")}</strong>
+                <p className="select-text whitespace-pre-wrap break-words">{p.description}</p>
+              </li>
+            ))}
+          </ul>
+        )}
         {token && step !== 6 && draft.status !== "idle" && (
           <DraftNotice draft={draft} supported={Boolean(visit.draft_version)} submitting={submitting} />
         )}
@@ -677,6 +754,10 @@ function DraftNotice({draft, supported, submitting}: {
   const tx = useSiteText();
   const {status} = draft;
   const warnings = status === "error" || draft.readOnly;
+  const alertRef = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (status === "conflict") alertRef.current?.focus();
+  }, [status]);
   const messages = {
     idle: supported
       ? "Wait for Draft saved before leaving. Submit to add the report to the pet’s care history."
@@ -694,8 +775,8 @@ function DraftNotice({draft, supported, submitting}: {
         ? "border-[#EDC9B8] bg-[#FFF5EE] text-[#8F3828]"
         : "border-[#CDE2D1] bg-[#F1F8F1] text-[#315B42]"
     }`}>
-      <p className="min-w-0 break-words" role={warnings ? "alert" : "status"}>
-        {messages[status]}
+      <p ref={alertRef} tabIndex={-1} className="min-w-0 break-words" role={warnings ? "alert" : "status"}>
+        {tx(messages[status])}
       </p>
       {supported && status !== "closed" && (
         <button type="button"

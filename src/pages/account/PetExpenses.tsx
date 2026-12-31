@@ -1,3 +1,4 @@
+import { petChoiceLabel } from "./petChoice";
 import { useSiteText } from "@/i18n/language";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
@@ -225,8 +226,8 @@ function SpendingPage({ owner, canContinue, guardDraftError }: HouseholdPageProp
   }, [isLoading, expenseId, formOpen]);
 
   const petNames = useMemo(
-    () => new Map(pets.map((pet) => [pet.id, pet.name])),
-    [pets]
+    () => new Map(pets.map((pet) => [pet.id, petChoiceLabel(pet, pets, tx)])),
+    [pets, tx]
   );
   const filteredExpenses = useMemo(
     () =>
@@ -691,7 +692,7 @@ function SpendingPage({ owner, canContinue, guardDraftError }: HouseholdPageProp
                   )}
                   {pets.map((pet) => (
                     <option key={pet.id} value={pet.id}>
-                      {pet.name}
+                      {petNames.get(pet.id)}
                     </option>
                   ))}
                 </select>
@@ -839,7 +840,7 @@ function SpendingPage({ owner, canContinue, guardDraftError }: HouseholdPageProp
               <option value="household">{tx("Household / multiple pets")}</option>
               {pets.map((pet) => (
                 <option key={pet.id} value={pet.id}>
-                  {pet.name}
+                  {petNames.get(pet.id)}
                 </option>
               ))}
             </select>
