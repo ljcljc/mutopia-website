@@ -1,4 +1,6 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { HttpError } from "@/lib/http";
+import { setLanguage } from "@/i18n/language";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getRewardReviews, submitRewardReview, type RewardReview } from "@/lib/api";
 import RewardReviews from "./RewardReviews";
@@ -20,7 +22,10 @@ beforeEach(() => {
   list.mockResolvedValue({ items: [], has_more: false });
   submit.mockResolvedValue({ item, created: true });
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  setLanguage("en");
+});
 
 describe("Reward reviews", () => {
   it("loads on demand, preserves the note and safely retries the original missing reward request", async () => {
@@ -58,12 +63,62 @@ describe("Reward reviews", () => {
     fill(/What should we check/, "It should be three");
     expect((screen.getByRole("button", { name: "Send request" }) as HTMLButtonElement).disabled).toBe(true);
     fill(/Which recent transaction/, "9");
-    submit.mockResolvedValueOnce({ item: { ...item, reason: "amount", entry_id: 9 }, created: false });
+    submit.mockResolvedValueOnce({ item: { ...item, reason: "amount", entry_id: 9, details: "It should be three" }, created: false });
     click("Send request");
     await screen.findByText(/already on file/);
     expect(submit).toHaveBeenCalledWith("boost", {
       request_id: expect.any(String), reason: "amount", details: "It should be three", entry_id: 9,
     });
+  });
+
+  it.each([
+    ["points", "Paw Points", point, "amount", "This is the original note"],
+    ["boost", "Boost Credits", credit, "unknown", "My new note"],
+  ] as const)("keeps an unsaved draft when the existing %s case differs", async (wallet, unit, entry, reason, details) => {
+    const original = { ...item, reason, entry_id: entry.id, details };
+    render(<RewardReviews wallet={wallet} entries={[entry]} />);
+    click(`Need help with ${unit}?`);
+    await screen.findByText("No requests yet.");
+    click("Request a review");
+    fill(/What happened/, "amount");
+    fill(/Which recent transaction/, String(entry.id));
+    fill(/What should we check/, "My new note");
+    submit.mockResolvedValueOnce({ item: original, created: false });
+    list.mockResolvedValueOnce({ items: [original], has_more: false });
+    click("Send request");
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("Request #12");
+    expect(alert.textContent).toContain("changes weren’t saved");
+    expect(screen.getByDisplayValue("My new note")).toBeTruthy();
+    expect(screen.queryByText(/already on file|Request #12 sent/)).toBeNull();
+    await screen.findByText("Submitted");
+    expect(submit).toHaveBeenCalledTimes(1);
+    expect(list).toHaveBeenLastCalledWith(wallet, undefined);
+    expect((screen.getByRole("button", { name: "Send request" }) as HTMLButtonElement).disabled).toBe(true);
+    fill(/What happened/, "missing");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect((screen.getByRole("button", { name: "Send request" }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("refreshes after a confirmed conflict and uses a fresh ID only on explicit retry", async () => {
+    render(<RewardReviews wallet="points" entries={[]} />);
+    click("Need help with Paw Points?");
+    await screen.findByText("No requests yet.");
+    click("Request a review");
+    fill(/When did you earn/, item.activity_date);
+    fill(/What should we check/, item.details);
+    submit.mockRejectedValueOnce(new HttpError("internal conflict details", 409, "Conflict"));
+    click("Send request");
+    expect((await screen.findByRole("alert")).textContent).toContain("Check your requests");
+    expect(screen.queryByText(/internal conflict/)).toBeNull();
+    expect(screen.getByDisplayValue(item.details)).toBeTruthy();
+    expect(list).toHaveBeenCalledTimes(2);
+    expect(submit).toHaveBeenCalledTimes(1);
+    click("Send request");
+    await screen.findByText(/Request #12 sent/);
+    const first = submit.mock.calls[0][1], second = submit.mock.calls[1][1];
+    expect(second.request_id).not.toBe(first.request_id);
+    expect(second).toEqual({ ...first, request_id: second.request_id });
   });
 
   it("keeps history when paging and shows a closed reply as plain text", async () => {
@@ -116,6 +171,31 @@ describe("Account-scoped adjustment notes", () => {
     expect(screen.getByText(/Cash refunds are tracked separately/)).toBeTruthy();
     expect(screen.getByText("Submitted")).toBeTruthy();
     expect(submit).not.toHaveBeenCalled();
+  });
+
+  it("translates the adjustment and unsaved draft without translating private notes or resending", async () => {
+    const previous = { ...item, entry_id: credit.id, reason: "amount" as const, details: "Earlier note" };
+    const receipt = { ...previous, id: 11, entry_id: 10, evidence: "matching_reversal" as const, details: "Saved" };
+    list.mockResolvedValue({ items: [receipt], has_more: false });
+    submit.mockResolvedValueOnce({ item: previous, created: false });
+    render(<RewardReviews wallet="boost" entries={[credit]} />);
+    click("Need help with Boost Credits?");
+    await screen.findByText(/Cash refunds are tracked separately/);
+    click("Request a review");
+    fill(/What happened/, "amount");
+    fill(/Which recent transaction/, String(credit.id));
+    fill(/What should we check/, "New note");
+    click("Send request");
+    await screen.findByRole("alert");
+    act(() => setLanguage("zh"));
+    expect(screen.getByRole("alert").textContent).toContain("申诉 #12");
+    expect(screen.getByText(/现金退款需另行核对/).textContent).toContain("推广额度");
+    expect(screen.getByText("Earlier note")).toBeTruthy();
+    act(() => setLanguage("fr"));
+    expect(screen.getByRole("alert").textContent).toContain("demande nº 12");
+    expect(screen.getByText(/remboursements en argent/).textContent).toContain("Crédits de promotion");
+    expect(screen.getByDisplayValue("New note")).toBeTruthy();
+    expect(submit).toHaveBeenCalledTimes(1);
   });
 
   it("keeps the reply and distinguishes a mismatched amount from a missing adjustment on older pages", async () => {
