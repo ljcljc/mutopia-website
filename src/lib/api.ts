@@ -3709,9 +3709,17 @@ export async function createPartnerBoostPurchase(
   return response.data;
 }
 
-export async function getPartnerBoostPurchase(purchaseId: number): Promise<{ id: number; status: string; credits: number; pack_name: string }> {
-  const response = await http.request<{ id: number; status: string; credits: number; pack_name: string }>(
-    `/api/rewards/partner-boost/purchases/${purchaseId}`, { method: "GET", cache: "no-store" },
+type PartnerBoostReceipt = {
+  id: number;
+  status: string;
+  credits: number;
+  pack_name: string;
+  package_matches?: boolean;
+};
+
+export async function getPartnerBoostPurchase(purchaseId: number): Promise<PartnerBoostReceipt> {
+  const response = await http.request<PartnerBoostReceipt>(
+    `/api/rewards/partner-boost/purchases/${purchaseId}?check_package=true`, { method: "GET", cache: "no-store" },
   );
   return response.data;
 }

@@ -33,7 +33,7 @@ function Checkout({ account, balance, onPaid }: Props & { account: string }) {
   const [checking, setChecking] = useState(false);
   const [pausedCatalog, setPausedCatalog] = useState<PartnerBoostBalanceOut | null>(null);
   const paused = !!balance && pausedCatalog === balance;
-  const [cleanupBlocked, setCleanupBlocked] = useState(false);
+  const [cleanupWarning, setCleanupWarning] = useState("");
   const [retry, setRetry] = useState(0);
   const [pendingExit, setPendingExit] = useState<{ id: number; pack: number; credits: number } | null>(null);
   const [error, setError] = useState("");
@@ -52,14 +52,14 @@ function Checkout({ account, balance, onPaid }: Props & { account: string }) {
   // Browser history can change the receipt without remounting the wallet.
   // An earlier checkout must not navigate away from the newly selected receipt.
   const flow = useRef(0);
-  const viewingReceipt = useRef(false);
+  const viewingReceipt = useRef<number | null>(null);
   useLayoutEffect(() => {
     if (purchaseId) {
       flow.current += 1;
-      viewingReceipt.current = true;
+      viewingReceipt.current = purchaseId;
     } else if (viewingReceipt.current) {
       flow.current += 1;
-      viewingReceipt.current = false;
+      viewingReceipt.current = null;
       setChecking(false);
       setPendingExit(null);
       setNotice("");
@@ -89,8 +89,39 @@ function Checkout({ account, balance, onPaid }: Props & { account: string }) {
     }
   }, [wasCancelled, purchaseId, searchParams, setSearchParams]);
 
+  // Both payment and cancellation returns can be suspended mid-request.
+  // Pause polling and discard stale replies until this receipt is visible again.
+  const suspended = useRef(false);
   useEffect(() => {
-    if (!purchaseId || !current()) return;
+    // A terminal receipt with blocked storage only needs an explicit cleanup retry.
+    if (!purchaseId || cleanupWarning) return;
+    const leave = () => {
+      if (suspended.current || !viewingReceipt.current) return;
+      suspended.current = true;
+      flow.current += 1;
+      setPendingExit(null);
+      setChecking(true);
+    };
+    const resume = () => {
+      if (!suspended.current || document.hidden) return;
+      suspended.current = false;
+      if (viewingReceipt.current && current()) setRetry(value => value + 1);
+    };
+    const visibility = () => document.hidden ? leave() : resume();
+    document.addEventListener("visibilitychange", visibility);
+    window.addEventListener("pagehide", leave);
+    window.addEventListener("pageshow", resume);
+    visibility();
+    return () => {
+      suspended.current = false;
+      document.removeEventListener("visibilitychange", visibility);
+      window.removeEventListener("pagehide", leave);
+      window.removeEventListener("pageshow", resume);
+    };
+  }, [current, purchaseId, cleanupWarning]);
+
+  useEffect(() => {
+    if (!purchaseId || !current() || suspended.current) return;
     const receiptFlow = flow.current;
     let active = true;
     let timer: number | undefined;
@@ -104,7 +135,7 @@ function Checkout({ account, balance, onPaid }: Props & { account: string }) {
 
     const clearReturnParameter = () => {
       // Keep the confirmed result when we remove our own return parameters.
-      viewingReceipt.current = false;
+      viewingReceipt.current = null;
       const next = new URLSearchParams(searchParams);
       next.delete("boost_purchase");
       next.delete("boost_cancelled");
@@ -113,7 +144,7 @@ function Checkout({ account, balance, onPaid }: Props & { account: string }) {
     setError("");
     setPendingExit(null);
     setChecking(true);
-    setCleanupBlocked(false);
+    setCleanupWarning("");
     setNotice("Checking your Stripe payment…");
     const checkPurchase = async (attempt: number) => {
       if (!active || !current() || receiptFlow !== flow.current) return;
@@ -121,6 +152,7 @@ function Checkout({ account, balance, onPaid }: Props & { account: string }) {
         const purchase = await getPartnerBoostPurchase(purchaseId);
         if (!active || !current() || receiptFlow !== flow.current) return;
         if (purchase.id !== purchaseId ||
+            (purchase.package_matches !== undefined && typeof purchase.package_matches !== "boolean") ||
             !["paid", "pending", "review", "expired", "failed"].includes(purchase.status) ||
             (purchase.status === "paid" && (!Number.isSafeInteger(purchase.credits) || purchase.credits <= 0))) {
           // Keep the return link and original attempt intact until a read can verify them.
@@ -131,10 +163,10 @@ function Checkout({ account, balance, onPaid }: Props & { account: string }) {
           // forget its old key, allow reads only until cleanup succeeds.
           let cleared = false;
           try {
-            finishCheckout(account, purchaseId);
-            cleared = true;
+            cleared = finishCheckout(account, purchaseId);
+            if (!cleared) setCleanupWarning("This payment needs review. Please contact support before paying again.");
           } catch {
-            setCleanupBlocked(true);
+            setCleanupWarning("Your browser couldn’t clear this checkout. Allow site storage, then check payment status again.");
           }
           setChecking(false);
           if (cleared) clearReturnParameter();
@@ -149,7 +181,9 @@ function Checkout({ account, balance, onPaid }: Props & { account: string }) {
         }
         if (wasCancelled && purchase.status === "pending") {
           const saved = savedCheckout(account, purchaseId);
-          if (changedPurchase.current === purchaseId || saved?.statusOnly) {
+          // A package can keep the same credits but change price. This read
+          // may be refreshed. A previously rejected resume stays read-only.
+          if (changedPurchase.current === purchaseId || saved?.statusOnly || purchase.package_matches === false) {
             setChecking(false);
             setNotice("The original checkout no longer matches this package. Do not pay from an old link. Check your balance or try again after it expires.");
             return;
@@ -197,7 +231,7 @@ function Checkout({ account, balance, onPaid }: Props & { account: string }) {
   };
 
   const beginPurchase = async () => {
-    if (!selected || paused || busy.current || !current() || !balance?.checkout_enabled || checking || (purchaseId && !resume)) return;
+    if (!selected || paused || busy.current || suspended.current || !current() || !balance?.checkout_enabled || checking || (purchaseId && !resume)) return;
     const pack = packs.find(item => item.id === selected);
     if (!pack || pack.currency !== "CAD") {
       setError("Checkout changed. Review the current package before continuing.");
@@ -252,7 +286,22 @@ function Checkout({ account, balance, onPaid }: Props & { account: string }) {
         trackPurchase(result.purchase_id);
       }
     } catch (purchaseError) {
-      if (!current() || checkoutFlow !== flow.current) return;
+      if (!current()) return;
+      // A delayed rejection can still restrict this same receipt after a
+      // return. Never apply a stale link or a failure to a different order.
+      if (purchaseId && viewingReceipt.current === purchaseId && purchaseError instanceof HttpError && purchaseError.status === 409) {
+        const conflict = purchaseError.data as { code?: string; purchase_id?: number } | undefined;
+        if (conflict?.code === "boost_pack_changed" && conflict.purchase_id === purchaseId) {
+          // Checking a pending receipt again cannot make a rejected package valid.
+          changedPurchase.current = purchaseId;
+          restrictCheckout(account, selected, purchaseId);
+          setPendingExit(null);
+          setNotice("");
+          setError("The original checkout no longer matches this package. Do not pay from an old link. Check your balance or try again after it expires.");
+          return;
+        }
+      }
+      if (checkoutFlow !== flow.current) return;
       // Hide stale controls for this wallet snapshot only. A generic 503 may
       // just be an interrupted lookup and must remain retryable with the same key.
       if (purchaseError instanceof HttpError && purchaseError.status === 503) {
@@ -260,17 +309,6 @@ function Checkout({ account, balance, onPaid }: Props & { account: string }) {
         if (code === "boost_checkout_disabled" ||
             (!code && purchaseError.message === "Paid Boost top-ups are not enabled for this environment.")) {
           setPausedCatalog(balance);
-          return;
-        }
-      }
-      if (purchaseId && purchaseError instanceof HttpError && purchaseError.status === 409) {
-        const conflict = purchaseError.data as { code?: string; purchase_id?: number } | undefined;
-        if (conflict?.code === "boost_pack_changed" && conflict.purchase_id === purchaseId) {
-          // Checking a pending receipt again cannot make a rejected package valid.
-          changedPurchase.current = purchaseId;
-          restrictCheckout(account, selected, purchaseId);
-          setPendingExit(null);
-          setError("The original checkout no longer matches this package. Do not pay from an old link. Check your balance or try again after it expires.");
           return;
         }
       }
@@ -291,9 +329,9 @@ function Checkout({ account, balance, onPaid }: Props & { account: string }) {
     {paused && <p role="alert" className="mt-3 rounded-lg bg-[#FFF5F1] px-3 py-2 text-xs leading-5 text-[#9B4E35]">
       {tx("Top-ups are paused. Refresh the page to check availability. You can still check earlier purchases.")}
     </p>}
-    {purchaseId && cleanupBlocked && (
+    {purchaseId && cleanupWarning && (
       <p role="status" className="mt-3 text-xs leading-5 text-[#5F5264]">
-        {tx("Your browser couldn’t clear this checkout. Allow site storage, then check payment status again.")}
+        {tx(cleanupWarning)}
       </p>
     )}
     {purchaseId ? (

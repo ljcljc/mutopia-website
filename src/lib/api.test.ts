@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { http } from "./http";
-import { createPartnerBoostPurchase, getPetHealthReportPdf, getPaymentSessionRedirectUrl, type PaymentSessionOut } from "./api";
+import { createPartnerBoostPurchase, getPartnerBoostPurchase, getPetHealthReportPdf, getPaymentSessionRedirectUrl, type PaymentSessionOut } from "./api";
 
 const baseSession: PaymentSessionOut = {
   url: "https://checkout.stripe.com/c/pay/session",
@@ -88,5 +88,18 @@ it("sends the visible Boost terms for comparison without setting the amount to c
     });
   } finally {
     post.mockRestore();
+  }
+});
+
+it("requests the optional Boost package check on uncached receipt reads", async () => {
+  const data = { id: 42, status: "pending", credits: 50, pack_name: "Basic", package_matches: false };
+  const request = vi.spyOn(http, "request").mockResolvedValue({ data, status: 200, statusText: "OK", headers: new Headers() });
+  try {
+    expect(await getPartnerBoostPurchase(42)).toEqual(data);
+    expect(request).toHaveBeenCalledExactlyOnceWith(
+      "/api/rewards/partner-boost/purchases/42?check_package=true", { method: "GET", cache: "no-store" },
+    );
+  } finally {
+    request.mockRestore();
   }
 });

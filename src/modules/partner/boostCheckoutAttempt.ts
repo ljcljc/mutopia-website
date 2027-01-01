@@ -59,10 +59,18 @@ export function restrictCheckout(account: string, pack: number, purchaseId: numb
   }
 }
 
+function otherPackageHasReceipt(attempts: Attempts, pack: number, id: number) {
+  return Object.entries(attempts).some(([other, attempt]) => other !== String(pack) && attempt.purchaseId === id);
+}
+
 export function restrictedPurchase(account: string, pack: number) {
   try {
-    const attempt = read(account)[pack];
-    return attempt?.statusOnly ? attempt.purchaseId : undefined;
+    const attempts = read(account);
+    const attempt = attempts[pack];
+    if (attempt?.purchaseId && (attempt.statusOnly || otherPackageHasReceipt(attempts, pack, attempt.purchaseId))) {
+      return attempt.purchaseId;
+    }
+    return undefined;
   } catch {
     // checkoutKey separately rejects inaccessible storage before making a request.
     return undefined;
@@ -92,6 +100,7 @@ export function recordCheckout(account: string, pack: number, key: string, purch
   }
   const current = attempts[pack];
   if (!current || current.key !== key || current.statusOnly || !Number.isSafeInteger(purchaseId) || purchaseId < 1 ||
+      otherPackageHasReceipt(attempts, pack, purchaseId) ||
       (current.purchaseId !== undefined && current.purchaseId !== purchaseId)) {
     throw new Error("Checkout details changed. Check your balance before continuing.");
   }
@@ -106,9 +115,12 @@ export function recordCheckout(account: string, pack: number, key: string, purch
 
 export function finishCheckout(account: string, purchaseId: number) {
   const attempts = read(account);
-  const pack = Object.keys(attempts).find(id => attempts[id].purchaseId === purchaseId);
-  if (pack !== undefined) {
-    delete attempts[pack];
+  const matches = Object.keys(attempts).filter(id => attempts[id].purchaseId === purchaseId);
+  // A verified receipt does not tell us which of two conflicting keys is safe to clear.
+  if (matches.length > 1) return false;
+  if (matches.length === 1) {
+    delete attempts[matches[0]];
     save(account, attempts);
   }
+  return true;
 }
