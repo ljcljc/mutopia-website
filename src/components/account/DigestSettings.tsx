@@ -1,5 +1,5 @@
 import { useSiteText } from "@/i18n/language";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { BellRing, CalendarHeart, SlidersHorizontal, Tags, X } from "lucide-react";
 import { toast } from "sonner";
 import { useAuthStore } from "@/components/auth/authStore";
@@ -44,6 +44,15 @@ function verified(value: Options, owner: string) {
   return value;
 }
 
+const loadError = "We couldn’t load your settings. Try again.";
+const changedElsewhere = "These settings changed elsewhere. Reload them before making changes.";
+
+function sameSettings(a: Options, b: Options) {
+  return a.owner_id === b.owner_id && a.revision === b.revision &&
+    a.marketing_allowed === b.marketing_allowed && a.care_weeks === b.care_weeks &&
+    a.offer_weeks === b.offer_weeks && a.start_hour === b.start_hour;
+}
+
 const selectStyle =
   "mt-1.5 block min-h-11 w-full rounded-xl border border-[#CFDFD3] bg-white px-3 text-base text-[#234732] outline-offset-2 focus-visible:outline-[#377651] sm:text-sm";
 const channels = [
@@ -64,13 +73,14 @@ const channels = [
 
 function DigestForm({ owner, close }: { owner: string; close: () => void }) {
   const tx = useSiteText();
+  const channelId = useId();
   const [options, setOptions] = useState<Options | null>(null);
   const [stored, setStored] = useState<Options | null>(null);
   const [managing, setManaging] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const manageButton = useRef<HTMLButtonElement>(null);
   const wasManaging = useRef(false);
-  const [reload, setReload] = useState(0);
+  const [read, setRead] = useState<"load" | "away" | "check" | null>("load");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const previous = useRef({ care_weeks: 2, offer_weeks: 2 });
@@ -83,12 +93,32 @@ function DigestForm({ owner, close }: { owner: string; close: () => void }) {
   }, [managing]);
 
   useEffect(() => {
-    const ctrl = new AbortController();
     active.current = true;
-    setError("");
-    setOptions(null);
-    setStored(null);
-    setManaging(false);
+    let away = false;
+    const leave = () => {
+      away = true;
+      setRead("away");
+    };
+    const resume = () => {
+      if (!away || document.hidden) return;
+      away = false;
+      setRead("check");
+    };
+    const visibility = () => document.hidden ? leave() : resume();
+    document.addEventListener("visibilitychange", visibility);
+    window.addEventListener("pagehide", leave);
+    window.addEventListener("pageshow", resume);
+    return () => {
+      active.current = false;
+      document.removeEventListener("visibilitychange", visibility);
+      window.removeEventListener("pagehide", leave);
+      window.removeEventListener("pageshow", resume);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!read || read === "away" || saving || error) return;
+    const ctrl = new AbortController();
     async function load() {
       const pending = pendingSaves.get(owner);
       // A lost response can still mean the write was committed. Never replay it.
@@ -98,26 +128,34 @@ function DigestForm({ owner, close }: { owner: string; close: () => void }) {
         const { data } = await http.get<Options>(endpoint, { signal: ctrl.signal, cache: "no-store" });
         if (ctrl.signal.aborted) return;
         const saved = verified(data, owner);
+        // Keep edits only if the server still has the same schedule and consent.
+        // A stale consent confirmation must never become the opposite action.
+        if (read === "check" && stored && options) {
+          if (sameSettings(saved, stored)) return;
+          if (managing || !sameSettings(options, stored) || saved.revision < stored.revision) {
+            setError(changedElsewhere);
+            return;
+          }
+        }
         previous.current = {
           care_weeks: saved.care_weeks || 2,
           offer_weeks: saved.offer_weeks || 2,
         };
         setStored(saved);
         setOptions(saved);
+        setManaging(false);
       } catch {
-        if (!ctrl.signal.aborted)
-          setError("We couldn’t load your settings. Try again.");
+        if (!ctrl.signal.aborted) setError(loadError);
+      } finally {
+        if (!ctrl.signal.aborted) setRead(null);
       }
     }
     void load();
-    return () => {
-      active.current = false;
-      ctrl.abort();
-    };
-  }, [owner, reload]);
+    return () => ctrl.abort();
+  }, [owner, read, stored, options, managing, saving, error]);
 
   async function save(kind: "schedule" | "marketing") {
-    if (!options || !stored || pendingSaves.has(owner)) return;
+    if (read || !options || !stored || pendingSaves.has(owner)) return;
     setSaving(true);
     const marketing = kind === "marketing";
     const expected = marketing
@@ -168,7 +206,7 @@ function DigestForm({ owner, close }: { owner: string; close: () => void }) {
       if (!active.current) return;
       setError(
         reason instanceof HttpError && reason.status === 409
-          ? "These settings changed elsewhere. Reload them before making changes."
+          ? changedElsewhere
           : "We couldn’t confirm your changes. Reload to check what was saved."
       );
     } finally {
@@ -184,13 +222,16 @@ function DigestForm({ owner, close }: { owner: string; close: () => void }) {
         <button
           type="button"
           className="min-h-11 font-bold text-[#316443] underline"
-          onClick={() => setReload((n) => n + 1)}
+          onClick={() => {
+            setRead(error === loadError && stored ? "check" : "load");
+            setError("");
+          }}
         >
           {tx("Reload settings")}
         </button>
       </div>
     );
-  if (!options)
+  if (!options || read)
     return (
       <p role="status" className="py-4 text-sm">
         {tx("Loading your preferences…")}
@@ -251,16 +292,20 @@ function DigestForm({ owner, close }: { owner: string; close: () => void }) {
               key={key}
               className="rounded-2xl border border-[#DBE8DC] bg-[#F6FAF5] px-4 py-3"
             >
-              <div className="flex items-center justify-between gap-2">
-                <span className="flex items-center gap-2 text-[15px] font-bold text-[#245237]">
-                  <Icon aria-hidden="true" size={18} />
+              <div className="relative flex items-center">
+                <label
+                  htmlFor={`${channelId}-${key}`}
+                  className="flex min-h-11 w-full items-center gap-2 pr-12 text-[15px] font-bold text-[#245237]"
+                >
+                  <Icon aria-hidden="true" size={18} className="shrink-0" />
                   {tx(name)}
-                </span>
+                </label>
                 <Switch
+                  id={`${channelId}-${key}`}
                   aria-label={tx(name)}
                   checked={on}
                   disabled={blocked || saving}
-                  className="my-1.5 data-[state=checked]:border-[#32734B] data-[state=checked]:bg-[#32734B]"
+                  className="absolute right-0 h-[22px] w-[38px] data-[state=checked]:border-[#32734B] data-[state=checked]:bg-[#32734B]"
                   onCheckedChange={(checked) => {
                     if (!checked) previous.current[key] = options[key];
                     setOptions({

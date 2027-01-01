@@ -119,6 +119,11 @@ function ReachTrackedOffer({ offer, petId, enabled, children, onSponsored }: {
   return <article ref={elementRef} className="rounded-2xl border border-[#D8E8D9] bg-white p-4 shadow-sm sm:p-5">{imageUrl && <img src={imageUrl} alt="" className="mb-3 aspect-[16/7] w-full rounded-xl object-cover" />}{children}</article>;
 }
 
+function sameCouponRevision(current: LocalOffer | null, requested: LocalOffer | null) {
+  return !!current && !!requested && current.id === requested.id &&
+    current.updatedAt === requested.updatedAt && current.pointsCost === requested.pointsCost;
+}
+
 function couponCutoff(offer: LocalOffer) {
   return offer.endsAt == null ? Infinity : Date.parse(offer.endsAt);
 }
@@ -235,6 +240,8 @@ function PetOffers({ activePet, visiblePets, choosePet, previewMode, cycle, view
       offer.backendId === id && offer.updatedAt === revision && offer.promoted && !offer.sponsored
         ? { ...offer, sponsored: true } : offer;
     setServerOffers(current => current.map(mark));
+    // Pending claims display the original terms. Update only that snapshot's badge.
+    setSelectedOffer(current => current ? mark(current) : null);
   }, []);
   const [publicListings, setPublicListings] = useState<PublicDiscoveryListingOut[]>([]);
   const [serverClaims, setServerClaims] = useState<PartnerOfferClaimOut[]>([]);
@@ -244,8 +251,10 @@ function PetOffers({ activePet, visiblePets, choosePet, previewMode, cycle, view
   const [moreClaims, setMoreClaims] = useState(false);
   const [walletBusy, setWalletBusy] = useState(false);
   const [walletError, setWalletError] = useState("");
-  const [claimBusy, setClaimBusy] = useState(false);
-  const [claimIssue, setClaimIssue] = useState<ReturnType<typeof describeClaimError> | null>(null);
+  const [pendingClaim, setPendingClaim] = useState<LocalOffer | null>(null);
+  const claimBusy = pendingClaim !== null;
+  const claimingOpenCoupon = sameCouponRevision(openedOffer, pendingClaim);
+  const [claimIssue, setClaimIssue] = useState<(ReturnType<typeof describeClaimError> & { title: string }) | null>(null);
   const [walletVersion, setWalletVersion] = useState(0);
   const walletSequence = useRef(0);
   const [confirmedRefresh, setConfirmedRefresh] = useState(0);
@@ -376,11 +385,17 @@ function PetOffers({ activePet, visiblePets, choosePet, previewMode, cycle, view
 
   useEffect(() => {
     if (previewMode) return;
-    let active = true;
-    let pending = false;
+    // Clear the feed on a scope change, not when rechecking an unrelated claim.
     setServerOffers([]);
     setPublicListings([]);
     setSelectedOffer(null);
+    setConfirmingRedemption(false);
+  }, [feedPetId, selectedCycle, previewMode]);
+
+  useEffect(() => {
+    if (previewMode) return;
+    let active = true;
+    let pending = false;
     const load = async () => {
       if (pending || document.hidden) return;
       pending = true;
@@ -432,19 +447,19 @@ function PetOffers({ activePet, visiblePets, choosePet, previewMode, cycle, view
   // Recheck open details when returning from another app or device.
   // Never carry confirmation over to a new price or set of terms.
   const refreshed = openedOffer && currentCoupons.find(offer => offer.id === openedOffer.id);
-  const invalidOffer = !openedOffer || previewMode || claimBusy ? null
+  const invalidOffer = !openedOffer || previewMode || claimingOpenCoupon ? null
     : !refreshed || skippedIds.includes(openedOffer.id) ? "This offer is no longer available. No points were deducted."
-    : refreshed.updatedAt !== openedOffer.updatedAt || refreshed.pointsCost !== openedOffer.pointsCost
+    : !sameCouponRevision(refreshed, openedOffer)
       ? "This offer changed. Review the updated terms before claiming. No points were deducted."
     : refreshed.remainingClaims === 0 ? "All coupons have been claimed. No points were deducted."
     : null;
-  const selectedOffer = invalidOffer ? null : previewMode || claimBusy ? openedOffer : refreshed;
+  const selectedOffer = invalidOffer ? null : previewMode || claimingOpenCoupon ? openedOffer : refreshed;
   useEffect(() => {
-    if (!invalidOffer) return;
+    if (!invalidOffer || !openedOffer) return;
     setSelectedOffer(null);
     setConfirmingRedemption(false);
-    setClaimIssue({ message: invalidOffer, checkWallet: false });
-  }, [invalidOffer]);
+    setClaimIssue({ title: openedOffer.title, message: invalidOffer, checkWallet: false });
+  }, [invalidOffer, openedOffer]);
 
   const visibleOffers = (walletOpen ? [] : offers).filter(offer => {
     if (view === "coupons") return !previewMode || savedIds.includes(offer.id);
@@ -469,10 +484,10 @@ function PetOffers({ activePet, visiblePets, choosePet, previewMode, cycle, view
     if (!(couponCutoff(offer) > Date.now())) {
       setSelectedOffer(null);
       setConfirmingRedemption(false);
-      setClaimIssue({ message: "This offer is no longer available. No points were deducted.", checkWallet: false });
+      setClaimIssue({ title: offer.title, message: "This offer is no longer available. No points were deducted.", checkWallet: false });
       return;
     }
-    setClaimBusy(true);
+    setPendingClaim(offer);
     setClaimIssue(null);
     setServerError("");
     setNotice("");
@@ -485,14 +500,18 @@ function PetOffers({ activePet, visiblePets, choosePet, previewMode, cycle, view
       refreshWallet();
     } catch (err) {
       const issue = describeClaimError(err);
-      setClaimIssue(issue);
+      setClaimIssue({ ...issue, title: offer.title });
       // Refresh the listing as well as the balance. A changed price or
       // condition must be reviewed in a newly opened dialog.
-      if (!issue.checkWallet) setRefresh(version => version + 1);
+      if (!issue.checkWallet) {
+        setServerOffers(current => current.filter(item => !sameCouponRevision(item, offer)));
+        setRefresh(version => version + 1);
+      }
       refreshWallet();
     } finally {
-      setClaimBusy(false);
-      setSelectedOffer(null);
+      setPendingClaim(null);
+      // Closing a pending claim allows browsing a different coupon immediately.
+      setSelectedOffer(current => sameCouponRevision(current, offer) ? null : current);
       setConfirmingRedemption(false);
     }
   };
@@ -609,9 +628,12 @@ function PetOffers({ activePet, visiblePets, choosePet, previewMode, cycle, view
 
         {walletError && <p role="alert" className="mb-3 text-sm text-[#9B402F]">{tx(walletError)} <button className="underline" onClick={refreshWallet}>{tx("Retry")}</button></p>}
         {notice && <p role="status" className="mb-4 flex items-center gap-2 rounded-lg border border-[#D8E8D9] bg-[#F1F8F1] px-4 py-3 text-sm text-[#416B4A]"><Check className="size-4 shrink-0" />{tx(notice)}{lastHidden && <button disabled={feedbackBusy} className="underline" onClick={() => void feedback(lastHidden, "undo")}>{tx("Undo")}</button>}</p>}
+        {pendingClaim && !selectedOffer && (
+          <p role="status" className="mb-3 break-words text-sm text-[#416B4A]">{pendingClaim.title} · {tx("Saving…")}</p>
+        )}
         {claimIssue && !previewMode && (
           <div role="alert" className="mb-4 rounded-lg bg-[#FFF5F1] px-4 py-3 text-sm text-[#9B4E35]">
-            {tx(claimIssue.message)}
+            {claimIssue.title} · {tx(claimIssue.message)}
             {claimIssue.checkWallet && (
               <button type="button" className="ml-2 min-h-11 font-semibold underline" onClick={() => {
                 setClaimIssue(null);
@@ -782,6 +804,9 @@ function PetOffers({ activePet, visiblePets, choosePet, previewMode, cycle, view
                 ? tx("Sample offer only. Saving or redeeming it here does not contact the partner or reserve a service.")
                 : tx("Check the offer terms and expiry before claiming. At checkout, the partner applies the discount manually and marks your coupon code as used in their Mutopia workspace.")}
             </p>
+            {pendingClaim && (
+              <p role="status" className="mt-3 break-words text-sm font-semibold text-[#416B4A]">{pendingClaim.title} · {tx("Saving…")}</p>
+            )}
             {confirmingRedemption && (
               <div className="mt-3 rounded-lg border border-[#E7D8B6] bg-[#FFFCF5] p-3 text-xs leading-5 text-[#765A24]">
                 {previewMode
@@ -800,13 +825,15 @@ function PetOffers({ activePet, visiblePets, choosePet, previewMode, cycle, view
               {selectedOffer.pointsCost ? (
                 confirmingRedemption ? (
                   <>
-                    <button
-                      type="button"
-                      onClick={() => setConfirmingRedemption(false)}
-                      className="rounded-lg border border-[#CFE0D0] px-4 py-2.5 text-sm font-semibold text-[#58715D]"
-                    >
-                      {tx("Not now")}
-                    </button>
+                    {!claimingOpenCoupon && (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmingRedemption(false)}
+                        className="rounded-lg border border-[#CFE0D0] px-4 py-2.5 text-sm font-semibold text-[#58715D]"
+                      >
+                        {tx("Not now")}
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => redeemOffer(selectedOffer)}
