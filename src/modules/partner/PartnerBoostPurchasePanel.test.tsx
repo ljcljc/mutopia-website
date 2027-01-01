@@ -406,6 +406,191 @@ it.each(["no saved attempt", "changed credits", "purchases paused", "review"])(
   },
 );
 
+it("does not resume on a malformed package check", async () => {
+  const key = checkoutKey("a", 1);
+  recordCheckout("a", 1, key, 42);
+  get.mockResolvedValueOnce({ id: 42, status: "pending", credits: 50, package_matches: "false" });
+  render(view(cancelReturn));
+  await screen.findByText(/Could not verify this payment/);
+  expect(screen.queryByRole("button", { name: /resume checkout/i })).toBeNull();
+  expect(checkoutKey("a", 1)).toBe(key);
+  expect(create).not.toHaveBeenCalled();
+});
+
+it("pauses ordinary receipt polling while hidden and checks immediately on return", async () => {
+  vi.useFakeTimers();
+  const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+  get.mockResolvedValueOnce({ id: 42, status: "pending", credits: 50 })
+    .mockResolvedValueOnce({ id: 42, status: "paid", credits: 50 });
+  await act(async () => { render(view("&boost_purchase=42")); });
+  expect(get).toHaveBeenCalledOnce();
+  hidden.mockReturnValue(true);
+  fireEvent(document, new Event("visibilitychange"));
+  fireEvent(window, new Event("pagehide"));
+  await act(async () => { await vi.advanceTimersByTimeAsync(15000); });
+  expect(get).toHaveBeenCalledOnce();
+  expect(paid).not.toHaveBeenCalled();
+  hidden.mockReturnValue(false);
+  await act(async () => {
+    fireEvent(window, new Event("pageshow"));
+    fireEvent(document, new Event("visibilitychange"));
+  });
+  expect(screen.getByText(/50 Boost Credits/)).toBeTruthy();
+  expect(screen.getByTestId("query").textContent).toBe("?tab=credits");
+  expect(get.mock.calls).toEqual([[42], [42]]);
+  expect(paid).toHaveBeenCalledOnce();
+  expect(create).not.toHaveBeenCalled();
+});
+
+it("ignores an old normal return response when the current receipt needs review", async () => {
+  let previous!: (data: unknown) => void;
+  get.mockReturnValueOnce(new Promise(resolve => { previous = resolve; }))
+    .mockResolvedValueOnce({ id: 42, status: "review", credits: 50 });
+  render(view("&boost_purchase=42"));
+  fireEvent(window, new Event("pagehide"));
+  await act(async () => { fireEvent(window, new Event("pageshow")); });
+  await act(async () => { previous({ id: 42, status: "paid", credits: 50 }); });
+  expect(get.mock.calls).toEqual([[42], [42]]);
+  expect(screen.getByText(/This payment needs review/)).toBeTruthy();
+  expect(screen.queryByText(/added to your balance|Resume checkout/)).toBeNull();
+  expect(paid).not.toHaveBeenCalled();
+  expect(create).not.toHaveBeenCalled();
+});
+
+it("checks a cancelled receipt once on mobile return and shows a late payment without another checkout", async () => {
+  recordCheckout("a", 1, checkoutKey("a", 1), 42);
+  get.mockResolvedValueOnce({ id: 42, status: "pending", credits: 50, package_matches: true })
+    .mockResolvedValueOnce({ id: 42, status: "paid", credits: 50 });
+  render(view(cancelReturn));
+  await screen.findByRole("button", { name: "Resume checkout" });
+  const hidden = vi.spyOn(document, "hidden", "get");
+  hidden.mockReturnValue(true);
+  fireEvent(document, new Event("visibilitychange"));
+  fireEvent(window, new Event("pagehide"));
+  fireEvent(window, new Event("pageshow"));
+  expect(get).toHaveBeenCalledTimes(1);
+  expect(screen.queryByText("Resume checkout")).toBeNull();
+  hidden.mockReturnValue(false);
+  fireEvent(document, new Event("visibilitychange"));
+  fireEvent(window, new Event("pageshow"));
+  await screen.findByText(/50 Boost Credits/);
+  expect(get.mock.calls).toEqual([[42], [42]]);
+  expect(paid).toHaveBeenCalledOnce();
+  expect(create).not.toHaveBeenCalled();
+  await waitFor(() => expect(screen.getByTestId("query").textContent).toBe("?tab=credits"));
+  fireEvent(window, new Event("pagehide"));
+  fireEvent(window, new Event("pageshow"));
+  expect(get).toHaveBeenCalledTimes(2);
+});
+
+it("does not reuse a stale resume button after a failed mobile return check", async () => {
+  const key = checkoutKey("a", 1);
+  recordCheckout("a", 1, key, 42);
+  get.mockResolvedValueOnce({ id: 42, status: "pending", credits: 50 })
+    .mockRejectedValueOnce(new Error("offline"))
+    .mockResolvedValueOnce({ id: 42, status: "pending", credits: 50, package_matches: false });
+  render(view(cancelReturn));
+  await screen.findByRole("button", { name: "Resume checkout" });
+  fireEvent(window, new Event("pagehide"));
+  fireEvent(window, new Event("pageshow"));
+  await screen.findByText(/Could not verify this payment/);
+  expect(screen.queryByText("Resume checkout")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Check payment status" }));
+  await screen.findByText(/Do not pay from an old link/);
+  expect(screen.queryByText("Resume checkout")).toBeNull();
+  expect(get.mock.calls).toEqual([[42], [42], [42]]);
+  expect(checkoutKey("a", 1)).toBe(key);
+  expect(create).not.toHaveBeenCalled();
+});
+
+it("ignores a pre-suspension reply after a fresh mobile return read", async () => {
+  let stale!: (value: object) => void;
+  recordCheckout("a", 1, checkoutKey("a", 1), 42);
+  get.mockReturnValueOnce(new Promise(resolve => { stale = resolve; }))
+    .mockResolvedValueOnce({ id: 42, status: "review", credits: 50 });
+  render(view(cancelReturn));
+  expect(get).toHaveBeenCalledTimes(1);
+  fireEvent(window, new Event("pagehide"));
+  fireEvent(window, new Event("pageshow"));
+  await screen.findByText(/needs review/);
+  await act(async () => { stale({ id: 42, status: "pending", credits: 50, package_matches: true }); });
+  expect(screen.queryByText("Resume checkout")).toBeNull();
+  expect(get).toHaveBeenCalledTimes(2);
+  expect(create).not.toHaveBeenCalled();
+  expect(paid).not.toHaveBeenCalled();
+});
+
+it("discards an old checkout link after mobile return instead of navigating or resubmitting", async () => {
+  const key = checkoutKey("a", 1);
+  recordCheckout("a", 1, key, 42);
+  const hash = window.location.hash;
+  let reply!: (value: object) => void;
+  create.mockReturnValueOnce(new Promise(resolve => { reply = resolve; }));
+  get.mockResolvedValueOnce({ id: 42, status: "pending", credits: 50 })
+    .mockResolvedValueOnce({ id: 42, status: "pending", credits: 50, package_matches: false });
+  render(view(cancelReturn));
+  fireEvent.click(await screen.findByRole("button", { name: "Resume checkout" }));
+  fireEvent(window, new Event("pagehide"));
+  fireEvent(window, new Event("pageshow"));
+  await screen.findByText(/Do not pay from an old link/);
+  await act(async () => { reply({ status: "pending", purchase_id: 42, url: "#old-session" }); });
+  expect(window.location.hash).toBe(hash);
+  expect(checkoutKey("a", 1)).toBe(key);
+  expect(screen.queryByText("Resume checkout")).toBeNull();
+  expect(create).toHaveBeenCalledOnce();
+  expect(get.mock.calls).toEqual([[42], [42]]);
+});
+
+it("keeps a server-rejected package read-only when the rejection arrives after mobile return", async () => {
+  recordCheckout("a", 1, checkoutKey("a", 1), 42);
+  let rejectOld!: (reason: Error) => void;
+  create.mockReturnValueOnce(new Promise((_, reject) => { rejectOld = reject; }));
+  get.mockResolvedValue({ id: 42, status: "pending", credits: 50, package_matches: true });
+  render(view(cancelReturn));
+  fireEvent.click(await screen.findByRole("button", { name: "Resume checkout" }));
+  fireEvent(window, new Event("pagehide"));
+  fireEvent(window, new Event("pageshow"));
+  await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
+  await act(async () => {
+    rejectOld(new HttpError("Changed", 409, "Conflict", {
+      code: "boost_pack_changed", purchase_id: 42, status: "pending",
+    }));
+  });
+  expect(restrictedPurchase("a", 1)).toBe(42);
+  expect(screen.queryByText("Resume checkout")).toBeNull();
+  expect(create).toHaveBeenCalledOnce();
+  expect(paid).not.toHaveBeenCalled();
+});
+
+it("checks the original price before offering to resume, and permits a fresh read without a POST", async () => {
+  const key = checkoutKey("a", 1);
+  recordCheckout("a", 1, key, 42);
+  const pending = { id: 42, status: "pending", credits: 50 };
+  get.mockResolvedValueOnce({ ...pending, package_matches: false })
+    .mockResolvedValueOnce({ ...pending, package_matches: true });
+  render(view(cancelReturn));
+  await screen.findByText(/Do not pay from an old link/);
+  expect(screen.queryByRole("button", { name: /resume checkout/i })).toBeNull();
+  expect(checkoutKey("a", 1)).toBe(key);
+  fireEvent.click(screen.getByRole("button", { name: "Check payment status" }));
+  expect(await screen.findByRole("button", { name: /resume checkout/i })).toBeEnabled();
+  expect(get.mock.calls).toEqual([[42], [42]]);
+  expect(create).not.toHaveBeenCalled();
+  expect(paid).not.toHaveBeenCalled();
+});
+
+it("checks again after the package changes and still recognizes a late settlement", async () => {
+  recordCheckout("a", 1, checkoutKey("a", 1), 42);
+  get.mockResolvedValueOnce({ id: 42, status: "pending", credits: 50, package_matches: false })
+    .mockResolvedValueOnce({ id: 42, status: "paid", credits: 50 });
+  render(view(cancelReturn));
+  await screen.findByText(/Do not pay from an old link/);
+  fireEvent.click(screen.getByRole("button", { name: "Check payment status" }));
+  await screen.findByText(/50 Boost Credits/);
+  expect(create).not.toHaveBeenCalled();
+  expect(paid).toHaveBeenCalledOnce();
+});
+
 it("does not generate a replacement key when a saved attempt disappears before resume", async () => {
   recordCheckout("a", 1, checkoutKey("a", 1), 42);
   get.mockResolvedValueOnce({ id: 42, status: "pending", credits: 50 });
@@ -607,6 +792,12 @@ it.each([
   expect(screen.queryByText("Continue to secure checkout")).toBeNull();
   expect(paid).toHaveBeenCalledTimes(status === "paid" ? 1 : 0);
   expect(get).toHaveBeenCalledOnce();
+  await act(async () => {
+    fireEvent(window, new Event("pagehide"));
+    fireEvent(window, new Event("pageshow"));
+  });
+  expect(get).toHaveBeenCalledOnce();
+  expect(screen.getByText(/Allow site storage/)).toBeTruthy();
   storage.mockRestore();
   if (status === "paid") {
     act(() => setLanguage("fr"));
@@ -669,6 +860,42 @@ it("keeps the original key and translates a storage failure while recording a ne
   expect(checkoutKey("a", 1)).toBe(key);
   await lostReply();
   expect(keyAt(1)).toBe(key);
+});
+
+it.each(["completed", "closed"])("does not assign a different package’s receipt on a %s response", async result => {
+  const firstKey = checkoutKey("a", 1);
+  recordCheckout("a", 1, firstKey, 42);
+  const secondKey = checkoutKey("a", 2);
+  const before = sessionStorage.getItem("mutopia:boost:attempts:a");
+  if (result === "completed") create.mockResolvedValueOnce(confirmed);
+  else create.mockRejectedValueOnce(new HttpError("Check status", 502, "Failed", { purchase_id: 42, status: "failed" }));
+  get.mockResolvedValueOnce({ id: 42, status: "paid", credits: 50 });
+  render(view());
+  fireEvent.click(screen.getByText("Package 2"));
+  fireEvent.click(start());
+  await screen.findByText(/Checkout details changed/);
+  expect(get).not.toHaveBeenCalled();
+  expect(paid).not.toHaveBeenCalled();
+  expect(sessionStorage.getItem("mutopia:boost:attempts:a")).toBe(before);
+  expect(checkoutKey("a", 1)).toBe(firstKey);
+  expect(keyAt(0)).toBe(secondKey);
+  expect(create).toHaveBeenCalledOnce();
+});
+
+it.each(["catalog", "receipt"])("keeps conflicting saved packages read-only from the %s", async source => {
+  const storage = "mutopia:boost:attempts:a";
+  const before = JSON.stringify({ 1: { key: "one", purchaseId: 42 }, 2: { key: "two", purchaseId: 42 } });
+  sessionStorage.setItem(storage, before);
+  get.mockResolvedValueOnce({ id: 42, status: "failed", credits: 50 });
+  render(view(source === "catalog" ? "" : "&boost_purchase=42"));
+  if (source === "catalog") fireEvent.click(start());
+  await screen.findByText(/Please contact support before paying again/);
+  expect(get).toHaveBeenCalledExactlyOnceWith(42);
+  expect(create).not.toHaveBeenCalled();
+  expect(sessionStorage.getItem(storage)).toBe(before);
+  expect(screen.getByTestId("query").textContent).toContain("boost_purchase=42");
+  expect(screen.queryByText(/Allow site storage|Resume checkout|Continue to secure checkout/)).toBeNull();
+  expect(screen.getByText("Check payment status")).toBeEnabled();
 });
 
 it("never removes a read-only restriction when recording a late response", () => {
