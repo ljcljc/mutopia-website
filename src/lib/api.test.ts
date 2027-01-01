@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { http } from "./http";
-import { getPetHealthReportPdf, getPaymentSessionRedirectUrl, type PaymentSessionOut } from "./api";
+import { createPartnerBoostPurchase, getPetHealthReportPdf, getPaymentSessionRedirectUrl, type PaymentSessionOut } from "./api";
 
 const baseSession: PaymentSessionOut = {
   url: "https://checkout.stripe.com/c/pay/session",
@@ -70,4 +70,23 @@ describe("getPetHealthReportPdf", () => {
     await expect(getPetHealthReportPdf(7, 42)).rejects.toThrow();
     await expect(getPetHealthReportPdf(7, 42)).resolves.toBeInstanceOf(Blob);
   });
+});
+
+it("sends the visible Boost terms for comparison without setting the amount to charge", async () => {
+  const post = vi.spyOn(http, "post").mockResolvedValue({
+    data: { status: "pending", purchase_id: 9 }, status: 200, statusText: "OK", headers: new Headers(),
+  });
+  try {
+    await createPartnerBoostPurchase(4, "same-attempt", { price: "5.01", credits: 100 });
+    expect(post).toHaveBeenCalledExactlyOnceWith("/api/rewards/partner-boost/purchases", {
+      pack_id: 4, idempotency_key: "same-attempt", expected_price_cad: "5.01", expected_credits: 100,
+    });
+    await createPartnerBoostPurchase(4, "same-attempt", { price: "5.01", credits: 100, resumePurchaseId: 9 });
+    expect(post).toHaveBeenLastCalledWith("/api/rewards/partner-boost/purchases", {
+      pack_id: 4, idempotency_key: "same-attempt", expected_price_cad: "5.01", expected_credits: 100,
+      resume_purchase_id: 9,
+    });
+  } finally {
+    post.mockRestore();
+  }
 });
