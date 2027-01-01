@@ -124,6 +124,69 @@ it("sends owners to their wallet after an ambiguous response without retrying th
   expect(claimLocalOffer).toHaveBeenCalledTimes(1);
 });
 
+describe("Browsing while a coupon claim is pending", () => {
+  const other = { ...fixture.coupon, id: 18, title: "Puppy class", points_cost: 3 };
+  const feed = { offers: [fixture.coupon, other], picks: [], listings: [], preferences: { saved_keys: [], hidden_keys: [] } };
+
+  async function startClaim() {
+    fixture.feed.mockResolvedValueOnce(feed);
+    let finish!: (result: string) => void;
+    vi.mocked(claimLocalOffer).mockImplementationOnce(() => new Promise((resolve, reject) => {
+      finish = result => {
+        if (result === "success") resolve({ id: 9, offer_title: fixture.coupon.title } as Awaited<ReturnType<typeof claimLocalOffer>>);
+        else if (result === "sold out") reject(Object.assign(new Error("This offer has reached its claim limit."), { status: 409 }));
+        else reject(new Error("network interrupted"));
+      };
+    }));
+    const { dialog } = await openCoupon();
+    fireEvent.click(within(dialog).getByText("Claim · 5 points"));
+    fireEvent.click(within(dialog).getByText("Confirm claim"));
+    return { dialog, finish };
+  }
+
+  it("shows a pending status and never offers to cancel a submitted request", async () => {
+    const { dialog, finish } = await startClaim();
+    expect(within(dialog).getByRole("status")).toHaveTextContent("Saving…");
+    expect(within(dialog).queryByText("Not now")).toBeNull();
+    fireEvent.click(within(dialog).getByText("Close"));
+    expect(screen.getByText(/Saving…/)).toHaveTextContent(fixture.coupon.title);
+    await act(async () => finish("success"));
+    expect(screen.queryByText(/Saving…/)).toBeNull();
+    expect(claimLocalOffer).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["success", "unknown", "sold out"])("keeps the second coupon open on a late %s response", async result => {
+    const { dialog, finish } = await startClaim();
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    fireEvent.click(screen.getAllByRole("button", { name: "View details" })[1]);
+    const second = await screen.findByRole("dialog", { name: other.title });
+    expect(within(second).getByText("Claim · 3 points")).toBeDisabled();
+    if (result === "sold out") fixture.feed.mockResolvedValueOnce({ ...feed, offers: [other] });
+    await act(async () => finish(result));
+    expect(screen.getByRole("dialog", { name: other.title })).toBe(second);
+    expect(within(second).getByText("Claim · 3 points")).toBeEnabled();
+    fireEvent.click(within(second).getByText("Close"));
+    if (result === "success") expect(screen.getByText(/Salon discount saved/)).toBeVisible();
+    else {
+      expect(screen.getByRole("alert")).toHaveTextContent(fixture.coupon.title);
+      expect(screen.getByRole("alert")).toHaveTextContent(result === "sold out" ? "All coupons have been claimed" : "couldn’t confirm");
+    }
+    expect(claimLocalOffer).toHaveBeenCalledExactlyOnceWith(8, 4, 5, fixture.coupon.updated_at);
+  });
+
+  it("withdraws changed terms on the second coupon without waiting for the first claim", async () => {
+    const { dialog, finish } = await startClaim();
+    fireEvent.click(within(dialog).getByText("Close"));
+    fireEvent.click(screen.getAllByRole("button", { name: "View details" })[1]);
+    await screen.findByRole("dialog", { name: other.title });
+    await returnToOffers([fixture.coupon, { ...other, points_cost: 8 }]);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole("alert")).toHaveTextContent(other.title);
+    await act(async () => finish("success"));
+    expect(claimLocalOffer).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("Partner coupon visibility", () => {
   const callbacks: Array<(entries: Partial<IntersectionObserverEntry>[]) => void> = [];
   beforeEach(async () => {
@@ -476,6 +539,37 @@ describe("Paid reach receipts", () => {
     expect(within(container).getByText(label)).toBeTruthy();
     expect(recordLocalOfferReach).toHaveBeenCalledTimes(1);
     expect(claimLocalOffer).not.toHaveBeenCalled();
+  });
+  it.each(["before", "during"])("keeps sponsorship visible when a receipt arrives %s a pending claim", async timing => {
+    let confirmReach!: () => void;
+    vi.mocked(recordLocalOfferReach).mockImplementationOnce(() => new Promise(resolve => {
+      confirmReach = () => resolve({ counted: true, charged_credit: true, sponsored: true });
+    }));
+    let finishClaim!: () => void;
+    vi.mocked(claimLocalOffer).mockImplementationOnce(() => new Promise(resolve => {
+      finishClaim = () => resolve({ id: 9, offer_title: fixture.coupon.title } as Awaited<ReturnType<typeof claimLocalOffer>>);
+    }));
+    const { container } = render(<MemoryRouter initialEntries={["/?view=discover&pet_id=4"]}><LocalOffers /></MemoryRouter>);
+    const claim = await screen.findByRole("button", { name: "Claim · 5 pts" });
+    vi.useFakeTimers();
+    show();
+    act(() => { vi.advanceTimersByTime(1000); });
+    vi.useRealTimers();
+    fireEvent.click(claim);
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByText("Claim · 5 points"));
+    if (timing === "before") await act(async () => confirmReach());
+    const confirm = within(dialog).getByText("Confirm claim");
+    fireEvent.click(confirm);
+    expect(confirm).toBeDisabled();
+    if (timing === "during") await act(async () => confirmReach());
+    expect(within(container).getByText("Sponsored")).toBeVisible();
+    expect(within(dialog).getByText("Sponsored")).toBeVisible();
+    expect(within(dialog).getByText(/Confirm using 5 Paw Points/)).toBeVisible();
+    await act(async () => finishClaim());
+    expect(screen.getByText(/Salon discount saved/)).toBeVisible();
+    expect(recordLocalOfferReach).toHaveBeenCalledTimes(1);
+    expect(claimLocalOffer).toHaveBeenCalledExactlyOnceWith(8, 4, 5, fixture.coupon.updated_at);
   });
   it("keeps a paid receipt on resume, then drops it on revision without a second charge", async () => {
     vi.mocked(recordLocalOfferReach).mockResolvedValueOnce({ counted: true, sponsored: true, charged_credit: true });

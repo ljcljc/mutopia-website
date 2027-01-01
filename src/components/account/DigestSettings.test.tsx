@@ -58,6 +58,157 @@ describe("Owner digest settings", () => {
     vi.mocked(http.get).mockResolvedValue(result(initial));
   });
 
+  it("lets the full channel label toggle its own draft, respecting an opt-out", async () => {
+    vi.mocked(http.get).mockResolvedValue(result({ ...initial, marketing_allowed: false }));
+    open();
+    const care = await screen.findByRole("switch", { name: "Care Summary" });
+    const offers = screen.getByRole("switch", { name: "For You" });
+    fireEvent.click(screen.getByText("Care Summary"));
+    expect(care).not.toBeChecked();
+    fireEvent.click(screen.getByText("For You"));
+    expect(offers).toBeDisabled();
+    expect(offers).not.toBeChecked();
+    expect(care).not.toBeChecked();
+    expect(http.put).not.toHaveBeenCalled();
+  });
+
+  function restorePage() {
+    fireEvent(window, new Event("pagehide"));
+    fireEvent(window, new Event("pageshow"));
+  }
+
+  it("checks the current opt-out once on mobile return, leaving care independent", async () => {
+    open();
+    await screen.findByRole("switch", { name: "For You" });
+    const hidden = vi.spyOn(document, "hidden", "get");
+    try {
+      hidden.mockReturnValue(true);
+      fireEvent(document, new Event("visibilitychange"));
+      fireEvent(window, new Event("pagehide"));
+      expect(http.get).toHaveBeenCalledTimes(1);
+      vi.mocked(http.get).mockResolvedValue(result({ ...initial, revision: 1, marketing_allowed: false, care_weeks: 4 }));
+      hidden.mockReturnValue(false);
+      fireEvent(window, new Event("pageshow"));
+      fireEvent(document, new Event("visibilitychange"));
+      await screen.findByText("Marketing messages are off");
+      expect(screen.getByRole("switch", { name: "For You" })).toBeDisabled();
+      expect(screen.getByLabelText("Care Summary frequency")).toHaveValue("4");
+      expect(http.get).toHaveBeenCalledTimes(2);
+      expect(http.get).toHaveBeenLastCalledWith("/api/messages/digest-preferences", expect.objectContaining({ cache: "no-store" }));
+      expect(http.put).not.toHaveBeenCalled();
+    } finally {
+      hidden.mockRestore();
+    }
+  });
+
+  it("preserves a local schedule draft across a failed refresh and a successful retry", async () => {
+    open();
+    fireEvent.change(await screen.findByLabelText("Care Summary frequency"), { target: { value: "4" } });
+    vi.mocked(http.get).mockRejectedValueOnce(new Error("offline"));
+    restorePage();
+    fireEvent.click(await screen.findByText("Reload settings"));
+    expect(await screen.findByLabelText("Care Summary frequency")).toHaveValue("4");
+    expect(http.get).toHaveBeenCalledTimes(3);
+    expect(http.put).not.toHaveBeenCalled();
+  });
+
+  it.each(["draft", "consent"])("blocks a stale %s instead of accepting a changed setting on return", async kind => {
+    open();
+    await screen.findByLabelText("Care Summary frequency");
+    if (kind === "consent") fireEvent.click(screen.getByText("Manage marketing messages"));
+    else fireEvent.change(screen.getByLabelText("Care Summary frequency"), { target: { value: "4" } });
+    // The account-level marketing flag can change even at the same schedule revision.
+    vi.mocked(http.get).mockResolvedValue(result({ ...initial, marketing_allowed: false }));
+    restorePage();
+    expect(await screen.findByRole("alert")).toHaveTextContent("changed elsewhere");
+    expect(screen.queryByText("Save preferences")).toBeNull();
+    expect(screen.queryByText("Allow marketing messages")).toBeNull();
+    fireEvent.click(screen.getByText("Reload settings"));
+    expect(await screen.findByRole("switch", { name: "For You" })).toBeDisabled();
+    expect(http.put).not.toHaveBeenCalled();
+  });
+
+  it("does not let a suspended initial read overwrite a newer return or accept a different owner", async () => {
+    let finish!: (value: ReturnType<typeof result>) => void;
+    vi.mocked(http.get).mockReturnValueOnce(new Promise(r => { finish = r; }));
+    open();
+    vi.mocked(http.get).mockResolvedValueOnce(result({ ...initial, marketing_allowed: false, revision: 2 }));
+    restorePage();
+    await screen.findByText("Marketing messages are off");
+    await act(async () => finish(result(initial)));
+    expect(screen.getByRole("switch", { name: "For You" })).toBeDisabled();
+    vi.mocked(http.get).mockResolvedValueOnce(result({ ...initial, owner_id: "test-b" }));
+    restorePage();
+    await screen.findByText(/couldn’t load/);
+    expect(screen.queryByRole("switch")).toBeNull();
+    expect(http.put).not.toHaveBeenCalled();
+  });
+
+  it.each(["resolved", "offline"])(
+    "keeps a fresh opt-out after the first of two return checks is late (%s)",
+    async outcome => {
+      open();
+      await screen.findByRole("switch", { name: "For You" });
+      let finish!: () => void;
+      vi.mocked(http.get).mockReturnValueOnce(new Promise<ReturnType<typeof result>>((resolve, reject) => {
+        finish = () => outcome === "resolved"
+          ? resolve(result({ ...initial, revision: 1 }))
+          : reject(new Error("late disconnect"));
+      }));
+      restorePage();
+      await waitFor(() => expect(http.get).toHaveBeenCalledTimes(2));
+      const previous = vi.mocked(http.get).mock.calls[1][1]?.signal;
+      const current = { ...initial, revision: 2, marketing_allowed: false, care_weeks: 4 };
+      vi.mocked(http.get).mockResolvedValueOnce(result(current));
+      restorePage();
+      await screen.findByText("Marketing messages are off");
+      expect(previous?.aborted).toBe(true);
+      await act(async () => finish());
+      expect(screen.queryByRole("alert")).toBeNull();
+      expect(screen.getByRole("switch", { name: "For You" })).toBeDisabled();
+      expect(screen.getByLabelText("Care Summary frequency")).toHaveValue("4");
+      expect(http.get).toHaveBeenCalledTimes(3);
+      expect(http.put).not.toHaveBeenCalled();
+    }
+  );
+
+  it("keeps a lost opt-out confirmation read-only after returning to the app", async () => {
+    let disconnect!: () => void;
+    vi.mocked(http.put).mockReturnValueOnce(new Promise((_, reject) => {
+      disconnect = () => reject(new Error("response lost"));
+    }));
+    open();
+    fireEvent.click(await screen.findByText("Manage marketing messages"));
+    fireEvent.click(screen.getByText("Stop marketing messages"));
+    restorePage();
+    await act(async () => disconnect());
+    expect(await screen.findByRole("alert")).toHaveTextContent("confirm your changes");
+    const current = { ...initial, revision: 2, marketing_allowed: false, start_hour: 18 };
+    vi.mocked(http.get).mockResolvedValue(result(current));
+    fireEvent.click(screen.getByText("Reload settings"));
+    await screen.findByText("Marketing messages are off");
+    expect(screen.getByRole("switch", { name: "For You" })).toBeDisabled();
+    expect(screen.getByRole("switch", { name: "Care Summary" })).toBeChecked();
+    expect(http.get).toHaveBeenCalledTimes(2);
+    expect(http.put).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not replay or interrupt a pending marketing opt-out during restore", async () => {
+    let finish!: (value: ReturnType<typeof result>) => void;
+    const next = result({ ...initial, revision: 1, marketing_allowed: false });
+    vi.mocked(http.put).mockReturnValueOnce(new Promise(r => { finish = r; }));
+    open();
+    fireEvent.click(await screen.findByText("Manage marketing messages"));
+    fireEvent.click(screen.getByText("Stop marketing messages"));
+    vi.mocked(http.get).mockResolvedValueOnce(next);
+    restorePage();
+    expect(http.get).toHaveBeenCalledTimes(1);
+    await act(async () => finish(next));
+    await screen.findByText("Marketing messages are off");
+    expect(http.get).toHaveBeenCalledTimes(2);
+    expect(http.put).toHaveBeenCalledTimes(1);
+  });
+
   it.each(["marketing", "schedule", "uncertain"])(
     "waits for an earlier %s write on reopen and re-reads without replaying it",
     async kind => {
