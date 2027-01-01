@@ -284,3 +284,182 @@ it("does not treat an unknown state as a pending payment", async () => {
   expect(create).not.toHaveBeenCalled();
   expect(paid).not.toHaveBeenCalled();
 });
+
+it("keeps the same attempt through a pause, a disabled balance refresh and reactivation", async () => {
+  const message = "Boost purchases are unavailable for this account.";
+  create.mockRejectedValueOnce(new HttpError(message, 403, "Forbidden", { error: message }));
+  const panel = render(view());
+  fireEvent.click(start());
+  await screen.findByText(message);
+  expect(get).not.toHaveBeenCalled();
+  expect(paid).not.toHaveBeenCalled();
+  panel.rerender(view("", false));
+  expect(screen.queryByText("Continue to secure checkout")).toBeNull();
+  expect(create).toHaveBeenCalledOnce();
+  panel.rerender(view());
+  create.mockResolvedValueOnce(confirmed);
+  get.mockResolvedValueOnce({ id: 42, status: "paid", credits: 50 });
+  fireEvent.click(start());
+  await screen.findByText(/50 Boost Credits/);
+  expect(keyAt(1)).toBe(keyAt(0));
+  expect(get).toHaveBeenCalledExactlyOnceWith(42);
+  expect(paid).toHaveBeenCalledOnce();
+});
+
+it("keeps a reversed retry under review on repeated receipt reads without another checkout", async () => {
+  create.mockRejectedValueOnce(new HttpError("Check the original credits", 409, "Conflict", {
+    purchase_id: 42, status: "review",
+  }));
+  get.mockResolvedValue({ id: 42, status: "review", credits: 50 });
+  render(view());
+  fireEvent.click(start());
+  await screen.findByText(/needs review/);
+  fireEvent.click(screen.getByText("Check payment status"));
+  await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
+  await screen.findByText(/needs review/);
+  expect(get.mock.calls).toEqual([[42], [42]]);
+  expect(checkoutKey("a", 1)).toBe(keyAt(0));
+  expect(screen.queryByText("Continue to secure checkout")).toBeNull();
+  expect(paid).not.toHaveBeenCalled();
+  expect(create).toHaveBeenCalledOnce();
+});
+
+it("binds the checkout request to the credits and CAD price shown for the selected package", async () => {
+  render(view());
+  fireEvent.click(screen.getByText("Package 2"));
+  await lostReply();
+  expect(create).toHaveBeenCalledWith(2, keyAt(0), { price: "5.00", credits: 100 });
+});
+
+it.each(["price", "credits", "removed", "paused"])(
+  "does not follow a stale checkout link when the displayed package changes (%s)",
+  async change => {
+    let resume!: (value: object) => void;
+    create.mockReturnValueOnce(new Promise(resolve => { resume = resolve; }));
+    const initialHash = window.location.hash;
+    const panel = render(view());
+    fireEvent.click(start());
+    const next = { ...balance, checkout_enabled: change !== "paused", packs: balance.packs.map(item => ({
+      ...item, price: change === "price" ? "5.01" : item.price, credits: change === "credits" ? 49 : item.credits,
+    })) };
+    if (change === "removed") next.packs = next.packs.slice(1);
+    panel.rerender(<MemoryRouter>
+      <PartnerBoostPurchasePanel balance={next} onPaid={paid} />
+      <Query />
+    </MemoryRouter>);
+    await act(async () => { resume({ status: "pending", purchase_id: 42, url: "#stale-checkout" }); });
+    expect(window.location.hash).toBe(initialHash);
+    expect(screen.getByText(/Checkout changed/)).toBeTruthy();
+    expect(checkoutKey("a", 1)).toBe(keyAt(0));
+    expect(paid).not.toHaveBeenCalled();
+    expect(get).not.toHaveBeenCalled();
+  },
+);
+
+const cancelReturn = "&boost_purchase=42&boost_cancelled=1";
+
+it.each(["paid", "expired", "failed"])("checks a %s purchase on exit after its package was retired", async status => {
+  const key = checkoutKey("a", 1);
+  recordCheckout("a", 1, key, 42);
+  get.mockResolvedValueOnce({ id: 42, status, credits: 50 });
+  render(<MemoryRouter initialEntries={["/partner/workspace?tab=credits" + cancelReturn]}>
+    <PartnerBoostPurchasePanel balance={{ ...balance, packs: [] }} onPaid={paid} />
+    <Query />
+  </MemoryRouter>);
+  await waitFor(() => expect(screen.getByTestId("query").textContent).toBe("?tab=credits"));
+  expect(get).toHaveBeenCalledExactlyOnceWith(42);
+  expect(paid).toHaveBeenCalledTimes(status === "paid" ? 1 : 0);
+  expect(screen.getByText(status === "paid" ? /50 Boost Credits/ : /checkout closed/)).toBeTruthy();
+  expect(screen.queryByText(/resume checkout/i)).toBeNull();
+  expect(create).not.toHaveBeenCalled();
+});
+
+it("resumes only the matching local attempt and verifies a late settlement after exit", async () => {
+  const key = checkoutKey("a", 2);
+  recordCheckout("a", 2, key, 42);
+  get.mockResolvedValueOnce({ id: 42, status: "pending", credits: 100 })
+    .mockResolvedValueOnce({ id: 42, status: "paid", credits: 100 });
+  create.mockResolvedValueOnce(confirmed);
+  render(view(cancelReturn));
+  const resume = await screen.findByRole("button", { name: /resume checkout/i });
+  expect(create).not.toHaveBeenCalled();
+  fireEvent.click(resume);
+  await screen.findByText(/100 Boost Credits/);
+  expect(create).toHaveBeenCalledExactlyOnceWith(2, key, { price: "5.00", credits: 100, resumePurchaseId: 42 });
+  expect(get.mock.calls).toEqual([[42], [42]]);
+  expect(paid).toHaveBeenCalledOnce();
+});
+
+it.each(["no saved attempt", "changed credits", "purchases paused", "review"])(
+  "leaves only a status check after exit with %s", async reason => {
+    if (reason !== "no saved attempt") recordCheckout("a", 1, checkoutKey("a", 1), 42);
+    get.mockResolvedValueOnce({ id: 42, status: reason === "review" ? "review" : "pending",
+      credits: reason === "changed credits" ? 100 : 50 });
+    render(view(cancelReturn, reason !== "purchases paused"));
+    await screen.findByText(reason === "review" ? /needs review/ : /No payment has been confirmed/);
+    expect(screen.queryByRole("button", { name: /resume checkout|continue to secure checkout/i })).toBeNull();
+    expect(screen.getByRole("button", { name: "Check payment status" }).hasAttribute("disabled")).toBe(false);
+    expect(create).not.toHaveBeenCalled();
+    expect(paid).not.toHaveBeenCalled();
+  },
+);
+
+it("does not generate a replacement key when a saved attempt disappears before resume", async () => {
+  recordCheckout("a", 1, checkoutKey("a", 1), 42);
+  get.mockResolvedValueOnce({ id: 42, status: "pending", credits: 50 });
+  render(view(cancelReturn));
+  const resume = await screen.findByRole("button", { name: /resume checkout/i });
+  sessionStorage.clear();
+  fireEvent.click(resume);
+  await screen.findByRole("alert");
+  expect(create).not.toHaveBeenCalled();
+  expect(sessionStorage.length).toBe(0);
+});
+
+it("keeps a changed checkout read-only through another pending read and recognizes a late payment", async () => {
+  const key = checkoutKey("a", 2);
+  recordCheckout("a", 2, key, 42);
+  get.mockResolvedValue({ id: 42, status: "pending", credits: 100 });
+  create.mockRejectedValueOnce(new HttpError("Changed", 409, "Conflict", {
+    code: "boost_pack_changed", purchase_id: 42, status: "pending",
+  }));
+  render(view(cancelReturn));
+  fireEvent.click(await screen.findByRole("button", { name: /resume checkout/i }));
+  await screen.findByText(/Do not pay from an old link/);
+  expect(screen.queryByRole("button", { name: /resume checkout/i })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Check payment status" }));
+  await screen.findByText(/Do not pay from an old link/);
+  expect(screen.queryByRole("button", { name: /resume checkout/i })).toBeNull();
+  expect(checkoutKey("a", 2)).toBe(key);
+  get.mockResolvedValueOnce({ id: 42, status: "paid", credits: 100 });
+  fireEvent.click(screen.getByRole("button", { name: "Check payment status" }));
+  await screen.findByText(/100 Boost Credits/);
+  expect(get.mock.calls).toEqual([[42], [42], [42]]);
+  expect(paid).toHaveBeenCalledOnce();
+  expect(create).toHaveBeenCalledExactlyOnceWith(2, key, { price: "5.00", credits: 100, resumePurchaseId: 42 });
+});
+
+it("keeps a rejected package read-only after refresh and a return to the catalog in this tab", async () => {
+  const key = checkoutKey("a", 1);
+  recordCheckout("a", 1, key, 42);
+  get.mockResolvedValue({ id: 42, status: "pending", credits: 50 });
+  create.mockRejectedValueOnce(new HttpError("Changed", 409, "Conflict", {
+    code: "boost_pack_changed", purchase_id: 42, status: "pending",
+  }));
+  const first = render(view(cancelReturn));
+  fireEvent.click(await screen.findByRole("button", { name: /resume checkout/i }));
+  await screen.findByText(/Do not pay from an old link/);
+  first.unmount();
+  const second = render(view(cancelReturn));
+  await screen.findByText(/Do not pay from an old link/);
+  expect(screen.queryByRole("button", { name: /resume checkout/i })).toBeNull();
+  second.unmount();
+  get.mockResolvedValueOnce({ id: 42, status: "expired", credits: 50 });
+  render(view());
+  fireEvent.click(start());
+  await screen.findByText(/checkout closed/);
+  expect(get.mock.calls).toEqual([[42], [42], [42]]);
+  expect(create).toHaveBeenCalledOnce();
+  expect(paid).not.toHaveBeenCalled();
+  expect(checkoutKey("a", 1)).not.toBe(key);
+});

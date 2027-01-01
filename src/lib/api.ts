@@ -3695,9 +3695,15 @@ export async function getBoostCreditSources(partnerId: number): Promise<BoostCre
   return response.data;
 }
 
-export async function createPartnerBoostPurchase(packId: number, idempotencyKey: string): Promise<{ purchase_id: number; url?: string; status: string }> {
+export async function createPartnerBoostPurchase(
+  packId: number, idempotencyKey: string,
+  terms: Pick<PartnerBoostBalanceOut["packs"][number], "price" | "credits"> & { resumePurchaseId?: number },
+): Promise<{ purchase_id: number; url?: string; status: string }> {
   const response = await http.post<{ purchase_id: number; url?: string; status: string }>("/api/rewards/partner-boost/purchases", {
     pack_id: packId,
+    expected_price_cad: terms.price,
+    expected_credits: terms.credits,
+    ...(terms.resumePurchaseId !== undefined ? { resume_purchase_id: terms.resumePurchaseId } : {}),
     idempotency_key: idempotencyKey,
   });
   return response.data;
