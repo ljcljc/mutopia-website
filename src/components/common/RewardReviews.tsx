@@ -5,11 +5,10 @@ import { useAuthStore } from "@/components/auth/authStore";
 import { ChevronDown, MessageCircleQuestion } from "lucide-react";
 import {
   getRewardReviews, submitRewardReview,
-  type PointsLedgerEntryOut, type PartnerBoostBalanceOut,
   type RewardReview, type RewardReviewRequest, type RewardWallet,
 } from "@/lib/api";
+import { walletDescription, type WalletEntry as Entry } from "./walletEntry";
 
-type Entry = PointsLedgerEntryOut | PartnerBoostBalanceOut["items"][number];
 type Reason = RewardReview["reason"];
 const issues = { missing: "Missing reward", amount: "Incorrect amount", unknown: "Unrecognized activity" };
 const statuses = { submitted: "Submitted", reviewing: "In review", resolved: "Resolved", declined: "No adjustment" };
@@ -17,9 +16,9 @@ const pacificDate = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Vancou
 const field = "mt-1 block w-full min-w-0 rounded-lg border border-[#B8CCBE] bg-white p-2 text-base text-[#253C2D]";
 const link = "min-h-10 font-semibold text-[#285B40] underline underline-offset-2 disabled:opacity-60";
 
-function entryLabel(entry: Entry) {
+function entryLabel(entry: Entry, tx: ReturnType<typeof useSiteText>) {
   const delta = "points_delta" in entry ? entry.points_delta : entry.credits_delta;
-  return `#${entry.id} · ${pacificDate.format(new Date(entry.created_at))} · ${delta > 0 ? "+" : ""}${delta} · ${entry.description}`;
+  return `#${entry.id} · ${pacificDate.format(new Date(entry.created_at))} · ${delta > 0 ? "+" : ""}${delta} · ${walletDescription(entry, tx)}`;
 }
 
 function ReviewForm({ wallet, entries, onSent, onCancel, onRefresh }: {
@@ -97,7 +96,7 @@ function ReviewForm({ wallet, entries, onSent, onCancel, onRefresh }: {
           <label className="block">{tx("Which recent transaction?")}
             <select className={field} required value={selected} onChange={e => { setSelected(e.target.value); setUnchanged(null); }}>
               <option value="">{tx("Choose a transaction")}</option>
-              {entries.map(item => <option key={item.id} value={item.id}>{entryLabel(item)}</option>)}
+              {entries.map(item => <option key={item.id} value={item.id}>{entryLabel(item, tx)}</option>)}
             </select>
           </label>
         ) : <p>{tx("There’s no recent activity to select. If you expected a reward, choose “Missing reward”.")}</p>}

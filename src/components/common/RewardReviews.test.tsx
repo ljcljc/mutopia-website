@@ -245,3 +245,25 @@ describe("Account-scoped adjustment notes", () => {
     viewer.userInfo.id = "viewer-a";
   });
 });
+
+it.each([
+  ["points", "Paw Points", point, "爪印积分调整", "Ajustement des points Patte"],
+  ["boost", "Boost Credits", credit, "推广额度调整", "Ajustement des crédits de promotion"],
+] as const)("keeps a %s adjustment private and selected when changing the review language", async (wallet, unit, entry, zh, fr) => {
+  render(<RewardReviews wallet={wallet} entries={[
+    { ...entry, event_type: "manual_adjustment", description: "Internal staff note" },
+  ]} />);
+  click(`Need help with ${unit}?`);
+  await screen.findByText("No requests yet.");
+  click("Request a review");
+  fill(/What happened/, "amount");
+  fill(/Which recent transaction/, String(entry.id));
+  expect(screen.queryByText(/Internal staff note/)).toBeNull();
+  const choice = screen.getByLabelText(/Which recent transaction/) as HTMLSelectElement;
+  act(() => setLanguage("zh"));
+  expect(choice.selectedOptions[0].textContent).toContain(zh);
+  act(() => setLanguage("fr"));
+  expect(choice.selectedOptions[0].textContent).toContain(fr);
+  expect(choice.value).toBe(String(entry.id));
+  expect(submit).not.toHaveBeenCalled();
+});

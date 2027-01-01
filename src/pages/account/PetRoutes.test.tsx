@@ -2111,6 +2111,42 @@ describe("Pet identity across notifications and handoffs", () => {
     fireEvent.click(await screen.findByText("Local Offers for Clover"));
   }
 
+  it.each([
+    { receipt: { counted: true, charged_credit: true, sponsored: true }, paid: true },
+    { receipt: { counted: false, reason: "seen_within_30_days", sponsored: true }, paid: true },
+    { receipt: { counted: true, charged_credit: true }, paid: false },
+    { receipt: { counted: false, reason: "offer_changed", sponsored: true }, paid: false },
+  ])("updates a Companion promotion label only on a matching paid receipt ($receipt)", async ({ receipt, paid }) => {
+    const visible = vi.fn();
+    vi.stubGlobal("IntersectionObserver", class {
+      constructor(callback: (entries: Partial<IntersectionObserverEntry>[]) => void) {
+        visible.mockImplementation(() => callback([{ isIntersecting: true, intersectionRatio: 0.9 }]));
+      }
+      observe() {}
+      disconnect() {}
+      takeRecords() { return []; }
+    });
+    try {
+      mocks.feed.mockResolvedValueOnce(mixedFeed);
+      mocks.reach.mockResolvedValueOnce(receipt);
+      await showPicks();
+      await screen.findByText("Promoted");
+      vi.useFakeTimers();
+      visible();
+      await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+      expect(screen.getByText(paid ? "Sponsored" : "Promoted")).toBeTruthy();
+      act(() => setLanguage("fr"));
+      expect(screen.getByText(paid ? "Commandité" : "En vedette")).toBeTruthy();
+      act(() => setLanguage("zh"));
+      expect(screen.getByText(paid ? "付费推广" : "推广")).toBeTruthy();
+      expect(mocks.reach).toHaveBeenCalledExactlyOnceWith(2, 2, mixedFeed.offers[0].updated_at, true);
+    } finally {
+      act(() => setLanguage("en"));
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("does not count Companion picks while the page is away or the offers drawer is collapsed", async () => {
     const observers: Array<(entries: Partial<IntersectionObserverEntry>[]) => void> = [];
     vi.stubGlobal("IntersectionObserver", class {

@@ -1,11 +1,7 @@
-import { useSiteText } from "@/i18n/language";
-import { useState, type ReactNode } from "react";
-import type { PartnerBoostBalanceOut, PointsLedgerEntryOut } from "@/lib/api";
+import { siteLocale, useSiteText } from "@/i18n/language";
+import { useMemo, useState, type ReactNode } from "react";
+import { walletDescription, type WalletEntry as Entry } from "./walletEntry";
 
-type Entry = PartnerBoostBalanceOut["items"][number] | PointsLedgerEntryOut;
-const pacific = new Intl.DateTimeFormat("en-CA", {
-  timeZone: "America/Vancouver", dateStyle: "medium", timeStyle: "short",
-});
 const filters = ["All", "Added", "Used"] as const;
 
 function delta(entry: Entry) {
@@ -20,6 +16,10 @@ export default function WalletActivity({ entries, wallet, limited, more, theme }
   theme?: "green" | "purple";
 }) {
   const tx = useSiteText();
+  const locale = siteLocale();
+  const pacific = useMemo(() => new Intl.DateTimeFormat(locale, {
+    timeZone: "America/Vancouver", dateStyle: "medium", timeStyle: "short",
+  }), [locale]);
   const [filter, setFilter] = useState<typeof filters[number]>("All");
   const visible = entries.filter(entry => filter === "All" || (filter === "Added" ? delta(entry) > 0 : delta(entry) < 0));
   const added = entries.reduce((sum, item) => sum + Math.max(0, delta(item)), 0);
@@ -28,7 +28,7 @@ export default function WalletActivity({ entries, wallet, limited, more, theme }
   return <section className="mt-4 min-w-0 self-start rounded-xl border border-slate-200 bg-white p-4 text-slate-800">
     <h2 className="font-comfortaa text-lg font-bold">{wallet === "points" ? tx("Paw Points activity") : tx("Credit activity")}</h2>
     {!entries.length ? <p className="mt-3 text-sm">{wallet === "points" ? tx("Your points activity will appear here.") : tx("Credits earned from service reports and referrals will appear here.")}</p> : <>
-      <p className="mt-2 text-sm font-semibold">{added}{" " + tx("added ·") + " "}{used}{" " + tx("used")}</p>
+      <p className="mt-2 text-sm font-semibold">{tx("{0} added · {1} used", added, used)}</p>
       <p className="mt-1 text-xs text-slate-600" aria-live="polite">
         {limited ? tx("Most recent 50 entries") :
           entries.length + (entries.length === 1 ? (" " + tx("entry loaded")) : (" " + tx("entries loaded")))}{" " + tx("· Pacific time")}
@@ -36,7 +36,7 @@ export default function WalletActivity({ entries, wallet, limited, more, theme }
       <div className="my-3 flex flex-wrap gap-2" role="group" aria-label={tx("Filter loaded activity")}>
         {filters.map(value => <button key={value} type="button" aria-pressed={filter === value} onClick={() => setFilter(value)}
           className={`rounded-full px-3 py-2.5 text-xs font-semibold ${filter !== value ? "bg-slate-100 text-slate-700" :
-            theme === "purple" ? "bg-[#633479] text-white" : "bg-[#376347] text-white"}`}>{value}</button>)}
+            theme === "purple" ? "bg-[#633479] text-white" : "bg-[#376347] text-white"}`}>{tx(value)}</button>)}
       </div>
       {!visible.length && <p className="text-xs text-slate-600">{tx("No matching entries in the activity loaded.")}</p>}
       <ul>{visible.map(item => {
@@ -46,7 +46,7 @@ export default function WalletActivity({ entries, wallet, limited, more, theme }
         const sourceLabel = source === "reward" ? tx("Used 1 earned credit") :
           source === "purchase" ? tx("Used 1 purchased credit") : null;
         return <li key={item.id} className="flex items-start justify-between gap-3 border-t border-slate-100 py-3 text-sm">
-          <span className="min-w-0 [overflow-wrap:anywhere]">{item.description}
+          <span className="min-w-0 [overflow-wrap:anywhere]">{walletDescription(item, tx)}
             {sourceLabel && <span className="mt-1 block text-xs font-semibold text-slate-700">{sourceLabel}</span>}
             {Number.isFinite(date.getTime()) && <time className="mt-1 block text-xs text-slate-600" dateTime={item.created_at}>{pacific.format(date)}</time>}
           </span>

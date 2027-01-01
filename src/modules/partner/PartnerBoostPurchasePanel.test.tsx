@@ -1,9 +1,10 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter, useLocation } from "react-router-dom";
+import { MemoryRouter, useLocation, useNavigate } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { setLanguage } from "@/i18n/language";
 import { HttpError } from "@/lib/http";
 import PartnerBoostPurchasePanel from "./PartnerBoostPurchasePanel";
-import { checkoutKey, recordCheckout } from "./boostCheckoutAttempt";
+import { checkoutKey, recordCheckout, restrictCheckout, restrictedPurchase } from "./boostCheckoutAttempt";
 
 const api = vi.hoisted(() => ({
   createPartnerBoostPurchase: vi.fn(),
@@ -45,6 +46,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  setLanguage("en");
   vi.restoreAllMocks();
   vi.useRealTimers();
 });
@@ -462,4 +464,301 @@ it("keeps a rejected package read-only after refresh and a return to the catalog
   expect(create).toHaveBeenCalledOnce();
   expect(paid).not.toHaveBeenCalled();
   expect(checkoutKey("a", 1)).not.toBe(key);
+});
+
+function HistoryNavigation() {
+  const navigate = useNavigate();
+  return <>
+    <button onClick={() => navigate(-1)}>Back to wallet</button>
+    <button onClick={() => navigate("?tab=credits&boost_purchase=77")}>View other receipt</button>
+  </>;
+}
+
+function historyView(withReceipt = false) {
+  const wallet = "/partner/workspace?tab=credits";
+  return <MemoryRouter initialEntries={withReceipt ? [wallet, wallet + "&boost_purchase=42"] : [wallet]}>
+    <PartnerBoostPurchasePanel balance={balance} onPaid={paid} />
+    <HistoryNavigation />
+    <Query />
+  </MemoryRouter>;
+}
+
+it("clears an interrupted receipt check on Back and reuses the original attempt", async () => {
+  const key = checkoutKey("a", 1);
+  recordCheckout("a", 1, key, 42);
+  let reply!: (v: unknown) => void;
+  get.mockReturnValueOnce(new Promise(done => { reply = done; }));
+  render(historyView(true));
+  await screen.findByText(/Checking your Stripe payment/);
+  fireEvent.click(screen.getByText("Back to wallet"));
+  await screen.findByRole("button", { name: "Continue to secure checkout" });
+  await act(async () => { reply({ id: 42, status: "paid", credits: 50 }); });
+  expect(paid).not.toHaveBeenCalled();
+  expect(screen.queryByText(/Checking your Stripe payment/)).toBeNull();
+  fireEvent.click(start());
+  await screen.findByText("Connection lost");
+  expect(create).toHaveBeenCalledOnce();
+  expect(keyAt(0)).toBe(key);
+});
+
+it.each(["response", "error"])("ignores the previous checkout's late %s while viewing another receipt", async type => {
+  let reply!: () => void;
+  create.mockReturnValueOnce(new Promise((resolve, reject) => {
+    reply = () => type === "response" ? resolve(confirmed) : reject(new Error("Old request failed"));
+  }));
+  get.mockResolvedValue({ id: 77, status: "review", credits: 100 });
+  render(historyView());
+  fireEvent.click(start());
+  fireEvent.click(screen.getByText("View other receipt"));
+  await screen.findByText(/needs review/);
+  await act(async () => { reply(); });
+  expect(screen.getByTestId("query").textContent).toBe("?tab=credits&boost_purchase=77");
+  expect(screen.queryByText("Old request failed")).toBeNull();
+  expect(screen.getByText("Check payment status").hasAttribute("disabled")).toBe(false);
+  expect(get.mock.calls).toEqual([[77]]);
+  expect(paid).not.toHaveBeenCalled();
+});
+
+it("does not attach a previous balance refresh failure to the next receipt", async () => {
+  let fail!: () => void;
+  paid.mockReturnValueOnce(new Promise((_, reject) => { fail = () => reject(new Error("network")); }));
+  get.mockResolvedValueOnce({ id: 42, status: "paid", credits: 50 })
+    .mockResolvedValueOnce({ id: 77, status: "review", credits: 100 });
+  render(historyView(true));
+  await screen.findByText(/50 Boost Credits/);
+  await waitFor(() => expect(screen.getByTestId("query").textContent).toBe("?tab=credits"));
+  fireEvent.click(screen.getByText("View other receipt"));
+  await screen.findByText(/needs review/);
+  await act(async () => { fail(); });
+  expect(screen.queryByText(/Refresh the page to update your balance/)).toBeNull();
+  expect(get.mock.calls).toEqual([[42], [77]]);
+  expect(paid).toHaveBeenCalledOnce();
+  expect(create).not.toHaveBeenCalled();
+});
+
+it("changes the language during a receipt read without another request or purchase", async () => {
+  setLanguage("zh");
+  let complete!: () => void;
+  get.mockReturnValueOnce(new Promise(resolve => {
+    complete = () => resolve({ id: 42, status: "review", credits: 50 });
+  }));
+  render(view("&boost_purchase=42"));
+  await screen.findByText("正在核实 Stripe 付款状态…");
+  act(() => setLanguage("fr"));
+  expect(screen.getByRole("status").textContent).toBe("Vérification de votre paiement Stripe…");
+  await act(async () => complete());
+  expect(screen.getByRole("status").textContent).toMatch(/Ce paiement doit être vérifié/);
+  act(() => setLanguage("zh"));
+  expect(screen.getByRole("status").textContent).toMatch(/这笔付款需要核查/);
+  expect(get).toHaveBeenCalledOnce();
+  expect(create).not.toHaveBeenCalled();
+  expect(paid).not.toHaveBeenCalled();
+});
+
+it("reformats paid credits and balance refresh warnings without reposting the purchase", async () => {
+  setLanguage("fr");
+  get.mockResolvedValueOnce({ id: 42, status: "paid", credits: 12000 });
+  paid.mockRejectedValueOnce(new Error("offline"));
+  render(view("&boost_purchase=42"));
+  await screen.findByText(/Paiement confirmé/);
+  expect(screen.getByRole("status").textContent).toBe(
+    `Vous avez reçu ${(12000).toLocaleString("fr-CA")} crédits de promotion.`,
+  );
+  act(() => setLanguage("zh"));
+  expect(screen.getByRole("status").textContent).toBe("已增加 12,000 个推广额度。");
+  expect(screen.getByRole("alert").textContent).toBe("付款已确认，请刷新页面更新余额。");
+  act(() => setLanguage("en"));
+  expect(screen.getByRole("status").textContent).toBe("12,000 Boost Credits were added to your balance.");
+  expect(get).toHaveBeenCalledOnce();
+  expect(paid).toHaveBeenCalledOnce();
+  expect(create).not.toHaveBeenCalled();
+});
+
+it("keeps a checkout closure warning readable when switching back to English", async () => {
+  setLanguage("zh");
+  get.mockResolvedValueOnce({ id: 42, status: "expired", credits: 50 });
+  render(view("&boost_purchase=42"));
+  await screen.findByText(/收银台已关闭/);
+  act(() => setLanguage("en"));
+  expect(screen.getByRole("alert").textContent).toMatch(/^This checkout closed/);
+  expect(get).toHaveBeenCalledOnce();
+  expect(create).not.toHaveBeenCalled();
+});
+
+it.each([
+  ["paid", "removeItem"],
+  ["paid", "setItem"],
+  ["expired", "getItem"],
+  ["failed", "removeItem"],
+] as const)("keeps a verified %s receipt read-only when storage %s fails", async (status, method) => {
+  const key = checkoutKey("a", 1);
+  recordCheckout("a", 1, key, 42);
+  const other = method === "setItem" ? checkoutKey("a", 2) : null;
+  const storage = vi.spyOn(Storage.prototype, method).mockImplementation(() => {
+    throw new Error("private browser error");
+  });
+  get.mockResolvedValue({ id: 42, status, credits: 50 });
+  render(view("&boost_purchase=42&boost_cancelled=1"));
+  await screen.findByText(status === "paid" ? /50 Boost Credits were added/ : /This checkout closed/);
+  expect(screen.queryByText(/Could not verify|private browser error/)).toBeNull();
+  expect(screen.getByText(/Allow site storage/)).toBeTruthy();
+  expect(screen.getByTestId("query").textContent).toContain("boost_purchase=42");
+  expect(screen.queryByText("Resume checkout")).toBeNull();
+  expect(screen.queryByText("Continue to secure checkout")).toBeNull();
+  expect(paid).toHaveBeenCalledTimes(status === "paid" ? 1 : 0);
+  expect(get).toHaveBeenCalledOnce();
+  storage.mockRestore();
+  if (status === "paid") {
+    act(() => setLanguage("fr"));
+    expect(screen.getByText(/Autorisez le stockage/)).toBeTruthy();
+    act(() => setLanguage("zh"));
+    expect(screen.getByText(/请允许网站存储数据/)).toBeTruthy();
+    act(() => setLanguage("en"));
+    expect(get).toHaveBeenCalledOnce();
+  }
+  expect(checkoutKey("a", 1)).toBe(key);
+  fireEvent.click(screen.getByRole("button", { name: "Check payment status" }));
+  await waitFor(() => expect(screen.getByTestId("query").textContent).toBe("?tab=credits"));
+  expect(screen.queryByText(/Allow site storage/)).toBeNull();
+  expect(checkoutKey("a", 1)).not.toBe(key);
+  if (other) expect(checkoutKey("a", 2)).toBe(other);
+  expect(get).toHaveBeenCalledTimes(2);
+  expect(create).not.toHaveBeenCalled();
+});
+
+it("resumes a stored checkout when the browser refuses redundant writes", async () => {
+  const key = checkoutKey("a", 1);
+  recordCheckout("a", 1, key, 42);
+  get.mockResolvedValueOnce({ id: 42, status: "pending", credits: 50 })
+    .mockResolvedValueOnce({ id: 42, status: "paid", credits: 50 });
+  create.mockResolvedValueOnce(confirmed);
+  render(view(cancelReturn));
+  const resume = await screen.findByRole("button", { name: "Resume checkout" });
+  const write = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+    throw new Error("private storage error");
+  });
+  fireEvent.click(resume);
+  await screen.findByText(/50 Boost Credits were added/);
+  expect(write).not.toHaveBeenCalled();
+  expect(create).toHaveBeenCalledOnce();
+  expect(keyAt(0)).toBe(key);
+  expect(paid).toHaveBeenCalledOnce();
+  expect(get).toHaveBeenCalledTimes(2);
+});
+
+it("keeps the original key and translates a storage failure while recording a new checkout", async () => {
+  const key = checkoutKey("a", 1);
+  create.mockResolvedValueOnce({ purchase_id: 42, status: "pending", url: "https://checkout.example.invalid" });
+  render(view());
+  const write = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+    throw new Error("private storage error");
+  });
+  fireEvent.click(start());
+  await screen.findByRole("alert");
+  write.mockRestore();
+  expect(screen.queryByText(/private storage error/)).toBeNull();
+  expect(screen.getByText(/Cannot safely resume/)).toBeTruthy();
+  act(() => setLanguage("zh"));
+  expect(screen.getByText(/浏览器的网站存储/)).toBeTruthy();
+  act(() => setLanguage("fr"));
+  expect(screen.getByText(/stockage du site/)).toBeTruthy();
+  act(() => setLanguage("en"));
+  expect(create).toHaveBeenCalledOnce();
+  expect(get).not.toHaveBeenCalled();
+  expect(paid).not.toHaveBeenCalled();
+  expect(checkoutKey("a", 1)).toBe(key);
+  await lostReply();
+  expect(keyAt(1)).toBe(key);
+});
+
+it("never removes a read-only restriction when recording a late response", () => {
+  const key = checkoutKey("a", 1);
+  recordCheckout("a", 1, key, 42);
+  restrictCheckout("a", 1, 42);
+  expect(() => recordCheckout("a", 1, key, 42)).toThrow(/Checkout details changed/);
+  expect(restrictedPurchase("a", 1)).toBe(42);
+});
+
+const pausedMessage = "Paid Boost top-ups are not enabled for this environment.";
+
+it.each([
+  { error: pausedMessage },
+  { code: "boost_checkout_disabled", error: "Updated copy" },
+])("hides a stale purchase button when the server explicitly reports a paused catalog - $error", async data => {
+  create.mockRejectedValueOnce(new HttpError(data.error, 503, "Unavailable", data));
+  const panel = render(view());
+  fireEvent.click(start());
+  await screen.findByRole("alert");
+  expect(screen.queryByText("Continue to secure checkout")).toBeNull();
+  expect(screen.getByText(/Top-ups are paused/)).toBeTruthy();
+  act(() => setLanguage("zh"));
+  expect(screen.getByText(/已暂停购买推广额度/)).toBeTruthy();
+  act(() => setLanguage("fr"));
+  expect(screen.getByText(/est suspendu/)).toBeTruthy();
+  act(() => setLanguage("en"));
+  expect(create).toHaveBeenCalledOnce();
+  expect(get).not.toHaveBeenCalled();
+  panel.rerender(view("", false));
+  expect(screen.queryByText("Continue to secure checkout")).toBeNull();
+  panel.rerender(view());
+  expect(screen.queryByText(/Top-ups are paused/)).toBeNull();
+  await lostReply();
+  expect(keyAt(1)).toBe(keyAt(0));
+});
+
+it("preserves receipt checks after a purchase pause without reopening the saved checkout", async () => {
+  const key = checkoutKey("a", 1);
+  recordCheckout("a", 1, key, 42);
+  get.mockResolvedValueOnce({ id: 42, status: "pending", credits: 50 })
+    .mockResolvedValueOnce({ id: 42, status: "pending", credits: 50 })
+    .mockResolvedValueOnce({ id: 42, status: "paid", credits: 50 });
+  create.mockRejectedValueOnce(new HttpError(pausedMessage, 503, "Unavailable", { error: pausedMessage }));
+  render(view(cancelReturn));
+  fireEvent.click(await screen.findByRole("button", { name: "Resume checkout" }));
+  await screen.findByRole("alert");
+  expect(screen.queryByText("Resume checkout")).toBeNull();
+  const check = () => fireEvent.click(screen.getByRole("button", { name: "Check payment status" }));
+  check();
+  await screen.findByText(/No payment has been confirmed/);
+  expect(screen.queryByText("Resume checkout")).toBeNull();
+  expect(checkoutKey("a", 1)).toBe(key);
+  check();
+  await screen.findByText(/50 Boost Credits were added/);
+  expect(screen.queryByText("Continue to secure checkout")).toBeNull();
+  expect(paid).toHaveBeenCalledOnce();
+  expect(create).toHaveBeenCalledOnce();
+  expect(get).toHaveBeenCalledTimes(3);
+});
+
+it.each([
+  ["This checkout key is already linked to another package.", "其他套餐", "autre forfait"],
+  ["This account does not have a partner profile.", "商户档案", "profil de partenaire"],
+  ["This purchase changed. Check its status before continuing.", "订单状态", "état"],
+])("translates Boost errors without resubmitting: %s", async (message, zh, fr) => {
+  create.mockRejectedValueOnce(new HttpError(message, 409, "Conflict", { error: message }));
+  render(view());
+  fireEvent.click(start());
+  await screen.findByText(message);
+  act(() => setLanguage("zh"));
+  expect(screen.getByRole("alert").textContent).toContain(zh);
+  act(() => setLanguage("fr"));
+  expect(screen.getByRole("alert").textContent).toContain(fr);
+  expect(create).toHaveBeenCalledOnce();
+});
+
+it("shows localized package units and Canadian amounts without changing the selected terms", async () => {
+  render(view());
+  fireEvent.click(screen.getByRole("button", { name: /Package 2/ }));
+  act(() => setLanguage("fr"));
+  expect(screen.getByText("100 crédits")).toBeTruthy();
+  expect(screen.getAllByText("5,00 $ CA")).toHaveLength(2);
+  act(() => setLanguage("zh"));
+  expect(screen.getByText("100 个推广额度")).toBeTruthy();
+  act(() => setLanguage("en"));
+  expect(screen.getByText("100 credits")).toBeTruthy();
+  expect(screen.getAllByText("C$5.00")).toHaveLength(2);
+  expect(create).not.toHaveBeenCalled();
+  fireEvent.click(start());
+  await screen.findByText("Connection lost");
+  expect(create).toHaveBeenCalledExactlyOnceWith(2, keyAt(0), { price: "5.00", credits: 100 });
 });
