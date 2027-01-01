@@ -14,6 +14,10 @@ type Props = {
   onPage: (page: number) => void;
 };
 
+function hasCode(item: PartnerOfferClaimOut) {
+  return typeof item.claim_code === "string" && item.claim_code.trim().length > 0;
+}
+
 function when(value: string) {
   return new Date(value).toLocaleString(siteLocale(), {
     year: "numeric",
@@ -40,7 +44,7 @@ export default function CouponWallet({
   const now = useCouponClock(claims);
   const checkedDeadlines = useRef(new Set<number>());
   const shown = claims.find((item) => item.id === open?.id);
-  const activeCode = !!shown?.claim_code && shown.status === "active" && Date.parse(shown.expires_at) > now;
+  const activeCode = !!shown && hasCode(shown) && shown.status === "active" && Date.parse(shown.expires_at) > now;
   const verified = open !== null && confirmedRefresh >= open.refresh;
   const tracking = activeCode && verified && !loading;
 
@@ -108,7 +112,9 @@ export default function CouponWallet({
           const deadline = Date.parse(item.expires_at);
           const unknown =
             item.status === "active" && !Number.isFinite(deadline);
-          const active = item.status === "active" && deadline > now;
+          const current = item.status === "active" && deadline > now;
+          const active = current && hasCode(item);
+          const missingCode = current && !active;
           const used = item.status === "redeemed";
           const expanded = open?.id === item.id;
           const cost = item.points_charged;
@@ -126,7 +132,7 @@ export default function CouponWallet({
                     role="status"
                     className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold ${active ? "bg-[#E1F4E6] text-[#275837]" : "bg-[#EFF1EF] text-[#58665E]"}`}
                   >
-                    {unknown
+                    {unknown || missingCode
                       ? tx("Check status")
                       : active
                         ? tx("Ready to use")
@@ -161,7 +167,7 @@ export default function CouponWallet({
                       : tx("Used in store")
                     : unknown
                       ? tx("Couldn’t verify the expiry time. Refresh before using this coupon.")
-                      : active
+                      : current
                         ? tx("Expires {0}", when(item.expires_at))
                         : tx("Expired {0}", when(item.expires_at))}
                 </p>
@@ -178,11 +184,16 @@ export default function CouponWallet({
                             </a>
                           </>
                         )
-                      : active || used || unknown
+                      : current || used || unknown
                         ? tx("{0} Paw Points spent", cost)
                         : tx("Refresh to check the points return.")
                     : tx("Free coupon")}
                 </p>
+                {missingCode && (
+                  <p role="alert" className="mt-3 rounded-lg bg-[#F1F8F1] p-3 text-sm leading-5">
+                    {tx("No coupon code is available. Refresh your wallet. If the code is still missing, contact support before using this coupon.")}
+                  </p>
+                )}
                 {active && item.can_book_visit && (
                   <a className="mt-3 inline-flex rounded-lg bg-[#356845] px-3 py-2 text-sm font-bold text-white"
                     href={"/grooming/requests?tab=visit&claim=" + item.id}>{tx("Book with {0}", item.partner_name)}</a>

@@ -174,6 +174,35 @@ describe("My Coupons", () => {
     expect(screen.queryByText("Show code at checkout")).toBeNull();
     expect(input.onRefresh).toHaveBeenCalledTimes(1);
   });
+  it.each(["", "   "])("does not present an unverified coupon as ready when its code is %j", (code) => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-01-12T12:00:00Z"));
+    const input = props();
+    const view = render(<CouponWallet {...input} />);
+    fireEvent.click(screen.getByText("Show code at checkout"));
+    view.rerender(<CouponWallet {...input} confirmedRefresh={1} />);
+    expect(screen.getByText(coupon.claim_code)).toBeVisible();
+
+    const unavailable = { ...coupon, claim_code: code, can_book_visit: true };
+    view.rerender(<CouponWallet {...input} claims={[unavailable]} confirmedRefresh={2} />);
+    expect(screen.getByText("Check status")).toBeVisible();
+    expect(screen.getByText(/No coupon code is available/)).toBeVisible();
+    expect(screen.queryByText(/Ready to use|Show code at checkout|Expired|Paw Points returned/)).toBeNull();
+    expect(screen.queryByText(coupon.claim_code)).toBeNull();
+    expect(screen.queryByRole("link")).toBeNull();
+    try {
+      act(() => setLanguage("zh"));
+      expect(screen.getByText(/暂时无法显示券码/)).toBeVisible();
+      act(() => setLanguage("fr"));
+      expect(screen.getByText(/Le code du coupon est indisponible/)).toBeVisible();
+    } finally {
+      act(() => setLanguage("en"));
+    }
+    view.rerender(<CouponWallet {...input} confirmedRefresh={3} />);
+    expect(screen.getByText("Ready to use")).toBeVisible();
+    expect(screen.queryByText(coupon.claim_code)).toBeNull();
+  });
+
   it("keeps an invalid deadline unavailable without falsely claiming a refund", () => {
     render(
       <CouponWallet
