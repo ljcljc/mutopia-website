@@ -4267,13 +4267,22 @@ export async function sendCompanionChat(params: {
   petId: number;
   messages: Array<{ role: "user" | "assistant"; content: string }>;
   externalAiConsent: boolean;
+  signal?: AbortSignal;
 }): Promise<{ reply: string; saved: false }> {
+  if (params.externalAiConsent !== true) throw new Error("Confirm AI consent before sending a message.");
   const response = await http.post<{ reply: string; saved: false }>("/api/companion/chat", {
     pet_id: params.petId,
     messages: params.messages,
     external_ai_consent: params.externalAiConsent,
+  }, {
+    // The provider can take 10s to connect and 90s to reply. Never replay a private turn.
+    timeout: 110_000, retry: 0, replayAfterRefresh: false, signal: params.signal,
   });
-  return response.data;
+  const data = response.data;
+  if (typeof data?.reply !== "string" || !data.reply.trim() || data.saved !== false) {
+    throw new Error("Pet Companion could not reply right now.");
+  }
+  return data;
 }
 
 export interface PetDailyLogOut {

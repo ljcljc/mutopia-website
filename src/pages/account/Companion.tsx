@@ -437,7 +437,11 @@ function PetSession({ activePet, draftOwner, guardDraftError, pets, choosePet, r
   const medicalInputRef = useRef<HTMLInputElement | null>(null);
   const spendKeyRef = useRef("");
   const medicalKeyRef = useRef("");
-  const aiRequestIdRef = useRef(0);
+  const aiController = useRef<AbortController | null>(null);
+  useEffect(() => () => {
+    aiController.current?.abort();
+    aiController.current = null;
+  }, []);
   // Only successful AI turns belong here. The visible timeline also contains
   // guided answers, receipts and notes kept out of AI by the owner.
   const aiContext = useRef<Parameters<typeof sendCompanionChat>[0]["messages"]>([]);
@@ -662,7 +666,8 @@ function PetSession({ activePet, draftOwner, guardDraftError, pets, choosePet, r
   };
 
   const turnOffAi = () => {
-    aiRequestIdRef.current += 1;
+    aiController.current?.abort();
+    aiController.current = null;
     aiContext.current = [];
     setIsSendingAi(false);
     setChatConsentAccepted(false);
@@ -710,18 +715,20 @@ function PetSession({ activePet, draftOwner, guardDraftError, pets, choosePet, r
 
   // Call real backend AI chat (only after per-session privacy consent)
   const callBackendAiChat = async (userText: string) => {
-    if (!activePet || previewMode || !chatAvailable) return;
+    if (!activePet || previewMode || !chatAvailable || aiController.current) return;
+    const controller = new AbortController();
+    aiController.current = controller;
     setIsSendingAi(true);
     setSaveError("");
-    const reqId = ++aiRequestIdRef.current;
     try {
       const historyPayload = [...aiContext.current, { role: "user" as const, content: userText }];
       const response = await sendCompanionChat({
         petId: activePet.id,
         messages: historyPayload,
         externalAiConsent: true,
+        signal: controller.signal,
       });
-      if (aiRequestIdRef.current === reqId) {
+      if (!controller.signal.aborted) {
         // Django accepts 12 messages of up to 1,500 characters each but can
         // return longer replies. Keep five complete turns and display the full reply.
         aiContext.current = [
@@ -731,11 +738,23 @@ function PetSession({ activePet, draftOwner, guardDraftError, pets, choosePet, r
         appendMessage({ role: "assistant", text: response.reply });
       }
     } catch (error) {
-      if (aiRequestIdRef.current === reqId) {
-        setSaveError(error instanceof Error ? error.message : tx("Pet Companion could not reply right now."));
+      if (controller.signal.aborted) return;
+      const status = (error as { status?: number } | null)?.status;
+      if (status === 401 || status === 403) {
+        turnOffAi();
+        setSaveError("Your session changed. To ask AI again, send a new message and confirm.");
+      } else if (status === 503) {
+        turnOffAi();
+        setChatAvailable(false);
+        setSaveError("AI replies are unavailable. You can still save your note.");
+      } else if (status === 408 || status === 502 || status === 504) {
+        setSaveError("No AI reply came through. You can save your note or ask again.");
+      } else {
+        setSaveError(error instanceof Error ? error.message : "Pet Companion could not reply right now.");
       }
     } finally {
-      if (aiRequestIdRef.current === reqId) {
+      if (aiController.current === controller) {
+        aiController.current = null;
         setIsSendingAi(false);
       }
     }
