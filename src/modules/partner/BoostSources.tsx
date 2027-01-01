@@ -1,4 +1,4 @@
-import { useSiteText } from "@/i18n/language";
+import { siteLocale, useSiteText } from "@/i18n/language";
 import { useId, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { getBoostCreditSources, type BoostCreditSources } from "@/lib/api";
@@ -49,8 +49,8 @@ export default function BoostSources({ partnerId, balance, theme }: Props) {
       {typeof state === "object" && <>
         <p className="mb-2 text-xs text-slate-600">{tx("Credits in your current balance")}</p>
         <dl className="divide-y divide-slate-100">
-          <div className="flex justify-between gap-3 py-2"><dt>{tx("Earned through activity")}</dt><dd className="font-semibold tabular-nums">{state.earned.toLocaleString("en-CA")}</dd></div>
-          <div className="flex justify-between gap-3 py-2"><dt>{tx("Purchased credits")}</dt><dd className="font-semibold tabular-nums">{state.purchased.toLocaleString("en-CA")}</dd></div>
+          <div className="flex justify-between gap-3 py-2"><dt>{tx("Earned through activity")}</dt><dd className="font-semibold tabular-nums">{state.earned.toLocaleString(siteLocale())}</dd></div>
+          <div className="flex justify-between gap-3 py-2"><dt>{tx("Purchased credits")}</dt><dd className="font-semibold tabular-nums">{state.purchased.toLocaleString(siteLocale())}</dd></div>
         </dl>
         {state.preview && (
           <div className="mt-2 border-t border-slate-200 pt-3">

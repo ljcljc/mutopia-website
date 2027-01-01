@@ -14,7 +14,7 @@ import { recordCareLabel } from "./preventiveCalendar";
 import { listingExpiryGuard } from "./useCurrentListings";
 import { useCompanionPicks } from "./useCompanionPicks";
 import { OfferInterestsPanel } from "./OfferInterests";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ArrowRight,
   ArrowUp,
@@ -180,7 +180,11 @@ function PetAvatar({ pet, size = "sm" }: { pet: PetOut; size?: "sm" | "lg" }) {
 }
 
 function CompanionOfferCard({ offer, petId, enabled }: { offer: LocalOfferOut; petId: number; enabled: boolean }) {
-  const elementRef = useOfferReach(offer.id, petId, enabled, offer.updated_at, offer.promoted);
+  // The card is scoped to this account, pet and offer revision. A delayed
+  // receipt belongs only to that card, even after switching pets.
+  const [paidView, setPaidView] = useState(false);
+  const markSponsored = useCallback(() => setPaidView(true), []);
+  const elementRef = useOfferReach(offer.id, petId, enabled, offer.updated_at, offer.promoted, markSponsored);
   return (
     <article ref={elementRef} className="rounded-xl border border-[#E5D9D2] bg-[#FAF7F4] p-2.5">
       <div className="flex items-start justify-between gap-2">
@@ -191,7 +195,7 @@ function CompanionOfferCard({ offer, petId, enabled }: { offer: LocalOfferOut; p
           </p>
           <p className="mt-1 line-clamp-2 text-[11px] leading-4 text-[#7B665D]">{offer.description}</p>
         </div>
-        <OfferPromotionLabel promoted={offer.promoted} sponsored={offer.sponsored} />
+        <OfferPromotionLabel promoted={offer.promoted} sponsored={offer.sponsored === true || (offer.sponsored === undefined && paidView)} />
       </div>
     </article>
   );
@@ -3238,7 +3242,10 @@ function PetSession({ activePet, draftOwner, guardDraftError, pets, choosePet, r
                         {picks.failed ? (
                           <p role="alert">{tx("Couldn’t load local picks.") + " "}<button type="button" onClick={picks.refresh} className="font-semibold underline">{tx("Try again")}</button></p>
                         ) : picks.cards.length ? picks.cards.map(card => {
-                          if ("offer" in card) return <CompanionOfferCard key={card.key} offer={card.offer} petId={activePet.id} enabled={!reviewDay} />;
+                          if ("offer" in card) return <CompanionOfferCard
+                            key={JSON.stringify([card.key, card.offer.updated_at, card.offer.promoted])}
+                            offer={card.offer} petId={activePet.id} enabled={!reviewDay}
+                          />;
                           const { listing } = card;
                           const event = listing.kind === "activity";
                           const date = event ? listing.starts_at : listing.visible_until ?? listing.ends_at;

@@ -2,6 +2,7 @@
 // Never store a Checkout URL, user contact details or payment information.
 type Attempt = { key: string; purchaseId?: number; statusOnly?: true };
 type Attempts = Record<string, Attempt>;
+const storageUnavailable = "Cannot safely resume checkout. Check your browser’s site storage before continuing.";
 
 function storageKey(account: string) {
   return "mutopia:boost:attempts:" + account;
@@ -78,18 +79,29 @@ export function checkoutKey(account: string, pack: number) {
     return key;
   } catch {
     // Without a durable key a lost response could result in a second purchase.
-    throw new Error("Cannot safely resume checkout. Check your browser’s site storage before continuing.");
+    throw new Error(storageUnavailable);
   }
 }
 
 export function recordCheckout(account: string, pack: number, key: string, purchaseId: number) {
-  const attempts = read(account);
+  let attempts: Attempts;
+  try {
+    attempts = read(account);
+  } catch {
+    throw new Error(storageUnavailable);
+  }
   const current = attempts[pack];
-  if (current?.key !== key || !Number.isSafeInteger(purchaseId) || purchaseId < 1 ||
+  if (!current || current.key !== key || current.statusOnly || !Number.isSafeInteger(purchaseId) || purchaseId < 1 ||
       (current.purchaseId !== undefined && current.purchaseId !== purchaseId)) {
     throw new Error("Checkout details changed. Check your balance before continuing.");
   }
-  save(account, { ...attempts, [pack]: { key, purchaseId } });
+  // A matching resume is already durable. Never rewrite it or clear a status-only hold.
+  if (current.purchaseId === purchaseId) return;
+  try {
+    save(account, { ...attempts, [pack]: { key, purchaseId } });
+  } catch {
+    throw new Error(storageUnavailable);
+  }
 }
 
 export function finishCheckout(account: string, purchaseId: number) {
