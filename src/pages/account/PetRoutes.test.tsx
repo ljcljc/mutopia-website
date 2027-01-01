@@ -1577,7 +1577,7 @@ describe("Pet identity across notifications and handoffs", () => {
       allow();
       await screen.findByText(reply);
       expect(mocks.chat.mock.calls).toEqual([[{
-        petId: 2, externalAiConsent: true, messages: [user(question)],
+        petId: 2, externalAiConsent: true, signal: expect.any(AbortSignal), messages: [user(question)],
       }]]);
       send("I paid $84 for supplies");
       send("What else?");
@@ -1617,7 +1617,10 @@ describe("Pet identity across notifications and handoffs", () => {
       mocks.chat.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
       send("A question about Clover");
       allow();
+      const firstSignal = mocks.chat.mock.calls[0][0].signal;
+      expect(firstSignal.aborted).toBe(false);
       click("Turn off AI replies");
+      expect(firstSignal.aborted).toBe(true);
       await act(async () => finish({ reply: "Late reply" }));
       expect(screen.queryByText("Late reply")).toBeNull();
       send(question);
@@ -1634,8 +1637,55 @@ describe("Pet identity across notifications and handoffs", () => {
       allow();
       await screen.findByText(reply);
       expect(mocks.chat.mock.calls[2][0]).toEqual({
-        petId: 1, externalAiConsent: true, messages: [user("A question about Mochi")],
+        petId: 1, externalAiConsent: true, signal: expect.any(AbortSignal), messages: [user("A question about Mochi")],
       });
+    });
+
+    it("cancels a pending request when switching pets", async () => {
+      mocks.chat.mockImplementationOnce(() => new Promise(() => {}));
+      send(question);
+      allow();
+      const signal = mocks.chat.mock.calls[0][0].signal;
+      mocks.capability.mockResolvedValueOnce({ enabled: true });
+      click(/^Clover/);
+      await act(async () => { click(/^Mochi/); });
+      await screen.findByLabelText("Message Pet Companion about Mochi");
+      expect(signal.aborted).toBe(true);
+    });
+
+    it.each([401, 403])("requires fresh consent after an authorization error (%i)", async status => {
+      send(question);
+      allow();
+      await screen.findByText(reply);
+      mocks.chat.mockRejectedValueOnce({ status });
+      send("Second question");
+      await screen.findByText("Your session changed. To ask AI again, send a new message and confirm.");
+      send("Next question");
+      expect(consent().checked).toBe(false);
+      expect(mocks.chat).toHaveBeenCalledTimes(2);
+      allow();
+      expect(mocks.chat.mock.calls[2][0].messages).toEqual([user("Next question")]);
+      await waitFor(() => expect(screen.getAllByText(reply)).toHaveLength(2));
+    });
+
+    it("falls back to guided notes if AI becomes unavailable", async () => {
+      mocks.chat.mockRejectedValueOnce({ status: 503 });
+      send(question);
+      allow();
+      await screen.findByText("AI replies are unavailable. You can still save your note.");
+      expect(screen.getByText(question)).toBeTruthy();
+      send("One more note");
+      expect(screen.queryByRole("checkbox", { name: /I agree to send/ })).toBeNull();
+      expect(mocks.chat).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([408, 502, 504])("keeps the note visible and never auto-resends after %i", async status => {
+      mocks.chat.mockRejectedValueOnce({ status });
+      send(question);
+      allow();
+      await screen.findByText("No AI reply came through. You can save your note or ask again.");
+      expect(screen.getByText(question)).toBeTruthy();
+      expect(mocks.chat).toHaveBeenCalledTimes(1);
     });
 
     it("keeps at most five complete exchanges, excluding local grooming and reminder replies", async () => {
