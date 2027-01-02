@@ -8,10 +8,14 @@ import { http, HttpError } from "@/lib/http";
 import { setLanguage, uiText } from "@/i18n/language";
 import { STORAGE_KEYS } from "@/lib/storageKeys";
 import CareReports from "./CareReports";
-import { careDateLabel, careToday } from "./carePeriod";
+import { careDateLabel, careToday, shiftDay } from "./carePeriod";
 import Companion from "./Companion";
 import LocalOffers from "./LocalOffers";
 import StoreQR from "../StoreQR";
+
+async function emptyHistory({ petId, startDate, endDate }: { petId: number; startDate: string; endDate: string }) {
+  return { pet_id: petId, start_date: startDate, end_date: endDate, items: [], summary: { log_count: 0 } };
+}
 
 const mocks = vi.hoisted(() => ({
   account: {
@@ -19,7 +23,7 @@ const mocks = vi.hoisted(() => ({
     pets: [{ id: 1, name: "Mochi", pet_type: "Dog" }, { id: 2, name: "Clover", pet_type: "Cat" }],
     isLoadingPets: false, fetchPets: vi.fn().mockResolvedValue(undefined),
   },
-  history: vi.fn().mockResolvedValue({ items: [], summary: { log_count: 0 } }),
+  history: vi.fn().mockImplementation(emptyHistory),
   messages: vi.fn().mockResolvedValue({ items: [] }),
   supplies: vi.fn().mockResolvedValue([]),
   focus: vi.fn().mockImplementation(async (pet_id) => ({ pet_id, goal_keys: [], notes: "", updated_at: null })),
@@ -129,7 +133,9 @@ describe("Pet identity across notifications and handoffs", () => {
   });
 
   describe("Care History resume", () => {
-    const report = (summary: string) => ({ pet_id: 2, summary, source_counts: { daily_check_ins: 1 } });
+    const report = (summary: string, end = "2027-01-03") => ({
+      pet_id: 2, start_date: shiftDay(end, -13), end_date: end, summary, source_counts: { daily_check_ins: 1 },
+    });
     const period = "?pet_id=2&end_date=2027-01-03";
     const view = async (query: string) => { await act(async () => { openPage(<CareReports />, query); }); };
     beforeEach(() => {
@@ -139,7 +145,7 @@ describe("Pet identity across notifications and handoffs", () => {
     afterEach(() => {
       cleanup();
       mocks.summary.mockReset().mockResolvedValue(null);
-      mocks.history.mockReset().mockResolvedValue({ items: [], summary: { log_count: 0 } });
+      mocks.history.mockReset().mockImplementation(emptyHistory);
       vi.restoreAllMocks();
       vi.useRealTimers();
     });
@@ -147,13 +153,13 @@ describe("Pet identity across notifications and handoffs", () => {
     it("updates a rolling period at Vancouver midnight while ignoring an older response", async () => {
       let finishOld!: (v: unknown) => void;
       mocks.summary.mockImplementationOnce(() => new Promise(resolve => { finishOld = resolve; }))
-        .mockResolvedValueOnce(report("Current period"));
+        .mockResolvedValueOnce(report("Current period", "2027-01-05"));
       await view("?pet_id=2");
       expect(mocks.history).toHaveBeenLastCalledWith(expect.objectContaining({endDate: "2027-01-04"}));
       await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
       expect(mocks.summary).toHaveBeenCalledTimes(2);
       expect(mocks.history).toHaveBeenLastCalledWith(expect.objectContaining({endDate: "2027-01-05"}));
-      await act(async () => finishOld(report("Previous period")));
+      await act(async () => finishOld(report("Previous period", "2027-01-04")));
       expect(screen.getByText("Current period")).toBeTruthy();
       expect(screen.queryByText("Previous period")).toBeNull();
     });
@@ -204,7 +210,7 @@ describe("Pet identity across notifications and handoffs", () => {
     it("recovers both records after an offline return without changing the selected pet", async () => {
       mocks.summary.mockRejectedValueOnce(new Error("Offline report")).mockResolvedValueOnce(report("Recovered"));
       mocks.history.mockRejectedValueOnce(new Error("Offline entries"))
-        .mockResolvedValueOnce({ items: [], summary: {log_count: 0} });
+        .mockImplementationOnce(emptyHistory);
       await view(period);
       expect(screen.getByText("Offline report")).toBeTruthy();
       await act(async () => { window.dispatchEvent(new Event("online")); });
@@ -215,12 +221,98 @@ describe("Pet identity across notifications and handoffs", () => {
     });
   });
 
+  describe("Care Summary data and language", () => {
+    afterEach(() => {
+      mocks.history.mockReset().mockImplementation(emptyHistory);
+      mocks.summary.mockReset().mockResolvedValue(null);
+    });
+    const query = "?pet_id=2&end_date=2024-03-06";
+    const range = { pet_id: 2, start_date: "2024-02-22", end_date: "2024-03-06" };
+    const facts = {
+      ...range, summary: "Clover's correct period",
+      source_counts: { daily_check_ins: 2, medical_visits: 1, pet_spending_records: 1, grooming_visits: 0 },
+    };
+    const record = {
+      id: 3, pet_id: 2, log_date: "2024-02-29", notes: "Confirmed note",
+      appetite_status: "normal", stool_status: "normal", mood_status: "good",
+    };
+    const history = { ...range, items: [record], summary: { log_count: 1 } };
+
+    it("does not present a failed history as zero check-ins or create a second record on retry", async () => {
+      mocks.summary.mockResolvedValueOnce(facts);
+      mocks.history.mockRejectedValueOnce(new Error("Offline entries")).mockResolvedValueOnce(history);
+      openPage(<CareReports />, query);
+      expect(await screen.findByText("Offline entries")).toBeTruthy();
+      expect(screen.queryByText("0 saved days")).toBeNull();
+      expect(screen.queryByText("No check-ins saved for these dates.")).toBeNull();
+      expect(screen.queryByRole("link", { name: "Record a check-in" })).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "Retry daily records" }));
+      expect(await screen.findByText(/Confirmed note/)).toBeTruthy();
+      expect(mocks.summary).toHaveBeenCalledTimes(1);
+      expect(mocks.history).toHaveBeenCalledTimes(2);
+      expect(mocks.history.mock.calls[1]).toEqual(mocks.history.mock.calls[0]);
+      expect(mocks.save).not.toHaveBeenCalled();
+    });
+
+    it.each([{ pet_id: 1 }, { end_date: "2024-03-07" }, { start_date: "2024-02-21" }])(
+      "withholds a summary for another pet or period %j until a scoped retry", async mismatch => {
+        mocks.history.mockResolvedValueOnce(history);
+        mocks.summary.mockResolvedValueOnce({ ...facts, ...mismatch, summary: "Unrelated report" })
+          .mockResolvedValueOnce(facts);
+        openPage(<CareReports />, query);
+        expect(await screen.findByText(/Confirmed note/)).toBeTruthy();
+        expect(screen.queryByText("Unrelated report")).toBeNull();
+        expect(screen.queryByText("Care suggestions")).toBeNull();
+        fireEvent.click(screen.getByRole("button", { name: "Retry Care Summary" }));
+        expect(await screen.findByText(facts.summary)).toBeTruthy();
+        expect(mocks.summary.mock.calls).toEqual([[2, "2024-03-06"], [2, "2024-03-06"]]);
+        expect(mocks.history).toHaveBeenCalledTimes(1);
+      },
+    );
+
+    it.each([
+      { pet_id: 1 }, { end_date: "2024-03-07" }, { items: [{ ...record, pet_id: 1 }] },
+      { items: [{ ...record, log_date: "2024-02-21" }] }, { items: [{ ...record, log_date: "2024-02-31" }] },
+    ])("keeps mismatched entries off the calendar and out of edit links %j", async mismatch => {
+      mocks.history.mockResolvedValueOnce({ ...history, ...mismatch });
+      mocks.summary.mockResolvedValueOnce(facts);
+      openPage(<CareReports />, query);
+      expect(await screen.findByText(facts.summary)).toBeTruthy();
+      expect(screen.queryByText(/Confirmed note/)).toBeNull();
+      expect(screen.queryByRole("link", { name: "Update check-in" })).toBeNull();
+      expect(screen.queryByRole("link", { name: /Read check-in for/ })).toBeNull();
+      expect(screen.getByRole("button", { name: "Retry daily records" })).toBeTruthy();
+    });
+
+    it("renders the whole title, counts and follow-up in the selected language", async () => {
+      mocks.summary.mockResolvedValueOnce(facts);
+      mocks.history.mockResolvedValueOnce(history);
+      openPage(<CareReports />, query);
+      expect(await screen.findByText(facts.summary)).toBeTruthy();
+      try {
+        for (const [language, heading, count, expense, medical] of [
+          ["zh", "Clover 的护理总结", "本期已打卡 2 次", "宠物消费", "下方的 Clover 就诊记录"],
+          ["fr", "Bilan de soins de Clover", "2 suivis quotidiens", "Dépenses", "visites de Clover"],
+          ["en", "Clover’s Care Summary", "2 daily check-ins", "Pet expenses", "Clover’s medical visit history"],
+        ]) {
+          act(() => setLanguage(language));
+          expect(screen.getByRole("heading", { name: heading })).toBeTruthy();
+          expect(screen.getByText(count, { exact: false })).toBeTruthy();
+          expect(screen.getByText(expense)).toBeTruthy();
+          expect(screen.getByText(medical, { exact: false })).toBeTruthy();
+          expect(screen.getByText(/Confirmed note/)).toBeTruthy();
+        }
+        expect(mocks.summary).toHaveBeenCalledTimes(1);
+      } finally { act(() => setLanguage("en")); }
+    });
+  });
+
   it("switches the summary, dates and daily labels without reloading or translating pet notes", async () => {
     mocks.summary.mockResolvedValueOnce({
-      pet_id: 2, summary: "Original summary", source_counts: { daily_check_ins: 1 },
+      pet_id: 2, start_date: "2024-02-22", end_date: "2024-03-06", summary: "Original summary", source_counts: { daily_check_ins: 1 },
       summary_translations: { zh: "两周护理总结", fr: "Bilan des deux semaines" },
     });
-    mocks.history.mockResolvedValueOnce({ items: [{
+    mocks.history.mockResolvedValueOnce({ pet_id: 2, start_date: "2024-02-22", end_date: "2024-03-06", items: [{
       id: 4, pet_id: 2, log_date: "2024-02-29", appetite_status: "unrecorded",
       stool_status: "normal", mood_status: "different", notes: "Keep {0} unchanged",
     }], summary: { log_count: 1 } });
@@ -246,7 +338,7 @@ describe("Pet identity across notifications and handoffs", () => {
   });
 
   it("falls back to the original summary when only English is available", async () => {
-    mocks.summary.mockResolvedValueOnce({ pet_id: 2, summary: "Archived facts", source_counts: {} });
+    mocks.summary.mockResolvedValueOnce({ pet_id: 2, start_date: "2024-02-22", end_date: "2024-03-06", summary: "Archived facts", source_counts: {} });
     try {
       setLanguage("fr");
       openPage(<CareReports />, "?pet_id=2&end_date=2024-03-06");
@@ -255,7 +347,7 @@ describe("Pet identity across notifications and handoffs", () => {
   });
 
   it("distinguishes an unrecorded question from a normal answer and links each day", async () => {
-    mocks.history.mockResolvedValueOnce({ items: [{
+    mocks.history.mockResolvedValueOnce({ pet_id: 2, start_date: "2024-02-22", end_date: "2024-03-06", items: [{
       id: 4, pet_id: 2, log_date: "2024-02-29", appetite_status: "unrecorded", stool_status: "normal", mood_status: "good",
     }], summary: { log_count: 1 } });
     openPage(<CareReports />, "?pet_id=2&end_date=2024-03-06");
