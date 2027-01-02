@@ -1,3 +1,4 @@
+import { useAuthStore } from "@/components/auth/authStore";
 import { useSiteText, uiText } from "@/i18n/language";
 import { useEffect, useState } from "react";
 import { getMyReferralProgress, type ReferralProgressItemOut } from "@/lib/api";
@@ -8,7 +9,14 @@ const referralLabels = {
 
 type Props = { theme: "green" | "purple" };
 
-export default function PartnerReferralProgress({ theme }: Props) {
+export default function PartnerReferralProgress(props: Props) {
+  const account = useAuthStore(state => state.userInfo?.id);
+  const tx = useSiteText();
+  if (!account) return <p role="status">{tx("Checking your account…")}</p>;
+  return <AccountReferralProgress key={account} {...props} />;
+}
+
+function AccountReferralProgress({ theme }: Props) {
   const tx = useSiteText();
   const [items, setItems] = useState<ReferralProgressItemOut[]>([]);
   const [loading, setLoading] = useState(true);

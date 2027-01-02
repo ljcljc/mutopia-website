@@ -1,3 +1,4 @@
+import { useAuthStore } from "@/components/auth/authStore";
 import { useSiteText, uiText } from "@/i18n/language";
 import WalletActivity from "@/components/common/WalletActivity";
 import { useHistoryPage } from "@/hooks/useHistoryPage";
@@ -18,7 +19,7 @@ const referralLabels = {
 const invitationRules = {
   friend: {
     points: 25,
-    detail: "Your friend must verify their account, add a pet and save their first eligible record within 30 days of joining through your link. Up to 5 pet parent referrals earn points each month.",
+    detail: "Once your friend links your invitation to their account, they have 30 days to save their first eligible record. Up to 5 pet parent referrals earn points each month.",
   },
   partner: {
     points: 50,
@@ -52,6 +53,7 @@ function InviteButton({ kind }: { kind: InviteKind }) {
 
 // Each dialog owns its pending request and copy status, including when switching invite types.
 function InviteLink({ kind }: { kind: InviteKind }) {
+  const owner = useAuthStore(state => state.userInfo?.id);
   const tx = useSiteText();
   const [code, setCode] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -60,10 +62,12 @@ function InviteLink({ kind }: { kind: InviteKind }) {
   useEffect(() => {
     let active = true;
     void getCurrentUser()
-      .then(user => { if (active) setCode(user.invite_code?.trim() ?? ""); })
+      .then(user => {
+        if (active) setCode(owner && user.id === owner ? user.invite_code?.trim() ?? "" : "");
+      })
       .catch(() => { if (active) setCode(""); });
     return () => { active = false; };
-  }, [attempt]);
+  }, [attempt, owner]);
 
   if (code === null) return <p role="status" className="mt-3 text-sm">{tx("Loading your personal invite link…")}</p>;
   if (!code) return (
@@ -134,6 +138,13 @@ const rewardGroups = [
 ];
 
 export default function Rewards() {
+  const owner = useAuthStore(state => state.userInfo?.id);
+  const tx = useSiteText();
+  if (!owner) return <p role="status">{tx("Checking your account…")}</p>;
+  return <HouseholdRewards key={owner} />;
+}
+
+function HouseholdRewards() {
   const tx = useSiteText();
   const { page, more, replace } = useHistoryPage(getMyPoints, "activity");
   const [points, setPoints] = useState<PointsBalanceOut | null>(null);
@@ -223,7 +234,11 @@ export default function Rewards() {
 
         <section className="mt-5 rounded-2xl border border-[#D8E8D9] bg-[#F7FBF7] p-5 sm:p-6">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-            <div><p className="mb-1 text-[10px] font-bold uppercase tracking-wide text-[#4E8060]">{tx("Current provisional rule")}</p><h2 className="font-comfortaa text-lg font-bold text-[#315B42]">{tx("100 Paw Points → $5 off")}</h2><p className="mt-2 max-w-2xl text-sm leading-6 text-[#66796A]">{tx("Eligible offers can be claimed with Paw Points; other Local Offers remain free to browse and save. This conversion is a provisional product rule, and each offer shows its own points cost and redemption terms.")}</p></div>
+            <div>
+              <p className="mb-1 text-[10px] font-bold uppercase tracking-wide text-[#4E8060]">{tx("Using Paw Points")}</p>
+              <h2 className="font-comfortaa text-lg font-bold text-[#315B42]">{tx("Check the cost on each coupon")}</h2>
+              <p className="mt-2 max-w-2xl text-sm leading-6 text-[#66796A]">{tx("Some coupons are free. For others, you’ll see the discount and the points required before you claim. Points are deducted when you claim the coupon and returned if it expires unused. Use it within 30 days or before the offer ends, whichever comes first.")}</p>
+            </div>
             <Link to="/account/offers" className="inline-flex items-center gap-2 self-start rounded-lg border border-[#CFE0D0] bg-white px-4 py-2.5 text-sm font-bold text-[#3F7652] hover:bg-[#EEF6EE] sm:self-auto">{tx("See local offers") + " "}<ArrowRight className="size-4" aria-hidden="true" /></Link>
           </div>
         </section>
