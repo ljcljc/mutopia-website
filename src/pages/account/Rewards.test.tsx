@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, expect, it, vi } from "vitest";
+import { languageKey, setLanguage } from "@/i18n/language";
 import Rewards from "./Rewards";
 
 const session = vi.hoisted(() => ({ owner: "first" as string | null }));
@@ -18,7 +19,15 @@ vi.mock("@/lib/api", () => ({
 }));
 vi.mock("@/components/common/RewardReviews", () => ({ default: () => null }));
 
-afterEach(() => { cleanup(); session.owner = "first"; invitations.mockReset().mockResolvedValue({ items: [] }); currentUser.mockReset(); vi.unstubAllGlobals(); });
+afterEach(() => {
+  cleanup();
+  session.owner = "first";
+  invitations.mockReset().mockResolvedValue({ items: [] });
+  currentUser.mockReset();
+  vi.unstubAllGlobals();
+  setLanguage("en");
+  localStorage.removeItem(languageKey);
+});
 
 function openPage() {
   const writeText = vi.fn().mockResolvedValue(undefined);
@@ -122,4 +131,18 @@ it("does not offer an invite code returned for a different account", async () =>
   expect(screen.queryByText("Copy invite link")).toBeNull();
   expect(screen.queryByText(/UNRELATED/)).toBeNull();
   expect(await screen.findByRole("button", { name: "Retry" })).toBeTruthy();
+});
+
+it.each([
+  ["en", "Check the cost on each coupon", /free.*points required.*returned if it expires unused.*30 days.*offer ends/, /links your invitation.*30 days/, "See local offers"],
+  ["zh", "领券前先看需要多少积分", /免费.*所需积分.*到期未使用会退回积分.*30 天.*活动结束前/, /绑定你的邀请后.*30 天/, "查看本地优惠"],
+  ["fr", "Vérifiez le coût de chaque coupon", /gratuits.*points requis.*rendus.*30 jours.*fin de l’offre/, /invitation associée à son compte.*30 jours/, "Voir les offres locales"],
+] as const)("shows per-coupon costs, expiry and the referral window in %s", async (lang, title, terms, referral, offers) => {
+  setLanguage(lang);
+  const { container } = openPage();
+  expect(await screen.findByRole("heading", { name: title })).toBeTruthy();
+  expect(screen.getByText(terms)).toBeTruthy();
+  expect(screen.getByText(referral)).toBeTruthy();
+  expect(screen.getByRole("link", { name: offers }).getAttribute("href")).toBe("/account/offers");
+  expect(container.textContent).not.toMatch(/100[^→]*→|\$5 off|立减 5 加元|5 \$ de réduction/);
 });
