@@ -1,3 +1,4 @@
+import { useAuthStore } from "@/components/auth/authStore";
 import { useSiteText, uiText } from "@/i18n/language";
 import WalletActivity from "@/components/common/WalletActivity";
 import { useHistoryPage } from "@/hooks/useHistoryPage";
@@ -52,6 +53,7 @@ function InviteButton({ kind }: { kind: InviteKind }) {
 
 // Each dialog owns its pending request and copy status, including when switching invite types.
 function InviteLink({ kind }: { kind: InviteKind }) {
+  const owner = useAuthStore(state => state.userInfo?.id);
   const tx = useSiteText();
   const [code, setCode] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -60,10 +62,12 @@ function InviteLink({ kind }: { kind: InviteKind }) {
   useEffect(() => {
     let active = true;
     void getCurrentUser()
-      .then(user => { if (active) setCode(user.invite_code?.trim() ?? ""); })
+      .then(user => {
+        if (active) setCode(owner && user.id === owner ? user.invite_code?.trim() ?? "" : "");
+      })
       .catch(() => { if (active) setCode(""); });
     return () => { active = false; };
-  }, [attempt]);
+  }, [attempt, owner]);
 
   if (code === null) return <p role="status" className="mt-3 text-sm">{tx("Loading your personal invite link…")}</p>;
   if (!code) return (
@@ -134,6 +138,13 @@ const rewardGroups = [
 ];
 
 export default function Rewards() {
+  const owner = useAuthStore(state => state.userInfo?.id);
+  const tx = useSiteText();
+  if (!owner) return <p role="status">{tx("Checking your account…")}</p>;
+  return <HouseholdRewards key={owner} />;
+}
+
+function HouseholdRewards() {
   const tx = useSiteText();
   const { page, more, replace } = useHistoryPage(getMyPoints, "activity");
   const [points, setPoints] = useState<PointsBalanceOut | null>(null);

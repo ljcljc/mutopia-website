@@ -21,6 +21,9 @@ describe("private partner reads", () => {
   });
 
   it.each([
+    "/api/promotions/invite/progress",
+    "/api/promotions/invite/progress/?page=1",
+    "/api/auth/me",
     "/api/medical/pets/42/visits?page=1",
     "/api/medical/documents/61",
     "/api/pets/pets/42/care-passport",
